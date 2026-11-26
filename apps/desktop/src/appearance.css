@@ -1,7 +1,6 @@
 /* Appearance and workspace preferences (appearance.ts; Settings → Geral). Everything keys off attributes on <html>:
-   data-widget-style (current | quiet | sheet), data-tab-shape (rounded | cut | square | pill | underline); the
-   selected-tab colour comes in as --tab-fill / --tab-fill-hover / --on-tab (kit.css .tab, panel.css .ptab and the
-   rules below fall back to the accent). Widget scope = panels and the functions hosted in the settings window; the workspace tabs, the top bar and
+   data-widget-style (current | quiet | sheet), data-tab-shape (rounded | cut | square | pill | underline; none = folder tabs); the
+   selected-tab colour comes in as --tab-fill / --tab-fill-hover / --on-tab (kit.css "folder tabs" has the defaults). Widget scope = panels and the functions hosted in the settings window; the workspace tabs, the top bar and
    dialogs keep their look. */
 
 /* ---- widget style ------------------------------------------------------------------------------------------------ */
@@ -17,22 +16,21 @@
 :root[data-widget-style="sheet"] :is(.panel, .sd-body) table.grid th { box-shadow: none; }
 
 /* ---- widget tabs: colour and shape ------------------------------------------------------------------------------
-   Tabs only: the panel tab strip (.ptab), page tabs (.tab), role="tab" items and tab-like segment strips inside a panel,
-   and the Monitor's watchlist tabs. Buttons, chips and ordinary segmented controls keep their own look. */
-html:root .panel :is([role="tab"], .seg:is([role="tablist"], .nws-tabs) > button):is(.on, [aria-selected="true"], [aria-pressed="true"]),
-html:root .wtabs > button.on, html:root .wtabs > button.on:hover { background: var(--tab-fill, var(--accent-fill)); color: var(--on-tab, var(--on-accent)); }
-html:root[data-tab-shape] :is(.ptab, .tab, .panel [role="tab"], .panel .seg:is([role="tablist"], .nws-tabs) > button, .wtabs > button:not(.wtabs-add)) {
-  clip-path: none; }
-html:root[data-tab-shape="square"] :is(.ptab, .tab, .panel [role="tab"], .panel .seg:is([role="tablist"], .nws-tabs) > button, .wtabs > button:not(.wtabs-add)) { border-radius: 0; }
-html:root[data-tab-shape="pill"] :is(.ptab, .tab, .panel [role="tab"], .panel .seg:is([role="tablist"], .nws-tabs) > button, .wtabs > button:not(.wtabs-add)) { border-radius: 999px; }
-html:root[data-tab-shape="cut"] :is(.ptab, .tab, .panel [role="tab"], .panel .seg:is([role="tablist"], .nws-tabs) > button, .wtabs > button:not(.wtabs-add)) {
+   Tabs only: the panel tab strip (.ptab), page tabs (.tab), folder tabs, role="tab" items and tab-like segment strips inside
+   a panel, and the Monitor's watchlist tabs. Buttons, chips, sub-tabs and ordinary segmented controls keep their own look.
+   Without data-tab-shape they are the terminal's folder tabs (kit.css). */
+html:root .panel :is([role="tab"]:not(.fa-sub), .seg:is([role="tablist"], .nws-tabs) > button):is(.on, [aria-selected="true"], [aria-pressed="true"]),
+html:root .wtabs > button.on, html:root .wtabs > button.on:hover { background: var(--tab-fill); color: var(--on-tab); }
+html:root[data-tab-shape] :is(.ptab, .firs-tab, .bb-folder-tabs > button, .tab, .panel [role="tab"]:not(.fa-sub), .panel .seg:is([role="tablist"], .nws-tabs) > button, .wtabs > button:not(.wtabs-add)) { padding-right: 10px; clip-path: none; }
+html:root[data-tab-shape="rounded"] :is(.ptab, .firs-tab, .bb-folder-tabs > button, .tab, .panel [role="tab"]:not(.fa-sub), .panel .seg:is([role="tablist"], .nws-tabs) > button, .wtabs > button:not(.wtabs-add)) { border-radius: var(--r-sm); }
+html:root[data-tab-shape="square"] :is(.ptab, .firs-tab, .bb-folder-tabs > button, .tab, .panel [role="tab"]:not(.fa-sub), .panel .seg:is([role="tablist"], .nws-tabs) > button, .wtabs > button:not(.wtabs-add)) { border-radius: 0; }
+html:root[data-tab-shape="pill"] :is(.ptab, .firs-tab, .bb-folder-tabs > button, .tab, .panel [role="tab"]:not(.fa-sub), .panel .seg:is([role="tablist"], .nws-tabs) > button, .wtabs > button:not(.wtabs-add)) { border-radius: 999px; }
+html:root[data-tab-shape="cut"] :is(.ptab, .firs-tab, .bb-folder-tabs > button, .tab, .panel [role="tab"]:not(.fa-sub), .panel .seg:is([role="tablist"], .nws-tabs) > button, .wtabs > button:not(.wtabs-add)) {
   border-radius: 0; clip-path: polygon(0 0, calc(100% - 7px) 0, 100% 7px, 100% 100%, 0 100%); }
-html:root[data-tab-shape="underline"] :is(.ptab, .tab, .panel [role="tab"], .panel .seg:is([role="tablist"], .nws-tabs) > button, .wtabs > button:not(.wtabs-add)) {
-  border-radius: 0; }
+html:root[data-tab-shape="underline"] :is(.ptab, .firs-tab, .bb-folder-tabs > button, .tab, .panel [role="tab"]:not(.fa-sub), .panel .seg:is([role="tablist"], .nws-tabs) > button, .wtabs > button:not(.wtabs-add)) { border-radius: 0; }
 html:root[data-tab-shape="underline"] .panel .seg:is([role="tablist"], .nws-tabs) > button:not(.on, [aria-pressed="true"], [aria-selected="true"]) { background: transparent; }
-html:root[data-tab-shape="underline"] :is(.ptab.on, .tab:is(.on, [aria-selected="true"]), .panel [role="tab"]:is(.on, [aria-selected="true"]),
-  .panel .seg:is([role="tablist"], .nws-tabs) > button:is(.on, [aria-pressed="true"], [aria-selected="true"]), .wtabs > button.on, .wtabs > button.on:hover) {
-  padding-right: 10px; background: transparent; color: var(--text-primary); box-shadow: inset 0 -2px 0 var(--tab-fill, var(--accent-fill)); }
+html:root[data-tab-shape="underline"] :is(.ptab, .firs-tab, .bb-folder-tabs > button, .tab, .panel [role="tab"]:not(.fa-sub), .panel .seg:is([role="tablist"], .nws-tabs) > button, .wtabs > button:not(.wtabs-add)):is(.on, [aria-selected="true"], [aria-pressed="true"], [aria-current="page"]),
+html:root[data-tab-shape="underline"] .wtabs > button.on:hover { background: transparent; color: var(--text-primary); box-shadow: inset 0 -2px 0 var(--tab-fill); }
 html:root[data-tab-shape="underline"] .ptab.on .ptab-x:hover { background: var(--bg-active); }
 
 /* ---- workspace: the grid shows on the desk while a window moves or resizes with snap to grid on -------------------- */
@@ -65,26 +63,26 @@ body.grid-snap:is(.dragging-panel, .resizing) #grid.desk {
 .ap-color input[type="color"] { flex: none; width: 28px; height: 22px; padding: 0; border: 1px solid var(--border-strong); border-radius: var(--r-xs);
   background: none; cursor: pointer; }
 .ap-color input[type="color"]::-webkit-color-swatch-wrapper { padding: 2px; }
-.ap-color input[type="color"]::-webkit-color-swatch { border: 0; border-radius: 1px; }
+.ap-color input[type="color"]::-webkit-color-swatch { border: 0; border-radius: calc(1px * var(--r-on, 1)); }
 .ap-swatches { display: flex; gap: 3px; flex: none; }
-.ap-swatches i { width: 10px; height: 10px; border-radius: 2px; border: 1px solid var(--border-strong); }
+.ap-swatches i { width: 10px; height: 10px; border-radius: calc(2px * var(--r-on, 1)); border: 1px solid var(--border-strong); }
 @media (max-width: 640px) { .ap-card-h { flex-wrap: wrap; } .ap-card-d { flex-basis: 100%; } }
 @media (prefers-reduced-motion: reduce) { .ap-chev { transition: none; } }
 
-/* Corners: square (Settings → Corners). The radius tokens go to 0 and --r-on zeroes every literal radius in the app;
-   the tab shapes above are the user's own choice and win where they set one. */
+/* Corners: square is the default (tokens.css: the radii are 0 and --r-on zeroes every literal radius in the app);
+   "rounded" (Settings → Corners) brings them back. The tab shapes above are the user's own choice and win where they set
+   one. */
 html:root[data-corners="square"] { --r-on: 0; --r-xs: 0px; --r-sm: 0px; --r-md: 0px; --r-lg: 0px; }
+html:root[data-corners="rounded"] { --r-on: 1; --r-xs: 2px; --r-sm: 3px; --r-md: 4px; --r-lg: 6px; }
 
 /* ---- reading font (Settings → Appearance → Reading font; tokens: design/tokens.css --font-prose) --------------------
-   Reading surfaces only, in a proportional face: news headlines (the feed, the story reader, HOME's top news), the
-   company business summary (DESC) and ASK answers (also the journal / report sections that reuse the same markup).
-   Tables, figures, codes and the rest stay monospaced. Utility class .prose for any other running text. Answer tables
-   and code keep their mono stacks. With the switch off, html[data-prose="mono"] makes --font-prose the default text. */
+   Reading surfaces only: news headlines (the feed, the story reader, HOME's top news), the company business summary
+   (DESC) and ASK answers (also the journal / report sections that reuse the same markup). Utility class .prose for any
+   other running text. Answer code keeps the fixed stack. With the switch off, html[data-prose="mono"] makes --font-prose
+   the fixed face. */
 :root :is(.prose, .nws-list td.nws-h, .nwr-h, .top-hl, .des-desc, .ai-bot) { font-family: var(--font-prose); }
 :root .ai-bot :is(table, pre, code, kbd, samp) { font-family: var(--fixed); }
 :root .ai-bot table { font-family: var(--sans); }
-/* Inter sits a little smaller than the same pixel size in JetBrains Mono: nudge the running text, not the figures. */
-:root:not([data-prose="mono"]) :is(.prose, .des-desc, .ai-bot) { font-size: 1.04em; }
 
 /* ---- cell tick flash (Settings → Appearance → Flash on price ticks; ui.ts flashTick) ------------------------------
    flashTick(el, dir) adds .tick-up / .tick-down for one animation; the kit's td.flash-up / td.flash-down (re-rendered

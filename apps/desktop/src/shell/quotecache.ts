@@ -32,5 +32,15 @@ export function quoteFor(sec: string): Promise<Quote> {
   return q;
 }
 
+/** Change the remembered quote of a security in place (the running quote, quotestream.ts); nothing when none is remembered.
+ *  It counts as fresh from now. */
+export function patchQuote(sec: string, change: (q: Quote) => Quote) {
+  const hit = quoteCache.get(sec);
+  if (!hit) return;
+  const q = hit.q.then(change);
+  q.catch(() => {});
+  quoteCache.set(sec, { at: Date.now(), q });
+}
+
 /** Forget the remembered quote of a security (the header's "Refresh now": the next quoteFor asks the worker again). */
 export function invalidateQuote(sec: string) { quoteCache.delete(sec); }

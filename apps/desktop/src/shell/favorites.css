@@ -1,25 +1,63 @@
-/* Favourite commands (shell/favorites.ts): the centre of the command row (an outline ★ that opens the menu, then one
-   small neutral shortcut button per favourite; accent only on hover/active), the hotkey hints in the ★ menu, the
-   "Gerenciar favoritos" dialog (inside account.ts openModal, with the kit's .field / .btn) and nothing for the FAV
-   panel (a plain table). */
+/* Favourite commands (shell/favorites.ts): Bloomberg terminal speed keys in the command row (outline ★ menu trigger +
+   square 0px beveled dark-grey shortcut keys with warm amber/white labels, cobalt active state), hotkey hints in the ★
+   menu, and the "Gerenciar favoritos" dialog. Dark default + light mode driven exclusively by tokens.css. */
 
 /* ---- command row: ☆ + shortcut buttons ---- */
-.fav-bar { display: flex; align-items: center; gap: 4px; min-width: 0; max-width: min(760px, 46vw); }
-.fav-bar-list { display: flex; align-items: center; gap: 3px; min-width: 0; overflow: hidden; }
-.tb-root .fav-sc { flex: none; height: 20px; max-width: 140px; padding: 0 7px; border: 1px solid var(--border); border-radius: var(--r-sm);
-  background: var(--bg-raised); color: var(--text-secondary); font: 600 var(--fs-xs)/18px var(--stack-cmd); letter-spacing: .02em;
-  text-transform: uppercase; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tb-root .fav-sc:hover { background: var(--bg-hover); border-color: var(--accent); color: var(--accent); }
-.tb-root .fav-sc:active, .tb-root .fav-sc.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+.fav-bar { display: flex; align-items: center; gap: 3px; min-width: 0; max-width: min(780px, 48vw); }
+.fav-bar-list { display: flex; align-items: center; gap: 2px; min-width: 0; overflow: hidden; }
+.tb-root .fav-sc {
+  flex: none;
+  height: 20px;
+  max-width: 140px;
+  padding: 0 7px;
+  border: 1px solid;
+  border-color: var(--btn-hi) var(--btn-lo) var(--btn-lo) var(--btn-hi);
+  border-radius: var(--r-sm);
+  background: var(--btn);
+  color: var(--bb-amber-text);
+  font: 600 var(--fs-xs)/18px var(--stack-cmd);
+  letter-spacing: .03em;
+  text-transform: uppercase;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.tb-root .fav-sc:hover {
+  background: var(--btn-hover);
+  border-color: var(--bb-amber);
+  color: var(--text-primary);
+}
+.tb-root .fav-sc:active, .tb-root .fav-sc.on {
+  background: var(--accent-fill);
+  border-color: var(--accent-fill);
+  color: var(--on-accent);
+}
 .tb-root .fav-sc:focus-visible { outline: 1px solid var(--focus); outline-offset: 1px; }
-.tb-root .fav-btn { width: 20px; height: 20px; color: var(--text-muted); }
-.tb-root .fav-btn:hover, .tb-root .fav-btn.open { color: var(--text-primary); background: var(--bg-hover); }
+.tb-root .fav-btn {
+  width: 20px;
+  height: 20px;
+  border-radius: var(--r-sm);
+  color: var(--bb-amber-text);
+}
+.tb-root .fav-btn:hover, .tb-root .fav-btn.open {
+  color: var(--text-primary);
+  background: var(--bg-hover);
+}
 
 /* ---- menu: label on the left, hotkey (or the command to add) in grey on the right ---- */
 .menu.fav-menu [role="menuitem"] { display: flex; align-items: baseline; }
 .menu.fav-menu [role="menuitem"] .tx { flex: 1 1 auto; min-width: 0; max-width: 340px; overflow: hidden; text-overflow: ellipsis; }
-.fav-key { flex: none; max-width: 200px; margin-left: 28px; overflow: hidden; text-overflow: ellipsis; font-size: var(--fs-xs);
-  color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.fav-key {
+  flex: none;
+  max-width: 200px;
+  margin-left: 28px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
 
 /* ---- dialog ---- */
 .acct-modal:has(.fav-mgr) { width: min(660px, calc(100vw - 32px)); }
@@ -27,14 +65,25 @@
 .fav-mgr .acct-p { margin: 0; }
 .fav-list { display: flex; flex-direction: column; gap: 4px; max-height: min(52vh, 420px); overflow-y: auto; }
 .fav-row, .fav-hd { display: grid; grid-template-columns: 96px minmax(0, 1fr) minmax(0, 1.3fr) auto; gap: 6px; align-items: center; }
-.fav-hd { padding-right: 2px; font-size: var(--fs-xs); letter-spacing: var(--ls-caps); text-transform: uppercase; color: var(--text-muted); }
+.fav-hd { padding-right: 2px; font-size: var(--fs-xs); letter-spacing: var(--ls-caps); text-transform: uppercase; color: var(--bb-amber-text); }
 .fav-k { font: inherit; font-size: var(--fs-sm); white-space: nowrap; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
 .fav-k.none { color: var(--text-faint); }
-.fav-row .acct-in, .fav-add .acct-in { height: var(--h-ctl); }
+.fav-row .acct-in, .fav-add .acct-in { height: var(--h-ctl); border-radius: var(--r-sm); }
 .fav-row .acct-in.fav-bad { border-color: var(--down); }
 .fav-acts { display: inline-flex; gap: 2px; }
-.fav-ib { width: 24px; height: 24px; display: inline-grid; place-items: center; padding: 0; font: inherit; cursor: pointer;
-  color: var(--text-muted); background: transparent; border: 0; border-radius: var(--r-sm); }
+.fav-ib {
+  width: 24px;
+  height: 24px;
+  display: inline-grid;
+  place-items: center;
+  padding: 0;
+  font: inherit;
+  cursor: pointer;
+  color: var(--text-muted);
+  background: transparent;
+  border: 0;
+  border-radius: var(--r-sm);
+}
 .fav-ib .ico { display: inline-flex; }
 .fav-ib:hover:not(:disabled) { color: var(--text-primary); background: var(--bg-hover); }
 .fav-ib.fav-del:hover:not(:disabled) { color: var(--down); }
@@ -45,3 +94,8 @@
 .fav-add .acct-in { flex: 1 1 auto; }
 .fav-mgr .acct-msg { min-height: 0; margin-top: 0; }
 .fav-mgr .acct-msg:empty { display: none; }
+
+/* ---- its place: the free right end of the command row ---- */
+.tb-cmd-row > .fav-bar { margin-left: auto; padding: 0 6px 0 10px; }
+.tb-cmd-row > .fav-bar[hidden] { display: none; }
+@media (max-width: 760px) { .tb-cmd-row > .fav-bar { display: none; } }

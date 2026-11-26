@@ -443,6 +443,6 @@ def h_vols(q, ticker):
 
 
 ROUTES_GET = [
-    (r"^/api/garch/([A-Za-z0-9.\-^]+)$", h_garch),
+    (r"^/api/garch/([A-Za-z0-9._^=\-]+)$", h_garch),
     (r"^/api/vols/([A-Za-z0-9.\-^]+)$", h_vols),
 ]

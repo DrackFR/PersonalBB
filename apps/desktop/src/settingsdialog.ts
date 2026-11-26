@@ -18,10 +18,12 @@ import { appearanceRows, workspaceRows } from "./appearance";
 import { setTheme, type Theme } from "./design/theme";
 import { t } from "./format";
 import { session } from "./login";
+import { notifyToggle } from "./notify";
 import { load, settings } from "./state";
 import { setTitlebarLabel } from "./titlebar";
 import type { Ctx, View } from "./types";
 import { el } from "./ui";
+import { winModeOn } from "./windows";
 
 interface Tab { fn: string; label: [string, string]; admin?: boolean; local?: boolean; /** theme, palette and widget rows drawn above the function */ appearance?: boolean }
 const TABS: Tab[] = [
@@ -249,8 +251,8 @@ function appearanceSection(apply: (cmd: string) => void, repaint: () => void): H
   const cb = load<string>("pbb.palette", "default") === "cb";
   return [
     el("h3", { class: "sd-sec" }, t("Tema e cores", "Theme and colours")),
-    row(t("Tema", "Theme"), t("Escuro ou claro, em todas as janelas. O botão ☾ da barra superior também alterna.",
-                              "Dark or light, in every window. The ☾ button in the top bar switches it too."),
+    row(t("Tema", "Theme"), t("Escuro ou claro, em todas as janelas. Opções › Tema também alterna.",
+                              "Dark or light, in every window. Options › Theme switches it too."),
         seg<Theme>(settings.theme, [["dark", t("Escuro", "Dark")], ["light", t("Claro", "Light")]], (th) => { setTheme(th); repaint(); })),
     row(t("Paleta para daltonismo", "Colour-blind palette"), t("Alta e baixa em azul e laranja em vez de verde e vermelho.",
                                                                "Up and down in blue and orange instead of green and red."),
@@ -274,9 +276,50 @@ function general(body: HTMLElement, apply: (cmd: string) => void, _repaint: () =
     row(t("Faixa de cotações e manchetes", "Ticker ribbon"), t("Cotações da lista W e manchetes rolando acima da barra de status.",
                                                                "W list quotes and headlines scrolling above the status bar."),
         seg(ribbon ? "on" : "off", [["on", t("Ligada", "On")], ["off", t("Desligada", "Off")]], (v) => apply(`:ribbon ${v}`))),
+    row(t("Fuso horário", "Time zone"), t("Horas das telas, do relógio e dos avisos (:tz). Outro fuso: o nome IANA, ex. Europe/Paris.",
+                                          "Times on the screens, the clock and the notices (:tz). Another zone: its IANA name, e.g. Europe/Paris."),
+        tzPicker((z) => apply(`:tz ${z}`))),
+    row(t("Atalhos do terminal (aliases)", "Terminal aliases"), t("DES, GP, FA… abrem DESC, CHART, FIN (:alias).", "DES, GP, FA… open DESC, CHART, FIN (:alias)."),
+        seg(settings.aliases ? "on" : "off", [["on", t("Ligados", "On")], ["off", t("Desligados", "Off")]], (v) => apply(`:alias ${v}`))),
+    row(t("Teclas amarelas F2–F12", "Yellow keys F2–F12"), t("Do app: F2 busca, F8 Equity, F9 Govt, F10 Index, F11 Curncy, F12 Cmdty. Do terminal: F2 Govt, F3 Corp, F5 M-Mkt, F8 Equity, F9 Cmdty, F10 Index, F11 Curncy, F12 Port (a busca fica em Ctrl+K e /).",
+                                                                "The app's: F2 search, F8 Equity, F9 Govt, F10 Index, F11 Curncy, F12 Cmdty. The terminal's: F2 Govt, F3 Corp, F5 M-Mkt, F8 Equity, F9 Cmdty, F10 Index, F11 Curncy, F12 Port (search stays on Ctrl+K and /)."),
+        seg(settings.yellowKeys === "bloomberg" ? "bloomberg" : "app", [["app", t("Do app", "App")], ["bloomberg", t("Do terminal", "Terminal")]], (v) => apply(`:keys ${v}`))),
+    row(t("Favoritos na linha de comando", "Favourites by the command line"), t("Os botões dos comandos favoritos à direita da linha de comando (sempre em Opções › Favoritos).",
+                                                                             "The favourite commands' buttons at the right of the command line (always in Options › Favorites)."),
+        seg(settings.favBar === false ? "off" : "on", [["on", t("Visíveis", "Shown")], ["off", t("Ocultos", "Hidden")]], (v) => apply(`:favbar ${v}`))),
+    row(t("Avisos", "Notices"), t("Avisos de novos alertas, SALT e notícias urgentes; ao ligar, o sistema pede permissão para notificar.",
+                                  "Notices of new alerts, SALT and breaking news; switching on asks the system for permission to notify."),
+        notifyToggle()),
+    row(t("Janelas independentes", "Independent windows"), t("Cada painel numa janela própria; a janela principal vira a barra (:windows).",
+                                                            "Each panel in a window of its own; the main window becomes the bar (:windows)."),
+        seg(winModeOn() ? "on" : "off", [["on", t("Ligadas", "On")], ["off", t("Desligadas", "Off")]], (v) => apply(`:windows ${v}`))),
     el("p", { class: "sd-more" }, t("Tema, cores, widgets e fontes: Aparência. Chaves e fontes de dados: Conectores.",
                                     "Theme, colours, widgets and fonts: Appearance. Keys and data sources: Connectors.")),
   );
+}
+
+/** Common time zones, then a field for any other IANA name. */
+const ZONES: [string, string][] = [["America/Sao_Paulo", "São Paulo"], ["America/New_York", "New York"], ["Europe/London", "London"],
+  ["Europe/Berlin", "Frankfurt"], ["Asia/Tokyo", "Tokyo"], ["Asia/Hong_Kong", "Hong Kong"], ["UTC", "UTC"]];
+const validZone = (z: string) => { try { new Intl.DateTimeFormat("en", { timeZone: z }); return true; } catch { return false; } };
+function tzPicker(pick: (zone: string) => void): HTMLElement {
+  const cur = settings.tz || "America/Sao_Paulo";
+  const known = ZONES.some(([z]) => z === cur);
+  const other = el("input", { class: "field", value: known ? "" : cur, placeholder: "Europe/Paris", spellcheck: "false", "aria-label": t("Outro fuso (IANA)", "Other zone (IANA)"),
+                              style: { width: "130px" } }) as HTMLInputElement;
+  const sel = el("select", { class: "field ap-sel", "aria-label": t("Fuso horário", "Time zone"),
+                             onchange: () => { if (sel.value) pick(sel.value); else other.focus(); } },
+    ...ZONES.map(([z, l]) => el("option", { value: z, selected: z === cur }, l)),
+    el("option", { value: "", selected: !known }, t("Outro…", "Other…"))) as HTMLSelectElement;
+  other.addEventListener("keydown", (e) => {
+    e.stopPropagation();
+    if (e.key !== "Enter") return;
+    const z = other.value.trim();
+    if (validZone(z)) pick(z);
+    else { other.setCustomValidity(t("Fuso desconhecido", "Unknown time zone")); other.reportValidity(); }
+  });
+  other.addEventListener("input", () => other.setCustomValidity(""));
+  return el("span", { style: { display: "inline-flex", gap: "6px", alignItems: "center" } }, sel, other);
 }
 
 /** In the settings window, :theme and :lang also apply to this window; the main window applies (and saves) them for

@@ -181,7 +181,6 @@ register({
   name: "FUT",
   title: ["Futuros B3", "B3 futures"],
   tails: [...ROOTS, ...GENERICS],
-  aliases: ["CT"],
   usage: "FUT <DI1|DOL|WDO|WIN|IND|…> [contrato|C1|C2]",
   help: [
     "Futuros da B3 via brapi Pro (requer BRAPI_TOKEN; sem token só WIN e WDO): todos os vencimentos de uma raiz com ajuste, último, volume, negócios e DU até o vencimento. DI1: taxa de ajuste, PU = 100.000/(1+i)^(DU/252), DV01 (R$ por contrato por bp) e a curva DI (estrutura a termo) com interpolação flat-forward e taxas a termo entre vencimentos. Vencimentos conferidos com regras locais (DI1/DOL: 1º dia útil; WIN/IND: quarta-feira mais próxima do dia 15 dos meses pares). C1/C2 = genérico (1º/2º vencimento) costurado sem ajuste, rolando N pregões antes do último negócio (convenção; roll=). Clique num contrato (linha ou ponto da curva) para ver o histórico. Dados de fim de dia, histórico de ~1 ano; contratos em aberto não são fornecidos.",

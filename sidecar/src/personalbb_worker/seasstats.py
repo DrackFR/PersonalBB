@@ -225,4 +225,4 @@ def h_seas_sig(q, ticker):
                              "assets and windows yields false positives."}}
 
 
-ROUTES_GET = [(r"^/api/seas/sig/([A-Za-z0-9.\-^]+)$", h_seas_sig)]
+ROUTES_GET = [(r"^/api/seas/sig/([A-Za-z0-9._^=\-]+)$", h_seas_sig)]

@@ -1,40 +1,52 @@
-// "Related Functions Menu" of a panel (opened from the security in its title line): the breadcrumb "Main Menu of
-// Functions > Equities > Analyze <security>" and a close button, then two columns of categories (caps captions) and
-// functions in the list style of the function picker (faint row number, mnemonic in --mnemonic, muted title), the
-// arrow mark on the main ones (a click on it opens the function in a new panel) and the panel's current function
-// marked. Number + <GO>, ↑/↓ + Enter, a click or Esc / the close button. Styles: design/panel.css.
+// "Related Functions" of a panel (opened from its security's drop-down or the window's navigation row). The lists come from
+// shell/relfns.ts: by the security's asset class, or — on a function without one (WEI, TOP…) — the functions related to it
+// and the last security's main ones; a small panel gets the one-column menu of reference #35, free-standing over it. The
+// terminal's grey-framed window — light title bar, the security in white with the cyan line "Main Menu of Functions >
+// Equities" under it, then two columns of numbered functions ("1) DESC  Description": white mnemonic, amber title) under
+// their categories (a heading opens that category of the Function Menu), "More Related Functions…" (every function that takes
+// a security) and a Close button. An arrow mark on the main ones, Shift+click or Shift+Enter opens the function in a new
+// panel; the panel's current function is underlined. Number + <GO>, ↑/↓ + Enter, a click or Esc.
+// Styles: design/panel.css, shell/relmenu.css.
 import { registry, secLabel } from "./command";
 import { t } from "./format";
 import { warmUrl } from "./nextsteps";
 import { warmOnHover } from "./prefetch";
+import { catLabel, catOf, type Cat } from "./shell/fncats";
+import { CLASS_NAME, assetClass, columnsFor, commandFor, relTitle, relatedFor, relatedToFn, type RelItem } from "./shell/relfns";
+import "./shell/relmenu.css";
 import { el } from "./ui";
 
-type Item = [fn: string, star?: boolean] | [head: string, pt: string, en: string];
-/** Two columns, numbered top to bottom like the reference; categories are [pt, en] pairs with a leading "#". */
-const COLUMNS: Item[][] = [
-  [
-    ["#", "Visão geral da empresa", "Company Overview"], ["DESC", true], ["TEAR"], ["CN"],
-    ["#", "Análise da empresa", "Company Analysis"], ["FIN", true], ["HDS"],
-    ["#", "Pesquisa e estimativas", "Research & Estimates"], ["MODL", true], ["DOCS", true], ["EST", true], ["ERN"],
-    ["#", "Análise comparativa", "Comparative Analytics"], ["COMP", true], ["DCF"],
-    ["#", "Proventos", "Dividends"], ["DIV"],
-  ],
-  [
-    ["#", "Gráficos e relatórios", "Charting & Reporting"], ["CHART", true], ["GD", true], ["SEAS"],
-    ["#", "Vigilância do ativo", "Security Surveillance"], ["EVTS"], ["HP"], ["INS"],
-    ["#", "Análise de negociação", "Trade Analytics"], ["TRA", true], ["BETA", true], ["GARCH"],
-    ["#", "Derivativos", "Derivatives"], ["OPT", true], ["IVS"], ["HIVG", true],
-  ],
-];
+/** What "More Related Functions…", a heading or a breadcrumb opens in the Function Menu. */
+export interface GalleryAsk {
+  cat?: Cat | "all";
+  /** Cards run with this security. */
+  sec?: string;
+  /** Only functions that take a security. */
+  needsSec?: boolean;
+}
 
 export interface RelatedHost {
-  security: string;
+  /** The menu's security; null: the functions related to `current`, a function without one. */
+  security: string | null;
   current?: string;
+  /** Function mode: the last security used, offered as a section of its own. */
+  last?: string | null;
   run(cmd: string): void;
   /** Open in a new panel of the workspace (the arrow mark; it opened a tab here before 2026-11-11). */
   runInNewPanel(cmd: string): void;
-  /** The function gallery (the breadcrumb links and the category headings). */
-  gallery(): void;
+  /** The function gallery (the breadcrumb links, the category headings, "More Related Functions…"). */
+  gallery(o: GalleryAsk): void;
+}
+
+/** A panel smaller than this shows the one-column menu. */
+const SMALL = 420;
+/** Two columns of a function without a security: its related functions, then the rest of its category. */
+function functionColumns(fn: string, last: string | null): RelItem[][] {
+  const list = relatedToFn(fn, last ? 16 : 24).map((code): RelItem => ({ fn: code }));
+  const cat = catOf(fn), cut = Math.ceil(list.length / 2);
+  const first: RelItem[] = [{ head: [`Relacionadas a ${fn}`, `Related to ${fn}`], cat }, ...list.slice(0, cut)];
+  const second: RelItem[] = list.length > cut ? [{ head: catLabel(cat), cat }, ...list.slice(cut)] : [];
+  return [first, second];
 }
 
 const arrowIcon = () => {
@@ -53,44 +65,73 @@ const arrowIcon = () => {
 /** Open the menu over `panel` (below its quote lines). Returns a pick(n) for "<n> <GO>" and the closer. */
 export function openRelated(panel: HTMLElement, below: HTMLElement | null, host: RelatedHost): { pick: (n: number) => boolean; close: () => void } {
   panel.querySelector(".rfm")?.remove();
-  const rows: { n: number; cmd: string | null; node: HTMLElement }[] = [];
+  const sec = host.security, fn = host.current ?? "";
+  const small = panel.clientWidth < SMALL || panel.clientHeight < SMALL;
+  const rows: { n: number; go: () => void; node: HTMLElement; newPanel?: () => void }[] = [];
   let n = 0, sel = -1;
-  const run = (cmd: string | null) => { close(); cmd ? host.run(cmd) : host.gallery(); };
-  const columns = COLUMNS.map((col) => el("div", { class: "rfm-col" }, ...col.flatMap((it) => {
-    if (it[0] === "#") {
-      const k = ++n;
-      const node = el("div", { class: "rfm-head", role: "button", onclick: () => run(null) },
-        el("span", { class: "rfm-n" }, String(k)), el("span", { class: "rfm-ht" }, t(it[1] as string, it[2] as string)), el("span", { class: "rfm-gt" }, "›"));
-      rows.push({ n: k, cmd: null, node });
-      return [node];
-    }
-    const [fn, star] = it as [string, boolean?];
-    const def = registry.get(fn);
-    if (!def) return [];
+  const run = (cmd: string) => { close(); host.run(cmd); };
+  const ask = (o: GalleryAsk) => { close(); host.gallery(o); };
+  const row = (code: string, star: boolean, security: string | null): HTMLElement => {
+    const def = registry.get(code.split(" ")[0])!;
     const k = ++n;
-    const cmd = def.needsSecurity ? `${host.security} ${fn}` : fn;
-    const node = el("div", { class: `rfm-row${fn === host.current ? " on" : ""}`, role: "menuitem", onclick: () => run(cmd),
-                                  ...warmOnHover(def.needsSecurity ? warmUrl(fn, host.security) : null) },
+    const cmd = commandFor(code, security);
+    const inNew = () => { close(); host.runInNewPanel(cmd); };
+    const node = el("div", { class: `rfm-row${code === host.current ? " on" : ""}`, role: "menuitem", title: cmd, "data-cmd": cmd,
+                             onclick: (e: MouseEvent) => (e.shiftKey || e.ctrlKey || e.metaKey ? inNew() : run(cmd)),
+                             ...warmOnHover(def.needsSecurity && security ? warmUrl(code, security) : null) },
       el("span", { class: "rfm-ar" }, star ? el("span", { role: "button", title: t("Abrir num novo painel", "Open in a new panel"),
-        onclick: (e: Event) => { e.stopPropagation(); close(); host.runInNewPanel(cmd); } }, arrowIcon()) : null),
-      el("span", { class: "rfm-n" }, String(k)),
-      el("span", { class: "rfm-fn" }, fn),
-      el("span", { class: "rfm-d" }, t(...def.title)));
-    rows.push({ n: k, cmd, node });
-    return [node];
-  })));
-  const label = secLabel(host.security);
-  const link = (text: string) => el("span", { class: "rfm-link", role: "button", onclick: () => run(null) }, text);
-  const root = el("div", { class: "rfm", role: "dialog", tabindex: "-1", "aria-label": t("Funções relacionadas", "Related functions") },
-    el("div", { class: "rfm-top" }, el("button", { type: "button", class: "rfm-cancel", title: t("Fechar (Esc)", "Close (Esc)"), onclick: () => close() }, t("Cancelar", "Cancel"), el("span", { class: "rfm-x", "aria-hidden": "true" }, "×"))),
-    el("div", { class: "rfm-crumbs" }, el("span", { class: "rfm-home" }, "⌂"),
-      link(t("Menu principal de funções", "Main Menu of Functions")), el("span", { class: "rfm-sep" }, "›"),
-      link(label.endsWith("Equity") ? t("Ações", "Equities") : label.split(" ").slice(-1)[0]), el("span", { class: "rfm-sep" }, "›"),
-      el("span", { class: "rfm-here" }, t(`Analisar ${label}`, `Analyze ${label}`))),
-    el("div", { class: "rfm-cols" }, ...columns));
+        onclick: (e: Event) => { e.stopPropagation(); inNew(); } }, arrowIcon()) : null),
+      el("span", { class: "rfm-n" }, `${k})`),
+      el("span", { class: "rfm-fn" }, code),
+      el("span", { class: "rfm-d" }, relTitle(code, security)));
+    rows.push({ n: k, go: () => run(cmd), node, newPanel: inNew });
+    return node;
+  };
+  const column = (items: RelItem[], security: string | null) => items.map((it) => ("head" in it
+    ? el("div", { class: "rfm-head", role: "button", title: t("Abrir o Menu de Funções nesta categoria", "Open the Function Menu on this category"),
+                  onclick: () => ask({ cat: it.cat, ...(security ? { sec: security } : {}) }) }, el("span", { class: "rfm-ht" }, t(...it.head)))
+    : row(it.fn, !!it.star, security)));
+  const label = sec ? secLabel(sec) : fn;
+  const def = registry.get(fn);
+  let columns: HTMLElement[];
+  if (small) {
+    // #35: a short list in one column
+    const list = sec ? relatedFor(sec).slice(0, 5).map((x) => x.fn) : relatedToFn(fn, 5);
+    columns = [el("div", { class: "rfm-col" }, ...list.map((code) => row(code, false, sec)))];
+  } else if (sec) columns = columnsFor(sec).map((c) => el("div", { class: "rfm-col" }, ...column(c, sec)));
+  else {
+    const last = host.last ?? null;
+    columns = functionColumns(fn, last).map((c, i) => el("div", { class: "rfm-col" }, ...column(c, null),
+      ...(i === 1 && last ? [...column([{ head: [secLabel(last), secLabel(last)], cat: "all" }], last),
+                             ...relatedFor(last).slice(0, 5).map((x) => row(x.fn, false, last))] : [])));
+  }
+  const link = (text: string, o: GalleryAsk) => el("span", { class: "rfm-link", role: "button", onclick: () => ask(o) }, text);
+  const moreGo = () => ask(sec ? { cat: "all", sec, needsSec: true } : { cat: catOf(fn) });
+  const more = el("div", { class: "rfm-more", role: "menuitem", onclick: moreGo },
+    el("span", { class: "rfm-n" }, `${n + 1})`), el("span", { class: "rfm-d" }, t("Mais funções relacionadas…", "More Related Functions…")));
+  rows.push({ n: n + 1, go: moreGo, node: more });
+  const closeTip = t("Fechar (Esc)", "Close (Esc)");
+  const root = el("div", { class: `rfm${small ? " rfm-small" : ""}`, role: "dialog", tabindex: "-1", "aria-label": t("Funções relacionadas", "Related functions") },
+    el("div", { class: "rfm-top" }, el("span", {}, t("Funções relacionadas", "Related Functions")),
+      el("button", { type: "button", class: "rfm-x", title: closeTip, "aria-label": closeTip, onclick: () => close() }, "×")),
+    el("div", { class: "rfm-body" },
+      el("div", { class: "rfm-sec" }, label, sec || !def ? null : el("span", { class: "rfm-sect" }, ` ${t(...def.title)}`)),
+      el("div", { class: "rfm-crumbs" }, link(t("Menu principal de funções", "Main Menu of Functions"), { cat: "all", ...(sec ? { sec } : {}) }), el("span", { "aria-hidden": "true" }, ">"),
+        sec ? link(t(...CLASS_NAME[assetClass(sec)]), { cat: "all", sec, needsSec: true }) : link(t(...catLabel(catOf(fn))), { cat: catOf(fn) })),
+      el("div", { class: "rfm-cols" }, ...columns),
+      more),
+    el("div", { class: "rfm-foot" }, el("button", { type: "button", class: "bb-modal-btn", title: closeTip, onclick: () => close() }, t("Fechar", "Close"))));
   /** Fit the menu to the panel: measured at its natural size, then scaled (CSS zoom) to the room below the quote
    *  lines — smaller in a small window, up to a little larger in a big one; it scrolls only below 60 %. */
   const place = () => {
+    if (small) {
+      // free-standing: centred over the panel, inside the window
+      const p = panel.getBoundingClientRect(), w = root.offsetWidth, hh = root.offsetHeight;
+      root.style.left = `${Math.round(Math.max(4, Math.min(p.left + (p.width - w) / 2, innerWidth - w - 4)))}px`;
+      root.style.top = `${Math.round(Math.max(4, Math.min(p.top + (p.height - hh) / 2, innerHeight - hh - 4)))}px`;
+      root.style.maxHeight = `${innerHeight - 8}px`;
+      return;
+    }
     const top = below ? below.offsetTop + below.offsetHeight : 0;
     root.style.top = `${top}px`;
     root.style.setProperty("--rfm-top", `${top}px`);
@@ -118,19 +159,22 @@ export function openRelated(panel: HTMLElement, below: HTMLElement | null, host:
   root.addEventListener("keydown", (e) => {
     if (e.key === "Escape") close();
     else if (e.key === "ArrowDown") mark(sel + 1);
-    else if (e.key === "ArrowUp") mark(sel - 1);
-    else if (e.key === "Enter" && sel >= 0) run(rows[sel].cmd);
+    else if (e.key === "ArrowUp") mark(sel < 0 ? rows.length - 1 : sel - 1);
+    else if (e.key === "Home") mark(0);
+    else if (e.key === "End") mark(rows.length - 1);
+    else if (e.key === "Enter" && sel >= 0) (e.shiftKey && rows[sel].newPanel ? rows[sel].newPanel! : rows[sel].go)();
     else return;
     e.preventDefault();
     e.stopPropagation();
   });
-  const away = (e: MouseEvent) => { if (!root.contains(e.target as Node)) close(); };
+  // the control that opened it ([data-rfm]: the navigation row) toggles it itself
+  const away = (e: MouseEvent) => { if (!root.contains(e.target as Node) && !(e.target as Element).closest?.("[data-rfm]")) close(); };
   function close() {
     fit.disconnect();
     root.remove();
     document.removeEventListener("mousedown", away, true);
   }
-  panel.append(root);
+  (small ? document.body : panel).append(root);
   place();
   fit.observe(panel);
   root.focus({ preventScroll: true });
@@ -139,7 +183,7 @@ export function openRelated(panel: HTMLElement, below: HTMLElement | null, host:
     pick: (k: number) => {
       const r = rows.find((x) => x.n === k);
       if (!r || !root.isConnected) return false;
-      run(r.cmd);
+      r.go();
       return true;
     },
     close,

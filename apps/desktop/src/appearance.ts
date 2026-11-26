@@ -24,16 +24,19 @@ export const WIDGET_STYLES: [WidgetStyle, L][] = [
 ];
 
 export const TAB_SHAPES: [TabShape, L][] = [
-  ["rounded", ["Arredondado (padrão)", "Rounded (Default)"]],
+  ["folder", ["Bloomberg — borda inclinada (padrão)", "Bloomberg — slanted edge (Default)"]],
+  ["rounded", ["Segue os cantos", "Follows the corners"]],
   ["cut", ["Canto cortado", "Cut corner"]],
   ["square", ["Reto", "Square"]],
   ["pill", ["Pílula", "Pill"]],
   ["underline", ["Sublinhado", "Underline"]],
 ];
 
-/** Selected-tab fills: [dark theme, light theme]; "blue" = the accent (no override). White text on every one. */
+/** Selected-tab fills: [dark theme, light theme], white text on every one; "bloomberg" = the terminal's light grey with
+ *  black text (kit.css, no override). */
 export const TAB_COLORS: { id: string; label: L; fill?: [string, string] }[] = [
-  { id: "blue", label: ["Azul (padrão)", "Blue (Default)"] },
+  { id: "bloomberg", label: ["Bloomberg — cinza-claro (padrão)", "Bloomberg — light grey (Default)"] },
+  { id: "blue", label: ["Azul", "Blue"], fill: ["var(--accent-fill)", "var(--accent-fill)"] },
   { id: "green", label: ["Verde", "Green"], fill: ["#1f8a5b", "#137a4f"] },
   { id: "teal", label: ["Turquesa", "Teal"], fill: ["#13827f", "#0d7370"] },
   { id: "purple", label: ["Roxo", "Purple"], fill: ["#7448c8", "#6a3fc0"] },
@@ -151,7 +154,7 @@ function themeCss(th: ColorTheme): string {
   }
   if (c.raised) { set("--bg-raised", c.raised); set("--hdr", c.raised); }
   if (c.border) {
-    set("--border", c.border); set("--chart-grid", c.border);
+    set("--border", c.border); set("--chart-grid", c.border); set("--chart-dots", c.border);
     set("--border-faint", mixColor(border, 55, panel));
     const strong = mixColor(border, 78, text);
     set("--border-strong", strong);
@@ -177,18 +180,18 @@ function themeCss(th: ColorTheme): string {
   }
   if (c.up) {
     set("--up", c.up, dir); set("--up-soft", mixColor(c.up, 16, "transparent"), dir); set("--chart-candle-up", c.up, dir);
-    set("--heat-up", mixColor(c.up, 72, "#000"), dir); set("--chart-volume-up", mixColor(c.up, 70, "transparent"), dir);
+    set("--heat-up", mixColor(c.up, 72, "#000"), dir);
   }
   if (c.down) {
     set("--down", c.down, dir); set("--down-soft", mixColor(c.down, 16, "transparent"), dir);
     set("--heat-down", mixColor(c.down, 76, "#000"), dir);
-    if (light) set("--chart-candle-down", c.down, dir);
+    set("--chart-candle-down", c.down, dir);
   }
   const sel = `html:root[data-theme="${th.base}"]`;
   return `${sel} { ${v.join(" ")} }\n${dir.length ? `${sel}:not([data-palette="cb"]) { ${dir.join(" ")} }` : ""}`;
 }
 
-/** The selected-tab colour as variables (both themes in one rule set; nothing for the default blue). */
+/** The selected-tab colour as variables (both themes in one rule set; nothing for the default grey). */
 function tabCss(): string {
   const c = TAB_COLORS.find((x) => x.id === settings.tabColor);
   if (!c?.fill) return "";
@@ -202,9 +205,9 @@ export function applyAppearance() {
   const r = root();
   const ws = settings.widgetStyle ?? "current";
   if (ws === "current") delete r.dataset.widgetStyle; else r.dataset.widgetStyle = ws;
-  const shape = settings.tabShape ?? "rounded";
-  if (shape === "rounded") delete r.dataset.tabShape; else r.dataset.tabShape = shape;
-  if (settings.corners === "square") r.dataset.corners = "square"; else delete r.dataset.corners;
+  const shape = settings.tabShape ?? "folder";
+  if (shape === "folder") delete r.dataset.tabShape; else r.dataset.tabShape = shape;
+  r.dataset.corners = settings.corners === "rounded" ? "rounded" : "square"; // square unless the user chose rounded
   if (settings.density === "compact" || settings.density === "comfortable") r.dataset.density = settings.density; else delete r.dataset.density;
   if (settings.proseFont === false) r.dataset.prose = "mono"; else delete r.dataset.prose;
   if (settings.tickFlash === false) r.dataset.tickFlash = "off"; else delete r.dataset.tickFlash;
@@ -251,8 +254,9 @@ window.addEventListener("storage", (e) => {
   try { next = JSON.parse(e.newValue) ?? {}; } catch { return; }
   let changed = false;
   for (const k of KEYS) {
-    if (JSON.stringify(next[k]) === JSON.stringify(settings[k])) continue;
-    (settings as unknown as Record<string, unknown>)[k] = next[k];
+    const v = next[k] ?? (k === "corners" ? "square" : undefined); // the default is not stored
+    if (JSON.stringify(v) === JSON.stringify(settings[k])) continue;
+    (settings as unknown as Record<string, unknown>)[k] = v;
     changed = true;
   }
   if (changed) applyAppearance();
@@ -285,13 +289,13 @@ const FONT_CANDIDATES = ["Cascadia Mono", "Cascadia Code", "Consolas", "Fira Cod
   "Segoe UI", "Arial", "Verdana", "Tahoma", "Calibri", "Helvetica"];
 function fontRow(row: Row): HTMLElement {
   const cur = roleFont("body");
-  const DEFAULT = "", INTER = "Inter PBB";
-  const opts: [string, string][] = [[DEFAULT, t("JetBrains Mono (padrão)", "JetBrains Mono (Default)")], [INTER, "Inter"]];
+  const DEFAULT = "", INTER = "Inter PBB", JETBRAINS = "JetBrains Mono PBB";
+  const opts: [string, string][] = [[DEFAULT, t("Inter (padrão)", "Inter (Default)")], [JETBRAINS, "JetBrains Mono"]];
   for (const f of FONT_CANDIDATES) if (fontAvailable(f)) opts.push([f, f]);
   let value = DEFAULT;
   if (cur.source === "system") {
-    value = cur.name;
-    if (!opts.some(([v]) => v === cur.name)) opts.push([cur.name, cur.name]);
+    value = cur.name === INTER ? DEFAULT : cur.name;   // Inter was a choice of its own; it is the default face now
+    if (!opts.some(([v]) => v === value)) opts.push([value, value]);
   } else if (cur.source === "file") {
     value = "\u0000file";
     opts.push([value, t(`Arquivo: ${cur.name}`, `File: ${cur.name}`)]);
@@ -301,7 +305,7 @@ function fontRow(row: Row): HTMLElement {
     void (v === DEFAULT ? resetFont("body") : useSystemFont("body", v));
   }, t("Fonte", "Font"));
   // FONTS in another window changed it: show the new choice.
-  const sync = () => { if (!s.isConnected) return removeEventListener(FONTS_CHANGED, sync); const c = roleFont("body"); s.value = c.source === "system" ? c.name : c.source === "file" ? "\u0000file" : DEFAULT; };
+  const sync = () => { if (!s.isConnected) return removeEventListener(FONTS_CHANGED, sync); const c = roleFont("body"); s.value = c.source === "system" ? (c.name === INTER ? DEFAULT : c.name) : c.source === "file" ? "\u0000file" : DEFAULT; };
   addEventListener(FONTS_CHANGED, sync);
   return row(t("Fonte", "Font"), t("A fonte de todos os widgets, tabelas e menus. Fonte por tipo de texto e arquivos de fonte: Aparência.",
                                    "The face every widget, table and menu is set in. Per kind of text and font files: Appearance."), s);
@@ -326,7 +330,7 @@ function proseRow(row: Row): HTMLElement {
   const cur = roleFont("prose");
   const opts: [string, string][] = [[DEFAULT, t("Proporcional — Inter (padrão)", "Proportional — Inter (Default)")]];
   for (const f of PROSE_CANDIDATES) if (fontAvailable(f)) opts.push([f, f]);
-  opts.push([MONO, t("Monoespaçada (igual ao resto)", "Monospaced (same as the rest)")]);
+  opts.push([MONO, t("Monoespaçada", "Monospaced")]);
   let value = DEFAULT;
   if (settings.proseFont === false) value = MONO;
   else if (cur.source === "system") {
@@ -344,8 +348,8 @@ function proseRow(row: Row): HTMLElement {
     void (v === DEFAULT ? resetFont("prose") : useSystemFont("prose", v));
   }, t("Fonte de leitura", "Reading font"));
   return row(t("Fonte de leitura", "Reading font"),
-             t("Manchetes de notícias, descrição das empresas (DESC) e respostas do ASK em fonte proporcional. Tabelas, números e códigos continuam monoespaçados.",
-               "News headlines, company descriptions (DESC) and ASK answers in a proportional face. Tables, figures and codes stay monospaced."), s);
+             t("A fonte das manchetes de notícias, da descrição das empresas (DESC) e das respostas do ASK. Tabelas e números seguem a fonte geral.",
+               "The face of news headlines, company descriptions (DESC) and ASK answers. Tables and figures follow the general font."), s);
 }
 
 /** Density row: Standard (the default look), Compact or Comfortable row height for tables and lists. */
@@ -368,7 +372,7 @@ export function appearanceRows(row: Row, repaint: () => void): HTMLElement[] {
     row(t("Cantos", "Corners"),
         t("Retos remove o arredondamento de painéis, dos cartões e painéis dentro deles, botões, campos, menus e diálogos. Pontos de status e marcadores redondos continuam redondos.",
           "Square removes the rounding of panels, the cards and panels inside them, buttons, fields, menus and dialogs. Status dots and round markers stay round."),
-        select(settings.corners ?? "rounded", [["rounded", t("Arredondados (padrão)", "Rounded (Default)")], ["square", t("Retos", "Square")]],
+        select(settings.corners === "rounded" ? "rounded" : "square", [["square", t("Retos (padrão)", "Square (Default)")], ["rounded", t("Arredondados", "Rounded")]],
                (v) => { settings.corners = v; commit(); }, t("Cantos", "Corners"))),
     fontRow(row),
     fontSizeRow(row),
@@ -381,11 +385,11 @@ export function appearanceRows(row: Row, repaint: () => void): HTMLElement[] {
     row(t("Cor da aba nos widgets", "Widget tab colour"),
         t("A aba selecionada dentro dos widgets — Market Movers, W, notícias, demonstrativos, documentos, acionistas. As abas de área de trabalho na barra superior não mudam.",
           "The selected tab inside widgets — Market Movers, Watchlist, News, Financials, Filings, Ownership. The workspace tabs in the top bar are not affected."),
-        select(settings.tabColor ?? "blue", TAB_COLORS.map((c) => [c.id, t(...c.label)]),
+        select(settings.tabColor ?? "bloomberg", TAB_COLORS.map((c) => [c.id, t(...c.label)]),
                (v) => { settings.tabColor = v; commit(); }, t("Cor da aba", "Tab colour"))),
     row(t("Forma da aba nos widgets", "Widget tab shape"),
         t("Forma dos botões dentro dos widgets, incluindo Market Movers e W.", "Button shape inside widgets, including Market Movers and Watchlist."),
-        select(settings.tabShape ?? "rounded", TAB_SHAPES.map(([v, l]) => [v, t(...l)]),
+        select(settings.tabShape ?? "folder", TAB_SHAPES.map(([v, l]) => [v, t(...l)]),
                (v) => { settings.tabShape = v; commit(); }, t("Forma da aba", "Tab shape"))),
     themeCard(repaint),
   ];

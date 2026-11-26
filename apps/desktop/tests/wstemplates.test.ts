@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { parse, register } from "../src/command.ts";
 import { ids, rects, validTree, type Tile } from "../src/tiling.ts";
-import { checkTemplate, expand, findTemplate, parseTpl, resolveSecurity, TEMPLATES, templateFns, uniqueName, type Template } from "../src/wstemplates.ts";
+import { ALL_TEMPLATES, checkTemplate, expand, findTemplate, parseTpl, resolveSecurity, TEMPLATES, templateFns, uniqueName, type Template } from "../src/wstemplates.ts";
 
 let n = 0;
 const ok = (name: string, f: () => void) => { f(); n++; console.log("ok -", name); };
@@ -36,11 +36,22 @@ ok("every function code a template uses is registered in src/functions/*.ts (by 
     for (const m of readFileSync(new URL(f, dir), "utf8").matchAll(/register\(\{\s*name:\s*"([^"]+)"/g)) known.add(m[1]!);
   }
   assert.ok(known.size > 100, `only ${known.size} registrations found: the pattern is stale`);
-  const missing = TEMPLATES.flatMap((x) => templateFns(x).filter((fn) => !known.has(fn)).map((fn) => `${x.key}:${fn}`));
+  const missing = ALL_TEMPLATES.flatMap((x) => templateFns(x).filter((fn) => !known.has(fn)).map((fn) => `${x.key}:${fn}`));
   assert.deepEqual(missing, []);
 });
 ok("a security template puts the typed security in every panel that takes one; the others carry none", () => {
   for (const x of TEMPLATES) assert.equal(x.panels.some((p) => p.sec), x.needsSecurity, x.key);
+});
+ok("the FX and commodities desks expand in panel order and open without a ticker prompt", () => {
+  const expandDesk = (key: string) => {
+    const parsed = parseTpl([key]);
+    assert.equal(parsed.kind, "apply");
+    return expand(parsed.tpl, { exists: () => true }).view.panels.map((p) => p.ctx);
+  };
+  assert.deepEqual(expandDesk("fxrates").map((ctx) => ctx.fn), ["FXIP", "FXFC", "FRD", "ALLQ", "FXFM", "SDRV"]);
+  const commodities = expandDesk("commodities");
+  assert.deepEqual(commodities.map((ctx) => ctx.fn), ["CCRV", "SEAS", "CFVL", "LINE", "COMM", "BI"]);
+  assert.equal(commodities[1]?.security, "WTI.CMD");
 });
 
 // ---------------------------------------------------------------- geometry

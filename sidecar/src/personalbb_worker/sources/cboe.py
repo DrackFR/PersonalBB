@@ -31,13 +31,14 @@ import io
 import json
 import math
 import re
+import time
 from datetime import date, timedelta
 from functools import lru_cache
 from pathlib import Path
 
 from .. import config
 from ..markethours import nyse_holidays
-from ..net import SourceError, cached_file
+from ..net import SourceError, cached_file, get_bytes
 
 SOURCE = "Cboe"
 CHAIN_URL = "https://cdn.cboe.com/api/global/delayed_quotes/options/{sym}.json"
@@ -144,6 +145,25 @@ def _parsed(path: str, fetched_at: str) -> dict:
     return parse_chain(json.loads(Path(path).read_bytes()))
 
 
+PROBE = "FXE"           # a small chain that exists: a 403 for it too means the site refuses us
+PROBE_TTL = 600
+_probe: dict = {"at": 0.0, "blocked": False}
+
+
+def _blocked(cs: str) -> bool:
+    """Whether a 403 is a refusal of every request (asked once every PROBE_TTL seconds) rather than an unknown symbol."""
+    if cs == PROBE:
+        _probe.update(at=time.time(), blocked=True)
+        return True
+    if time.time() - _probe["at"] > PROBE_TTL:
+        try:
+            get_bytes(CHAIN_URL.format(sym=PROBE), SOURCE, timeout=20)
+            _probe.update(at=time.time(), blocked=False)
+        except SourceError as e:
+            _probe.update(at=time.time(), blocked=e.status == 403)
+    return _probe["blocked"]
+
+
 def raw_chain(sym: str) -> dict:
     """Parsed chain file + provenance (cached on disk for CHAIN_TTL, parsed once per download)."""
     if config.MODE == "fixtures":
@@ -152,6 +172,9 @@ def raw_chain(sym: str) -> dict:
     try:
         path, meta = cached_file(CHAIN_URL.format(sym=cs), SOURCE, f"options_{cs}.json", CHAIN_TTL)
     except SourceError as e:
+        if e.status == 403 and _blocked(cs):
+            raise SourceError(SOURCE, "a Cboe recusou o pedido (HTTP 403 para todos os símbolos): bloqueio temporário do site, não falta de opções deste símbolo / "
+                                      "Cboe refused the request (HTTP 403 for every symbol): a temporary block by the site, not a symbol without options", 403) from None
         if e.status in (403, 404):
             raise LookupError(f"{sym}: Cboe não tem cadeia de opções para este símbolo / {sym}: Cboe has no option chain for this symbol") from None
         raise

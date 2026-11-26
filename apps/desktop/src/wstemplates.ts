@@ -1,6 +1,8 @@
-// Workspace templates by task (desk redesign, 2026-11-17): "Earnings day", "Macro morning", "Portfolio review" and
-// "Single-name deep dive". One click (or `TPL <name> [ticker]`) builds a NEW workspace — the current one is never
-// touched — whose panels share one link group, so the ticker typed in any of them reaches the others.
+// Workspace templates by task (desk redesign, 2026-11-17) + Bloomberg Desk Presets (2026-11-24):
+// Core task templates (TEMPLATES: "Earnings day", "Macro morning", "Portfolio review", "Single-name deep dive") plus
+// authentic Bloomberg desk presets (BLOOMBERG_PRESETS: "Launchpad Desk", "FX & Rates Desk", "Commodities Desk",
+// "Research & Docs"). One click (or `TPL <name> [ticker]`) builds a NEW workspace — the current one is never touched —
+// whose panels share one link group, so the ticker typed in any of them reaches the others.
 //
 // This file is pure data and logic (no DOM): the declarative templates, the ticker resolution (the command line's own
 // rules), the expansion of a template into a ViewDef (panels + snapped tile tree, which panels.ts turns into exact
@@ -25,6 +27,8 @@ export interface TplPanel {
   /** Command tails, as typed after the function ("CURVE BR": args ["BR"]). */
   args?: string[];
   sec?: boolean;
+  /** Initial security for a panel in a desk that needs no ticker prompt. */
+  defaultSecurity?: string;
   /** Overrides the template's link group (null = not linked). */
   group?: TplGroup;
 }
@@ -124,6 +128,78 @@ export const TEMPLATES: Template[] = [
     layout: row(0.4, col(0.6, 0, 1), row(0.5, col(0.5, 2, 3), col(0.5, 4, 5))),
   },
 ];
+
+/** Authentic Bloomberg desk presets (usable via `TPL <name>` — all registered function codes). */
+export const BLOOMBERG_PRESETS: Template[] = [
+  {
+    key: "launchpad", aliases: ["lpdesk", "blpdesk", "mesa"],
+    label: ["Mesa Launchpad", "Launchpad Desk"],
+    blurb: ["Monitor WLIB, First Word, Top News, chat IB, gráfico e descrição do ativo sincronizados",
+            "WLIB monitor, First Word wire, Top News, IB chat, price chart and description linked together"],
+    needsSecurity: true, group: "A",
+    panels: [
+      { fn: "WLIB" },              // 0  Bloomberg Worksheet Library / Monitor
+      { fn: "CHART", sec: true },  // 1  Price chart
+      { fn: "DESC", sec: true },   // 2  Security description
+      { fn: "FIRS" },              // 3  First Word wire
+      { fn: "TOP" },               // 4  Top News 2-column feed
+      { fn: "IB" },                // 5  Instant Bloomberg chat
+    ],
+    //  WLIB (34%) | CHART | FIRS
+    //  DESC       | TOP   | IB
+    layout: row(0.34, col(0.55, 0, 2), row(0.55, col(0.5, 1, 4), col(0.5, 3, 5))),
+  },
+  {
+    key: "fxrates", aliases: ["fx", "rates", "cambio", "juros"],
+    label: ["Mesa Câmbio e Juros", "FX & Rates Desk"],
+    blurb: ["Portal de câmbio, previsões, câmbio a termo, cotações, modelo cambial e volumes SDR",
+            "FX portal, forecasts, forwards, quotes, FX rate model and SDR volumes"],
+    needsSecurity: false, group: "A",
+    panels: [
+      { fn: "FXIP" },
+      { fn: "FXFC" },
+      { fn: "FRD" },
+      { fn: "ALLQ" },
+      { fn: "FXFM" },
+      { fn: "SDRV" },
+    ],
+    layout: row(0.38, col(0.52, 0, 1), row(0.5, col(0.5, 2, 3), col(0.5, 4, 5))),
+  },
+  {
+    key: "commodities", aliases: ["cmd", "comm", "commod"],
+    label: ["Mesa Commodities", "Commodities Desk"],
+    blurb: ["Curvas, sazonalidade, valores justos, fluxos globais, catálogo de commodities e pesquisa BI",
+            "Commodity curves, seasonality, fair values, global flows, product catalog and BI research"],
+    needsSecurity: false, group: "A",
+    panels: [
+      { fn: "CCRV", args: ["WTI"] },
+      { fn: "SEAS", defaultSecurity: "WTI.CMD" },
+      { fn: "CFVL" },
+      { fn: "LINE" },
+      { fn: "COMM" },
+      { fn: "BI" },
+    ],
+    layout: row(0.42, col(0.55, 0, 1), row(0.5, col(0.5, 2, 3), col(0.5, 4, 5))),
+  },
+  {
+    key: "research", aliases: ["docsearch", "pesquisa", "docsdesk"],
+    label: ["Pesquisa e Documentos", "Research & Docs"],
+    blurb: ["Busca de documentos DS, Visualizador DOCV, Bloomberg Intelligence, Top News, First Word e busca NSE",
+            "Document Search (DS), Document Viewer (DOCV), Bloomberg Intelligence, Top News, First Word and NSE"],
+    needsSecurity: false, group: "A",
+    panels: [
+      { fn: "DS" },    // 0  Bloomberg Document Search
+      { fn: "DOCV" },  // 1  Bloomberg Document Viewer
+      { fn: "BI" },    // 2  Bloomberg Intelligence
+      { fn: "TOP" },   // 3  Top News
+      { fn: "FIRS" },  // 4  First Word wire
+      { fn: "NSE" },   // 5  Local corpus full-text search
+    ],
+    layout: row(0.36, col(0.58, 0, 5), row(0.56, col(0.55, 1, 2), col(0.5, 3, 4))),
+  },
+];
+
+export const ALL_TEMPLATES: Template[] = [...TEMPLATES, ...BLOOMBERG_PRESETS];
 
 /** The function codes a template uses, in panel order. */
 export const templateFns = (tpl: Template) => tpl.panels.map((p) => p.fn);
@@ -225,7 +301,7 @@ export function expand(tpl: Template, opts: ExpandOpts = {}): Expansion {
   if (tree) tree = mapIds(tree, number);
   const panels: Panel[] = tpl.panels.filter((_, i) => keep[i]).map((p, i) => ({
     id: i + 1, group: p.group === undefined ? tpl.group : p.group, pinned: false,
-    ctx: { fn: p.fn, security: p.sec ? opts.security : undefined, tails: [...(p.args ?? [])] }, back: [],
+    ctx: { fn: p.fn, security: p.sec ? opts.security : p.defaultSecurity, tails: [...(p.args ?? [])] }, back: [],
   }));
   const base = (tpl.needsSecurity ? `${t(...tpl.label)} · ${opts.security}` : t(...tpl.label)).slice(0, 40);
   // the tree must name exactly the panels (panels.ts prunes strays, but a template that disagrees is a bug)
@@ -235,18 +311,18 @@ export function expand(tpl: Template, opts: ExpandOpts = {}): Expansion {
 
 // ---------------------------------------------------------------- the TPL command
 
-const fold = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+const fold = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 
 /** The template a word names: key or alias (any case, accents ignored), else the one template whose key or alias it
- *  starts ("earn" → earnings, "ports" → none: two letters or more, unique). */
+ *  starts ("earn" → earnings, "ports" → none: two letters or more, unique). Searches core TEMPLATES and BLOOMBERG_PRESETS. */
 export function findTemplate(word: string): Template | undefined {
   const w = fold(word.trim());
   if (!w) return undefined;
   const names = (tpl: Template) => [tpl.key, ...tpl.aliases, fold(tpl.label[0]), fold(tpl.label[1])].map(fold);
-  const exact = TEMPLATES.find((tpl) => names(tpl).includes(w));
+  const exact = ALL_TEMPLATES.find((tpl) => names(tpl).includes(w));
   if (exact) return exact;
   if (w.length < 2) return undefined;
-  const near = TEMPLATES.filter((tpl) => names(tpl).some((n) => n.startsWith(w)));
+  const near = ALL_TEMPLATES.filter((tpl) => names(tpl).some((n) => n.startsWith(w)));
   return near.length === 1 ? near[0] : undefined;
 }
 
@@ -270,4 +346,4 @@ export function parseTpl(args: string[]): TplCommand {
 }
 
 /** "Dia de resultados (EARNINGS), Manhã macro (MACRO)…" for the unknown-name message. */
-export const templateNames = () => TEMPLATES.map((tpl) => `${t(...tpl.label)} (${tpl.key.toUpperCase()})`).join(", ");
+export const templateNames = () => ALL_TEMPLATES.map((tpl) => `${t(...tpl.label)} (${tpl.key.toUpperCase()})`).join(", ");

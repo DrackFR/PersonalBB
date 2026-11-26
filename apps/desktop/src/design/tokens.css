@@ -1,175 +1,206 @@
-/* PersonalBB design tokens (UI rewrite, 2026-11-11). Two themes: "dark" (default) and "light", chosen by
-   <html data-theme>. Every colour in the app comes from here: component CSS, inline styles and canvas code read these
-   tokens (TS: design/theme.ts cssVar()/isLight()/onThemeChange()) and never test the theme name or hard-code a hex.
+/* PersonalBB design tokens (Bloomberg Terminal look, 2026-11-24). Two themes: "dark" (default, the terminal) and "light",
+   chosen by <html data-theme>. Every colour in the app comes from here: component CSS, inline styles and canvas code read
+   these tokens (TS: design/theme.ts cssVar()/isLight()/onThemeChange()) and never test the theme name or hard-code a hex.
    docs/ui-design-system.md explains what each token is for and lists the component classes built on them.
 
-   The old token names (--label, --bb-amber, --c-btn, --dk-* …) are gone: nothing may use them. */
+   --chart-* tokens are plain #hex / rgba() only: lightweight-charts cannot parse color-mix(). */
 
 :root, :root[data-theme="dark"] {
   color-scheme: dark;
   /* surfaces */
-  --bg-base: #0c0c0c;        /* window chrome, splash, dialogs' backdrop */
-  --bg-desk: #2b2b2b;        /* the grey desk behind the free-floating panels (user reference 21) */
-  --bg-topbar: #161616;      /* command row under the workspace tabs */
-  --tabstrip: #1d1d1d;       /* workspace tab strip: a dark bar just under the desk's grey … */
-  --tabstrip-text: #a8a8a8;
-  --tabstrip-tab: #2b2b2b;   /* … an inactive tab on it (the desk's colour) … */
-  --tabstrip-on: #161616;    /* … and the active tab, flush with the command row below */
-  --tabstrip-on-text: #ededed;
-  --shortcut: var(--accent-fill);  /* filled favourite-function buttons in the command row (blue: green means "up") */
+  --bg-base: #000000;        /* window, splash, dialogs' backdrop */
+  --bg-panel: #000000;       /* panel body */
+  --bg-sunken: #000000;      /* wells: chart area, code, inset boxes */
+  --bg-desk: #232d3b;        /* the steel-blue Launchpad desk behind the panels */
+  --bg-topbar: #141414;      /* navigation row under the tab strip */
+  --bg-raised: #1c1c1c;      /* menus, popovers, cards */
+  --bg-hover: #252525;
+  --bg-active: #2e2e2e;      /* pressed, open menu button, selected nav item */
+  --hdr: #2b2b2b;            /* table header row, section strip, panel title bar */
+  --hdr-text: #d0d0d0;
+  --tabstrip: #3d3d3d;       /* charcoal tab strip of the window (row 1) … */
+  --tabstrip-text: #e0e0e0;
+  --tabstrip-tab: #2c2c2c;   /* … an inactive tab on it, and its hover blocks … */
+  --tabstrip-on: #141414;    /* … and the active tab, flush with the navigation row below (= --bg-topbar) */
+  --tabstrip-on-text: #f5f5f5;
+  --overlay: rgba(0, 0, 0, .6);
+  /* the terminal's own colours */
+  --bb-amber: #f29100; --bb-on-amber: #000000; --bb-amber-text: #f59c24;
+  --bb-redbar: #870e1e; --bb-redbar-hi: #9a1722; --bb-redbar-border: #532026; --bb-on-redbar: #ffffff;
+  --bb-blue: #0b57b5; --bb-blue-hi: #2b78e4; --bb-on-blue: #ffffff;
+  --bb-cyan: #5cc8ff; --bb-yellow: #f5cc00; --bb-on-yellow: #000000; --bb-lime: #e0e868;
+  --bb-chrome: #c4c4c4; --bb-modal-bar: #c8c8c8; --bb-modal-text: #111111;
+  --bb-cmd-bg: #000000; --bb-cmd-border: #1e3a5f; --bb-cmd-focus: #3b78e7; --bb-cmd-cursor: #2b64d8;
+  /* lines */
+  --border: #2e2e2e;
+  --border-strong: #555555;
+  --border-faint: #1a1a1a;
+  /* text */
+  --text-primary: #efefef;
+  --text-secondary: #c8c8c8;
+  --text-muted: #8f8f8f;
+  --text-faint: #5c5c5c;     /* placeholders, disabled, zero values */
+  /* meaning */
+  --up: #29c75a;
+  --down: #f03e3e;
+  --up-soft: rgba(41, 199, 90, 0.16);
+  --down-soft: rgba(240, 62, 62, 0.16);
+  --heat-up: #23883a;        /* filled cells (white text) */
+  --heat-down: #b8222a;
+  --on-heat: #ffffff;
+  --warn: #f59c24;
+  --warn-soft: rgba(245, 156, 36, 0.16);
+  --info: #5cc8ff;
+  --mnemonic: #f59c24;       /* function codes (DES, FA, GIP) in search, menus, links */
+  --fixture: #a78bfa;        /* demo-data badge */
+  --logo-plate: #f4f4f4;     /* light tile behind a company logo */
+  /* accent (cobalt): selection, links, focus, primary action */
+  --accent: #3b82f6;
+  --accent-fill: #0b57b5;
+  --accent-fill-hover: #2b78e4;
+  --on-accent: #ffffff;
+  --accent-soft: rgba(59, 130, 246, 0.16);
+  --focus: #3b78e7;
+  /* controls */
+  --btn: #3a3a3a;
+  --btn-hover: #4b4b4b;
+  --btn-text: #f0f0f0;
+  --seg: #404040;
+  --seg-text: #e2e2e2;
+  --switch-off: #444444;
+  --field-bg: #f29100;       /* editable fields are solid amber with black text */
+  --field-text: #000000;
+  --field-border: #7a4900;
+  --field-ph: #4a2a00;
+  --field-cap: #2b2b2b;      /* the dark arrow box at the right end of a select */
+  --field-cap-text: #d0d0d0;
+  --btn-hi: rgba(255, 255, 255, .14);  /* bevel of the grey buttons: light top-left, dark bottom-right */
+  --btn-lo: rgba(0, 0, 0, .55);
+  --check-bg: #2c2c2c;
+  --check-border: #6e6e6e;
+  --shortcut: var(--accent-fill);
   --shortcut-hover: var(--accent-fill-hover);
   --on-shortcut: #ffffff;
-  --bg-panel: #121212;       /* panel body */
-  --bg-raised: #1a1a1a;      /* cards, menus, popovers, inputs on hover */
-  --bg-sunken: #0e0e0e;      /* wells: chart area, code, inset boxes */
-  --bg-hover: #1e1e1e;       /* row / item hover */
-  --bg-active: #262626;      /* pressed, open menu button, selected nav item */
-  --hdr: #1a1a1a;            /* table header row, section strip */
-  --overlay: rgba(0, 0, 0, .6);
-  /* lines */
-  --border: #262626;         /* default 1 px line: panels, cards, table rules */
-  --border-strong: #3a3a3a;  /* inputs, outlined buttons, focusable edges */
-  --border-faint: #1c1c1c;   /* row separators inside tables */
-  /* text */
-  --text-primary: #e8e8e8;
-  --text-secondary: #b0b0b0;
-  --text-muted: #878787;     /* labels, column headers, captions (5.3:1 on --bg-panel, 4.6:1 on --bg-hover) */
-  --text-faint: #565656;     /* placeholders, disabled, zero values */
-  --hdr-text: #8a8a8a;
-  /* accent (blue): selection, links, focus, primary action */
-  --accent: #5b9bff;         /* accent text and icons, links */
-  --accent-fill: #2a66c8;    /* selected tab / segment, primary button */
-  --accent-fill-hover: #3273dc;
-  --on-accent: #ffffff;
-  --accent-soft: rgba(91, 155, 255, .14);  /* selected row, drop target, soft highlight */
-  --focus: #5b9bff;
-  /* meaning */
-  --up: #3fb27f;
-  --down: #ef5257;
-  --up-soft: rgba(63, 178, 127, .16);
-  --down-soft: rgba(239, 82, 87, .16);
-  --heat-up: #2c7a55;        /* filled cells (white text) */
-  --heat-down: #b8383b;
-  --on-heat: #ffffff;
-  --warn: #d9a441;
-  --warn-soft: rgba(217, 164, 65, .15);
-  --info: #5b9bff;
-  --mnemonic: #cbbd93;       /* function codes (DES, FA, GIP) in search, menus, links */
-  --fixture: #a78bfa;        /* demo-data badge */
-  --logo-plate: #f4f4f4;     /* light tile behind a company logo, so dark logos stay visible */
-  /* controls */
-  --btn: #1f1f1f;            /* neutral button fill */
-  --btn-hover: #2a2a2a;
-  --btn-text: #dcdcdc;
-  --field-bg: #0f0f0f;       /* inputs */
-  --field-text: #e8e8e8;
-  --field-border: #3a3a3a;
-  --field-ph: #5e5e5e;
-  --seg: #242424;            /* unselected segment of a segmented control */
-  --seg-text: #b8b8b8;
-  --switch-off: #3a3a3a;
   /* charts (read when a chart is created; repaint on theme change) */
-  --chart-bg: #1b1b1b;
-  --chart-grid: #2c2c2c;
-  --chart-axis: #8a8a8a;
-  --chart-line: #e8e8e8;
-  --chart-candle-up: #3fb27f;
-  --chart-candle-down: #f2f2f2;       /* reference: down candles drawn light on dark */
-  --chart-volume: #3a3a3a;
-  --chart-volume-up: rgba(63, 178, 127, .75);
-  --chart-volume-down: rgba(200, 200, 200, .55);
-  --chart-accent: #5b9bff;
+  --chart-bg: #000000;
+  --chart-grid: #1e242d;
+  --chart-dots: #565d68;        /* dotted grid of the price chart (charts.ts) */
+  --chart-axis: #b8bec8;
+  --chart-line: #e4eef8;
+  --chart-area-top: rgba(8, 60, 114, 0.5);      /* one flat navy (#041e39 on black) */
+  --chart-area-bottom: rgba(8, 60, 114, 0.5);
+  --chart-candle-up: #29c75a;
+  --chart-candle-down: #f03e3e;
+  --chart-volume: #5d7ea6;
+  --chart-volume-up: rgba(93, 126, 166, 0.85);
+  --chart-volume-down: rgba(93, 126, 166, 0.55);
+  --chart-accent: #f29100;
   --chart-ma50: #b0b0b0;
   --chart-seas-past: #d0d0d0, #a0a0a0, #787878, #5a5a5a, #454545;
-  --series-1: #5b9bff; --series-2: #f2a444; --series-3: #3fb27f; --series-4: #c58af9;
-  --series-5: #ef5257; --series-6: #4fd1c5; --series-7: #e8d174; --series-8: #f28fb5;
-  /* link groups A–F (identifiers, same in both themes apart from contrast) */
-  --g-a: #f2a444; --g-b: #3fb27f; --g-c: #5b9bff; --g-d: #c58af9; --g-e: #e8d174; --g-f: #4fd1c5;
+  --series-1: #e4eef8; --series-2: #e6c229; --series-3: #00d23c; --series-4: #3b82f6;
+  --series-5: #f03e3e; --series-6: #5cc8ff; --series-7: #c58af9; --series-8: #f29100;
+  /* link groups A–F */
+  --g-a: #f29100; --g-b: #29c75a; --g-c: #3b82f6; --g-d: #c58af9; --g-e: #e6c229; --g-f: #5cc8ff;
   /* elevation */
-  --shadow-pop: 0 10px 30px rgba(0, 0, 0, .55), 0 0 0 1px rgba(255, 255, 255, .04);
-  --shadow-window: 0 8px 24px rgba(0, 0, 0, .5);
+  --shadow-pop: 0 8px 22px rgba(0, 0, 0, .65), 0 0 0 1px rgba(255, 255, 255, .05);
+  --shadow-window: 0 4px 14px rgba(0, 0, 0, .55);
   /* scrollbars */
-  --sb-track: transparent; --sb-thumb: #333333; --sb-thumb-hover: #4a4a4a;
-  /* ASK's mascot (functions/aimascot.ts): always a white penguin; the line is his outline (none needed on dark) */
+  --sb-track: #141414; --sb-thumb: #4a4a4a; --sb-thumb-hover: #666666;
+  /* ASK mascot (functions/aimascot.ts): always a white penguin; the line is his outline (none needed on dark) */
   --mascot-body: #ffffff; --mascot-shade: #d6d6d3; --mascot-beak: #f2a444; --mascot-eye: #121212;
   --mascot-line: transparent;
 }
 
 :root[data-theme="light"] {
   color-scheme: light;
-  --bg-base: #ececea;
-  --bg-desk: #cfcfcb;
-  --bg-topbar: #f6f6f5;
-  --tabstrip: #b9b9b5;
-  --tabstrip-text: #1a1a19;
-  --tabstrip-tab: #a3a39f;
-  --tabstrip-on: #ffffff;
-  --tabstrip-on-text: #1a1a19;
-  --shortcut: var(--accent-fill);
-  --shortcut-hover: var(--accent-fill-hover);
-  --on-shortcut: #ffffff;
+  --bg-base: #e9e9e6;
   --bg-panel: #ffffff;
-  --bg-raised: #f6f6f5;
   --bg-sunken: #f3f3f1;
-  --bg-hover: #f0f0ee;
-  --bg-active: #e6e6e3;
-  --hdr: #f4f4f2;
+  --bg-desk: #b9c4d2;
+  --bg-topbar: #f4f4f1;
+  --bg-raised: #f4f4f1;
+  --bg-hover: #ebebe7;
+  --bg-active: #dcdcd7;
+  --hdr: #dededa;
+  --hdr-text: #3a3a38;
+  --tabstrip: #dcdcd7;
+  --tabstrip-text: #141413;
+  --tabstrip-tab: #c8c8c2;
+  --tabstrip-on: #f4f4f1;
+  --tabstrip-on-text: #141413;
   --overlay: rgba(20, 20, 20, .35);
-  --border: #dededa;
-  --border-strong: #c2c2bd;
-  --border-faint: #ececea;
-  --text-primary: #1a1a19;
-  --text-secondary: #474745;
-  --text-muted: #6f6f6b;     /* 4.9:1 on white */
-  --text-faint: #a3a39e;
-  --hdr-text: #6f6f6b;
+  --bb-amber: #ffb547; --bb-on-amber: #000000; --bb-amber-text: #8a4b00;
+  --bb-redbar: #8b121c; --bb-redbar-hi: #9a1722; --bb-redbar-border: #5e0b13; --bb-on-redbar: #ffffff;
+  --bb-blue: #1c5ccc; --bb-blue-hi: #164fb3; --bb-on-blue: #ffffff;
+  --bb-cyan: #0a6a9c; --bb-yellow: #f5cc00; --bb-on-yellow: #000000; --bb-lime: #5d6400;
+  --bb-chrome: #a9a9a4; --bb-modal-bar: #c8c8c4; --bb-modal-text: #111111;
+  --bb-cmd-bg: #ffffff; --bb-cmd-border: #7f9cc9; --bb-cmd-focus: #1c5ccc; --bb-cmd-cursor: #1c5ccc;
+  --border: #cfcfca;
+  --border-strong: #9c9c96;
+  --border-faint: #e4e4e0;
+  --text-primary: #141413;
+  --text-secondary: #3b3b39;
+  --text-muted: #62625e;     /* 6:1 on white */
+  --text-faint: #83837d;
+  --up: #0a7a3c;
+  --down: #c21f26;
+  --up-soft: rgba(10, 122, 60, 0.13);
+  --down-soft: rgba(194, 31, 38, 0.12);
+  --heat-up: #23883a;
+  --heat-down: #c0323a;
+  --on-heat: #ffffff;
+  --warn: #8f5600;
+  --warn-soft: rgba(143, 86, 0, 0.13);
+  --info: #0a6a9c;
+  --mnemonic: #8a4b00;
+  --fixture: #6d4fd0;
+  --logo-plate: #ffffff;
   --accent: #1c5ccc;
   --accent-fill: #1c5ccc;
   --accent-fill-hover: #164fb3;
   --on-accent: #ffffff;
-  --accent-soft: rgba(28, 92, 204, .10);
+  --accent-soft: rgba(28, 92, 204, 0.11);
   --focus: #1c5ccc;
-  --up: #0a8050;
-  --down: #cc2b30;
-  --up-soft: rgba(10, 128, 80, .12);
-  --down-soft: rgba(204, 43, 48, .11);
-  --heat-up: #23915f;
-  --heat-down: #cf4447;
-  --on-heat: #ffffff;
-  --warn: #9a6200;
-  --warn-soft: rgba(154, 98, 0, .12);
-  --info: #1c5ccc;
-  --mnemonic: #7a5f14;
-  --fixture: #6d4fd0;
-  --logo-plate: #ffffff;
-  --btn: #ffffff;
-  --btn-hover: #f0f0ee;
-  --btn-text: #2a2a29;
-  --field-bg: #ffffff;
-  --field-text: #1a1a19;
-  --field-border: #c2c2bd;
-  --field-ph: #a3a39e;
-  --seg: #e9e9e6;
-  --seg-text: #474745;
-  --switch-off: #c2c2bd;
+  --btn: #e2e2de;
+  --btn-hover: #d2d2cd;
+  --btn-text: #1a1a19;
+  --seg: #d9d9d4;
+  --seg-text: #2e2e2c;
+  --switch-off: #a9a9a4;
+  --field-bg: #ffc56b;
+  --field-text: #000000;
+  --field-border: #a86a10;
+  --field-ph: #6b4204;
+  --field-cap: #d4d4cf;
+  --field-cap-text: #2e2e2c;
+  --btn-hi: rgba(255, 255, 255, .85);
+  --btn-lo: rgba(0, 0, 0, .22);
+  --check-bg: #ffffff;
+  --check-border: #7c7c77;
+  --shortcut: var(--accent-fill);
+  --shortcut-hover: var(--accent-fill-hover);
+  --on-shortcut: #ffffff;
   --chart-bg: #ffffff;
-  --chart-grid: #e6e6e3;
-  --chart-axis: #6f6f6b;
-  --chart-line: #1a1a19;
-  --chart-candle-up: #0a8050;
-  --chart-candle-down: #cc2b30;
-  --chart-volume: #d3d3cf;
-  --chart-volume-up: rgba(10, 128, 80, .55);
-  --chart-volume-down: rgba(204, 43, 48, .5);
-  --chart-accent: #1c5ccc;
-  --chart-ma50: #6f6f6b;
+  --chart-grid: #e2e4e8;
+  --chart-dots: #a4abb6;
+  --chart-axis: #55585e;
+  --chart-line: #16304f;
+  --chart-area-top: rgba(28, 92, 204, 0.36);
+  --chart-area-bottom: rgba(28, 92, 204, 0.05);
+  --chart-candle-up: #0a7a3c;
+  --chart-candle-down: #c21f26;
+  --chart-volume: #7d98bd;
+  --chart-volume-up: rgba(84, 118, 163, 0.75);
+  --chart-volume-down: rgba(84, 118, 163, 0.45);
+  --chart-accent: #b86a00;
+  --chart-ma50: #62625e;
   --chart-seas-past: #474745, #6f6f6b, #93938e, #b3b3ae, #cdcdc8;
-  --series-1: #1c5ccc; --series-2: #c76a00; --series-3: #0a8050; --series-4: #8a46c9;
-  --series-5: #cc2b30; --series-6: #0f8f86; --series-7: #8f7a00; --series-8: #c2437a;
-  --g-a: #c76a00; --g-b: #0a8050; --g-c: #1c5ccc; --g-d: #8a46c9; --g-e: #8f7a00; --g-f: #0f8f86;
-  --shadow-pop: 0 10px 28px rgba(20, 20, 20, .16), 0 0 0 1px rgba(20, 20, 20, .05);
-  --shadow-window: 0 6px 20px rgba(20, 20, 20, .14);
-  --sb-track: transparent; --sb-thumb: #c9c9c4; --sb-thumb-hover: #a9a9a4;
+  --series-1: #16304f; --series-2: #8f7a00; --series-3: #0a7a3c; --series-4: #1c5ccc;
+  --series-5: #c21f26; --series-6: #0a6a9c; --series-7: #8a46c9; --series-8: #b86a00;
+  --g-a: #b86a00; --g-b: #0a7a3c; --g-c: #1c5ccc; --g-d: #8a46c9; --g-e: #8f7a00; --g-f: #0a6a9c;
+  --shadow-pop: 0 8px 22px rgba(20, 20, 20, .2), 0 0 0 1px rgba(20, 20, 20, .06);
+  --shadow-window: 0 4px 14px rgba(20, 20, 20, .18);
+  --sb-track: #e4e4e0; --sb-thumb: #b4b4af; --sb-thumb-hover: #94948f;
   --mascot-body: #ffffff; --mascot-shade: #e2e2de; --mascot-beak: #e8962e; --mascot-eye: #1a1a19;
   --mascot-line: #3a3a38;
 }
@@ -181,48 +212,55 @@ html:root[data-theme="light"][data-palette="cb"] { --up: #1458b8; --down: #b3540
 
 /* ---- geometry and type (same in both themes) ------------------------------------------------------------------ */
 :root {
-  --r-xs: 2px;   /* heat cells, badges */
-  --r-sm: 4px;   /* buttons, inputs, tabs, menu items */
-  --r-md: 6px;   /* panels, menus, popovers */
-  --r-lg: 10px;  /* cards (KPI tiles, provider rows), dialogs */
-  --r-on: 1;     /* 0 = square corners (Settings → Corners): the four radii above become 0 in appearance.css and every
-                    literal radius is written calc(Npx * var(--r-on, 1)); 50% / 999px shapes are round on purpose */
+  /* square corners everywhere (Settings → Corners: "rounded" restores the radii and --r-on, appearance.css) */
+  --r-xs: 0px;   /* heat cells, badges */
+  --r-sm: 0px;   /* buttons, inputs, tabs, menu items */
+  --r-md: 0px;   /* panels, menus, popovers */
+  --r-lg: 0px;   /* cards, dialogs */
+  --r-on: 0;     /* every literal radius is written calc(Npx * var(--r-on, 1)); 50% / 999px shapes are round on purpose */
   --fs-scale: 1;       /* Settings → Geral → Font size (appearance.ts sets it on <html>); scales the type and the heights below */
-  --h-ctl: calc(24px * var(--fs-scale));       /* buttons, inputs, selects, segments in toolbars */
-  --h-ctl-lg: calc(30px * var(--fs-scale));    /* forms in dialogs / settings */
-  --row-h: 22px;       /* table / list row before the font scale; Settings → Density: html[data-density] below */
+  --h-ctl: calc(21px * var(--fs-scale));       /* buttons, inputs, selects, segments in toolbars */
+  --h-ctl-lg: calc(26px * var(--fs-scale));    /* forms in dialogs / settings */
+  --row-h: 20px;       /* table / list row before the font scale; Settings → Density: html[data-density] below */
   --h-row: calc(var(--row-h) * var(--fs-scale));  /* table row (kit table.grid th/td, .kvt and the list rows that read it) */
-  --h-title: 30px;     /* panel title bar */
-  --h-topbar: 28px;    /* command row; the workspace tab strip above it is 22 px */
-  --gap-desk: 4px;     /* between panels */
-  --pad: 10px;         /* panel content padding */
-  --fs-xs: calc(10.5px * var(--fs-scale));     /* uppercase captions, column headers */
-  --fs-sm: calc(11.5px * var(--fs-scale));
-  --fs: calc(12.5px * var(--fs-scale));        /* body */
-  --fs-md: calc(14px * var(--fs-scale));       /* panel-level headings, hero labels */
-  --fs-lg: calc(18px * var(--fs-scale));
-  --fs-xl: calc(24px * var(--fs-scale));       /* KPI figures */
-  --ls-caps: .06em;    /* letter-spacing of uppercase captions */
-  /* Fonts per text role (FONTS screen): fonts.ts sets each --font-<role> to `"Family",` or leaves it blank. The design
-     is monospaced throughout (bundled JetBrains Mono); a user choice goes in front of it. */
+  --h-title: 24px;     /* panel title bar */
+  --h-topbar: 26px;    /* navigation row; the command line below it and the tab strip above it have their own heights */
+  --gap-desk: 3px;     /* between panels */
+  --pad: 6px;          /* panel content padding */
+  --fs-xs: calc(10px * var(--fs-scale));
+  --fs-sm: calc(11px * var(--fs-scale));
+  --fs: calc(12px * var(--fs-scale));          /* body */
+  --fs-md: calc(13px * var(--fs-scale));       /* panel-level headings, hero labels */
+  --fs-lg: calc(16px * var(--fs-scale));
+  --fs-xl: calc(21px * var(--fs-scale));       /* KPI figures */
+  --ls-caps: .04em;    /* letter-spacing of uppercase captions */
+  /* Fonts per text role (FONTS screen): fonts.ts sets each --font-<role> to `"Family",` or leaves it blank. */
   --font-body: ; --font-head: ; --font-num: ; --font-cmd: ; --font-fixed: ; --font-mono: ; --font-prose-user: ;
-  --sans: var(--font-body) "JetBrains Mono PBB", "JetBrains Mono", "Cascadia Mono", Consolas, ui-monospace, monospace;
+  --sans: var(--font-body) "Inter PBB", "Segoe UI", Arial, Helvetica, sans-serif;
   --mono: var(--sans);
   --fixed: var(--font-fixed) "JetBrains Mono PBB", "JetBrains Mono", "Cascadia Mono", Consolas, ui-monospace, monospace;
   --stack-head: var(--font-head) var(--sans);
   --stack-num: var(--font-num) var(--sans);
   --stack-cmd: var(--font-cmd) var(--sans);
   /* Prose: the reading surfaces (news headlines, DESC business summary, ASK answers; utility class .prose, rules in
-     appearance.css) are set in a proportional face: the user's prose font, then the bundled Inter, then the system UI
-     stack. Settings → Appearance → Reading font can put them back in the monospaced default text (html[data-prose="mono"]). */
+     appearance.css): the user's prose font, then the bundled Inter, then the system UI stack. Settings → Appearance →
+     Reading font can put them in the fixed face (html[data-prose="mono"]). */
   --font-prose: var(--font-prose-user) "Inter PBB", "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
   /* Cell flash when a price ticks (ui.ts flashTick; the kit's td.flash-up/down): up/down tokens mixed into transparent. */
   --tick-ms: 900ms;
   --tick-mix: 42%;
 }
 
-/* Density (Settings → Appearance): only the row height of tables and lists changes. Standard = 22 px (no attribute). */
+/* Density (Settings → Appearance): only the row height of tables and lists changes. Standard = 20 px (no attribute). */
 :root[data-density="compact"] { --row-h: 18px; }
 :root[data-density="comfortable"] { --row-h: 28px; }
-/* Reading font off (Settings → Appearance): the prose surfaces fall back to the monospaced default text. */
-:root[data-prose="mono"] { --font-prose: var(--sans); }
+/* Reading font off (Settings → Appearance): the prose surfaces are set in the fixed (monospaced) face. */
+:root[data-prose="mono"] { --font-prose: var(--fixed); }
+
+/* Sheets (W, PERP): the terminal's charcoal chrome, header and group bands, grid lines, filled cells and in-cell bars. */
+:root { --w-chrome: #201e20; --w-tab: #2f2d2f; --w-hdr: #2f2d2f; --w-hdr-text: #b9b7b9; --w-grp: #383639; --w-line: #232123; --w-btn: linear-gradient(#5a585a, #464446); --w-btn-text: #ececec;
+  --w-btn-hover: linear-gradient(#6a686a, #545254); --w-up: #3aa750; --w-up-hi: #54ef6e; --w-dn: #be1430; --w-dn-hi: #ff2044; --w-on: #04170a; --w-bar-up: #108a3a; --w-bar-dn: #a6112f; --w-axis: #4a484a; }
+html[data-theme="light"] { --w-chrome: #e6e6e3; --w-tab: #ffffff; --w-hdr: #dcdcd8; --w-hdr-text: #3c3c3a; --w-grp: #cfcfcb; --w-line: #e2e2de; --w-btn: linear-gradient(#fbfbfa, #e4e4e1); --w-btn-text: #1a1a19;
+  --w-btn-hover: linear-gradient(#ffffff, #f0f0ee); --w-up: #58c270; --w-up-hi: #2fe05a; --w-dn: #f0667a; --w-dn-hi: #ff3d5c; --w-bar-up: #7fd394; --w-bar-dn: #f29aa6; --w-axis: #bdbdb8; }
+/* the colour-blind palette's directions */
+html:root[data-palette="cb"] { --w-up: #3c86e0; --w-up-hi: #6db4ff; --w-dn: #d06a10; --w-dn-hi: #ff9330; --w-bar-up: #1d5bb5; --w-bar-dn: #a84f00; }

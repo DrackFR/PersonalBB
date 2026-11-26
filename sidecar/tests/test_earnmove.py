@@ -10,7 +10,7 @@ import unittest
 from datetime import date
 from unittest import mock
 
-from personalbb_worker import config, earnmove, events, options
+from personalbb_worker import config, earnmove, events, fixtures, options
 
 #           Thu 05      Fri 06      Mon 09      Tue 10      Wed 11
 DATES = ["2026-11-05", "2026-11-06", "2026-11-09", "2026-11-10", "2026-11-11"]
@@ -153,6 +153,9 @@ class RouteTest(unittest.TestCase):
     """ERN mocked, DEMO3 fixture chain, hand-built bars."""
 
     def setUp(self):
+        # Keep the November expiry between the option quotes and the fixed earnings date.
+        clock = self.enterContext(mock.patch.object(fixtures, "date", wraps=date))
+        clock.today.return_value = date(2026, 11, 13)
         fx = options.fixture_market()
         self.today = date.fromisoformat(fx["date"])
         self.exps = fx["expirations"]

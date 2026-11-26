@@ -1,11 +1,13 @@
 // GLCO (commodities monitor), WIRP (policy-rate path implied by DI1 / fed funds futures), SWAP (swap and par
 // rates) and CENB (Copom / FOMC resource hub).
 import { api } from "../api";
-import { register } from "../command";
+import { register, yahooEsc } from "../command";
 import { flagged } from "../design/marks";
 import { big, date, num, pct, signClass, t } from "../format";
+import { openMenu } from "../menus";
 import type { ExportData, View } from "../types";
 import { el, emptyState, fill, loading, showError, sourceBadge, sparkline, table, tableExport, type Col } from "../ui";
+import { rootCommands } from "./commcmds";
 import { canView, openDoc } from "./docview";
 import "./macro.css";
 import { seg, svgBox, swatch, tbGap } from "./macrokit";
@@ -36,8 +38,19 @@ const GLCO_TAILS: Record<string, string> = {
   ENERGIA: "energy", ENERGY: "energy", METAIS: "metals", METALS: "metals", GRAOS: "grains", GRAINS: "grains", SOFTS: "softs",
   PECUARIA: "livestock", LIVESTOCK: "livestock", B3: "b3", EIA: "eia",
 };
-/** Continuous futures that also exist as chartable series (worker macroseries: 10 years of history). */
+/** Continuous futures that also exist as chartable series (worker macroseries: 10 years of history); the rest chart from Yahoo. */
 const GLCO_CHART: Record<string, string> = { "BZ=F": "BRENT.CMD", "CL=F": "WTI.CMD", "GC=F": "GOLD.CMD" };
+const glcoSec = (r: { symbol: string; root?: string }) => (r.root ? null : GLCO_CHART[r.symbol] ?? yahooEsc(r.symbol));
+const glcoGo = (v: View, r: { symbol: string; root?: string }) => v.run(r.root ? `FUT ${r.root}` : `${glcoSec(r)} GP`);
+/** Right click on a row: the functions of the commodity. */
+function glcoMenu(v: View, e: MouseEvent, r: { symbol: string; root?: string }) {
+  const tr = (e.target as HTMLElement).closest("tr");
+  if (!tr) return;
+  e.preventDefault();
+  e.stopPropagation();
+  const root = r.root ?? r.symbol.replace(/=F$/, "");
+  openMenu(tr as HTMLElement, rootCommands(v, { root, sec: glcoSec(r), b3: !!r.root, family: root !== "LBR" }), { plain: true, cls: "fa-menu" });
+}
 const GLCO_CHIPS: [string, string, string][] = [["energy", "Energia", "Energy"], ["metals", "Metais", "Metals"], ["grains", "Grãos", "Grains"],
   ["softs", "Softs", "Softs"], ["livestock", "Pecuária", "Livestock"], ["b3", "B3", "B3"], ["eia", "Estoques EIA", "EIA stocks"]];
 
@@ -48,29 +61,29 @@ register({
   tails: Object.keys(GLCO_TAILS),
   usage: "GLCO [ENERGIA|METAIS|GRAOS|SOFTS|PECUARIA|B3|EIA]",
   help: [
-    "Futuros de commodities: energia (WTI, Brent, gás natural, gasolina RBOB, diesel/heating oil), metais (ouro, prata, platina, paládio, cobre, alumínio), grãos e oleaginosas (milho, soja, farelo, óleo, trigo), softs (café, açúcar, cacau, algodão, suco de laranja) e pecuária (boi, bezerro, suíno) — último, variação, %1D, %1M, %YTD, %1A, minigráfico de 60 pregões, vencimento e unidade de cotação. Fonte brapi (contratos contínuos estilo Yahoo, com atraso de minutos; exige o token pago). O vencimento só aparece quando a brapi o informa no nome; retornos e minigráfico usam a série contínua, sem ajuste nas rolagens. B3: boi gordo, milho, soja, café arábica e conilon, etanol — contrato mais próximo negociado no último pregão, ajuste de fim do dia (brapi Pro), variação contra o pregão anterior e retornos do próprio contrato (clique = FUT). Estoques semanais de petróleo e derivados da EIA (WPSR, sem chave; quartas 10h30 ET). Atualiza a cada 60 s.",
-    "Commodity futures: energy (WTI, Brent, natural gas, RBOB gasoline, heating oil), metals (gold, silver, platinum, palladium, copper, aluminum), grains and oilseeds (corn, soybeans, meal, oil, wheat), softs (coffee, sugar, cocoa, cotton, orange juice) and livestock (live and feeder cattle, lean hogs) — last, change, %1D, %1M, %YTD, %1Y, a 60-session sparkline, contract month and quote unit. Source brapi (Yahoo-style continuous contracts, minutes delayed; needs the paid token). The contract month is shown only when brapi states it in the name; returns and sparkline use the continuous series, not back-adjusted at rolls. B3: live cattle, corn, soybeans, arabica and conilon coffee, ethanol — nearest contract traded in the last session, end-of-day settlement (brapi Pro), change vs the previous session and returns of that contract itself (click = FUT). EIA weekly crude and product stocks (WPSR, no key; Wednesdays 10:30 ET). Refreshes every 60 s.",
+    "Futuros de commodities: energia (WTI, Brent, gás natural, gasolina RBOB, diesel/heating oil), metais (ouro, prata, platina, paládio, cobre, alumínio), grãos e oleaginosas (milho, soja, farelo, óleo, trigo), softs (café, açúcar, cacau, algodão, suco de laranja) e pecuária (boi, bezerro, suíno) — último, variação, %1D, %1M, %YTD, %1A, minigráfico de 60 pregões, vencimento e unidade de cotação. Fonte brapi (token pago) ou, sem token, o Yahoo (não oficial): contratos contínuos, com atraso de minutos. O vencimento só aparece quando a fonte o informa no nome; clique = gráfico, botão direito = CCRV, CT, CFVL, SEAG; retornos e minigráfico usam a série contínua, sem ajuste nas rolagens. B3: boi gordo, milho, soja, café arábica e conilon, etanol — contrato mais próximo negociado no último pregão, ajuste de fim do dia (brapi Pro), variação contra o pregão anterior e retornos do próprio contrato (clique = FUT). Estoques semanais de petróleo e derivados da EIA (WPSR, sem chave; quartas 10h30 ET). Atualiza a cada 60 s.",
+    "Commodity futures: energy (WTI, Brent, natural gas, RBOB gasoline, heating oil), metals (gold, silver, platinum, palladium, copper, aluminum), grains and oilseeds (corn, soybeans, meal, oil, wheat), softs (coffee, sugar, cocoa, cotton, orange juice) and livestock (live and feeder cattle, lean hogs) — last, change, %1D, %1M, %YTD, %1Y, a 60-session sparkline, contract month and quote unit. Source brapi (paid token) or, without one, Yahoo (unofficial): continuous contracts, minutes delayed. The contract month is shown only when the source states it in the name; click = chart, right click = CCRV, CT, CFVL, SEAG; returns and sparkline use the continuous series, not back-adjusted at rolls. B3: live cattle, corn, soybeans, arabica and conilon coffee, ethanol — nearest contract traded in the last session, end-of-day settlement (brapi Pro), change vs the previous session and returns of that contract itself (click = FUT). EIA weekly crude and product stocks (WPSR, no key; Wednesdays 10:30 ET). Refreshes every 60 s.",
   ],
   async render(v) {
     const sel = v.ctx.tails.map((x) => GLCO_TAILS[x]).filter(Boolean);
     const show = (id: string) => !sel.length || sel.includes(id);
     v.tool.replaceChildren(seg([{ label: t("Todos", "All"), on: !sel.length, run: () => v.retail([]) },
       ...GLCO_CHIPS.map(([id, pt, en]) => ({ label: t(pt, en), on: sel.includes(id), run: () => v.retail([Object.keys(GLCO_TAILS).find((k) => GLCO_TAILS[k] === id)!]) }))]),
-      gap(), chip("WEI", false, () => v.run("WEI")), chip("FUT", false, () => v.run("FUT BGI")));
+      gap(), chip("WEI", false, () => v.run("WEI")), chip("COMM", false, () => v.run("COMM")), chip("FUT", false, () => v.run("FUT BGI")));
     const paint = async (first: boolean) => {
-      if (first) loading(v, "brapi · EIA");
+      if (first) loading(v, "Yahoo · brapi · EIA");
       try {
         const d = await api("/api/glco", { signal: v.signal });
         const groups = d.groups.filter((g: any) => show(g.id));
         if (!groups.length && !(show("eia") && d.eia)) {
-          return emptyState(v, "Sem cotações — verifique o token brapi em SOURCES", "No quotes — check the brapi token in SOURCES", ["SOURCES"]);
+          return emptyState(v, `Sem cotações: ${Object.values(d.errors ?? {}).join(" · ") || "as fontes não responderam"}`, `No quotes: ${Object.values(d.errors ?? {}).join(" · ") || "the sources did not answer"}`, ["SOURCES", "COMM"]);
         }
         const cols: Col<any>[] = [
           { key: "name", label: t("Commodity", "Commodity"), fmt: (x, r) => t(x, r.name_en),
-            title: (r) => (GLCO_CHART[r.symbol] ? `${r.symbol} · ${t("clique: gráfico", "click: chart")} ${GLCO_CHART[r.symbol]}` : r.symbol) },
+            title: (r) => `${r.symbol}${r.source ? ` · ${r.source}` : ""} · ${t("clique: gráfico; botão direito: funções", "click: chart; right click: functions")}` },
           { key: "contract", label: t("Venc.", "Contract"), fmt: (x, r) => (r.root ? x : month(x)),
             title: (r) => (r.root ? `${t("vencimento", "expiry")} ${date(r.expiry)} · ${t("pregão", "session")} ${date(r.date)}` : r.contract ? undefined
-              : t("A brapi não informa o vencimento deste contínuo", "brapi does not state this continuous contract's month")) },
+              : t("A fonte não informa o vencimento deste contínuo", "The source does not state this continuous contract's month")) },
           { key: "spark", label: "60d", raw: () => null,
             fmt: (s, r) => (s?.length ? sparkline(s, 70, 14, (r.pct ?? 0) >= 0 ? "var(--up)" : "var(--down)") : null) },
           { key: "last", label: t("Último", "Last"), num: true, fmt: (x) => (x == null ? "—" : num(x, Math.abs(x) < 10 ? 4 : 2)) },
@@ -91,12 +104,18 @@ register({
           { key: "yoy", label: t("Δ% 1 ano", "Δ% y/y"), num: true, heat: true, fmt: (x) => signed(x, 1) },
         ];
         const errs = Object.entries(d.errors ?? {});
+        const withMenu = (rows: any[], tbl: HTMLTableElement) => {
+          tbl.addEventListener("contextmenu", (e) => {
+            const i = /(?:^| )glco-(\d+)/.exec((e.target as HTMLElement).closest("tbody tr")?.className ?? "")?.[1];
+            if (i !== undefined && rows[+i]) glcoMenu(v, e as MouseEvent, rows[+i]);
+          });
+          return tbl;
+        };
         fill(v.body,
-          d.limited ? el("div", { class: "note" }, t("Sem token brapi: futuros indisponíveis (só os estoques da EIA). Configure em SOURCES.",
-            "No brapi token: futures unavailable (EIA stocks only). Set it in SOURCES.")) : null,
+          d.keyless ? el("div", { class: "note" }, d.limited ? t("Sem token brapi e sem resposta do Yahoo: só os estoques da EIA.", "No brapi token and no answer from Yahoo: EIA stocks only.")
+            : t("Sem token brapi: cotações do Yahoo (não oficial, atraso de ~10-15 min); futuros da B3 exigem o token (SOURCES).", "No brapi token: Yahoo quotes (unofficial, ~10-15 min delay); B3 futures need the token (SOURCES).")) : null,
           ...groups.flatMap((g: any) => [el("div", { class: "sect" }, t(g.name, g.name_en)),
-            table(g.rows, cols, { onRow: g.b3 ? (r) => v.run(`FUT ${r.root}`)
-              : g.rows.some((r: any) => GLCO_CHART[r.symbol]) ? (r) => GLCO_CHART[r.symbol] && v.run(`${GLCO_CHART[r.symbol]} CHART`) : undefined })]),
+            withMenu(g.rows, table(g.rows, cols, { onRow: (r) => glcoGo(v, r), rowClass: (r) => `glco-${g.rows.indexOf(r)}` }))]),
           show("eia") && d.eia ? el("div", { class: "sect" }, t(`Estoques de petróleo e derivados nos EUA — EIA, semana até ${date(d.eia.week)} (milhões de barris)`,
             `US crude and product stocks — EIA, week ending ${date(d.eia.week)} (million barrels)`)) : null,
           show("eia") && d.eia ? table(d.eia.rows, eiaCols) : null,
@@ -105,7 +124,7 @@ register({
             "Continuous (=F) contracts roll on Yahoo's schedule, unadjusted: %1M/%YTD/%1Y across a roll mix two contracts. US¢ = US cents. B3: last session's settlement; returns of the contract shown only (no roll). EIA: WPSR table 4, released Wednesdays 10:30 ET.")),
           errs.length ? el("div", { class: "note" }, errs.map(([k, e]) => `${k}: ${e}`).join(" · ")) : null);
         v.setExport(() => tableExport("commodities", groups.flatMap((g: any) => g.rows), cols.filter((c) => c.key !== "spark")));
-        v.status({ source: d.source, ingested: d.fetched_at, base: t("atraso de minutos · B3 = ajuste EOD · clique B3 = FUT · Brent/WTI/Ouro = CHART", "minutes delay · B3 = EOD settlement · click B3 = FUT · Brent/WTI/Gold = CHART"),
+        v.status({ source: d.source, ingested: d.fetched_at, base: t("atraso de minutos · B3 = ajuste EOD · clique = gráfico (B3 = FUT)", "minutes delay · B3 = EOD settlement · click = chart (B3 = FUT)"),
                    badge: "fresh", badgeText: "60 s" });
       } catch (e) {
         if (first) showError(v, e);

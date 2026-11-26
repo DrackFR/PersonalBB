@@ -88,3 +88,23 @@ const SECTORS_PT: Record<string, string> = {
   Transportation: "Transporte", Utilities: "Utilidade pública", Outros: "Outros",
 };
 export const sectorName = (s: string | null | undefined) => (s ? t(SECTORS_PT[s] ?? s, s === "Outros" ? "Other" : s) : "—");
+
+// ---- analyst recommendations, as sources send them ("strong_buy", "underperform"…)
+const RECO: [keys: string, rank: 1 | 2 | 3 | 4 | 5, pt: string, en: string][] = [
+  ["strong_buy strongbuy conviction_buy top_pick", 1, "Compra forte", "Strong Buy"],
+  ["buy add accumulate positive", 2, "Compra", "Buy"], ["outperform sector_outperform market_outperform", 2, "Outperform", "Outperform"],
+  ["overweight", 2, "Overweight", "Overweight"], ["hold", 3, "Neutro", "Hold"],
+  ["neutral market_perform marketperform sector_perform peer_perform perform equal_weight equalweight in_line", 3, "Neutro", "Neutral"],
+  ["underperform sector_underperform", 4, "Underperform", "Underperform"], ["underweight", 4, "Underweight", "Underweight"],
+  ["sell reduce negative", 4, "Venda", "Sell"], ["strong_sell strongsell", 5, "Venda forte", "Strong Sell"],
+];
+const RECO_CLS = ["", "reco-sb", "reco-b", "reco-h", "reco-s", "reco-ss"];
+export interface Reco { label: string; /** 1 = strong buy … 5 = strong sell */ rank: number; /** kit.css: green (bold when strong), yellow, red (bold when strong) */ cls: string }
+/** A recommendation key as a label with its strength and colour class; null for "none", blanks and anything unknown. */
+export function reco(raw: unknown): Reco | null {
+  const k = String(raw ?? "").trim().toLowerCase().replace(/[\s-]+/g, "_");
+  const hit = k ? RECO.find(([keys]) => keys.split(" ").includes(k)) : undefined;
+  return hit ? { label: t(hit[2], hit[3]), rank: hit[1], cls: RECO_CLS[hit[1]] } : null;
+}
+/** The text to print for a value that may be a recommendation key ("none" prints nothing). */
+export const recoText = (raw: string): string => reco(raw)?.label ?? (/^none$/i.test(raw.trim()) ? "" : raw);

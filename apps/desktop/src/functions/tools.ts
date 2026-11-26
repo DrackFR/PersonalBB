@@ -7,10 +7,20 @@ import { date, dateTime, num, t } from "../format";
 import { takeAlertPrefill } from "../panelfx-core";
 import { load, save, settings } from "../state";
 import type { ExportData, StatusInfo, View } from "../types";
+import { openMenu, type MenuItem } from "../menus";
+import { needsKeyCard } from "../needskey";
 import { notifyToggle } from "../notify";
+import { numberKeys } from "../screen";
 import { el, emptyState, fill, loading, showError, table, tableExport, toast, type Col } from "../ui";
+import { check, docDialog, field, input } from "./docdialog";
 import { canView, openDoc } from "./docview";
+import { titleCase } from "./ds-core";
+import { daysAgo, fbKey, nseQuery, nseSections, nseTails, parseNse, queryTokens, setFeedback, type NseOpts } from "./news-core";
+import { aiLine, alertDialog, FB_KEY, feedback, feedsDialog, isAbort, searches, searchItems, ThemesStrip, translateItems, type SearchState, type Theme } from "./newskit";
+import { newsPrefs, rankItems, shownTr, verdictOf } from "./newsai";
 import { saltTick, triggerText } from "./saltbadge";
+import { openStory } from "./storyreader";
+import "./news.css";
 import "./system.css";
 import "./tools.css";
 
@@ -69,7 +79,10 @@ const KINDS: [string, string, string][] = [
   ["low52", "Mínima de 52 semanas (X%)", "52-week low (X%)"],
   ["volume", "Volume ≥ X × média 20 pregões", "Volume ≥ X × 20-session avg"],
   ["news", "Notícia (palavras-chave / ticker)", "News (keywords / ticker)"],
+  ["docs", "Documento SEC/CVM (palavras / ticker)", "SEC/CVM document (words / ticker)"],
 ];
+/** Kinds that take words (and maybe a ticker) instead of a level. */
+const WORDY = new Set(["news", "docs"]);
 const DIRS: Record<string, [string, string, string][]> = {
   move: [["any", "alta ou baixa", "up or down"], ["up", "alta", "up"], ["down", "baixa", "down"]],
   high52: [["within", "perto da máxima (até X%)", "near the high (within X%)"], ["beyond", "X% ou mais abaixo", "X% or more below"]],
@@ -77,7 +90,7 @@ const DIRS: Record<string, [string, string, string][]> = {
 };
 const KIND_SHORT: Record<string, [string, string]> = {
   above: ["acima", "above"], below: ["abaixo", "below"], move: ["variação", "move"], high52: ["máx. 52s", "52w high"],
-  low52: ["mín. 52s", "52w low"], volume: ["volume", "volume"], news: ["notícia", "news"],
+  low52: ["mín. 52s", "52w low"], volume: ["volume", "volume"], news: ["notícia", "news"], docs: ["documento", "document"],
   tech: ["técnica", "technical"],  // created by TSCR (condition text in r.words); not in the create form
 };
 
@@ -100,6 +113,8 @@ export function describeRule(r: any): string {
     case "news":
       return [r.words ? t(`notícia com: ${r.words}`, `news with: ${r.words}`) : t("notícia", "news"),
               r.ticker ? t(`marcada ${r.ticker}`, `tagged ${r.ticker}`) : ""].filter(Boolean).join(" · ");
+    case "docs":
+      return [r.words ? t(`documento SEC/CVM com: ${r.words}`, `SEC/CVM document with: ${r.words}`) : t("documento SEC/CVM", "SEC/CVM document"), r.ticker ? t(`de ${r.ticker}`, `of ${r.ticker}`) : ""].filter(Boolean).join(" · ");
     case "tech": return t(`técnica: ${r.words}`, `technical: ${r.words}`);
   }
   return r.kind;
@@ -110,8 +125,8 @@ register({
   title: ["Alertas de preço e notícias", "Price and news alerts"],
   usage: "SALT [TICKER]",
   help: [
-    "Regras de alerta suas, avaliadas pelo worker a cada 60 s: preço cruza acima/abaixo de um nível (é preciso cruzar — se o ativo já está do outro lado, só dispara depois de voltar e cruzar de novo), variação no dia ≥ X% (alta, baixa ou ambas), distância da máxima/mínima de 52 semanas (perto de: até X%, 0 = nova máxima/mínima; longe de: X% ou mais), volume ≥ X vezes a média dos 20 pregões anteriores e notícias do feed Brasil (NEWS) com palavras-chave (sem acento/maiúsculas, palavra inteira) e/ou marcadas com o ticker. Cada regra dispara no máximo uma vez por dia (horário de Brasília); 'Rearmar' permite outro disparo no mesmo dia. Disparos novos ficam em negrito e somam no contador da barra de status; clique para marcar como visto (notícias abrem no site do veículo). Preços: os mesmos do W (brapi com cache de 15 min, EUA via Finnhub/Tiingo, COTAHIST no fim do dia) — não é tempo real; para poupar a cota da brapi, só são consultados no horário de pregão ('Verificar agora' consulta sempre). SALT PETR4 já preenche o ticker.",
-    "Your own alert rules, evaluated by the worker every 60 s: price crosses above/below a level (it has to cross — if the security is already on the other side, it fires only after coming back and crossing again), day move ≥ X% (up, down or either), distance from the 52-week high/low (near: within X%, 0 = new high/low; away: X% or more), volume ≥ X times the average of the previous 20 sessions, and Brazil feed news (NEWS) with keywords (accent/case-insensitive, whole words) and/or tagged with the ticker. Each rule fires at most once per day (Brasília time); 'Re-arm' allows one more trigger the same day. New triggers are bold and add to the status-bar counter; click to mark as seen (news opens on the outlet's site). Prices: the same as W (brapi cached 15 min, US via Finnhub/Tiingo, end-of-day COTAHIST) — not real time; to spare the brapi quota they are only fetched during trading hours ('Check now' always fetches). SALT PETR4 pre-fills the ticker.",
+    "Regras de alerta suas, avaliadas pelo worker a cada 60 s: preço cruza acima/abaixo de um nível (é preciso cruzar — se o ativo já está do outro lado, só dispara depois de voltar e cruzar de novo), variação no dia ≥ X% (alta, baixa ou ambas), distância da máxima/mínima de 52 semanas (perto de: até X%, 0 = nova máxima/mínima; longe de: X% ou mais), volume ≥ X vezes a média dos 20 pregões anteriores notícias do feed Brasil (NEWS) e dos feeds internacionais e de pesquisa (TOP, BI) com palavras-chave (sem acento/maiúsculas, palavra inteira) e/ou marcadas com o ticker, e documentos novos da SEC (texto completo do EDGAR) e da CVM com as palavras e/ou do ticker (a cada 15 min). Cada regra dispara no máximo uma vez por dia (horário de Brasília); 'Rearmar' permite outro disparo no mesmo dia. Disparos novos ficam em negrito e somam no contador da barra de status; clique para marcar como visto (notícias abrem no site do veículo). Preços: os mesmos do W (brapi com cache de 15 min, EUA via Finnhub/Tiingo, COTAHIST no fim do dia) — não é tempo real; para poupar a cota da brapi, só são consultados no horário de pregão ('Verificar agora' consulta sempre). SALT PETR4 já preenche o ticker.",
+    "Your own alert rules, evaluated by the worker every 60 s: price crosses above/below a level (it has to cross — if the security is already on the other side, it fires only after coming back and crossing again), day move ≥ X% (up, down or either), distance from the 52-week high/low (near: within X%, 0 = new high/low; away: X% or more), volume ≥ X times the average of the previous 20 sessions, news of the Brazil feed (NEWS) and of the international and research feeds (TOP, BI) with keywords (accent/case-insensitive, whole words) and/or tagged with the ticker, and new SEC (EDGAR full text) and CVM documents with the words and/or of the ticker (every 15 min). Each rule fires at most once per day (Brasília time); 'Re-arm' allows one more trigger the same day. New triggers are bold and add to the status-bar counter; click to mark as seen (news opens on the outlet's site). Prices: the same as W (brapi cached 15 min, US via Finnhub/Tiingo, end-of-day COTAHIST) — not real time; to spare the brapi quota they are only fetched during trading hours ('Check now' always fetches). SALT PETR4 pre-fills the ticker.",
   ],
   async render(v) {
     const tk0 = v.ctx.tails.find((x) => TICKER.test(x) && !/^\d+$/.test(x)) ?? "";
@@ -128,10 +143,10 @@ register({
       const k = kindSel.value;
       dirSel.replaceChildren(...(DIRS[k] ?? []).map(([d, pt, en]) => el("option", { value: d }, t(pt, en))));
       dirLab.style.display = DIRS[k] ? "" : "none";
-      valLab.style.display = k === "news" ? "none" : "";
-      wordsLab.style.display = k === "news" ? "" : "none";
+      valLab.style.display = WORDY.has(k) ? "none" : "";
+      wordsLab.style.display = WORDY.has(k) ? "" : "none";
       valIn.placeholder = { above: "40,00", below: "35,00", move: "3", high52: "0", low52: "0", volume: "2" }[k] ?? "";
-      tkIn.placeholder = k === "news" ? t("(opcional)", "(optional)") : "PETR4";
+      tkIn.placeholder = WORDY.has(k) ? t("(opcional)", "(optional)") : "PETR4";
     };
     kindSel.addEventListener("change", sync);
     sync();
@@ -148,7 +163,7 @@ register({
     }
     const create = async () => {
       const rule: Record<string, unknown> = { kind: kindSel.value, ticker: tkIn.value.trim().toUpperCase() || null, note: noteIn.value.trim() || null };
-      if (kindSel.value === "news") rule.words = wordsIn.value;
+      if (WORDY.has(kindSel.value)) rule.words = wordsIn.value;
       else rule.value = Number(valIn.value.replace(",", "."));
       if (DIRS[kindSel.value]) rule.dir = dirSel.value;
       try {
@@ -218,6 +233,7 @@ register({
       { key: "last_seen", label: t("Última leitura", "Last reading"),
         fmt: (s, r) => r.last_error ? el("span", { class: "down", title: r.last_error }, t("erro", "error"))
           : !s ? "" : r.kind === "news" ? t(`${s.new_items} novas · ${s.matches} batem`, `${s.new_items} new · ${s.matches} match`)
+          : r.kind === "docs" ? t(`${s.new_items} novos · ${s.matches} vistos`, `${s.new_items} new · ${s.matches} seen`)
           : `${num(s.last)} · ${date(s.date)}`,
         title: (r) => r.last_error ?? (r.last_checked_at ? `${t("Verificada", "Checked")} ${dateTime(r.last_checked_at)}${r.last_seen?.source ? ` · ${r.last_seen.source}` : ""}` : undefined) },
       { key: "fired_day", label: t("Disparou", "Fired"), fmt: (x, r) => (x ? `${date(x)}${r.rearm ? t(" · rearmada", " · re-armed") : ""}` : "") },
@@ -417,116 +433,296 @@ register({
 
 // ================================================================== NSE — full-text search over the own corpus
 
-const NSE_SOURCES: [string, string, string][] = [["news", "Notícias", "News"], ["cvm", "CVM", "CVM"], ["sec", "SEC", "SEC"], ["doc", "Documentos", "Documents"]];
+const NSE_SOURCES: [string, string, string, string][] = [
+  ["news", "Notícias Brasil", "Brazil news", "BRASIL"], ["bi", "Imprensa global e pesquisa", "Global press and research", "GLOBAL"], ["cvm", "CVM", "CVM", "CVM"], ["sec", "SEC", "SEC", "SEC"],
+  ["doc", "Documentos abertos", "Opened documents", "DOC"]];
 const srcLabel = (s: string) => { const x = NSE_SOURCES.find(([k]) => k === s); return x ? t(x[1], x[2]) : s; };
+const NSE_PAGE = 100, NSE_RANKED = [3, 10, 25];
+const NSE_DATES: [number, string, string][] = [[0, "Todas as datas", "All Dates"], [1, "Últimas 24 horas", "Last 24 hours"], [7, "Últimos 7 dias", "Last 7 days"], [30, "Últimos 30 dias", "Last 30 days"], [365, "Último ano", "Last year"]];
+/** A document of the SEC's own full-text search, in the shape of an NSE hit. */
+const fromEdgar = (i: any): any => ({ key: `edgar:${i.id}`, source: "sec", date: i.date, title: i.company && !plain(i.title).startsWith(i.company) ? `${i.company}: ${i.title}` : i.title, snippet: i.snippet ?? "", link: i.url,
+  tickers: i.tickers ?? [], publisher: "SEC EDGAR", code: i.form || "SEC", online: true });
 
 register({
   name: "NSE",
-  title: ["Busca no acervo local", "Search the local corpus"],
-  usage: "NSE <termos> [F:NEWS|F:CVM|F:SEC|F:DOC] [TK:PETR4] [ORD:DATA]",
+  title: ["Busca de notícias e documentos", "News and document search"],
+  usage: "NSE <termos> [F:NEWS,BI,CVM,SEC,DOC] [TK:PETR4] [O:VEICULO] [D:AAAA-MM-DD] [U:AAAA-MM-DD] [ORD:DATA]",
   help: [
-    "Busca de texto completo (SQLite FTS5) no que o terminal já guardou: notícias do feed Brasil (título e lead), documentos IPE da CVM de todas as companhias nos arquivos anuais já baixados, entregas da SEC dos CIKs já consultados, o log do ALRT e os documentos abertos no visualizador (texto de HTML/TXT; PDF só pelo título). Sem acento e sem maiúsculas, prefixo automático (dividend acha dividendos), \"frase exata\" entre aspas e -termo para excluir. O índice é incremental (atualizado ao buscar, no máximo a cada minuto) e nada é baixado para a busca. Clique abre o documento no visualizador do terminal (CVM/SEC) ou a notícia no site do veículo. F: filtra a fonte, TK: o ticker, ORD:DATA ordena por data (padrão: relevância).",
-    "Full-text search (SQLite FTS5) over what the terminal already stored: Brazil feed news (title and lead), CVM IPE filings of every company in the yearly files already downloaded, SEC filings of the CIKs already looked up, the ALRT log, and documents opened in the viewer (HTML/TXT text; PDFs by title only). Accent- and case-insensitive, automatic prefix (dividend finds dividends), \"exact phrase\" in quotes and -term to exclude. The index is incremental (refreshed on search, at most once a minute) and nothing is downloaded for searching. A click opens the filing in the in-terminal viewer (CVM/SEC) or the story on the outlet's site. F: filters the source, TK: the ticker, ORD:DATA sorts by date (default: relevance).",
+    "Busca de texto completo (SQLite FTS5) no que o terminal já guardou: notícias do feed Brasil, imprensa internacional, imprensa setorial, bancos centrais e pesquisa (título e lead), documentos IPE da CVM nos arquivos anuais já baixados, o log do ALRT e os documentos abertos no visualizador. Sem acento e sem maiúsculas, prefixo automático (dividend acha dividendos), \"frase exata\", -termo para excluir e a|b para um ou outro. Top Ranked mostra os mais relevantes (More » abre mais) e Time Ordered o resto por data, em páginas. Search News abre a busca avançada; Actions reindexa, cria alerta (SALT), exporta e leva ao DS; Custom Searches guarda buscas (as mesmas do TOP e do First Word); Translate traduz os títulos com a sua chave; Key Themes mostra os termos que se repetem no resultado; Sources filtra tipos e veículos; All Dates a janela; Time ordena tudo por data; polegares guardam o que é relevante por busca e reordenam. Com SEC nas fontes, a busca de texto completo do EDGAR entra num bloco à parte. Notícia abre no leitor, documento no visualizador; número + Enter abre a linha.",
+    "Full-text search (SQLite FTS5) over what the terminal stored: the Brazil feed, international press, trade press, central banks and research (title and lead), CVM IPE filings of the yearly files already downloaded, the ALRT log, and documents opened in the viewer. Accent- and case-insensitive, automatic prefix (dividend finds dividends), \"exact phrase\", -term to exclude and a|b for either. Top Ranked lists the most relevant (More » opens more) and Time Ordered the rest by date, in pages. Search News opens the advanced search; Actions re-indexes, creates an alert (SALT), exports and goes to DS; Custom Searches keeps searches (shared with TOP and First Word); Translate translates the titles with your key; Key Themes shows the terms that repeat in the result; Sources filters kinds and outlets; All Dates the window; Time orders everything by date; thumbs keep what is relevant per search and re-rank. With SEC among the sources, EDGAR's full-text search comes in a block of its own. A story opens in the reader, a document in the viewer; a number + Enter opens the row.",
   ],
   async render(v) {
-    const tails = v.ctx.tails;
-    const isOpt = (x: string) => x.startsWith("F:") || x.startsWith("TK:") || x === "ORD:DATA";
-    const src = tails.find((x) => x.startsWith("F:"))?.slice(2).toLowerCase() ?? "";
-    const tk = tails.find((x) => x.startsWith("TK:"))?.slice(3) ?? "";
-    const byDate = tails.includes("ORD:DATA");
-    const terms = tails.filter((x) => !isOpt(x)).join(" ");
-    const go = (newTerms: string, opts: string[]) => v.retail([...newTerms.trim().split(/\s+/).filter(Boolean), ...opts]);
-    const opts = () => tails.filter(isOpt);
-    const setOpt = (prefix: string, value?: string) => go(terms, [...opts().filter((x) => !x.startsWith(prefix)), ...(value ? [value] : [])]);
-    const search = el("input", { value: terms.toLowerCase(), class: "field wide", placeholder: t("buscar: petrobras \"fato relevante\" -debêntures", "search: petrobras \"material fact\" -debentures") }) as HTMLInputElement;
-    search.addEventListener("keydown", (e) => { if (e.key === "Enter") go(search.value, opts()); });
-    const tkIn = el("input", { class: "field", value: tk, placeholder: "ticker", style: { width: "80px" }, title: t("Filtrar por ticker", "Filter by ticker") }) as HTMLInputElement;
-    tkIn.addEventListener("keydown", (e) => { if (e.key === "Enter") setOpt("TK:", tkIn.value.trim() ? `TK:${tkIn.value.trim().toUpperCase()}` : undefined); });
-    const chip = (label: string, on: boolean, onclick: () => void) => el("button", { type: "button", class: on ? "on" : "", "aria-pressed": String(on), onclick }, label);
-    v.tool.replaceChildren(search, tkIn,
-      el("div", { class: "seg", role: "group", "aria-label": t("Fonte", "Source") },
-        chip(t("Tudo", "All"), !src, () => setOpt("F:")),
-        ...NSE_SOURCES.map(([k, pt, en]) => chip(t(pt, en), src === k, () => setOpt("F:", `F:${k.toUpperCase()}`)))),
-      el("span", { class: "tb-gap" }),
-      el("div", { class: "seg", role: "group", "aria-label": t("Ordem", "Order") },
-        chip(t("Relevância", "Relevance"), !byDate, () => setOpt("ORD:")),
-        chip(t("Data", "Date"), byDate, () => setOpt("ORD:", "ORD:DATA"))),
-      el("button", { class: "btn", title: t("Indexar agora o que mudou nas fontes", "Index what changed in the sources now"), onclick: async () => {
-        toast(t("Indexando…", "Indexing…"));
-        try {
-          const r = await post("/api/nse/reindex", {});
-          toast(t(`Índice atualizado (${r.ms ?? "?"} ms)`, `Index updated (${r.ms ?? "?"} ms)`));
-          v.retail(tails);
-        } catch (e) {
-          toast(errMsg(e));
-        }
-      } }, t("Reindexar", "Re-index")));
+    const { terms, opts: O } = parseNse(v.ctx.tails);
+    const go = (q: string, o: Partial<NseOpts> = {}) => v.retail(nseTails(q, { ...O, ...o }));
+    const low = terms.toLowerCase();
+    let prefs = { ...newsPrefs(), min: 0 };
+    let rankedN = 0;                     // index in NSE_RANKED
+    let page = 0, total = 0;
+    let ranked: any[] = [], timed: any[] = [], mine: any[] = [], edgar: { rows: any[]; total: number; error: string; pending: boolean } | null = null;
+    let last: any = null, seq = 0, relHidden = false;
+    let hideDisliked = true;
+    const marks = () => feedback()[fbKey(low)];
+
+    // ---- red bar
+    const rbtn = (label: string, run: (a: HTMLElement) => void, cls = "nse-rbtn", title = "") => el("button", { type: "button", class: cls, title, onclick: (e: Event) => run(e.currentTarget as HTMLElement) }, label);
+    const menu = (items: () => MenuItem[]) => (a: HTMLElement) => openMenu(a, items(), { plain: true });
+    const reindex = async (full: boolean) => {
+      toast(t("Indexando…", "Indexing…"));
+      try {
+        const r = await post("/api/nse/reindex", full ? { full: true } : {}, {}, { timeoutMs: 180_000 });
+        toast(t(`Índice atualizado (${r.ms ?? "?"} ms)`, `Index updated (${r.ms ?? "?"} ms)`));
+        v.retail(v.ctx.tails);
+      } catch (e) {
+        toast(errMsg(e));
+      }
+    };
+    const words = () => queryTokens(low).filter((x) => !x.startsWith("-")).map((x) => x.replace(/"/g, ""));
+    const actions = (): MenuItem[] => [
+      { label: t("Reindexar o que mudou", "Re-index what changed"), run: () => void reindex(false) },
+      { label: t("Reconstruir o índice inteiro…", "Rebuild the whole index…"), run: () => { if (confirm(t("Apagar o índice e reconstruir a partir das fontes guardadas?", "Drop the index and rebuild it from the stored sources?"))) void reindex(true); } },
+      { label: t("Criar alerta com estes termos…", "Create an alert from these terms…"), sep: true, disabled: !terms, run: () => alertDialog(v, { words: words().join(", "), ticker: O.ticker, note: `NSE: ${low}`.slice(0, 200) }) },
+      { label: t("Abrir a busca no DS (documentos)", "Open the search in DS (documents)"), disabled: !terms, run: () => v.run(`${O.ticker ? `${O.ticker} ` : ""}DS ${terms}`) },
+      { label: t("Feed ao vivo com estes termos (NEWS)", "Live feed with these terms (NEWS)"), disabled: !terms, run: () => v.run(liveCmd()) },
+      { label: t("Exportar CSV", "Export CSV"), sep: true, disabled: !rows.length, run: () => v.exportCsv?.() },
+      { label: t("Feeds coletados…", "Collected feeds…"), run: () => feedsDialog(v) },
+    ];
+    const liveCmd = () => `NEWS${words().map((w) => ` Q:${w.toUpperCase().replace(/\s+/g, "_")}`).join("")}`;
+    const current = (): SearchState => ({ terms: queryTokens(low).map((x) => x.replace(/"/g, "")), sources: O.outlets, dates: "all", ticker: O.ticker || undefined });
+    const applySearch = (s: SearchState) => v.retail(nseTails(s.terms.map((x) => (/\s/.test(x.trim()) && !x.startsWith("-") ? `"${x.trim()}"` : x.trim())).join(" "),
+      { ...O, outlets: s.sources, ticker: s.ticker ?? "", since: s.dates === "all" ? "" : daysAgo(s.dates === "today" ? 0 : s.dates === "24h" ? 1 : s.dates === "7d" ? 7 : 30, settings.tz), until: "" }));
+    const advanced = () => {
+      const toks = queryTokens(low);
+      const all = input(toks.filter((x) => !x.startsWith("-") && !x.startsWith('"')).join(" "), { placeholder: "petrobras dividend" });
+      const phrase = input((toks.find((x) => x.startsWith('"')) ?? "").replace(/"/g, ""), { placeholder: t("fato relevante", "material fact") });
+      const minus = input(toks.filter((x) => x.startsWith("-")).map((x) => x.slice(1).replace(/"/g, "")).join(" "));
+      const tkr = input(O.ticker, { placeholder: "PETR4, AAPL.US" });
+      const since = el("input", { class: "field sm dd-in", type: "date", value: O.since }) as HTMLInputElement, until = el("input", { class: "field sm dd-in", type: "date", value: O.until }) as HTMLInputElement;
+      const outlet = input(O.outlets.join(", "), { placeholder: t("qualquer", "any") });
+      const kinds = NSE_SOURCES.map(([k]) => { const c = check(srcLabel(k), !O.sources.length || O.sources.includes(k)); return { k, ...c }; });
+      docDialog(v, t("Buscar notícias", "Search News"), [field(t("Todas as palavras", "All these words"), all, t("a|b = um ou outro", "a|b = either")), field(t("Frase exata", "Exact phrase"), phrase), field(t("Sem estas palavras", "None of these"), minus), field(t("Ativo", "Security"), tkr),
+        field(t("Veículo", "Outlet"), outlet, t("separados por vírgula", "comma-separated")), field(t("De", "From"), since), field(t("Até", "To"), until), el("div", { class: "dd-sect" }, t("Fontes", "Sources")), el("div", { class: "nwk-srcs" }, ...kinds.map((k) => k.row))],
+        [{ label: t("Buscar", "Search"), primary: true, run: () => {
+          const q = nseQuery({ all: all.value, phrase: phrase.value, exclude: minus.value });
+          if (!q.replace(/-\S+/g, "").trim()) throw new Error(t("Dê ao menos uma palavra ou frase", "Give at least one word or phrase"));
+          const on = kinds.filter((k) => k.box.checked).map((k) => k.k);
+          go(q, { ticker: tkr.value.trim().toUpperCase(), since: since.value, until: until.value, outlets: outlet.value.split(",").map((x) => x.trim()).filter(Boolean), sources: on.length === kinds.length ? [] : on });
+        } }]);
+    };
+    const themesBtn = rbtn(t("Temas-chave", "Key Themes"), () => themes.toggle(), "nse-yellowbtn");
+    const facetQ = () => qs({ q: terms, source: O.sources.join(",") || undefined, ticker: O.ticker || undefined, since: O.since || undefined, until: O.until || undefined, outlet: O.outlets.join("|") || undefined });
+    let facets: any = null;
+    const loadFacets = async () => (facets ??= await api<any>(`/api/newspages/nse?${facetQ()}`, { signal: v.signal, timeoutMs: 60_000 }));
+    const themes = new ThemesStrip({ key: () => facetQ(), button: () => themesBtn, pick: (th) => go(`${low} ${/\s/.test(th.terms[0]) ? `"${th.terms[0]}"` : th.terms[0]}`),
+      load: async () => {
+        if (!terms) return { themes: [], note: "" };
+        const d = await loadFacets();
+        return { note: t(`Termos que se repetem em ${d.sampled} de ${d.total} títulos do resultado (sem IA)`, `Terms repeated in ${d.sampled} of ${d.total} titles of the result (no AI)`),
+          themes: d.themes.map((x: any): Theme => ({ label: x.label, terms: [x.term], n: x.n, detail: t(`em ${x.n} títulos; clique refina a busca`, `in ${x.n} titles; click refines the search`) })) };
+      } });
+    const pageLbl = el("span", { class: "nse-pagelbl" });
+    const redBar = el("div", { class: "nse-redbar", role: "toolbar" },
+      rbtn(t("Buscar notícias", "Search News"), advanced),
+      rbtn(`${t("Ações", "Actions")} ▾`, menu(actions)),
+      rbtn(t("Buscas salvas", "Custom Searches"), menu(() => searchItems(v, { current, apply: applySearch }))),
+      rbtn(`${t("Traduzir", "Translate")} ▾`, menu(() => translateItems(prefs, () => { prefs = { ...newsPrefs(), min: 0 }; draw(); void rankShown(); }).slice(0, 2))),
+      themesBtn, el("span", { class: "nse-sp" }), pageLbl,
+      el("button", { type: "button", class: "nse-rtitle", title: t("Feed ao vivo com estes termos (NEWS)", "Live feed with these terms (NEWS)"), onclick: () => v.run(terms ? liveCmd() : "NEWS") }, "News Feed"));
+
+    // ---- amber box and filters
+    const search = el("input", { class: "nse-fin", placeholder: terms ? t("acrescentar termo…", "add a term…") : t("buscar: petrobras \"fato relevante\" -debêntures", "search: petrobras \"material fact\" -debentures"), spellcheck: "false", "aria-label": t("Termos da busca", "Search terms") }) as HTMLInputElement;
+    search.addEventListener("keydown", (e) => {
+      e.stopPropagation();
+      if (e.key === "Enter" && search.value.trim()) go(`${low} ${search.value}`.trim());
+      else if (e.key === "Backspace" && !search.value && terms) go(queryTokens(low).slice(0, -1).join(" "));
+      else if (e.key === "Escape") search.blur();
+    });
+    const tkIn = el("input", { class: "nse-tkin", value: O.ticker, placeholder: "ticker", title: t("Filtrar por ticker", "Filter by ticker"), spellcheck: "false" }) as HTMLInputElement;
+    tkIn.addEventListener("keydown", (e) => { e.stopPropagation(); if (e.key === "Enter") go(low, { ticker: tkIn.value.trim().toUpperCase() }); else if (e.key === "Escape") tkIn.blur(); });
+    const pill = (label: string, drop: () => void) => el("span", { class: "nse-pill" }, label, " ", el("button", { type: "button", class: "nse-px", title: t("Remover", "Remove"), onclick: drop }, "×"));
+    const toks = queryTokens(low);
+    const pills = [...toks.map((x, i) => pill(x, () => go(toks.filter((_, k) => k !== i).join(" ")))),
+      ...(O.ticker ? [pill(O.ticker, () => go(low, { ticker: "" }))] : []), ...O.sources.map((s) => pill(srcLabel(s), () => go(low, { sources: O.sources.filter((x) => x !== s) }))),
+      ...O.outlets.map((o) => pill(titleCase(o), () => go(low, { outlets: O.outlets.filter((x) => x !== o) }))),
+      ...(O.since || O.until ? [pill(`${O.since || "…"} – ${O.until || t("hoje", "today")}`, () => go(low, { since: "", until: "" }))] : [])];
+    const gbtn = (label: string, run: (a: HTMLElement) => void, o: { on?: boolean; title?: string } = {}) => el("button", { type: "button", class: `nse-gbtn${o.on ? " on" : ""}`, title: o.title, "aria-pressed": o.on === undefined ? undefined : String(o.on), onclick: (e: Event) => run(e.currentTarget as HTMLElement) }, label);
+    const sourcesWin = async () => {
+      const kinds = NSE_SOURCES.map(([k]) => { const c = check(srcLabel(k), !O.sources.length || O.sources.includes(k)); return { k, ...c }; });
+      const outBox = el("div", { class: "nwk-srcs" }, terms ? t("Carregando os veículos…", "Loading the outlets…") : t("Digite uma busca para ver os veículos.", "Type a search to see the outlets."));
+      const picked = new Set(O.outlets.map((x) => x.toUpperCase()));
+      docDialog(v, t("Fontes", "Sources"), [el("div", { class: "dd-sect" }, t("Tipos", "Kinds")), el("div", { class: "nwk-srcs" }, ...kinds.map((k) => k.row)), el("div", { class: "dd-sect" }, t("Veículos neste resultado", "Outlets in this result")), outBox],
+        [{ label: t("Aplicar", "Apply"), primary: true, run: () => {
+          const on = kinds.filter((k) => k.box.checked).map((k) => k.k);
+          if (!on.length) throw new Error(t("Escolha ao menos um tipo", "Choose at least one kind"));
+          go(low, { sources: on.length === kinds.length ? [] : on, outlets: [...picked] });
+        } }]);
+      if (!terms) return;
+      try {
+        const d = await loadFacets();
+        fill(outBox, ...(d.outlets.length ? d.outlets.map((o: any) => { const c = check(`${o.publisher} (${o.n})`, picked.has(o.publisher.toUpperCase())); c.box.addEventListener("change", () => { if (c.box.checked) picked.add(o.publisher.toUpperCase()); else picked.delete(o.publisher.toUpperCase()); }); return c.row; })
+          : [el("span", { class: "dd-note" }, t("Nenhuma notícia com veículo neste resultado.", "No story with an outlet in this result."))]));
+      } catch (e) {
+        fill(outBox, el("span", { class: "down" }, errMsg(e)));
+      }
+    };
+    const days = NSE_DATES.find(([n]) => n > 0 && O.since === daysAgo(n, settings.tz) && !O.until);
+    const dateLabel = !O.since && !O.until ? t("Todas as datas", "All Dates") : days ? t(days[1], days[2]) : `${O.since || "…"} – ${O.until || t("hoje", "today")}`;
+    const dateMenu = (): MenuItem[] => [...NSE_DATES.map(([n, pt, en]): MenuItem => ({ label: t(pt, en), checked: n ? days?.[0] === n : !O.since && !O.until, run: () => go(low, { since: n ? daysAgo(n, settings.tz) : "", until: "" }) })),
+      { label: t("Período…", "Custom range…"), sep: true, checked: !!(O.since || O.until) && !days, run: () => {
+        const a = el("input", { class: "field sm dd-in", type: "date", value: O.since }) as HTMLInputElement, b = el("input", { class: "field sm dd-in", type: "date", value: O.until }) as HTMLInputElement;
+        docDialog(v, t("Período", "Date range"), [field(t("De", "From"), a), field(t("Até", "To"), b)], [{ label: t("Aplicar", "Apply"), primary: true, run: () => {
+          if (a.value && b.value && a.value > b.value) throw new Error(t("A data inicial é depois da final", "The first date is after the last one"));
+          go(low, { since: a.value, until: b.value });
+        } }]);
+      } }];
+    const thumbsMenu = (): MenuItem[] => {
+      const m = Object.values(marks() ?? {}), up = m.filter((x) => x === 1).length, down = m.length - up;
+      return [
+        { label: t(`Ocultar os marcados como irrelevantes (${down})`, `Hide the ones marked not relevant (${down})`), checked: hideDisliked, run: () => { hideDisliked = true; draw(); } },
+        { label: t("Mostrar todos", "Show all"), checked: !hideDisliked, run: () => { hideDisliked = false; draw(); } },
+        { label: t(`Limpar as marcas desta busca (${m.length})`, `Clear this search's marks (${m.length})`), sep: true, disabled: !m.length, run: () => { const fb = feedback(); delete fb[fbKey(low)]; save(FB_KEY, fb); draw(); } }];
+    };
+    const thumbsBtn = gbtn("▲▼ ▾", (a) => openMenu(a, thumbsMenu(), { plain: true, alignRight: true }), { title: t("Relevância marcada por você nesta busca (▲▼ em cada linha)", "Relevance you marked in this search (▲▼ on each row)") });
+    const aiHost = el("div", { class: "nwk-ailine" });
+    v.tool.replaceChildren(el("div", { class: "nse-head" }, redBar, el("div", { class: "nse-fline" },
+      el("div", { class: "nse-amber", onclick: (e: Event) => { if (e.target === e.currentTarget) search.focus(); } }, ...pills, search, tkIn, pills.length ? el("button", { type: "button", class: "nse-px", title: t("Limpar tudo", "Clear all"), onclick: () => v.retail([]) }, "⊗") : null),
+      gbtn(`☰ ${t("Fontes", "Sources")}${O.sources.length + O.outlets.length ? ` (${O.sources.length + O.outlets.length})` : ""}`, () => void sourcesWin(), { on: O.sources.length + O.outlets.length > 0 }),
+      gbtn(`${dateLabel} ▾`, (a) => openMenu(a, dateMenu(), { plain: true }), { on: !!(O.since || O.until) }),
+      gbtn(`≡ ${t("Data", "Time")}`, () => go(low, { time: !O.time }), { on: O.time, title: t("Ordenar tudo por data (sem o bloco Top Ranked)", "Order everything by date (without the Top Ranked block)") }), thumbsBtn), themes.el, aiHost));
+    pageLbl.hidden = true;
 
     if (!terms.trim()) {
-      emptyState(v, "Digite termos de busca e Enter.", "Type search terms and press Enter.",
-        ["NSE \"FATO RELEVANTE\" F:CVM", "NSE DIVIDENDOS ORD:DATA", "NSE COPOM", "NSE 8-K RESULTS F:SEC"]);
+      emptyState(v, "Digite termos de busca e Enter.", "Type search terms and press Enter.", ["NSE OIL", "NSE \"FATO RELEVANTE\" F:CVM", "NSE DIVIDENDOS ORD:DATA", "NSE COPOM|SELIC", "NSE 8-K RESULTS F:SEC"]);
+      const saved = searches();
+      if (saved.length) v.body.querySelector(".empty")?.append(el("div", { class: "ex" }, ...saved.slice(0, 12).map((s) => el("button", { class: "chip", onclick: () => applySearch(s) }, s.name))));
       try {
-        const st = await api("/api/nse/stats?personal=1", { signal: v.signal });  // + the personal partition's counts
-        const own = (id: string): number => st.personal?.[id] ?? 0;
-        const all = st.total + Object.values(st.personal ?? {}).reduce((a: number, n: any) => a + Number(n || 0), 0);
-        v.body.querySelector(".empty")?.append(el("div", { class: "muted tl-idx" },
-          `${t("Indexado", "Indexed")}: ${st.sources.map((s: any) => `${srcLabel(s.id)} ${num(s.docs + own(s.id), 0)}`).join(" · ")} · ${st.engine.toUpperCase()}`));
-        v.status({ source: t("acervo local", "local corpus"), ingested: st.last_refresh, base: `${num(all, 0)} ${t("documentos", "documents")}`,
-                   badge: "fresh", badgeText: st.engine.toUpperCase() });
-      } catch { /* the stats line is optional */ }
+        const s = await api("/api/nse/stats?personal=1", { signal: v.signal });  // + the personal partition's counts
+        const own = (id: string): number => s.personal?.[id] ?? 0;
+        const all = s.total + Object.values(s.personal ?? {}).reduce((a: number, n: any) => a + Number(n || 0), 0);
+        v.body.querySelector(".empty")?.append(el("div", { class: "muted tl-idx" }, `${t("Indexado", "Indexed")}: ${s.sources.map((x: any) => `${srcLabel(x.id)} ${num(x.docs + own(x.id), 0)}`).join(" · ")} · ${s.engine.toUpperCase()}`));
+        v.status({ source: t("acervo local", "local corpus"), ingested: s.last_refresh, base: `${num(all, 0)} ${t("documentos", "documents")}`, badge: s.last_error ? "stale" : "fresh", badgeText: s.engine.toUpperCase() });
+      } catch (e) {
+        if (!isAbort(e)) v.status({ source: t("acervo local", "local corpus"), base: errMsg(e), badge: "error", badgeText: t("erro", "error") });
+      }
       search.focus();
       return;
     }
 
+    // ---- results
     loading(v, t("índice local (a 1ª busca indexa os arquivos já baixados)", "local index (the first search indexes the files already downloaded)"));
-    const cols: Col<any>[] = [
-      { key: "date", label: t("Data", "Date"), width: "78px", num: true, fmt: (x) => when(x) },
-      { key: "source", label: t("Fonte", "Source"), width: "70px", fmt: (x, r) => (r.alert ? `${srcLabel(x)} · ALRT` : srcLabel(x)) },
-      { key: "tickers", label: "Ticker", width: "80px", raw: (r) => r.tickers.join(" "), title: (r) => r.tickers.join(" ") || undefined,
-        fmt: (x: string[]) => (x.length ? el("span", {}, ...x.slice(0, 2).map((tkr) => el("a", { href: "#", class: "tkchip",
-          onclick: (e: Event) => { e.preventDefault(); e.stopPropagation(); v.link(tkr); } }, tkr))) : "") },
-      { key: "title", label: t("Título", "Title"), fmt: (x) => hl(x), raw: (r) => plain(r.title), title: (r) => plain(r.title) },
-      { key: "snippet", label: t("Trecho", "Excerpt"), fmt: (x) => hl(x), raw: (r) => plain(r.snippet), cls: () => "muted", title: (r) => plain(r.snippet) || undefined },
-    ];
+    let rows: any[] = [];                // every row on screen, as numbered
+    const isStory = (r: any) => (r.source === "news" || r.source === "bi") && !canView(r.link);
+    const storyOf = (r: any) => ({ key: r.story_key ?? r.key, source: r.source, publisher: r.publisher ?? srcLabel(r.source), code: r.code ?? "", group: "press", kind: "imprensa", title: plain(r.title), summary: r.summary ?? (plain(r.snippet) || null),
+      url: r.link, published_at: r.date, latest: r.date, topics: [], cats: [], tickers: r.tickers ?? [], others: [], outlets: 1, regions: [] });
     const open = (r: any) => {
-      if (canView(r.link)) openDoc(v, { link: r.link, delivered: /^\d{4}-\d{2}-\d{2}$/.test(r.date ?? "") ? r.date : undefined, subject: plain(r.title),
-                                        category: srcLabel(r.source) }, () => v.retail(v.ctx.tails));
+      if (isStory(r)) {
+        const list = rows.filter(isStory);
+        openStory(v, list.map(storyOf), list.indexOf(r), prefs);
+      } else if (canView(r.link)) openDoc(v, { link: r.link, delivered: /^\d{4}-\d{2}-\d{2}$/.test(r.date ?? "") ? r.date : undefined, subject: plain(r.title), category: srcLabel(r.source) }, () => v.retail(v.ctx.tails));
       else if (r.link) window.open(r.link, "_blank", "noopener");
+      else toast(t("Este item não tem link", "This item has no link"));
     };
-    // personal=1 on the first page: the worker's personal partition (ALRT log, documents fetched in the viewer) comes
-    // back apart, under "personal"
-    const q = (offset: number) => `/api/nse?${qs({ q: terms, source: src, ticker: tk, sort: byDate ? "date" : "rank", limit: 100, offset,
-                                                   personal: offset ? undefined : 1 })}`;
-    try {
-      const d = await api(q(0), { signal: v.signal });
-      const mine: any[] = d.personal?.items ?? [];  // shown first; paging below is over the public index only
-      const rows: any[] = [...d.items];
-      const shown = () => [...mine, ...rows];
-      const draw = () => {
-        const more = rows.length < d.total
-          ? el("div", { class: "form" }, el("button", { class: "btn", onclick: async () => {
-              try {
-                const n = await api(q(rows.length), { signal: v.signal });
-                rows.push(...n.items);
-                draw();
-              } catch (e) {
-                toast(errMsg(e));
-              }
-            } }, t(`Mais resultados (${rows.length} de ${d.total})`, `More results (${rows.length} of ${d.total})`)))
-          : null;
-        fill(v.body, shown().length ? lined(table(shown(), cols, { fit: true, numbered: true, onRow: open }))
-          : el("div", { class: "empty" }, t("Nada encontrado. Tente menos termos ou prefixos (ex.: dividend).", "Nothing found. Try fewer terms or prefixes (e.g. dividend).")), more);
-      };
-      draw();
-      v.setExport(() => ({ name: "busca", header: ["data", "fonte", "tickers", "titulo", "trecho", "link"],
-        rows: shown().map((r) => [r.date, r.alert ? `${r.source} ALRT` : r.source, r.tickers.join(" "), plain(r.title), plain(r.snippet), r.link]) }));
-      v.subtitle(terms.toLowerCase());
-      v.status({ source: t("acervo local", "local corpus"), ingested: d.stats?.last_refresh,
-                 base: `${num(d.total + (d.personal?.total ?? 0), 0)} ${t("resultados", "results")} · ${num(d.stats?.total ?? 0, 0)} ${t("documentos indexados", "documents indexed")} · ${d.elapsed_ms} ms`,
-                 badge: d.stats?.last_error ? "stale" : "fresh", badgeText: d.engine.toUpperCase() });
-    } catch (e) {
-      showError(v, e);
+    numberKeys(v, (n) => (rows[n - 1] ? (open(rows[n - 1]), true) : false));
+    const mark = (key: string, x: 1 | -1) => { save(FB_KEY, setFeedback(feedback(), low, key, marks()?.[key] === x ? 0 : x)); draw(); };
+    const row = (r: any, tone: "lime" | "amber") => {
+      rows.push(r);
+      const n = rows.length, m = marks()?.[r.key], vd = verdictOf(r.story_key ?? r.key), tr = shownTr(vd, prefs);
+      return el("div", { class: `nse-row ${tone}${m === -1 ? " off" : ""}`, role: "button", tabindex: "0", onclick: () => open(r), onkeydown: (e: KeyboardEvent) => { if (e.key === "Enter" && e.target === e.currentTarget) { e.preventDefault(); e.stopPropagation(); open(r); } },
+        title: [plain(r.title), plain(r.snippet), r.publisher ?? srcLabel(r.source), r.personal ? t("pessoal: log do ALRT ou documento aberto por você", "personal: ALRT log or a document you opened") : ""].filter(Boolean).join("\n\n") },
+        el("span", { class: "nse-rn" }, `${n})`),
+        el("span", { class: "nse-title" }, ...(tr ? [el("span", { class: "nws-trl" }, t("Tradução: ", "Translation: ")), tr] : [hl(r.title)]),
+          r.personal ? el("span", { class: "nse-own" }, t("pessoal", "personal")) : null,
+          r.tickers?.length ? el("span", { class: "nse-tks" }, ...r.tickers.slice(0, 2).map((k: string) => el("a", { href: "#", class: "nse-tk", "data-sec": k, onclick: (e: Event) => { e.preventDefault(); e.stopPropagation(); v.link(k); } }, k))) : null),
+        el("span", { class: "nse-th" },
+          el("button", { type: "button", class: m === 1 ? "on" : "", title: t("Relevante", "Relevant"), "aria-pressed": String(m === 1), onclick: (e: Event) => { e.stopPropagation(); mark(r.key, 1); } }, "▲"),
+          el("button", { type: "button", class: m === -1 ? "on" : "", title: t("Irrelevante nesta busca", "Not relevant in this search"), "aria-pressed": String(m === -1), onclick: (e: Event) => { e.stopPropagation(); mark(r.key, -1); } }, "▼")),
+        el("span", { class: `nse-src ${tone}`, title: r.publisher ?? srcLabel(r.source) }, (r.code ?? NSE_SOURCES.find(([k]) => k === r.source)?.[3] ?? r.source).slice(0, 6).toUpperCase() + (r.alert ? "*" : "")),
+        el("span", { class: "nse-tm", title: r.date?.length > 10 ? dateTime(r.date) : r.date ?? "" }, when(r.date)));
+    };
+    const pages = () => Math.max(1, Math.ceil(total / NSE_PAGE));
+    function paintPage() {
+      pageLbl.hidden = false;
+      fill(pageLbl, el("button", { type: "button", class: "nse-pgb", disabled: page <= 0, title: t("Página anterior", "Previous page"), onclick: () => void load(page - 1) }, "◂"),
+        ` ${t("Página", "Page")} ${page + 1} ${t("de", "of")} ${pages()} `,
+        el("button", { type: "button", class: "nse-pgb", disabled: page + 1 >= pages(), title: t("Próxima página", "Next page"), onclick: () => void load(page + 1) }, "▸"));
     }
+    function draw() {
+      const y = v.body.scrollTop;
+      rows = [];
+      const m = marks(), off = (r: any) => hideDisliked && m?.[r.key] === -1;
+      const sec = O.time || page > 0 ? { top: [] as any[], rest: timed } : nseSections(ranked, timed, NSE_RANKED[rankedN], m);
+      const rest = (page === 0 ? [...sec.rest, ...mine.filter((x) => !sec.top.includes(x))].sort((a, b) => String(b.date ?? "").localeCompare(String(a.date ?? ""))) : sec.rest).filter((r) => !off(r));
+      const out: (HTMLElement | null)[] = [];
+      if (!relHidden) out.push(el("div", { class: "nse-rel" }, el("span", {}, `${t("Busca", "Related Search")}  "${low}"`), el("span", { class: "nse-sp" }), el("button", { type: "button", class: "nse-px", title: t("Ocultar", "Hide"), onclick: () => { relHidden = true; draw(); } }, "×")));
+      if (sec.top.length) {
+        const canMore = rankedN < NSE_RANKED.length - 1 && ranked.length > NSE_RANKED[rankedN];
+        out.push(el("div", { class: "nse-sh" }, t("Mais relevantes", "Top Ranked News"), canMore || rankedN ? el("button", { type: "button", class: "nse-more", onclick: () => { rankedN = canMore ? rankedN + 1 : 0; draw(); } }, canMore ? `${t("Mais", "More")} »` : `« ${t("Menos", "Less")}`) : null));
+        out.push(...sec.top.map((r) => row(r, "lime")));
+      }
+      if (edgar) {
+        out.push(el("div", { class: "nse-sh" }, t("SEC EDGAR — texto completo (online)", "SEC EDGAR — full text (online)"), edgar.total ? el("span", { class: "nse-cnt" }, ` ${num(edgar.total, 0)}`) : null,
+          el("button", { type: "button", class: "nse-more", onclick: () => v.run(`${O.ticker ? `${O.ticker} ` : ""}DS ${terms}`) }, `${t("Abrir no DS", "Open in DS")} »`)));
+        if (edgar.pending) out.push(el("div", { class: "nse-note" }, t("Consultando o EDGAR…", "Asking EDGAR…")));
+        else if (edgar.error) out.push(/SEC_USER_AGENT/.test(edgar.error) ? needsKeyCard("edgar", "SEC EDGAR", { run: (c) => v.run(c), why: bi(edgar.error) })
+          : el("div", { class: "nse-note down" }, bi(edgar.error), " ", el("button", { type: "button", class: "nse-more", onclick: () => void loadEdgar() }, t("Tentar de novo", "Retry"))));
+        else if (!edgar.rows.length) out.push(el("div", { class: "nse-note" }, t("Nenhum documento da SEC com estes termos.", "No SEC document with these terms.")));
+        out.push(...edgar.rows.filter((r) => !off(r)).map((r) => row(r, "amber")));
+      }
+      if (rest.length) out.push(el("div", { class: "nse-sh" }, t("Por ordem de data", "Time Ordered News"), el("span", { class: "nse-cnt" }, ` ${num(total + mine.length, 0)}`)), ...rest.map((r) => row(r, "amber")));
+      if (!rows.length && !edgar?.pending) out.push(el("div", { class: "empty" }, t("Nada encontrado. Tente menos termos, prefixos (ex.: dividend) ou outra janela de datas.", "Nothing found. Try fewer terms, prefixes (e.g. dividend) or another date window."),
+        O.since || O.until || O.sources.length || O.outlets.length || O.ticker ? el("div", { class: "ex" }, el("button", { class: "chip", onclick: () => v.retail(nseTails(low, { sources: [], ticker: "", since: "", until: "", outlets: [], time: O.time })) }, t("Limpar filtros", "Clear filters"))) : null));
+      fill(v.body, el("div", { class: "nse-feed", "data-stories": "" }, ...out));
+      v.body.scrollTop = y;
+      fill(aiHost, prefs.translate ? aiLine(v, prefs) : null);
+      paintPage();
+      v.setExport(() => ({ name: "busca", header: ["data", "fonte", "veiculo", "tickers", "titulo", "trecho", "link"],
+        rows: rows.map((r) => [r.date, r.alert ? `${r.source} ALRT` : r.source, r.publisher ?? "", (r.tickers ?? []).join(" "), plain(r.title), plain(r.snippet), r.link]) }));
+    }
+    const q = (o: Record<string, string | number | undefined>) => `/api/nse?${facetQ()}&${qs(o)}`;
+    async function load(p: number) {
+      const id = ++seq;
+      try {
+        const [r, d] = await Promise.all([p === 0 && !O.time ? api<any>(q({ sort: "rank", limit: 30 }), { signal: v.signal }) : Promise.resolve(null), api<any>(q({ sort: "date", limit: NSE_PAGE, offset: p * NSE_PAGE, personal: p === 0 ? 1 : undefined }), { signal: v.signal })]);
+        if (id !== seq) return;
+        page = p;
+        last = d;
+        total = d.total;
+        if (p === 0) { ranked = r?.items ?? []; mine = d.personal?.items ?? []; }
+        // only personal hits (F:DOC, a CVM alert): the ranked block takes them
+        if (p === 0 && !O.time && !ranked.length && mine.length) ranked = mine;
+        timed = d.items;
+        draw();
+        if (p) v.body.scrollTop = 0;
+        v.subtitle(low);
+        v.status({ source: t("acervo local", "local corpus"), ingested: d.stats?.last_refresh, base: `${num(d.total + (d.personal?.total ?? 0), 0)} ${t("resultados", "results")} · ${num(d.stats?.total ?? 0, 0)} ${t("documentos indexados", "documents indexed")} · ${d.elapsed_ms} ms`,
+          badge: d.stats?.last_error ? "stale" : "fresh", badgeText: d.engine.toUpperCase() });
+        void rankShown();
+      } catch (e) {
+        if (isAbort(e) || id !== seq) return;
+        if (last) toast(errMsg(e));
+        else showError(v, e);
+      }
+    }
+    async function loadEdgar() {
+      edgar = { rows: [], total: 0, error: "", pending: true };
+      if (last) draw();
+      try {
+        const d = await api<any>(`/api/docsearch?${qs({ q: low.replace(/\|/g, " OR "), on: "sec", sec: O.ticker || undefined, since: O.since || undefined, until: O.until || undefined, sort: O.time ? "date" : "rank" })}`, { signal: v.signal, timeoutMs: 45_000 });
+        const s = (d.status ?? []).find((x: any) => x.id === "sec") ?? {};
+        edgar = { rows: (d.items ?? []).slice(0, 25).map(fromEdgar), total: s.total ?? 0, error: s.error ?? "", pending: false };
+      } catch (e) {
+        if (isAbort(e)) return;
+        edgar = { rows: [], total: 0, error: errMsg(e), pending: false };
+      }
+      if (last) draw();
+    }
+    /** Titles in another language, with the user's key, only when translation is on. */
+    async function rankShown() {
+      if (!prefs.translate) return;
+      await rankItems(rows.filter(isStory).slice(0, 100).map((r) => ({ id: r.story_key ?? r.key, title: plain(r.title), summary: r.summary, source: r.publisher })), v.signal, draw, () => fill(aiHost, aiLine(v, prefs)));
+      if (!v.signal.aborted) fill(aiHost, aiLine(v, prefs));
+    }
+    if (O.sources.includes("sec")) void loadEdgar();
+    await load(0);
   },
 });
 

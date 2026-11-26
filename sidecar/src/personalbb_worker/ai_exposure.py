@@ -106,7 +106,7 @@ ROUTES: dict[str, dict[str, str]] = {
         r"^/api/events/([A-Za-z0-9.\-]+)$": PUBLIC,
     },
     "drawings": {
-        r"^/api/drawings/([A-Za-z0-9.\-^]+)$": PERSONAL,
+        r"^/api/drawings/([A-Za-z0-9._^=:%\-]+)$": PERSONAL,
     },
     "performance": {
         r"^/api/perf$": PERSONAL,
@@ -152,10 +152,12 @@ ROUTES: dict[str, dict[str, str]] = {
         # now, nothing read from or written to the viewer cache: docviewer.fetch_transient) and REDACT drops the
         # stamp's history fields (fetched_at, checked_at, first_sha256, changed) as a second layer
         r"^/api/doc$": PUBLIC,
+        r"^/api/doc/text$": PUBLIC,  # text of a document by URL; history-free without permission; report:<id> refused (SIDE_EFFECT_WHEN)
         r"^/api/doc/raw/([0-9a-f]{64})\.([a-z]+)$": NEVER,
     },
     "movers": {
         r"^/api/movers$": PUBLIC,
+        r"^/api/movers/markets$": PUBLIC,
     },
     "worldmarkets": {
         r"^/api/wei$": PUBLIC,
@@ -259,8 +261,8 @@ ROUTES: dict[str, dict[str, str]] = {
         r"^/api/hivg$": PUBLIC,
         # B3 names add the ticker to the watch list (ivhist_watch) and return it: personal; PUBLIC_WHEN lets the
         # other markets (Cboe-index path, no watch list) through; snapshot=1 (a paid brapi call) is in SIDE_EFFECT_WHEN
-        r"^/api/hivg/([A-Za-z0-9.\-^]+)$": PERSONAL,
-        r"^/api/hivg/([A-Za-z0-9.\-^]+)/backfill$": NEVER,
+        r"^/api/hivg/([A-Za-z0-9._^=\-]+)$": PERSONAL,
+        r"^/api/hivg/([A-Za-z0-9._^=\-]+)/backfill$": NEVER,
     },
     "lending": {
         r"^/api/si$": PUBLIC,
@@ -321,7 +323,7 @@ ROUTES: dict[str, dict[str, str]] = {
         r"^/api/paper$": PERSONAL,
     },
     "garch": {
-        r"^/api/garch/([A-Za-z0-9.\-^]+)$": PUBLIC,
+        r"^/api/garch/([A-Za-z0-9._^=\-]+)$": PUBLIC,
         r"^/api/vols/([A-Za-z0-9.\-^]+)$": PUBLIC,
     },
     "regimes": {
@@ -353,7 +355,7 @@ ROUTES: dict[str, dict[str, str]] = {
         r"^/api/flow$": PUBLIC,
     },
     "volcones": {
-        r"^/api/vcon/([A-Za-z0-9.\-^]+)$": PUBLIC,  # B3 IV point from HIVG's local snapshots: dropped by REDACT
+        r"^/api/vcon/([A-Za-z0-9._^=\-]+)$": PUBLIC,  # B3 IV point from HIVG's local snapshots: dropped by REDACT
     },
     "regimemap": {
         r"^/api/rmap$": PUBLIC,
@@ -406,7 +408,7 @@ ROUTES: dict[str, dict[str, str]] = {
         r"^/api/fctr$": PUBLIC,
     },
     "seasstats": {
-        r"^/api/seas/sig/([A-Za-z0-9.\-^]+)$": PUBLIC,
+        r"^/api/seas/sig/([A-Za-z0-9._^=\-]+)$": PUBLIC,
     },
     "volsurface": {
         r"^/api/ivs/([A-Za-z0-9.]+)$": PUBLIC,
@@ -792,6 +794,128 @@ ROUTES: dict[str, dict[str, str]] = {
         r"^/api/capabilities/retrieve$": PUBLIC,
         r"^/api/capabilities/check$": NEVER,
     },
+    # BI: public research feeds, public series and screener data. Feed switches and saved marks are ignored inside a
+    # model call without permission (bi_feed.enabled_feeds / saved_keys check history_free); view=saved is refused there
+    "bi": {
+        r"^/api/bi/taxonomy$": PUBLIC,
+        r"^/api/bi/resolve$": PUBLIC,
+        r"^/api/bi/home$": PUBLIC,
+        r"^/api/bi/research$": PUBLIC,
+        r"^/api/bi/search$": PUBLIC,
+        r"^/api/bi/keydata$": PUBLIC,
+        r"^/api/bi/library$": PUBLIC,
+        r"^/api/bi/spotlight$": PUBLIC,
+        r"^/api/bi/node/([A-Za-z0-9_]+)$": PUBLIC,
+        r"^/api/bi/peers/([A-Za-z0-9_]+)$": PUBLIC,
+        r"^/api/bi/events$": PUBLIC,
+        r"^/api/bi/themes$": PUBLIC,
+        r"^/api/bi/surveys$": PUBLIC,
+        r"^/api/bi/coverage$": PUBLIC,
+        r"^/api/bi/directory$": PUBLIC,
+        r"^/api/bi/podcasts$": PUBLIC,
+        r"^/api/bi/feeds$": PERSONAL,  # the user's on/off switch of each research feed
+        r"^/api/bi/my$": PERSONAL,     # pins, saved reports, preferences
+    },
+    # BNEF: public energy-transition data (CCEE, Ember, ONS, ANEEL, EIA outlooks, OWID) and BI research items
+    "bnef": {
+        r"^/api/bnef/research$": PUBLIC,
+        r"^/api/bnef/themes$": PUBLIC,
+        r"^/api/bnef/series$": PUBLIC,
+        r"^/api/bnef/data$": PUBLIC,
+        r"^/api/bnef/evo$": PUBLIC,
+        r"^/api/bnef/neo$": PUBLIC,
+        r"^/api/bnef/transition$": PUBLIC,
+        r"^/api/bnef/grid$": PUBLIC,
+    },
+    "commcurve": {
+        r"^/api/comm/roots$": PUBLIC,
+        r"^/api/comm/products$": PUBLIC,
+        r"^/api/comm/fairvalues$": PUBLIC,
+        r"^/api/comm/curve/([A-Za-z0-9.=_\-]+)$": PUBLIC,
+    },
+    "gasflows": {
+        r"^/api/line/pages$": PUBLIC,
+        r"^/api/line/page/([A-Za-z0-9]{2,12})$": PUBLIC,
+        r"^/api/line/history$": PUBLIC,
+        r"^/api/line/hourly$": PUBLIC,
+    },
+    "datasets": {
+        r"^/api/dset$": PUBLIC,
+        r"^/api/dset/([A-Za-z0-9]{2,12})$": PUBLIC,
+        r"^/api/dset/([A-Za-z0-9]{2,12})/audit$": PUBLIC,
+    },
+    "fxfc": {
+        r"^/api/fx/keydata/([A-Za-z]{3})$": PUBLIC,
+        r"^/api/fxfc$": PUBLIC,
+        r"^/api/fxfc/ranking$": PUBLIC,
+        r"^/api/fxfc/([A-Za-z]{6})$": PUBLIC,
+        r"^/api/fxfc/([A-Za-z]{6})/ranking$": PUBLIC,
+        r"^/api/fxfm/([A-Za-z]{6})$": PUBLIC,
+    },
+    "fxvol": {
+        r"^/api/fxvol/([A-Za-z]{6})$": PUBLIC,
+        r"^/api/fx/quotes/([A-Za-z]{6})$": PUBLIC,
+        r"^/api/fx/curve/([A-Za-z]{3})$": PUBLIC,
+        r"^/api/fx/forwards/([A-Za-z]{6})$": PUBLIC,
+        r"^/api/fx/holidays$": PUBLIC,
+    },
+    "fxratings": {
+        r"^/api/sovereign/ratings$": PUBLIC,
+        r"^/api/sovereign/ratings/([A-Za-z]{3})$": PUBLIC,
+    },
+    # SDRV: public DTCC swap-repository data, read-only queries (downloads are POST /api/sdr/load, never a GET)
+    "sdr": {
+        r"^/api/sdr/status$": PUBLIC,
+        r"^/api/sdr/volumes$": PUBLIC,
+        r"^/api/sdr/history$": PUBLIC,
+        r"^/api/sdr/intraday$": PUBLIC,
+        r"^/api/sdr/trades$": PUBLIC,
+    },
+    "docsearch": {
+        # public sources; personal=1 (opened documents, ALRT log) is stripped, reports=1 and report: documents are refused
+        r"^/api/docsearch$": PUBLIC,
+        r"^/api/docsearch/trends$": PUBLIC,
+        r"^/api/docsearch/topics$": PUBLIC,
+        r"^/api/docsearch/excerpts$": PUBLIC,
+        r"^/api/docsearch/facts$": PUBLIC,
+        r"^/api/docsearch/industries$": PUBLIC,
+    },
+    "chartfields": {
+        r"^/api/chart/lists$": PUBLIC,
+        r"^/api/chart/fields/([A-Za-z0-9._^=:%\-]+)$": PUBLIC,
+        r"^/api/chart/hist/([A-Za-z0-9._^=:%\-]+)$": PERSONAL,  # public unless it needs HIVG's stored IV or a custom index (PUBLIC_WHEN)
+        r"^/api/chart/events/([A-Za-z0-9._^=:%\-]+)$": PUBLIC,
+        r"^/api/chart/related/([A-Za-z0-9._^=:%\-]+)$": PUBLIC,
+        r"^/api/chart/series/([A-Za-z0-9._^=:%\-]+)$": PUBLIC,
+    },
+    # TOP / FIRS / NSE facets: public feeds; the user's feed switches are ignored inside a model call without permission
+    # (newspages.world_enabled and bi_feed.enabled_feeds check history_free)
+    "newspages": {
+        r"^/api/top$": PUBLIC,
+        r"^/api/top/themes$": PUBLIC,
+        r"^/api/firs$": PUBLIC,
+        r"^/api/newspages/nse$": PUBLIC,
+        r"^/api/newspages/sources$": PERSONAL,  # the user's on/off switch of each feed
+    },
+    # WEI breadth, WSL member lists and tiles, W sanctions column: public data for the ids / names in the query
+    "wsboards": {
+        r"^/api/wei/breadth$": PUBLIC,
+        r"^/api/wsl/members$": PUBLIC,
+        r"^/api/wsl/tiles$": PUBLIC,
+        r"^/api/w/sanctions$": PUBLIC,
+    },
+    # bidask.py: best bid / ask of public sources (Coinbase, Hyperliquid book, AwesomeAPI); no personal data
+    "bidask": {
+        r"^/api/bidask/([A-Za-z0-9._\-=^]{1,40})$": PUBLIC,
+    },
+    # COMP without brapi Pro: TradingView peers and public filings (peers= is the caller's list, nothing stored)
+    "compfree": {
+        r"^/api/compfree/([A-Za-z0-9.\-]+)$": PUBLIC,
+    },
+    # MGMT: CVM FRE open data, Yahoo officers, SEC Form 4
+    "mgmt": {
+        r"^/api/mgmt/([A-Za-z0-9._\-]+)$": PUBLIC,
+    },
 }
 
 # Personal routes that read no personal data when the query names it explicitly: {pattern: predicate(q, groups)}.
@@ -830,6 +954,16 @@ def _forensic_side_effect(q) -> bool:
     return forensic.side_effect_query(q)
 
 
+def _chart_personal(q, g):
+    from . import chartfields
+    return chartfields.personal_query(q, g[0])
+
+
+def _chart_side_effect(q, g):
+    from . import chartfields
+    return chartfields.side_effect_query(q, g[0])
+
+
 PUBLIC_WHEN = {
     r"^/api/ernnote/([A-Za-z0-9.\-]+)$": lambda q, g: str(q.get("own") or "").strip() in ("", "0"),   # CLIO without the user's own estimates
     r"^/api/portopt$": _explicit_tickers,
@@ -837,7 +971,7 @@ PUBLIC_WHEN = {
     r"^/api/vtgt$": _explicit_tickers,
     r"^/api/nefin$": lambda q, g: str(q.get("ticker") or "").strip().upper() not in ("PORT", "LEDGER"),
     r"^/api/algo/strategy$": lambda q, g: str(q.get("id") or "").startswith("b:"),
-    r"^/api/hivg/([A-Za-z0-9.\-^]+)$": _not_b3_watch,
+    r"^/api/hivg/([A-Za-z0-9._^=\-]+)$": _not_b3_watch,
     r"^/api/obt/([A-Za-z0-9.\-]+)$": _obt_not_b3_iv,
     r"^/api/nsig$": lambda q, g: not str(q.get("tickers") or "").strip(),
     # the same parsing as football._opts: only these spellings turn the saved-cases bar on
@@ -846,6 +980,8 @@ PUBLIC_WHEN = {
     r"^/api/xscr$": lambda q, g: not str(q.get("tickers") or "").strip(),
     # W (AF-5.3): formulas= evaluates the user's saved formula columns (monitor_formula) on the rows
     r"^/api/monitor$": lambda q, g: not str(q.get("formulas") or "").strip(),
+    # CHART: public unless the field needs HIVG's stored IV or the id is a custom index (chartfields.personal_query)
+    r"^/api/chart/hist/([A-Za-z0-9._^=:%\-]+)$": lambda q, g: not _chart_personal(q, g),
 }
 
 # Refusal text for a PUBLIC_WHEN route whose predicate failed, when the default one does not fit.
@@ -864,7 +1000,13 @@ PUBLIC_WHEN_REASON = {
 
 # Queries that turn a readable route into a job with side effects (paid upstream calls, writes): refused always.
 SIDE_EFFECT_WHEN = {
-    r"^/api/hivg/([A-Za-z0-9.\-^]+)$": lambda q, g: str(q.get("snapshot") or "").strip() not in ("", "0"),
+    r"^/api/chart/hist/([A-Za-z0-9._^=:%\-]+)$": lambda q, g: _chart_side_effect(q, g),
+    # DS / DOCV: AI reports are never-class (reports=1 lists them, report:<id> reads one)
+    r"^/api/docsearch$": lambda q, g: str(q.get("reports") or "").strip() not in ("", "0"),
+    r"^/api/doc/text$": lambda q, g: str(q.get("url") or "").startswith("report:"),
+    r"^/api/docsearch/excerpts$": lambda q, g: str(q.get("url") or "").startswith("report:"),
+    r"^/api/docsearch/facts$": lambda q, g: str(q.get("url") or "").startswith("report:"),
+    r"^/api/hivg/([A-Za-z0-9._^=\-]+)$": lambda q, g: str(q.get("snapshot") or "").strip() not in ("", "0"),
     # mode=market prices every roll with real B3 premiums: up to ~500 paid brapi Pro calls per run (mode=model is free)
     r"^/api/obt/([A-Za-z0-9.\-]+)$": lambda q, g: (q.get("mode") or "model").lower() == "market",
     # SCORE: refresh rebuilds up to 12 DFP scans; variant=z on a B3 ticker downloads CVM FCA/FRE zips per year
@@ -1046,6 +1188,21 @@ def _drop_doc_history(out, g=()):
     return {k: v for k, v in out.items() if k not in _DOC_HISTORY} if isinstance(out, dict) else out
 
 
+def _drop_doc_text_history(out, g=()):
+    """DOCV text: the same stamp as DOC travels inside it."""
+    if isinstance(out, dict) and isinstance(out.get("stamp"), dict):
+        out = {**out, "fetched_at": None, "stamp": {k: v for k, v in out["stamp"].items() if k not in _DOC_HISTORY}}
+    return out
+
+
+def _drop_docsearch_personal(out, g=()):
+    """DS: items from the user's opened documents / ALRT log (personal=1) and their status rows."""
+    if isinstance(out, dict) and isinstance(out.get("items"), list):
+        out = {**out, "items": [i for i in out["items"] if not (isinstance(i, dict) and i.get("personal"))],
+               "status": [s for s in out.get("status") or [] if not (isinstance(s, dict) and s.get("id") in ("doc", "rep"))]}
+    return out
+
+
 def _drop_ipe_ai_readings(out, g=()):
     """RATG / TRNS: each filing carries the user's cached AI reading of it (when it was run, the model, the fields)."""
     if isinstance(out, dict) and isinstance(out.get("items"), list):
@@ -1073,12 +1230,14 @@ def _drop_news_source_state(out, g=()):
 REDACT = {
     r"^/api/air/aircraft$": _drop_watched_flag,
     r"^/api/algo/strategy$": _drop_local_path,
-    r"^/api/hivg/([A-Za-z0-9.\-^]+)$": _drop_watch_list,
-    r"^/api/vcon/([A-Za-z0-9.\-^]+)$": _drop_b3_iv,
+    r"^/api/hivg/([A-Za-z0-9._^=\-]+)$": _drop_watch_list,
+    r"^/api/vcon/([A-Za-z0-9._^=\-]+)$": _drop_b3_iv,
     r"^/api/nse$": _drop_nse_personal,
     r"^/api/nse/stats$": _drop_nse_personal,
     r"^/api/news$": _drop_news_source_state,
     r"^/api/doc$": _drop_doc_history,
+    r"^/api/doc/text$": _drop_doc_text_history,
+    r"^/api/docsearch$": _drop_docsearch_personal,
     r"^/api/ratg/([A-Za-z0-9.\-]+)$": _drop_ipe_ai_readings,
     r"^/api/trns/([A-Za-z0-9.\-]+)$": _drop_ipe_ai_readings,
     r"^/api/em/([A-Za-z0-9._\-]+)$": _drop_user_estimates,
@@ -1089,6 +1248,7 @@ REDACT = {
 STRIP_UNLESS_PERSONAL = {
     r"^/api/nse$": ("personal",),
     r"^/api/nse/stats$": ("personal",),
+    r"^/api/docsearch$": ("personal",),
 }
 
 
@@ -1233,6 +1393,8 @@ TABLES: dict[str, str] = {
     "alert_item": PERSONAL, "air_watch": PERSONAL, "air_track": PERSONAL, "chart_drawing": PERSONAL,
     "thesis": PERSONAL, "thesis_review": PERSONAL, "decision": PERSONAL, "dcf_case": PERSONAL, "plan_case": PERSONAL, "cix_def": PERSONAL,
     "paper_order": PERSONAL, "ivhist_watch": PERSONAL, "news_source_state": PERSONAL,
+    "bi_feed_state": PERSONAL,  # bi_feed.py: the user's on/off switch of each research feed and its poll state
+    "bi_item": PUBLIC,          # bi_feed.py: public research items (title, link, lead)
     "ivhist_b3": PERSONAL,  # B3 IV snapshots exist only for the watched underlyings: its tickers are the watch list
     # public data caches
     "algo_cvm_fact": PUBLIC, "algo_cvm_loaded": PUBLIC, "anbima_deb": PUBLIC, "bdi_raw": PUBLIC,
@@ -1312,6 +1474,8 @@ KV: dict[str, str] = {
     "primer:ai": PERSONAL,   # GAIA's AI primers: the key says which sectors the user asked about (the inputs, "primer", are public)
     "screenparse": PERSONAL, # DELPHI caches the model's reading keyed by the sentence the user typed, like the hypo caches
     "hermes": NEVER,         # HERMES: delivery settings and job state
+    "bi:prefs": PERSONAL, "bi:pin": PERSONAL,  # BI: pins, saved reports and preferences; series the user pinned outside the library
+    "newspages:yrss": PERSONAL,  # Yahoo per-symbol RSS: the key names the securities the user opened in FIRS / CN
     "ernnote": PUBLIC, "mneme": PUBLIC, "primer": PUBLIC, "btcritic": PUBLIC,   # wave 2 caches of public data
     "argos": PERSONAL,     # ARGOS: evidence cached per ticker of a thesis, and the AI checks of the theses
     "qrank:ai": PERSONAL,  # PLUTO's AI notes: the key says which names the user asked about (the inputs, "qrank", are public)
@@ -1336,7 +1500,10 @@ KV: dict[str, str] = {
         "hds", "hl", "ibov", "index", "infl", "intraday", "ipe", "ipea", "krns", "liq", "memb", "mmap", "mna", "movers",
         "news", "nowcast", "obt", "oecd", "perp", "pit", "pmp", "pred", "quant", "regm",
         "screen", "seas", "sgs", "sgs-title", "swap", "termprem", "tesouro", "tiingo", "usfb", "vcon", "wacc", "wb",
-        "weather", "wei", "wirp", "yf")},
+        "weather", "wei", "wirp", "yf",
+        # BF wave caches of public data (BI, BNEF, COMM, CHART, COMP, DSET / LINE, FX screens, DS, TOP / FIRS)
+        "bi:kd", "bi:peers", "bi:spot", "bi:pod", "bnef", "chart", "commcurve", "compfree", "dset", "line",
+        "fxfc", "fxq", "fxr", "fxi", "etfopt", "optus", "fts", "newspages:8k")},
 }
 
 

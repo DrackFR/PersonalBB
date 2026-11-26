@@ -1,27 +1,28 @@
 /* GMM — Global Macro Movers (tone of references 10 / 11: caps section headers, tiles filled from --heat-up / --heat-down by
    magnitude inside the column, sparkline at the right of each tile; fills are mixes into --bg-panel). Two sections (Most Up / Most Down) × 6 columns × 8 tiles. Type
    scales with the panel through container query units; below the minimum size the panel scrolls, as the original does. */
-.gmm-root { position: absolute; inset: 0; overflow: auto; container-type: size; background: var(--bg-panel); }
+.gmm-root { position: absolute; inset: 0; overflow: auto; container-type: size; background: var(--bg-sunken); }
 .gmm-board {
   display: flex; flex-direction: column; min-height: 100%; padding: 0 4px 3px;
   font-family: var(--sans); color: var(--text-primary); line-height: 1.15;
-  font-size: clamp(9.5px, min(0.74cqw, 1.2cqh), 15px);
+  font-size: clamp(8.5px, min(0.74cqw, 1.2cqh), 15px); /* 8.5 floor: both sections and the CDS line fit a ~640 px panel */
 }
-.gmm-sect { color: var(--text-primary); font-size: 1.2em; line-height: 1.2; padding: 0.25em 0.05em 0.15em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.gmm-sper { color: var(--text-muted); font-size: 0.85em; }
-.gmm-sperp { color: var(--warn); font-size: 0.85em; }
-.gmm-rule { height: 1px; background: var(--border); margin: 3px -4px 0; flex: none; }
+.gmm-sect { color: var(--bb-amber-text); font-size: 1.15em; font-weight: 600; line-height: 1.2; padding: 0.25em 0.05em 0.15em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gmm-sper { color: var(--text-muted); font-size: 0.85em; font-weight: 400; }
+.gmm-sperp { color: var(--bb-amber-text); font-size: 0.85em; }
+.gmm-rule { height: 1px; background: var(--border-strong); margin: 3px -4px 0; flex: none; }
 .gmm-grid {
-  flex: 1 1 0; display: grid; grid-auto-flow: column; column-gap: 5px; row-gap: 2px;
+  flex: 1 1 0; display: grid; grid-auto-flow: column; column-gap: 4px; row-gap: 2px;
   grid-template-columns: repeat(6, minmax(0, 1fr));
   grid-template-rows: auto repeat(8, minmax(min-content, 1fr));
 }
 
-/* column header: caps muted strip, name at left, count and the sort arrow at right */
+/* column header: caps strip, name at left, count and the sort arrow at right */
 .gmm-head {
   display: flex; align-items: center; gap: 4px; min-width: 0; height: 1.6em; margin-bottom: 1px; padding: 0 0 0 0.45em;
   background: var(--hdr); color: var(--hdr-text); text-transform: uppercase; letter-spacing: var(--ls-caps); cursor: pointer; user-select: none;
   border-radius: var(--r-xs);
+  border-bottom: 1px solid var(--border);
 }
 .gmm-head:hover { background: var(--bg-hover); }
 .gmm-head:focus-visible { outline: 1px solid var(--focus); }
@@ -61,6 +62,7 @@
 .gmm-down .gmm-tile { --h: var(--heat-down); }
 .gmm-tile.gmm-l1 { background: color-mix(in srgb, var(--h) 38%, var(--bg-panel)); color: var(--text-primary); }
 .gmm-tile.gmm-l2 { background: color-mix(in srgb, var(--h) 68%, var(--bg-panel)); color: var(--on-heat); }
+:root[data-theme="light"] .gmm-tile.gmm-l2 { color: var(--text-primary); } /* white on the light mid shade was ~2.6:1 */
 .gmm-tile.gmm-l3 { background: var(--h); color: var(--on-heat); }
 .gmm-tile .gmm-arr.gmm-tick-up { color: var(--up); }
 .gmm-tile .gmm-arr.gmm-tick-down { color: var(--down); }
@@ -80,3 +82,29 @@
 
 .gmm-note { flex: none; padding: 0.35em 0.1em 0; color: var(--text-muted); font-size: 0.8em; line-height: 1.35; }
 .gmm-note-err { color: var(--warn); }
+
+/* sovereign CDS line under the board: an annual level (Damodaran), not part of the period ranking. One line (the majors);
+   the toggle opens the widest / tightest lines. */
+.gmm-cds { flex: none; margin-top: 3px; padding: 0.2em 0.1em 0; border-top: 1px solid var(--border-strong); font-size: 0.9em; }
+.gmm-cds-l { display: flex; flex-wrap: nowrap; align-items: baseline; gap: 0 0.9em; overflow: hidden; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.gmm-cds-l + .gmm-cds-l { padding-top: 0.15em; }
+.gmm-cds-t { flex: none; color: var(--bb-amber-text); font-weight: 600; }
+.gmm-cds-k { flex: none; min-width: 5.5em; color: var(--text-muted); text-transform: uppercase; letter-spacing: var(--ls-caps); font-size: 0.85em; }
+.gmm-cds-c { flex: none; color: var(--text-primary); }
+.gmm-cds-n { color: var(--text-secondary); }
+.gmm-cds-more { flex: none; margin-left: auto; padding: 0 0.4em; border: 0; background: none; color: var(--accent); font: inherit; cursor: pointer; }
+.gmm-cds-more:hover { text-decoration: underline; }
+.gmm-cds-more:focus-visible { outline: 1px solid var(--focus); }
+.gmm-cds-src { flex: none; color: var(--text-muted); font-size: 0.85em; }
+
+/* short panels (a 1600x900 window leaves ~610 px): tighter tiles so both sections, all 8 rows and the CDS line fit */
+@container (max-height: 800px) {
+  .gmm-num { font-size: 1.28em; }
+  .gmm-big { line-height: 1; }
+  .gmm-name, .gmm-foot { line-height: 1.05; }
+  .gmm-tile { padding-top: 0.05em; }
+  .gmm-box { margin-bottom: 2px; }
+  .gmm-grid { row-gap: 1px; }
+  .gmm-sect { padding: 0.1em 0.05em 0.05em; }
+  .gmm-rule { margin-top: 2px; }
+}

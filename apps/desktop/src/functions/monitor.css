@@ -1,85 +1,211 @@
-/* W monitor (functions/launchpad.ts): list tabs and folding toolbar, relative-volume bars, last-tick arrow, d/xd flag,
-   %1D bar wash, grouped view (root index row, collapsible group rows with counts, Average rows), the inline list-name
-   field and My-groups drag and drop. Tokens only (design/tokens.css), one rule set for both themes. */
+/* W (functions/launchpad.ts) — the terminal's watch list: the crimson bar (screen.css), the charcoal ribbon with its tabs
+   and two rows of grey buttons, and a black grid whose columns are as wide as their values: signal bars, bell, gauge,
+   amber ticker with its d / xd mark, sparkline, coloured price, filled %1D, amber figures, in-cell bars. The blank column
+   at the end takes the rest of the panel. Measures from the reference (24 px bar). */
 
-/* ---- toolbar: list tabs (reference 1: MAIN | TECH | +); chip groups fold into "⋯" when the row would wrap
-   (hidden attribute, set by a ResizeObserver) */
-.wtb > .wtb-gap { flex: none; width: 6px; }
-.wtb > [hidden] { display: none; }
-.wtb > .wtb-more { min-width: 28px; font-weight: 700; letter-spacing: .08em; }
-/* plain caps names, the shown list a filled accent tab (square edges, like the kit .tab), then "+" */
-.wtabs { display: inline-flex; flex: none; align-items: center; gap: 2px; margin-right: 6px; }
-.wtabs > button {
-  display: inline-flex; align-items: center; height: 20px; padding: 0 10px; border: 0; border-radius: 0;
-  background: transparent; color: var(--text-muted); font: inherit; font-size: var(--fs-sm); font-weight: 600; letter-spacing: .03em;
-  text-transform: uppercase; white-space: nowrap; cursor: pointer;
-}
-.wtabs > button:hover { background: var(--bg-hover); color: var(--text-primary); }
-.wtabs > button.on, .wtabs > button.on:hover {
-  background: var(--accent-fill); color: var(--on-accent);
-}
-.wtabs > button:focus-visible { outline: 1px solid var(--focus); outline-offset: -1px; }
-.wtabs > button.wtabs-add { min-width: 22px; padding: 0 6px; font-size: var(--fs); font-weight: 400; }
-/* inline list-name field (New / Rename): Enter saves, Esc cancels */
-.ptool input.wmon-name { width: 150px; text-transform: uppercase; }
-.ptool input.wmon-name.wmon-bad { border-color: var(--down); box-shadow: 0 0 0 2px var(--down-soft); }
+.wmon-sp { flex: 1; }
+/* ---- the bar's title: the list (its menu switches lists) */
+.wmon-title { padding: 0; border: 0; background: none; color: inherit; font: inherit; font-size: calc(var(--fs-md) + 1px); white-space: nowrap; cursor: pointer; }
+.wmon-title:hover { text-decoration: underline; }
+.fa-bar input.wmon-name-in { align-self: center; width: 170px; height: 19px; padding: 0 5px; border: 1px solid #672600; border-radius: 0; outline: 0; background: var(--bb-amber); color: var(--bb-on-amber);
+  font: inherit; text-transform: uppercase; }
+.fa-bar input.wmon-name-in.wmon-bad { border-color: #fff; box-shadow: inset 0 0 0 1px var(--down); }
 
-/* ---- rows: text columns in the body font, figures in the numbers stack */
-:root table.grid.wmon tr:not(.wmon-grp) > td:not(.n, .rn, .wmon-date) { font-family: var(--sans); }
+/* ---- ribbon */
+.wmon-ribbon { display: flex; align-items: stretch; height: calc(23px * var(--fs-scale)); padding: 2px 6px 0 8px; overflow: hidden; background: var(--w-chrome); border-top: 1px solid #000; }
+.wmon-ribbtn { flex: none; padding: 0 8px; border: 0; border-radius: 0; background: none; color: var(--w-hdr-text); font: var(--fs-md)/1 var(--sans); white-space: nowrap; cursor: pointer; }
+.wmon-ribbtn:hover:not(:disabled) { color: var(--text-primary); }
+.wmon-ribbtn.on { background: var(--w-tab); color: var(--text-primary); }
+.wmon-ribic { display: inline-flex; align-items: center; justify-content: center; padding: 0 4px; color: #dcdcdc; }
+.wmon-ribic:disabled { color: #6a686a; cursor: default; }
+html[data-theme="light"] .wmon-ribic { color: #2a2a29; }
+html[data-theme="light"] .wmon-ribic:disabled { color: #a8a8a3; }
+.wmon-fold { margin-left: 5px; }
+.wmon-fold.shut svg { transform: rotate(180deg); }
+.wmon-wfeed-tog:not(.shut) svg { transform: rotate(180deg); }
 
-/* ticker cell: [volume bars] ticker */
-.wmon-tk { display: flex; align-items: center; }
-.wmon-vol { display: inline-flex; flex: 0 0 14px; width: 14px; height: 11px; margin-right: 7px; }
-.wmon-vol svg { display: block; }
-.wmon-vol rect.wmon-off { fill: var(--border-strong); }
-.wmon-vol rect.wmon-on { fill: var(--text-secondary); }
-.wmon-vol svg.wmon-hot rect.wmon-on { fill: var(--warn); }
-.wmon-sym { color: var(--text-primary); font-weight: 500; }
-.wmon-hicon { display: inline-block; margin-right: 7px; vertical-align: -1px; }
-.wmon-hicon svg { display: block; }
-.wmon-hicon rect.wmon-on { fill: currentColor; }
-.wmon-hicon rect.wmon-off { fill: var(--border-strong); }
+/* ---- two rows of buttons, in blocks */
+.wmon-strip { display: flex; align-items: stretch; gap: 0; padding: 3px 0 3px 2px; overflow: auto hidden; scrollbar-width: none; background: var(--w-chrome); }
+.wmon-strip[hidden] { display: none; }
+.wmon-block { display: flex; flex: none; flex-direction: column; gap: 4px; padding: 0 5px; }
+.wmon-block + .wmon-block { border-left: 1px solid #0d0c0d; box-shadow: inset 1px 0 0 #343234; }
+html[data-theme="light"] .wmon-block + .wmon-block { border-left-color: #c4c4bf; box-shadow: inset 1px 0 0 #fff; }
+.wmon-block:last-child { border-left: 0; box-shadow: none; padding-left: 1px; }
+.wmon-brow { display: flex; gap: 5px; min-height: calc(18px * var(--fs-scale)); }
+.wmon-gbtn { display: inline-flex; flex: 1 1 auto; align-items: center; justify-content: center; gap: 5px; height: calc(18px * var(--fs-scale)); padding: 0 7px; border: 1px solid #0b090b; border-radius: 0;
+  background: var(--w-btn); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .08); color: var(--w-btn-text); font: var(--fs-md)/1 var(--sans); white-space: nowrap; cursor: pointer; }
+html[data-theme="light"] .wmon-gbtn { border-color: #b3b3ae; }
+.wmon-gbtn:hover:not(:disabled) { background: var(--w-btn-hover); }
+.wmon-gbtn:disabled { color: color-mix(in srgb, var(--w-btn-text) 40%, transparent); cursor: default; }
+.wmon-gbtn.on { background: var(--bb-blue); border-color: #0b090b; color: #fff; }
+.wmon-gbtn:focus-visible, .wmon-ribbtn:focus-visible, .wmon-title:focus-visible { outline: 1px solid var(--focus); outline-offset: -2px; }
+.wmon-caret { flex: none; border: 3.5px solid transparent; border-top: 4px solid currentColor; border-bottom: 0; }
 
-/* NAME: flexes into the spare width and ellipsizes; the numeric columns keep their content width */
-table.grid.wmon td.wmon-name, table.grid.wmon-groups td.wmon-name { width: 100%; max-width: 0; min-width: 14ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* ---- shell: grid + Worksheet Feed */
+.wmon-shell { display: flex; flex-direction: column; height: 100%; min-height: 0; background: var(--bg-sunken); }
+.wmon-scroll { flex: 1; min-height: 0; overflow: auto; background: var(--bg-sunken); }
 
-/* d / xd flag badges */
-.wmon-fl { display: inline-block; min-width: 18px; padding: 0 4px; border-radius: var(--r-xs); font: 600 10px/14px var(--sans); text-align: center; letter-spacing: .02em; }
-.wmon-fl-d { color: var(--text-muted); box-shadow: inset 0 0 0 1px var(--border-strong); }
-.wmon-fl-xd { background: var(--warn-soft); color: var(--warn); }
-.wmon-fl-xd.wmon-fl-pend { background: none; color: var(--text-primary); box-shadow: inset 0 0 0 1px var(--warn); }
+/* ---- grid */
+table.grid.wmon { width: 100%; table-layout: fixed; border-collapse: collapse; background: var(--bg-sunken); }
+table.grid.wmon th { height: calc(19px * var(--fs-scale)); padding: 0 4px; background: var(--w-hdr); color: var(--w-hdr-text); box-shadow: inset -1px 0 0 #454345, inset 0 -1px 0 #161516; font-size: var(--fs-sm); cursor: pointer; }
+html[data-theme="light"] table.grid.wmon th { box-shadow: inset -1px 0 0 #c0c0bb, inset 0 -1px 0 #b0b0ab; }
+table.grid.wmon th:hover { color: var(--text-primary); }
+table.grid.wmon th.n { text-align: right; }
+table.grid.wmon .wmon-hl { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+table.grid.wmon th.sorted { color: var(--bb-amber-text); }
+table.grid.wmon th[aria-sort="ascending"]::after, table.grid.wmon th[aria-sort="descending"]::after { content: none; }
+table.grid.wmon th.sorted .wmon-hl::after { content: "↓"; margin-left: 4px; color: #4aa3ff; }
+table.grid.wmon th.sorted[aria-sort="ascending"] .wmon-hl::after { content: "↑"; }
+table.grid.wmon th.wmon-tkh { color: var(--bb-amber-text); }
+/* a column made from a formula: italics and the terminal's corner mark */
+table.grid.wmon th.wmon-fx { font-style: italic; }
+table.grid.wmon th.wmon-fx::before { content: ""; position: absolute; left: 1px; top: 1px; border: 3px solid; border-color: #e8e8e8 transparent transparent #e8e8e8; }
+html[data-theme="light"] table.grid.wmon th.wmon-fx::before { border-color: #4a4a48 transparent transparent #4a4a48; }
+table.grid.wmon th.wmon-ic { padding: 0; text-align: center; color: #cfcfcf; cursor: default; }
+table.grid.wmon th.wmon-ic svg { display: block; margin: 0 auto; }
+html[data-theme="light"] table.grid.wmon th.wmon-ic { color: #3c3c3a; }
+table.grid.wmon th.wmon-fill { box-shadow: inset 0 -1px 0 #161516; cursor: text; }
+table.grid.wmon th.wmon-fill .wmon-hl { visibility: hidden; }
+table.grid.wmon th.wmon-fill:hover .wmon-hl { visibility: visible; color: #8f8d8f; }
+table.grid.wmon td { height: var(--h-row); padding: 0 4px; overflow: hidden; border-bottom: 1px solid var(--w-line); font-weight: 400; }
+table.grid.wmon td + td { border-left: 1px solid var(--w-line); }
+table.grid.wmon td.wmon-ic { padding: 0 0 1px; text-align: center; line-height: 0; } /* 1 px under it: the icons land on whole pixels */
+table.grid.wmon td.wmon-ic svg { display: block; margin: 0 auto; }
+table.grid.wmon td.wmon-fillc { border-left: 1px solid var(--w-line); }
+table.grid.wmon td.wmon-v { color: var(--bb-amber-text); }
+table.grid.wmon td.wmon-tx { color: var(--text-secondary); text-overflow: ellipsis; }
+table.grid.wmon td.wmon-sp60 { padding: 0 2px; text-align: left; }
+table.grid.wmon td.wmon-sp60 svg { display: block; }
+table.grid.wmon td.wmon-d2c { background: linear-gradient(90deg, #1c1b1d 50%, transparent 50%); } /* the previous session's half */
+html[data-theme="light"] table.grid.wmon td.wmon-d2c { background: linear-gradient(90deg, #ededea 50%, transparent 50%); }
+.wmon-d2 { display: block; height: 18px; }
+table.grid.wmon td.wmon-up { color: #35c759; }
+table.grid.wmon td.wmon-down { color: #e0283f; }
+html[data-theme="light"] table.grid.wmon td.wmon-up, html:root[data-palette="cb"] table.grid.wmon td.wmon-up { color: var(--up); }
+html[data-theme="light"] table.grid.wmon td.wmon-down, html:root[data-palette="cb"] table.grid.wmon td.wmon-down { color: var(--down); }
+:root table.grid.wmon tr:not(.wmon-grp) > td:not(.n) { font-family: var(--sans); }
 
-/* last price: tick arrow then the price, coloured by the day's change */
+/* signal bars: grey at the lowest level, amber, white at the top one */
+.wmon-vol { display: block; }
+.wmon-vol rect.wmon-off { fill: #39373a; }
+.wmon-vol rect.wmon-on { fill: #e09a3e; }
+.wmon-vol.low rect.wmon-on { fill: #a9a8a9; }
+.wmon-vol.full rect.wmon-on { fill: #f4f4f4; }
+html[data-theme="light"] .wmon-vol rect.wmon-off { fill: #cfcfca; }
+html[data-theme="light"] .wmon-vol.low rect.wmon-on { fill: #8a8a85; }
+html[data-theme="light"] .wmon-vol.full rect.wmon-on { fill: #2a2a29; }
+.wmon-gauge { fill: #f7e42c; }
+.wmon-bell { display: flex; align-items: center; justify-content: center; width: 100%; padding: 0; border: 0; background: none; color: #d8d8d8; cursor: pointer; opacity: 0; }
+table.grid.wmon tr:hover .wmon-bell { opacity: .55; }
+table.grid.wmon .wmon-bell:hover, table.grid.wmon .wmon-bell:focus-visible { opacity: 1; color: var(--bb-amber-text); }
+html[data-theme="light"] .wmon-bell { color: #3c3c3a; }
+.wmon-tk { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.wmon-sym { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--bb-amber-text); }
+.wmon-fl { flex: none; margin-left: auto; color: #868486; }
+.wmon-fl-xd { color: var(--bb-amber-text); }
+.wmon-fl-xd.wmon-fl-pend { padding: 0 2px; box-shadow: inset 0 0 0 1px var(--bb-amber); }
 .wmon-px { display: inline-flex; align-items: baseline; justify-content: flex-end; }
-.wmon-tick { display: inline-block; min-width: 9px; margin-right: 2px; text-align: center; font-weight: 700; }
-.wmon-tup { color: var(--up); }
-.wmon-tdn { color: var(--down); }
-table.grid tbody td.wmon-up { color: var(--up); }
-table.grid tbody td.wmon-down { color: var(--down); }
+.wmon-tick { display: inline-block; min-width: 8px; text-align: center; }
+.wmon-tup { color: #35c759; }
+.wmon-tdn { color: #e0283f; }
+html[data-theme="light"] .wmon-tup, html:root[data-palette="cb"] .wmon-tup { color: var(--up); }
+html[data-theme="light"] .wmon-tdn, html:root[data-palette="cb"] .wmon-tdn { color: var(--down); }
+.wmon-c { margin-left: 1px; color: #868486; font-style: normal; }
 
-/* %1D: a translucent wash from the cell's centre (right = up, left = down) behind the figure, never over a digit */
-.wmon-pb { position: relative; display: block; isolation: isolate; }
-.wmon-pb-fill { position: absolute; top: 3px; bottom: 3px; z-index: -1; border-radius: var(--r-xs); }
-.wmon-pb-fill.wmon-pos { left: 50%; background: color-mix(in srgb, var(--up) 26%, transparent); }
-.wmon-pb-fill.wmon-neg { right: 50%; background: color-mix(in srgb, var(--down) 26%, transparent); }
-.wmon-pb-tx { color: var(--text-primary); }
+/* filled %1D: dark figures on the direction's colour, brighter from 3% */
+table.grid.wmon td.wmon-h { color: var(--w-on); }
+table.grid.wmon td.wmon-h.up { background: var(--w-up); }
+table.grid.wmon td.wmon-h.up.hi { background: var(--w-up-hi); }
+table.grid.wmon td.wmon-h.dn { background: var(--w-dn); color: #ffdfe4; }
+table.grid.wmon td.wmon-h.dn.hi { background: var(--w-dn-hi); color: #2a0008; }
+html[data-theme="light"] table.grid.wmon td.wmon-h.dn { color: #2a0008; }
+/* z-score: a frame on an extreme move */
+table.grid.wmon td.wmon-zup { box-shadow: inset 0 0 0 1px var(--w-up-hi); }
+table.grid.wmon td.wmon-zdn { box-shadow: inset 0 0 0 1px var(--w-dn-hi); }
 
-/* ---- grouped view (reference 14): the index as root row, then collapsible group rows "▾ Top 10 (10)" with their
-   Average row */
-table.grid.wmon-groups th.wmon-rank { color: var(--text-primary); }
-table.grid.wmon-groups tr.wmon-root > td { background: var(--hdr); font-weight: 600; }
-table.grid.wmon-groups tr.wmon-grp > td { background: var(--bg-raised); color: var(--text-primary); font-weight: 500; cursor: pointer; }
-table.grid.wmon-groups tr.wmon-grp:hover > td { background: var(--bg-hover); }
-table.grid.wmon-groups tr.wmon-grp .wmon-gn { color: var(--text-muted); font-weight: 400; }
-table.grid.wmon-groups tr.wmon-avg > td { color: var(--text-secondary); }
-table.grid.wmon-groups .wmon-sym.wmon-avglbl { color: var(--text-muted); font-weight: 400; font-style: italic; }
-table.grid.wmon-groups tbody tr:not(.wmon-root) .wmon-sym { padding-left: 14px; }
-.wmon-glabel { display: inline-flex; align-items: center; gap: 4px; padding-left: 4px; }
-.wmon-tog { display: inline-block; min-width: 12px; color: var(--text-muted); text-align: center; cursor: pointer; }
-.wmon-tog:hover { color: var(--text-primary); }
+/* bars from the middle of the cell, the figure over them; a cut bar has a slanted break */
+table.grid.wmon td.wmon-bar { padding: 0; color: var(--text-primary); }
+.wmon-pb { position: relative; display: block; height: calc(var(--h-row) - 1px); padding: 0 4px; line-height: calc(var(--h-row) - 1px); isolation: isolate; }
+.wmon-pb::before { content: ""; position: absolute; z-index: -1; left: 50%; top: 2px; bottom: 2px; width: 1px; background: var(--w-axis); opacity: .7; }
+.wmon-pb-fill { position: absolute; z-index: -1; top: 1px; bottom: 1px; min-width: 1px; }
+.wmon-pb-fill.wmon-pos { left: 50%; background: var(--w-bar-up); }
+.wmon-pb-fill.wmon-neg { right: 50%; background: var(--w-bar-dn); }
+.wmon-pb-fill.cut { -webkit-mask: linear-gradient(105deg, #000 0 44%, transparent 44% 52%, #000 52%); mask: linear-gradient(105deg, #000 0 44%, transparent 44% 52%, #000 52%); }
 
-/* My groups (W, grouped by the user's groups): drag a row onto a group header or one of its rows */
+/* %Chg as on WEI: a bar from a fixed line at the left, the figure in the direction's colour */
+table.grid.wmon td.wmon-pcc { padding: 0; }
+.wmon-pc { position: relative; display: block; height: calc(var(--h-row) - 1px); padding: 0 4px; line-height: calc(var(--h-row) - 1px); }
+.wmon-pc > i { position: absolute; top: 3px; bottom: 3px; left: 20%; min-width: 1px; background: var(--w-bar-up); }
+.wmon-pc > i.dn { right: 80%; left: auto; background: var(--w-bar-dn); }
+/* a column whose source failed (FactSet): the reason is in its tooltip */
+table.grid.wmon th.wmon-fault .wmon-hl { color: #ff6b6b; }
+table.grid.wmon th.wmon-fault .wmon-hl::before { content: "! "; font-weight: 700; }
+
+/* the blank row that adds a security */
+table.grid.wmon tr.wmon-addrow > td { background: none; }
+.fa-sec.wmon-new { display: grid; width: 100%; min-width: 0; max-width: none; height: calc(var(--h-row) - 2px); margin: 0; background: none; color: var(--bb-amber-text); }
+table.grid.wmon td:has(> .wmon-new) { padding: 0; }
+.fa-sec.wmon-new:hover { background: none; }
+.fa-sec.wmon-new::after { padding: 0; }
+.fa-sec.wmon-new > input.fa-sec-in { padding: 0 4px; }
+.fa-sec.wmon-new > input.fa-sec-in::placeholder { color: #6f6d6f; }
+.fa-sec.wmon-new:focus-within { background: #fea027; color: #000; }
+.fa-sec.wmon-new:focus-within > input.fa-sec-in::placeholder { color: rgba(0, 0, 0, .55); }
+
+/* ---- groups: charcoal bands */
+table.grid.wmon tr.wmon-grp > td { height: calc(20px * var(--fs-scale)); padding: 0 0 0 70px; border-bottom: 1px solid #1a191a; background: var(--w-grp); color: var(--text-primary); cursor: pointer; }
+html[data-theme="light"] table.grid.wmon tr.wmon-grp > td { border-bottom-color: #b9b9b4; }
+table.grid.wmon tr.wmon-grp:hover > td { background: color-mix(in srgb, var(--w-grp) 86%, #fff); }
+.wmon-glabel { display: inline-flex; align-items: center; gap: 5px; }
+.wmon-tog { flex: none; display: inline-block; border: 4px solid transparent; border-top: 5px solid currentColor; border-bottom: 0; color: var(--text-primary); cursor: pointer; }
+.wmon-tog.shut { border: 4px solid transparent; border-left: 5px solid currentColor; border-right: 0; }
+table.grid.wmon tr.wmon-root > td { background: color-mix(in srgb, var(--w-grp) 35%, transparent); }
+table.grid.wmon tr.wmon-avg > td { color: var(--text-secondary); background: color-mix(in srgb, var(--w-grp) 22%, transparent); }
+.wmon-avglbl { color: var(--text-muted); }
+table.grid.wmon tr:hover > td:not(.wmon-h) { background-color: #1b1a1c; }
+html[data-theme="light"] table.grid.wmon tr:hover > td:not(.wmon-h) { background-color: var(--bg-hover); }
+table.grid.wmon tr.wmon-grp:hover > td, table.grid.wmon tr.wmon-addrow:hover > td { background: var(--w-grp); }
+table.grid.wmon tr.wmon-addrow:hover > td { background: none; }
+table.grid.wmon tr.sel > td:not(.wmon-h) { background-color: #12345f; }
+html[data-theme="light"] table.grid.wmon tr.sel > td:not(.wmon-h) { background-color: var(--accent-soft); }
+table.grid.wmon tr.sel > td:first-child { box-shadow: none; }
 table.grid.wmon-groups tr[draggable="true"] { cursor: grab; }
 body.wmon-dragging table.grid.wmon-groups tr[draggable="true"] { cursor: grabbing; }
-table.grid.wmon-groups tr.wmon-drop > td { box-shadow: inset 0 2px 0 var(--accent), inset 0 -2px 0 var(--accent); }
-table.grid.wmon-groups tr.wmon-grp.wmon-drop > td { background: var(--accent-soft); }
+table.grid.wmon-groups tr.wmon-drop > td { box-shadow: inset 0 2px 0 var(--bb-amber), inset 0 -2px 0 var(--bb-amber); }
+
+/* ---- "Search for field": the header becomes the amber field, its list opens under it */
+.wmon-fpop { position: fixed; z-index: 1100; color-scheme: dark; font: var(--fs-md)/1.25 var(--sans); }
+.wmon-fpop-in { display: block; box-sizing: border-box; padding: 0 3px; border: 0; border-radius: 0; outline: 0; background: #fea027; color: #000; font: inherit; }
+.wmon-fpop-in::placeholder { color: rgba(0, 0, 0, .62); }
+.wmon-fpop-list { width: 266px; box-sizing: border-box; overflow-y: auto; padding: 12px 0; border: 1px solid #9b9b9b; background: #1e1e1e; color: #dcdcdb; }
+.wmon-fpop-sec { padding: 2px 16px; color: #fff; }
+.wmon-fpop-row { display: flex; align-items: center; gap: 7px; min-height: 19px; padding: 0 10px 0 8px; cursor: pointer; }
+.wmon-fpop-row:hover, .wmon-fpop-row.sel { background: #3a3a3a; }
+.wmon-fpop-ic, .wmon-fpop-ind { flex: none; width: 14px; text-align: center; color: #a5a3a5; }
+.wmon-fpop-lbl { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wmon-fpop-code { flex: none; max-width: 96px; overflow: hidden; text-overflow: ellipsis; color: #f59c24; }
+.wmon-fpop-ind { font-size: 10px; font-weight: 700; }
+.wmon-fpop-ind.red { color: #e0283f; }
+.wmon-fpop-ind.purp { color: #b06ad8; }
+.wmon-fpop-ind.wht { background: #f2f2f2; color: #111; line-height: 13px; }
+.wmon-fpop-ind.grn { color: #3aa750; }
+.wmon-fpop-no { padding: 0 16px; color: #9a9a9a; }
+.wmon-fpop-div { height: 1px; margin: 10px 0 8px; background: #3a383a; }
+
+/* ---- Worksheet Feed */
+.wmon-wfeed { flex: none; background: var(--w-hdr); }
+.wmon-wfeed-hd { display: flex; align-items: center; height: calc(19px * var(--fs-scale)); padding: 0 8px 0 6px; color: var(--text-primary); font-size: var(--fs-md); cursor: pointer; }
+.wmon-wfeed-tog { display: inline-flex; }
+.wmon-wfeed-body { max-height: 140px; overflow-y: auto; background: var(--bg-sunken); }
+.wmon-wfeed-body[hidden] { display: none; }
+.wmon-wfeed-row { display: grid; grid-template-columns: 44px minmax(0, 1fr) 90px; gap: 8px; padding: 1px 8px; border-bottom: 1px solid var(--w-line); cursor: pointer; }
+.wmon-wfeed-row:hover { background: var(--bg-hover); }
+.wmon-wf-tm { color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.wmon-wf-hl { color: var(--bb-amber-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wmon-wf-src { color: var(--bb-cyan); text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wmon-wfeed-msg { padding: 6px 8px; color: var(--text-muted); }
+/* indicator cells (Earnings, Sanctions): the field search's icon, then the figure */
+.wmon-ind { display: inline-flex; align-items: center; gap: 4px; }
+.wmon-ind .wmon-fpop-ind { width: 12px; font-style: normal; }
+table.grid.wmon td.wmon-est { font-style: italic; }
+table.grid.wmon td.wmon-mut { color: var(--text-muted); }

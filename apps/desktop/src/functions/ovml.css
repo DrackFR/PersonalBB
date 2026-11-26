@@ -1,0 +1,25 @@
+/* OVML — FX option pricer: legs as columns, inputs on amber, premium and greeks below, profit chart. Tokens only. */
+.ovml { position: absolute; inset: 0; display: flex; flex-direction: column; min-height: 0; background: var(--bg-panel); container-type: inline-size; }
+.ovml-ctl { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; padding: 2px 6px; border-bottom: 1px solid var(--border-faint); }
+.ovml-l { color: var(--bb-amber-text); white-space: nowrap; }
+.ovml-n { width: 84px; text-align: right; }
+.ovml-src > .fa-fld { min-width: 150px; }
+.ovml-main { flex: 1; min-height: 0; overflow: auto; }
+.ovml-scroll { overflow-x: auto; }
+table.grid.ovml-tbl { width: auto; min-width: 340px; }
+table.grid.ovml-tbl :is(th, td) { height: calc(20px * var(--fs-scale)); padding: 0 6px; border-bottom: 0; white-space: nowrap; }
+table.grid.ovml-tbl td.ovml-l { color: var(--bb-amber-text); }
+table.grid.ovml-tbl td.n { color: var(--text-primary); }
+table.grid.ovml-tbl td.missing { color: var(--text-faint); }
+table.grid.ovml-tbl td.ovml-tot { color: var(--bb-cyan); }
+table.grid.ovml-tbl tr.ovml-prem > td { background: var(--accent-soft); font-weight: 600; }
+.ovml-cell { width: 118px; height: calc(19px * var(--fs-scale)); text-transform: uppercase; }
+.fa-pick.ovml-cell { text-transform: none; }
+.ovml-x { margin-left: 6px; padding: 0 3px; border: 0; background: none; color: var(--down); font: inherit; cursor: pointer; }
+.ovml-x:focus-visible { outline: 1px solid var(--focus); }
+.ovml-plot { display: block; width: 100%; max-width: 900px; max-height: 280px; font: 10px var(--sans); background: var(--chart-bg); }
+.ovml-key { display: flex; flex-wrap: wrap; gap: 4px 12px; padding: 2px 8px; color: var(--text-secondary); font-size: var(--fs-sm); }
+.ovml-read { margin-left: auto; color: var(--text-primary); }
+.ovml-read.up { color: var(--up); }
+.ovml-read.down { color: var(--down); }
+.ovml-note { padding: 4px 8px; color: var(--text-muted); font-size: var(--fs-xs); line-height: 1.4; }

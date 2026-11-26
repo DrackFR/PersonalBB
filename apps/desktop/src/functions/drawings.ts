@@ -1,9 +1,12 @@
 // Chart drawing tools: trend line, ray, arrow, horizontal/vertical line, rectangle, text, Fibonacci retracement and
-// SALT alert lines, picked from a vertical icon sidebar on the left edge of the chart (ProfitChart / MetaTrader style).
+// SALT alert lines, picked from a vertical icon sidebar on the left edge of the chart (ProfitChart / MetaTrader style); "⋯"
+// holds the rest: channel, regression, measure, ellipse, pitchfork, Fibonacci fan / arcs / time, callout. Width, dash,
+// magnet, trend colour and "keep the tool" live in the chart defaults (chartdefaults.ts).
 // Drawings live in data space — points are (t = epoch seconds, v = price) — and are projected through
 // the chart's own scales on every zoom/scroll/resize, so they stay anchored to the bars. Positions
 // between bars are interpolated by bar index, which keeps them right on weekly/monthly charts and
-// lets them extend past the last bar. Saved per security in the worker (scope D = date charts, I = intraday).
+// lets them extend past the last bar. Saved per security in the worker (scope D = date charts, I = intraday;
+// a chart of another field or currency has its own scope, "D:PE_RATIO").
 // Alert lines are not saved with the drawings: each one IS a SALT above/below rule (POST /api/salt/rules), and the
 // enabled above/below rules of this ticker are read back from GET /api/salt, so alerts made in SALT show up here too.
 import type { IChartApi, IPriceLine, ISeriesApi, Logical, SeriesType } from "lightweight-charts";
@@ -12,16 +15,22 @@ import { num, t } from "../format";
 import type { View } from "../types";
 import { el, toast } from "../ui";
 import { cssVar } from "../design/theme";
+import { FIB_TIME, measure, pitchfork, regression, toEdge, type P2 } from "./chart-core";
+import { chartDefaults, saveChartDefaults } from "./chartdefaults";
 import { contrastText, type AxisTags } from "./studies";
 import "./charts2.css";
 
 /** Width of the drawing sidebar (px). The chart host reserves this much padding-left so the plot never sits under it. */
 export const SIDEBAR_W = 30;
 
-type Tool = "select" | "trend" | "ray" | "arrow" | "hline" | "vline" | "rect" | "text" | "fib" | "alert";
+type Tool = "select" | "trend" | "ray" | "arrow" | "hline" | "vline" | "rect" | "text" | "fib" | "alert"
+  | "channel" | "regress" | "ellipse" | "measure" | "pitchfork" | "fibfan" | "fibarc" | "fibtime" | "callout";
 interface Pt { t: number; v: number }
 interface Drawing {
   id: string; type: Exclude<Tool, "select">; p: Pt[]; color: string; text?: string;
+  /** line width, dash style (0 solid, 1 dotted, 2 dashed, 3 long dashes, 4 dash-dot), deviations of a regression, shading,
+   *  a horizontal line across the whole plot */
+  w?: number; dash?: number; sd?: number; fill?: boolean; ext?: boolean;
   // alert lines only (never persisted with the drawings — SALT is their store)
   ruleId?: number; kind?: "above" | "below"; fired?: boolean;
 }
@@ -43,6 +52,17 @@ const ICON: Record<string, string> = {
   trash: `<path d="M2.5 4h11M6 4V2.5h4V4M4 4l.8 9.5h6.4L12 4M6.8 6.5v4.5M9.2 6.5v4.5"/>`,
   eye: `<path d="M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8 12.1 12.5 8 12.5 1.5 8 1.5 8z"/><circle cx="8" cy="8" r="2"/>`,
   eyeOff: `<path d="M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8 12.1 12.5 8 12.5 1.5 8 1.5 8z"/><circle cx="8" cy="8" r="2"/><path d="M2.5 13.5l11-11"/>`,
+  channel: `<path d="M2 10l10-7M4 14l10-7"/>`,
+  regress: `<path d="M2 12l12-8"/><path d="M2 9l12-8M2 15l12-8" stroke-dasharray="1.5 1.5"/>`,
+  ellipse: `<ellipse cx="8" cy="8" rx="6" ry="4"/>`,
+  measure: `<path d="M2.5 3v10M13.5 3v10M2.5 8h11M5 6L2.5 8 5 10M11 6l2.5 2L11 10"/>`,
+  pitchfork: `<path d="M2 13L14 8M6 4l8-3M6 14.5l8-3M6 4v10.5"/>`,
+  fibfan: `<path d="M2 14L14 2M2 14l12-7M2 14l12-3.5"/>`,
+  fibarc: `<path d="M3 13a10 10 0 0110-10M6 13a7 7 0 017-7M9 13a4 4 0 014-4"/>`,
+  fibtime: `<path d="M2.5 2v12M4.5 2v12M7.5 2v12M13 2v12"/>`,
+  callout: `<path d="M2.5 2.5h11v7H8L4.5 13V9.5h-2z" stroke-linejoin="round"/>`,
+  more: `<path d="M3 8h.01M8 8h.01M13 8h.01" stroke-width="2.4"/>`,
+  style: `<path d="M2 4h12M2 8h12" /><path d="M2 12h12" stroke-dasharray="2 2"/>`,
   off: `<path d="M3 13l1-3.5 7-7 2.5 2.5-7 7zM9.5 4l2.5 2.5"/><path d="M2 2l12 12"/>`,
 };
 const icon = (k: string) => {
@@ -64,6 +84,18 @@ const TOOLS: [Tool, string, string][] = [
   ["alert", "Alerta de preço (1 clique): cria uma regra SALT acima/abaixo do último preço; arraste para mudar, Delete apaga",
             "Price alert (1 click): creates a SALT rule above/below the last price; drag to change it, Delete removes it"],
 ];
+/** Tools behind the "⋯" of the bar. */
+const MORE: [Tool, string, string][] = [
+  ["channel", "Canal (3 cliques: linha e largura)", "Channel (3 clicks: line, then width)"],
+  ["regress", "Regressão com desvios (2 cliques: início e fim)", "Regression with deviations (2 clicks: start and end)"],
+  ["measure", "Medir variação e tempo (2 cliques)", "Measure change and time (2 clicks)"],
+  ["ellipse", "Elipse (2 cliques)", "Ellipse (2 clicks)"],
+  ["pitchfork", "Forquilha de Andrews (3 cliques)", "Andrews' pitchfork (3 clicks)"],
+  ["fibfan", "Leque de Fibonacci (2 cliques)", "Fibonacci fan (2 clicks)"],
+  ["fibarc", "Arcos de Fibonacci (2 cliques)", "Fibonacci arcs (2 clicks)"],
+  ["fibtime", "Projeção de tempo de Fibonacci (2 cliques)", "Fibonacci time projection (2 clicks)"],
+  ["callout", "Balão de texto (2 cliques: alvo e texto)", "Callout (2 clicks: target, then text)"],
+];
 /** Colour swatches: "" = the theme's chart accent (the default, resolved when drawn, so it follows the theme), then design
  *  tokens resolved when picked: the colour a user picks is stored with the drawing as data and kept as is. */
 const COLORS = ["", "--chart-line", "--up", "--down", "--series-2", "--series-4"];
@@ -73,15 +105,22 @@ const swatchColor = (c: string) => (c ? cssVar(c) : accent());
 const WORKER_DEFAULT = "#ffb000";
 const FIB = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1];
 const NS = "http://www.w3.org/2000/svg";
-const TWO_POINT = new Set(["trend", "ray", "arrow", "rect", "fib"]);
+const TWO_POINT = new Set(["trend", "ray", "arrow", "rect", "fib", "regress", "ellipse", "measure", "fibfan", "fibarc", "fibtime", "callout"]);
+const THREE_POINT = new Set(["channel", "pitchfork"]);
+const DASH = ["", "1.5 3", "6 4", "12 4", "8 3 2 3"];
+const FIB_FONT: Record<string, number> = { S: 9, M: 11, L: 13 };
 const HORIZ = new Set(["hline", "alert"]);
 /** A fired alert line (today) is drawn in the muted text colour. */
 const firedGrey = () => cssVar("--text-muted");
 
-// Sidebar preferences shared by every chart for the session (the chart is rebuilt on each refresh).
-/** The colour new drawings get ("" = the theme accent). */
-let curColor = "";
-let magnet = false;
+// Sidebar preferences: the colour new drawings get ("" = the theme accent), the magnet, line width and dash are chart
+// defaults (kept, and synced); "hide all" lasts for the session.
+const draw = {
+  get color() { return chartDefaults().trendColor; },
+  set color(c: string) { saveChartDefaults({ trendColor: c }); },
+  get magnet() { return chartDefaults().drawMagnet; },
+  set magnet(on: boolean) { saveChartDefaults({ drawMagnet: on }); },
+};
 let hideAll = false;
 
 const accent = () => cssVar("--chart-accent");
@@ -100,13 +139,25 @@ export interface DrawingLayer {
   /** Turn the whole layer (sidebar tools, shapes, axis tags) on or off without rebuilding it — e.g. while a mode
    *  rebases prices (VS) and data-space drawings would be meaningless. */
   setEnabled(on: boolean): void;
+  /** Puts back a set of drawings (undo / redo of the chart) and saves it. */
+  restore(items: string): void;
+  /** The drawings as undo keeps them (alerts are SALT's, not the chart's). */
+  snapshot(): string;
+  /** A horizontal line / a SALT alert at a price (the plot's right-click menu, a click on the axis). */
+  addLine(price: number): void;
+  addAlert(price: number): void;
+  clear(): void;
   /** Drop any half-chosen tool and go back to select (so the chart pans and zooms again). */
   reset(): void;
 }
 
 export function attachDrawings(opts: {
   v: View; chart: IChartApi; series: ISeriesApi<SeriesType>; host: HTMLElement; box: HTMLElement;
-  times: () => number[]; scope: "D" | "I"; enabled: boolean; disabledNote?: string;
+  times: () => number[]; scope: string; enabled: boolean; disabledNote?: string;
+  /** The id the drawings are saved under (default: the panel's security; a macro series uses its own id). */
+  id?: string;
+  /** Called with the drawings as they were before a change (the chart's undo). */
+  onEdit?: (before: string) => void;
   /** Last traded price, to decide whether a new alert is "above" or "below". Defaults to the series' last value. */
   lastPrice?: () => number | null;
   /** false hides the alert tool (e.g. when the series is not the raw price SALT compares against). Default true. */
@@ -115,14 +166,16 @@ export function attachDrawings(opts: {
   tags?: AxisTags | null;
 }): DrawingLayer {
   const { v, chart, series, host, box, times, scope } = opts;
-  const ticker = v.ctx.security!;
+  const ticker = opts.id ?? v.ctx.security!;
+  const url = `/api/drawings/${encodeURIComponent(ticker)}`;
   const TK = ticker.toUpperCase();
   const alertsOn = opts.alerts !== false;
   let enabled = opts.enabled;
   let items: Drawing[] = [];
   let tool: Tool = "select";
   let selected: string | null = null;
-  let pending: Pt | null = null;     // first point of a 2-point tool
+  let pending: Pt | null = null;     // first point of a 2- or 3-point tool
+  let second: Pt | null = null;      // second point of a 3-point tool
   let hover: Pt | null = null;       // live preview end point
   let drag: { id: string; idx: number | null; start: Pt; orig: Pt[] } | null = null;
   let saveTimer = 0;
@@ -165,7 +218,7 @@ export function attachDrawings(opts: {
   const plotW = () => chart.timeScale().width();
   // Magnet: snap to the nearest of the bar's open/high/low/close (or the line value), at that bar's exact time.
   const snap = (p: Pt, x: number, y: number): Pt => {
-    if (!magnet) return p;
+    if (!draw.magnet) return p;
     const l = chart.timeScale().coordinateToLogical(x);
     if (l === null) return p;
     const i = Math.round(l);
@@ -225,22 +278,25 @@ export function attachDrawings(opts: {
     }
     const swatch = el("button", { class: "ds-b ds-color", title: t("Cor do desenho", "Drawing colour"),
                                   onclick: (e: MouseEvent) => { e.stopPropagation(); pop ? closePop() : openColours(swatch); } },
-                      el("i", { style: { background: curColor || accent() } }));
+                      el("i", { style: { background: draw.color || accent() } }));
+    const extra = MORE.find(([k]) => k === tool);
+    const more: HTMLElement = btn("more", t("Mais ferramentas", "More tools"), false, () => (pop ? closePop() : openMore(more)));
+    const styleBtn: HTMLElement = btn("style", t("Espessura e traço (do desenho selecionado ou dos próximos)", "Width and dash (of the selected drawing, or of the next ones)"), false,
+      () => (pop ? closePop() : openStyle(styleBtn)));
     bar.replaceChildren(
       ...TOOLS.filter(([k]) => k !== "alert" || alertsOn).map(([k, pt, en]) => btn(k, t(pt, en), tool === k, () => setTool(tool === k ? "select" : k))),
+      ...(extra ? [btn(extra[0], t(extra[1], extra[2]), true, () => setTool("select"))] : []),
+      more,
       el("span", { class: "ds-sep" }),
-      swatch,
+      swatch, styleBtn,
       btn("magnet", t("Ímã: encaixa os pontos na abertura/máxima/mínima/fechamento da barra", "Magnet: snap points to the bar's open/high/low/close"),
-          magnet, () => { magnet = !magnet; paintBar(); }),
+          draw.magnet, () => { draw.magnet = !draw.magnet; paintBar(); }),
       el("span", { class: "ds-sep" }),
       btn("erase", t("Apagar selecionado (Delete)", "Delete selected (Delete)"), false, () => removeSelected()),
       btn("trash", t("Apagar todos os desenhos deste ativo (alertas ficam: apague-os um a um ou no SALT)",
                      "Delete every drawing on this security (alerts stay: delete them one by one or in SALT)"), false, () => {
         const n = items.filter((d) => d.type !== "alert").length;
-        if (n && confirm(t(`Apagar ${n} desenho(s) de ${ticker}?`, `Delete ${n} drawing(s) on ${ticker}?`))) {
-          items = items.filter((d) => d.type === "alert");
-          selected = null; save(); render();
-        } else if (!n) toast(t("Nenhum desenho para apagar", "No drawings to delete"));
+        if (n && confirm(t(`Apagar ${n} desenho(s) de ${ticker}?`, `Delete ${n} drawing(s) on ${ticker}?`))) clearAll(); else if (!n) toast(t("Nenhum desenho para apagar", "No drawings to delete"));
       }),
       btn(hideAll ? "eyeOff" : "eye", hideAll ? t("Mostrar desenhos", "Show drawings") : t("Ocultar desenhos", "Hide drawings"),
           hideAll, () => { hideAll = !hideAll; if (hideAll) { selected = null; tool = "select"; pending = null; } paintBar(); render(); }));
@@ -248,16 +304,46 @@ export function attachDrawings(opts: {
 
   function openColours(anchor: HTMLElement) {
     pop = el("div", { class: "ds-pop", style: { left: `${SIDEBAR_W + 2}px` } },
-      ...COLORS.map((tk) => { const c = tk ? cssVar(tk) : ""; return el("button", { class: `ds-sw ${c === curColor ? "on" : ""}`, title: tk ? c : t("Destaque do tema", "Theme accent"), style: { background: swatchColor(tk) },
+      ...COLORS.map((tk) => { const c = tk ? cssVar(tk) : ""; return el("button", { class: `ds-sw ${c === draw.color ? "on" : ""}`, title: tk ? c : t("Destaque do tema", "Theme accent"), style: { background: swatchColor(tk) },
         onclick: (e: MouseEvent) => {
           e.stopPropagation();
-          curColor = c;
+          draw.color = c;
           const d = cur();
-          if (d && d.type !== "alert") { d.color = c; save(); }
+          if (d && d.type !== "alert") { before(); d.color = c; save(); }
           paintBar(); render();
         } }); }));
     host.append(pop);
     pop.style.top = `${bar.offsetTop + anchor.offsetTop - bar.scrollTop}px`;
+  }
+  /** Flyout of the other tools. */
+  function openMore(anchor: HTMLElement) {
+    pop = el("div", { class: "ds-pop ds-more", style: { left: `${SIDEBAR_W + 2}px` } }, ...MORE.map(([k, pt, en]) =>
+      el("button", { class: `ds-mi ${tool === k ? "on" : ""}`, onclick: (e: MouseEvent) => { e.stopPropagation(); closePop(); setTool(k); } }, icon(k), el("span", {}, t(pt, en)))));
+    place(anchor);
+  }
+  /** Width 1–4 and the five dashes, for the selected drawing or the next ones. */
+  function openStyle(anchor: HTMLElement) {
+    const d = cur(), defs = chartDefaults();
+    const now = { w: d?.w ?? (d ? 1 : defs.drawWidth), dash: d ? d.dash ?? 0 : defs.drawDash };
+    const set = (o: { w?: number; dash?: number }) => {
+      const x = cur();
+      if (x && x.type !== "alert") { before(); Object.assign(x, o); save(); render(); }
+      else saveChartDefaults({ ...(o.w ? { drawWidth: o.w } : {}), ...(o.dash !== undefined ? { drawDash: o.dash } : {}) });
+      closePop();
+    };
+    const line = (w: number, dash: number) => {
+      const s = el("span", { class: "ds-line" });
+      s.innerHTML = `<svg width="44" height="10"><path d="M1 5h42" stroke="currentColor" stroke-width="${w}" stroke-dasharray="${DASH[dash]}"/></svg>`;
+      return s;
+    };
+    pop = el("div", { class: "ds-pop ds-more", style: { left: `${SIDEBAR_W + 2}px` } },
+      ...[1, 2, 3, 4].map((w) => el("button", { class: `ds-mi ${now.w === w ? "on" : ""}`, title: `${w} px`, onclick: (e: MouseEvent) => { e.stopPropagation(); set({ w }); } }, line(w, 0))),
+      ...DASH.map((_, dash) => el("button", { class: `ds-mi ${now.dash === dash ? "on" : ""}`, title: t("Traço", "Dash"), onclick: (e: MouseEvent) => { e.stopPropagation(); set({ dash }); } }, line(1.5, dash))));
+    place(anchor);
+  }
+  function place(anchor: HTMLElement) {
+    host.append(pop!);
+    pop!.style.top = `${Math.max(0, Math.min(bar.offsetTop + anchor.offsetTop - bar.scrollTop, host.clientHeight - pop!.offsetHeight - 4))}px`;
   }
   const onDocDown = (e: MouseEvent) => { if (pop && !pop.contains(e.target as Node)) closePop(); };
   document.addEventListener("mousedown", onDocDown);
@@ -266,6 +352,7 @@ export function attachDrawings(opts: {
   const setTool = (k: Tool) => {
     tool = k;
     pending = null;
+    second = null;
     hover = null;
     if (k !== "select") { selected = null; if (hideAll) hideAll = false; }
     paintBar();
@@ -324,26 +411,38 @@ export function attachDrawings(opts: {
     const g = document.createElementNS(NS, "g") as SVGGElement;
     const sel = d.id === selected;
     const col = colorOf(d.color);
-    const w = sel ? 2 : 1.3;
+    const w = (d.w ?? 1) + (sel ? 1 : 0.3), dash = DASH[d.dash ?? 0] ?? "";
     const xs = HORIZ.has(d.type) ? [0] : d.p.map((p) => toX(p.t)), ys = d.p.map((p) => toY(p.v));
     if (xs.some((x) => x === null) || ys.some((y) => y === null)) return null;
     const [x0, x1] = [xs[0]!, xs[1] ?? xs[0]!], [y0, y1] = [ys[0]!, ys[1] ?? ys[0]!];
     const W = plotW(), H = paneH();
     const hit = (e: SVGElement) => { e.setAttribute("pointer-events", preview ? "none" : "stroke"); return e; };
-    const label = (x: number, y: number, s: string, anchor = "end") =>
-      mk("text", { x, y, fill: col, "font-size": 11, "text-anchor": anchor, "pointer-events": "none" }, s);
+    const label = (x: number, y: number, s: string, anchor = "end", size = 11) =>
+      mk("text", { x, y, fill: col, "font-size": size, "text-anchor": anchor, "pointer-events": "none" }, s);
+    const defs = chartDefaults();
+    const segment = (xa: number, ya: number, xb: number, yb: number, o: Record<string, string | number> = {}) =>
+      hit(mk("line", { x1: xa, y1: ya, x2: xb, y2: yb, stroke: col, "stroke-width": w, "stroke-dasharray": dash, ...o }));
+    const [x2, y2] = [xs[2] ?? x1, ys[2] ?? y1];
+    /** "−12.3% · 45 d · 20%/y" of a two-point line (chart defaults: annualised change, time span). */
+    const changeText = () => {
+      const m = measure(d.p[0].t, d.p[0].v, d.p[1].t, d.p[1].v);
+      const sg = (x: number) => `${x > 0 ? "+" : ""}${num(x, 2)}%`;
+      return [m.pct === null ? num(m.abs) : sg(m.pct), defs.timeSpan || d.type === "measure" ? (m.days >= 1 ? `${num(m.days, 0)} d` : `${num(m.days * 24, 1)} h`) : "",
+        defs.annualized && m.annual !== null ? t(`${sg(m.annual)} a.a.`, `${sg(m.annual)}/y`) : ""].filter(Boolean).join(" · ");
+    };
     // A wide transparent twin under thin lines, so they are easy to grab.
     const grab = (attrs: Record<string, number>) =>
       preview ? null : hit(mk("line", { ...attrs, stroke: "transparent", "stroke-width": 8 }));
     if (d.type === "trend") {
-      g.append(hit(mk("line", { x1: x0, y1: y0, x2: x1, y2: y1, stroke: col, "stroke-width": w })));
+      g.append(segment(x0, y0, x1, y1));
+      if ((sel || preview) && (defs.annualized || defs.timeSpan)) g.append(label(x1 + 6, y1 - 4, changeText(), "start"));
     } else if (d.type === "ray") {
       // From the first point through the second, on to the plot edge.
       const dx = x1 - x0, dy = y1 - y0;
       const tx = dx > 0 ? (W - x0) / dx : dx < 0 ? -x0 / dx : Infinity;
       const ty = dy > 0 ? (H - y0) / dy : dy < 0 ? -y0 / dy : Infinity;
       const k = dx || dy ? Math.max(1, Math.min(tx, ty)) : 1;
-      g.append(hit(mk("line", { x1: x0, y1: y0, x2: x0 + dx * k, y2: y0 + dy * k, stroke: col, "stroke-width": w })));
+      g.append(hit(mk("line", { x1: x0, y1: y0, x2: x0 + dx * k, y2: y0 + dy * k, stroke: col, "stroke-width": w, "stroke-dasharray": dash })));
     } else if (d.type === "arrow") {
       // Shaft stops at the head's base so the line doesn't poke through the tip; head scales with the stroke.
       const len = Math.hypot(x1 - x0, y1 - y0), head = Math.min(9 + w * 2, len * 0.6);
@@ -355,9 +454,11 @@ export function attachDrawings(opts: {
                                "pointer-events": preview ? "none" : "visible" }));  // the filled head is grabbable too
     } else if (d.type === "hline") {
       // The price is on the axis tag (syncTags).
-      const gr = grab({ x1: 0, y1: y0, x2: W, y2: y0 });
+      // Extended over the whole plot, or only to the right of where it was put (chart defaults).
+      const from = d.ext === false ? Math.max(0, toX(d.p[0].t) ?? 0) : 0;
+      const gr = grab({ x1: from, y1: y0, x2: W, y2: y0 });
       if (gr) g.append(gr);
-      g.append(hit(mk("line", { x1: 0, y1: y0, x2: W, y2: y0, stroke: col, "stroke-width": w, "stroke-dasharray": "6 3" })));
+      g.append(segment(from, y0, W, y0, d.dash === undefined ? { "stroke-dasharray": "6 3" } : {}));
     } else if (d.type === "alert") {
       const c = d.fired ? firedGrey() : accent();
       const gr = grab({ x1: 0, y1: y0, x2: W, y2: y0 });
@@ -372,10 +473,88 @@ export function attachDrawings(opts: {
     } else if (d.type === "vline") {
       const gr = grab({ x1: x0, y1: 0, x2: x0, y2: H });
       if (gr) g.append(gr);
-      g.append(hit(mk("line", { x1: x0, y1: 0, x2: x0, y2: H, stroke: col, "stroke-width": w, "stroke-dasharray": "6 3" })));
+      g.append(hit(mk("line", { x1: x0, y1: 0, x2: x0, y2: H, stroke: col, "stroke-width": w, "stroke-dasharray": d.dash === undefined ? "6 3" : dash })));
+    } else if (d.type === "channel") {
+      // Two parallel lines: the first two points, and the same slope through the third.
+      const slope = x1 === x0 ? 0 : (y1 - y0) / (x1 - x0), off = y2 - (y0 + slope * (x2 - x0));
+      if (d.fill !== false && defs.fibShade) g.append(mk("polygon", { points: `${x0},${y0} ${x1},${y1} ${x1},${y1 + off} ${x0},${y0 + off}`, fill: col, "fill-opacity": 0.08, "pointer-events": "none" }));
+      g.append(segment(x0, y0, x1, y1), segment(x0, y0 + off, x1, y1 + off),
+               mk("line", { x1: x0, y1: y0 + off / 2, x2: x1, y2: y1 + off / 2, stroke: col, "stroke-width": 1, "stroke-dasharray": "2 3", "pointer-events": "none" }));
+    } else if (d.type === "regress") {
+      // Least squares of the closes between the two points, with ± n deviations of the residuals.
+      const ts = T(), a = Math.min(d.p[0].t, d.p[1].t), b = Math.max(d.p[0].t, d.p[1].t);
+      const i0 = ts.findIndex((x) => x >= a), i1 = ts.length - 1 - [...ts].reverse().findIndex((x) => x <= b);
+      const vals: number[] = [];
+      for (let i = i0; i >= 0 && i <= i1; i++) {
+        const row = series.dataByIndex(i) as unknown as Record<string, unknown> | null;
+        const val = row?.close ?? row?.value;
+        if (typeof val === "number") vals.push(val);
+      }
+      const r = regression(vals);
+      const ax = r ? toX(ts[i0]) : null, bx = r ? toX(ts[i1]) : null;
+      if (!r || ax === null || bx === null) g.append(segment(x0, y0, x1, y1, { "stroke-dasharray": "2 3" }));
+      else {
+        const nsd = d.sd ?? defs.regN, at = (i: number, k: number) => toY(r.a + r.b * i + k * r.sd);
+        for (const k of [0, nsd, -nsd]) {
+          const ya = at(0, k), yb = at(vals.length - 1, k);
+          if (ya !== null && yb !== null) g.append(segment(ax, ya, bx, yb, k ? { "stroke-width": 1, "stroke-dasharray": "4 3" } : {}));
+        }
+        const yl = at(vals.length - 1, 0);
+        if (yl !== null) g.append(label(bx + 6, yl - 4, `R² ${num(r.r2, 2)} · ±${num(nsd, 1)}σ`, "start"));
+      }
+    } else if (d.type === "ellipse") {
+      const e = mk("ellipse", { cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, rx: Math.abs(x1 - x0) / 2, ry: Math.abs(y1 - y0) / 2, stroke: col, "stroke-width": w, "stroke-dasharray": dash,
+                                fill: col, "fill-opacity": d.fill === false ? 0 : 0.1 });
+      e.setAttribute("pointer-events", preview ? "none" : "visible");
+      g.append(e);
+    } else if (d.type === "measure") {
+      const up = d.p[1].v >= d.p[0].v, c = up ? cssVar("--up") : cssVar("--down");
+      const r = mk("rect", { x: Math.min(x0, x1), y: Math.min(y0, y1), width: Math.abs(x1 - x0), height: Math.abs(y1 - y0), fill: c, "fill-opacity": 0.12, stroke: c, "stroke-width": w, "stroke-dasharray": dash });
+      r.setAttribute("pointer-events", preview ? "none" : "visible");
+      g.append(r, mk("text", { x: (x0 + x1) / 2, y: up ? Math.min(y0, y1) - 5 : Math.max(y0, y1) + 13, fill: c, "font-size": 11, "text-anchor": "middle", "pointer-events": "none" },
+        `${d.p[1].v - d.p[0].v > 0 ? "+" : ""}${num(d.p[1].v - d.p[0].v)} · ${changeText()}`));
+    } else if (d.type === "pitchfork") {
+      const [a, b, c]: P2[] = [{ x: x0, y: y0 }, { x: x1, y: y1 }, { x: x2, y: y2 }];
+      const f = pitchfork(a, b, c);
+      for (const [p, main] of [[a, true], [b, false], [c, false]] as const) {
+        const k = toEdge(p, f.dx, f.dy, W, H);
+        g.append(segment(p.x, p.y, p.x + f.dx * k, p.y + f.dy * k, main ? {} : { "stroke-width": 1 }));
+      }
+      g.append(segment(b.x, b.y, c.x, c.y, { "stroke-width": 1, "stroke-dasharray": "2 3" }));
+    } else if (d.type === "fibfan") {
+      for (const L of [0.382, 0.5, 0.618]) {
+        const yy = toY(d.p[1].v + (d.p[0].v - d.p[1].v) * L);
+        if (yy === null) continue;
+        const k = toEdge({ x: x0, y: y0 }, x1 - x0, yy - y0, W, H);
+        g.append(segment(x0, y0, x0 + (x1 - x0) * k, y0 + (yy - y0) * k, { "stroke-width": L === 0.5 ? w : 1 }));
+        if (defs.fibValues) g.append(label(x1 + 4, yy - 2, `${(L * 100).toFixed(1)}%`, "start", FIB_FONT[defs.fibFont]));
+      }
+      g.append(segment(x0, y0, x1, y1, { "stroke-dasharray": "2 3" }));
+    } else if (d.type === "fibarc") {
+      const R = Math.hypot(x1 - x0, y1 - y0), below = y0 >= y1;
+      for (const L of [0.382, 0.5, 0.618, 1]) {
+        const rr = R * L;
+        g.append(hit(mk("path", { d: `M${x1 - rr},${y1} A${rr},${rr} 0 0 ${below ? 0 : 1} ${x1 + rr},${y1}`, fill: "none", stroke: col, "stroke-width": w, "stroke-dasharray": dash })));
+        if (defs.fibValues) g.append(label(x1, y1 + (below ? rr - 3 : 12 - rr), `${(L * 100).toFixed(1)}%`, "middle", FIB_FONT[defs.fibFont]));
+      }
+      g.append(segment(x0, y0, x1, y1, { "stroke-dasharray": "2 3" }));
+    } else if (d.type === "fibtime") {
+      const unit = x1 - x0;
+      for (const k of FIB_TIME) {
+        const x = x0 + unit * k;
+        if (x < 0 || x > W) continue;
+        g.append(segment(x, 0, x, H, { "stroke-width": k <= 1 ? w : 1, "stroke-opacity": 0.8 }));
+        if (defs.fibValues) g.append(label(x + 3, H - 6, String(k), "start", FIB_FONT[defs.fibFont]));
+      }
+    } else if (d.type === "callout") {
+      const text = d.text || "…", tw = Math.max(40, text.length * 6.4 + 12);
+      const r = mk("rect", { x: x1, y: y1 - 18, width: tw, height: 20, fill: cssVar("--bg-panel"), stroke: col, "stroke-width": 1 });
+      r.setAttribute("pointer-events", preview ? "none" : "visible");
+      g.append(segment(x0, y0, x1, y1), mk("circle", { cx: x0, cy: y0, r: 2.5, fill: col, "pointer-events": "none" }), r,
+               mk("text", { x: x1 + 6, y: y1 - 4, fill: col, "font-size": 12, "pointer-events": "none" }, text));
     } else if (d.type === "rect") {
       const r = mk("rect", { x: Math.min(x0, x1), y: Math.min(y0, y1), width: Math.abs(x1 - x0), height: Math.abs(y1 - y0),
-                             stroke: col, "stroke-width": w, fill: col, "fill-opacity": 0.12 });
+                             stroke: col, "stroke-width": w, "stroke-dasharray": dash, fill: col, "fill-opacity": d.fill === false ? 0 : 0.12 });
       r.setAttribute("pointer-events", preview ? "none" : "visible");
       g.append(r);
     } else if (d.type === "text") {
@@ -384,12 +563,17 @@ export function attachDrawings(opts: {
       g.append(tx);
     } else if (d.type === "fib") {
       const left = Math.min(x0, x1);
+      if (defs.fibShade) FIB.slice(0, -1).forEach((L, i) => {
+        const at = (l: number) => toY(d.p[0].v + (d.p[1].v - d.p[0].v) * (1 - l));
+        const ya = at(L), yb = at(FIB[i + 1]);
+        if (ya !== null && yb !== null) g.append(mk("rect", { x: left, y: Math.min(ya, yb), width: Math.max(0, W - left), height: Math.abs(yb - ya), fill: col, "fill-opacity": i % 2 ? 0.03 : 0.07, "pointer-events": "none" }));
+      });
       for (const L of FIB) {
         const price = d.p[0].v + (d.p[1].v - d.p[0].v) * (1 - L);
         const y = toY(price);
         if (y === null) continue;
         g.append(hit(mk("line", { x1: left, y1: y, x2: W, y2: y, stroke: col, "stroke-width": L === 0.5 || L === 0.618 ? w : 1, "stroke-opacity": 0.85 })),
-                 label(left + 4, y - 2, `${(L * 100).toFixed(1)}%  ${num(price)}`, "start"));
+                 label(left + 4, y - 2, `${(L * 100).toFixed(1)}%${defs.fibValues ? `  ${num(price)}` : ""}`, "start", FIB_FONT[defs.fibFont]));
       }
       g.append(mk("line", { x1: x0, y1: y0, x2: x1, y2: y1, stroke: col, "stroke-width": 1, "stroke-dasharray": "2 3", "pointer-events": "none" }));
     }
@@ -399,10 +583,11 @@ export function attachDrawings(opts: {
       if (sel && !HORIZ.has(d.type) && d.type !== "vline" && d.type !== "text") {
         const corners: [number, number, number][] = [[0, x0, y0], [1, x1, y1]];
         if (d.type === "rect") corners.push([2, x0, y1], [3, x1, y0]);
+        if (THREE_POINT.has(d.type) && d.p[2]) corners.push([4, x2, y2]);
         for (const [corner, hx, hy] of corners) {
           const hnd = mk("rect", { x: hx - 4, y: hy - 4, width: 8, height: 8, fill: cssVar("--chart-bg"), stroke: col, "pointer-events": "all" });
           // Resize cursor follows the corner's diagonal (↖↘ vs ↗↙); line/Fibonacci endpoints use a crosshair.
-          const other = corners.find(([c]) => c === [1, 0, 3, 2][corner])!;
+          const other = corners.find(([c]) => c === [1, 0, 3, 2, 0][corner])!;
           (hnd as SVGElement).style.cursor = d.type !== "rect" ? "crosshair" : (hx - other[1]) * (hy - other[2]) > 0 ? "nwse-resize" : "nesw-resize";
           hnd.addEventListener("mousedown", (e) => startDrag(e as MouseEvent, d.id, corner));
           g.append(hnd);
@@ -417,8 +602,10 @@ export function attachDrawings(opts: {
     placeLayer();
     const nodes: SVGGElement[] = [];
     for (const d of items) { const s = shape(d); if (s) nodes.push(s); }
-    if (pending && hover && TWO_POINT.has(tool)) {
-      const s = shape({ id: "_preview", type: tool as Drawing["type"], p: [pending, hover], color: curColor }, true);
+    if (pending && hover && (TWO_POINT.has(tool) || THREE_POINT.has(tool))) {
+      // A three-point tool draws its first leg as a line until the second click.
+      const three = THREE_POINT.has(tool);
+      const s = shape({ id: "_preview", type: (three && !second ? "trend" : tool) as Drawing["type"], p: three && second ? [pending, second, hover] : [pending, hover], color: draw.color }, true);
       if (s) nodes.push(s);
     }
     svg.replaceChildren(...nodes);
@@ -445,17 +632,24 @@ export function attachDrawings(opts: {
     const p = pointFrom(e, true);
     if (!p) return;
     const add = (d: Omit<Drawing, "id" | "color">) => {
-      const nd = { ...d, id: Math.random().toString(36).slice(2, 10), color: curColor } as Drawing;
+      before();
+      const nd = fresh(d);
       items.push(nd);
-      selected = nd.id;
       save();
-      setTool("select");
+      // Chart defaults → Annotations → Persist tool: the same tool stays for the next one.
+      const keep = chartDefaults().persistTool && d.type !== "text" && d.type !== "callout";
+      setTool(keep ? tool : "select");
+      selected = keep ? null : nd.id;
+      render();
       return nd;
     };
     if (tool === "alert") createAlert(p);
     else if (tool === "hline" || tool === "vline") add({ type: tool, p: [p] });
     else if (tool === "text") editText(add({ type: "text", p: [p], text: "" }));
     else if (!pending) { pending = p; hover = p; render(); }
+    else if (THREE_POINT.has(tool) && !second) { second = p; render(); }
+    else if (THREE_POINT.has(tool)) add({ type: tool as Drawing["type"], p: [pending, second!, p] });
+    else if (tool === "callout") editText(add({ type: "callout", p: [pending, p], text: "" }));
     else add({ type: tool as Drawing["type"], p: [pending, p] });
   });
 
@@ -466,13 +660,14 @@ export function attachDrawings(opts: {
     const d = items.find((x) => x.id === id);
     // Double-click on a text label edits it. Detected on the second press (detail 2), not with a dblclick listener:
     // the first press re-renders the layer, so the node a dblclick would target no longer exists.
-    if (d?.type === "text" && e.detail >= 2) { selected = id; editText(d); return; }
+    if ((d?.type === "text" || d?.type === "callout") && e.detail >= 2) { selected = id; editText(d); return; }
     takeFocus();             // so Del / Backspace go to this chart, not to the command line
     const p = pointFrom(e);
     if (!d || !p) return;
     selected = id;
     if (d.type === "alert" && !d.ruleId) { render(); return; }  // still being created in SALT
     drag = { id, idx, start: p, orig: d.p.map((q) => ({ ...q })) };
+    dragBefore = d.type === "alert" ? null : snapshot();
     paintBar();
     render();
   }
@@ -483,16 +678,17 @@ export function attachDrawings(opts: {
     if (!d || !p) return;
     if (HORIZ.has(d.type)) {
       // Horizontal levels only move in price (the magnet snaps them to the bar under the cursor).
-      d.p = [{ t: d.p[0].t, v: magnet ? p.v : drag.orig[0].v + (p.v - drag.start.v) }];
+      d.p = [{ t: d.p[0].t, v: draw.magnet ? p.v : drag.orig[0].v + (p.v - drag.start.v) }];
     } else if (drag.idx === null) {
       // Move the whole shape: shift in bar-index space (keeps shape across gaps) and in price.
       const l0 = logicalOf(drag.start.t)!, l1 = logicalOf(p.t)!;
       d.p = drag.orig.map((q) => ({ t: timeOf(logicalOf(q.t)! + (l1 - l0)), v: q.v + (p.v - drag!.start.v) }));
     } else {
       // Resize: corner 0/1 move a point; rectangle corners 2/3 combine one point's time with the other's price.
-      const [a, b] = drag.orig;
-      if (drag.idx === 0) d.p = [p, ...(b ? [b] : [])];
-      else if (drag.idx === 1) d.p = [a, p];
+      const [a, b, c] = drag.orig;
+      if (drag.idx === 0) d.p = [p, ...(b ? [b] : []), ...(c ? [c] : [])];
+      else if (drag.idx === 1) d.p = [a, p, ...(c ? [c] : [])];
+      else if (drag.idx === 4) d.p = [a, b, p];
       else if (drag.idx === 2) d.p = [{ t: p.t, v: a.v }, { t: b.t, v: p.v }];
       else d.p = [{ t: a.t, v: p.v }, { t: p.t, v: b.v }];
     }
@@ -504,7 +700,8 @@ export function attachDrawings(opts: {
     const moved = d && d.p.some((q, i) => q.v !== drag!.orig[i]?.v || q.t !== drag!.orig[i]?.t);
     drag = null;
     if (d?.type === "alert") { if (moved) moveAlert(d); }
-    else if (moved) save();
+    else if (moved) { if (dragBefore) opts.onEdit?.(dragBefore); save(); }
+    dragBefore = null;
   };
   window.addEventListener("mousemove", onMove);
   window.addEventListener("mouseup", onUp);
@@ -516,6 +713,7 @@ export function attachDrawings(opts: {
   function removeSelected() {
     const d = cur();
     if (!d) return toast(t("Selecione um desenho primeiro", "Select a drawing first"));
+    if (d.type !== "alert") before();
     items = items.filter((x) => x !== d);
     selected = null;
     if (d.type === "alert") deleteAlert(d);
@@ -538,7 +736,8 @@ export function attachDrawings(opts: {
   document.addEventListener("keydown", onKey);
 
   function editText(d: Drawing) {
-    const x = toX(d.p[0].t), y = toY(d.p[0].v);
+    const at = d.p[d.p.length - 1];
+    const x = toX(at.t), y = toY(at.v);
     if (x === null || y === null) return;
     const sb = svg.getBoundingClientRect(), hb = host.getBoundingClientRect();
     Object.assign(editor.style, { left: `${sb.left - hb.left + x}px`, top: `${sb.top - hb.top + y - 16}px`, color: colorOf(d.color) });
@@ -657,6 +856,24 @@ export function attachDrawings(opts: {
     render();
   }
 
+  // ---------------------------------------------------------------- edits
+  const snapshot = () => JSON.stringify(items.filter((d) => d.type !== "alert"));
+  /** The chart's undo keeps the drawings as they were before each change. */
+  const before = () => opts.onEdit?.(snapshot());
+  let dragBefore: string | null = null;
+  function fresh(d: Omit<Drawing, "id" | "color">): Drawing {
+    const defs = chartDefaults();
+    return { ...d, id: Math.random().toString(36).slice(2, 10), color: draw.color, ...(defs.drawWidth !== 1 ? { w: defs.drawWidth } : {}),
+      ...(defs.drawDash ? { dash: defs.drawDash } : {}), ...(d.type === "regress" ? { sd: defs.regN } : {}), ...(d.type === "hline" && !defs.extHline ? { ext: false } : {}) };
+  }
+  function clearAll() {
+    before();
+    items = items.filter((d) => d.type === "alert");
+    selected = null;
+    save();
+    render();
+  }
+
   // ---------------------------------------------------------------- persistence
   let dirty = false;
   // Nothing is posted before the saved set has loaded: a POST would replace it on the worker with only the new edits.
@@ -666,14 +883,14 @@ export function attachDrawings(opts: {
     if (!dirty || !loaded) return;
     dirty = false;
     const keep = items.filter((d) => d.type !== "alert");   // alert lines live in SALT
-    post(`/api/drawings/${ticker}`, { scope, items: keep }).catch((e) => toast(t(`Desenhos não salvos: ${e.message}`, `Drawings not saved: ${e.message}`)));
+    post(url, { scope, items: keep }).catch((e) => toast(t(`Desenhos não salvos: ${e.message}`, `Drawings not saved: ${e.message}`)));
   };
   function save() {
     dirty = true;
     clearTimeout(saveTimer);
     saveTimer = window.setTimeout(flush, 400);
   }
-  api(`/api/drawings/${ticker}?scope=${scope}`).then((d) => {
+  api(`${url}?scope=${encodeURIComponent(scope)}`).then((d) => {
     const saved: Drawing[] = (d.items ?? []).filter((x: Drawing) => x.type !== "alert");
     // Merge: drawings made while the GET was out (and the alert lines) stay, after the saved ones.
     items = [...saved, ...items.filter((x) => x.type === "alert" || !saved.some((s) => s.id === x.id))];
@@ -721,5 +938,23 @@ export function attachDrawings(opts: {
       render();
     },
     reset() { if (tool !== "select" || pending) setTool("select"); },
+    snapshot,
+    restore(text: string) {
+      items = [...(JSON.parse(text) as Drawing[]), ...items.filter((x) => x.type === "alert")];
+      selected = null;
+      save();
+      render();
+    },
+    addLine(price: number) {
+      before();
+      const ts = T();
+      const nd = fresh({ type: "hline", p: [{ t: ts[ts.length - 1] ?? 0, v: price }] });
+      items.push(nd);
+      selected = nd.id;
+      save();
+      render();
+    },
+    addAlert(price: number) { const ts = T(); if (alertsOn) void createAlert({ t: ts[ts.length - 1] ?? 0, v: price }); },
+    clear: clearAll,
   };
 }

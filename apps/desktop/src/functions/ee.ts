@@ -19,6 +19,7 @@ import type { View } from "../types";
 import { el, fill, loading, showError, sourceBadge, tableExport, type Col } from "../ui";
 import { makeChart } from "./charts";
 import { cssVar, onThemeChange } from "../design/theme";
+import { withBar } from "./actbar";
 
 type N = number | null;
 interface Pt { date: string; value: number; kind?: string }
@@ -69,6 +70,7 @@ register({
   title: ["Resultados e estimativas", "Earnings & Estimates"],
   needsSecurity: true,
   tails: ["Y", "YEARS", "Q", "QUARTERS"],
+  aliases: ["EEO"],
   usage: "<TICKER> EE [Y]",
   examples: ["AAPL.US EE", "PETR4 EE", "MSFT.US EE Y"],
   help: [
@@ -116,12 +118,12 @@ register({
       el("option", { value: "y", selected: years }, t("Anos", "Years")));
     const refBtn = el("button", { class: "ibtn sm", title: t("Buscar de novo no Yahoo (ignora o cache)", "Fetch again from Yahoo (skips the cache)"),
       onclick: async () => { withFiled.delete(sec); try { await load(sec, true); v.retail(v.ctx.tails); } catch (e) { showError(v, e); } } }, "↻");
-    fill(v.tool, el("div", { class: "toolbar ee-tool" },
+    fill(v.tool, withBar(v, { sec, title: t("Resultados e estimativas", "Earnings & Estimates"), refresh: () => refBtn.click(), fns: [["EEG", t("Gráfico de estimativas", "Estimates graph")], ["EM", t("Matriz de resultados", "Earnings matrix")], ["ANR", t("Recomendações de analistas", "Analyst recommendations")], ["ERN", t("Calendário de resultados", "Earnings calendar")], ["EST", t("Suas estimativas", "Your estimates")], ["COMP", t("Empresas comparáveis", "Comparable companies")]] }, el("div", { class: "toolbar ee-tool" },
       el("span", { class: "ee-name" }, d.name ?? short),
       el("span", { class: "cap" }, t("Periodicidade", "Periodicity")), perSel,
       el("span", { class: "cap" }, t("Fonte", "Source")),
       el("span", { class: "ee-src" }, `${t("consenso Yahoo", "Yahoo consensus")} / ${d.market === "B3" ? "CVM" : d.market === "US" ? "SEC" : ""}${d.market === "B3" || d.market === "US" ? " + " : ""}${t("realizados Yahoo", "Yahoo actuals")}`),
-      el("span", { class: "tb-spacer" }), el("span", { class: "cap" }, "Cur"), el("span", { class: "ee-cur" }, cur), refBtn));
+      el("span", { class: "tb-spacer" }), el("span", { class: "cap" }, "Cur"), el("span", { class: "ee-cur" }, cur), refBtn)));
 
     // ---- lazy extras: ERNM moves, comps scorecard
     const avgMove = el("span", {}, "…");

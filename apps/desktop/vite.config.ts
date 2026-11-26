@@ -53,8 +53,8 @@ export default defineConfig({
     target: "es2022",
     outDir: "dist",
     sourcemap: false,
-    // The boot chunk is ~500 KB by design (shell + metadata of every function); scripts/budget.mjs guards its growth.
-    chunkSizeWarningLimit: 600,
+    // The boot JS may reach 1000 KB (user decision 2026-11-26); scripts/budget.mjs guards it (scripts/budget.json).
+    chunkSizeWarningLimit: 1000,
     rollupOptions: {
       output: { manualChunks: chunking() },
       onwarn(warning, warn) {

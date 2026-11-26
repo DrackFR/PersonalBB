@@ -486,4 +486,4 @@ def h_vcon(q, ticker):
                                              "n = overlapping windows in the sample." if use_ht else "")}}
 
 
-ROUTES_GET = [(r"^/api/vcon/([A-Za-z0-9.\-^]+)$", h_vcon)]
+ROUTES_GET = [(r"^/api/vcon/([A-Za-z0-9._^=\-]+)$", h_vcon)]

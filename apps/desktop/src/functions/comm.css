@@ -1,0 +1,68 @@
+/* COMM — commodity product catalog (comm.ts): the amber search bar with its chips, the filter tree at the left, the starred
+   product list and the product's detail. Tokens only; one rule set for both themes. */
+.comm-head { width: 100%; min-width: 0; }
+.comm-qbar { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; min-height: calc(19px * var(--fs-scale)); padding: 1px 4px; background: var(--field-bg); cursor: text; }
+.comm-qbar .comm-q { flex: 1 1 160px; min-width: 0; height: calc(17px * var(--fs-scale)); padding: 0; border: 0; border-radius: 0; outline: 0; background: transparent; color: var(--field-text); font: inherit; font-size: var(--fs-md); }
+.comm-qbar .comm-q::placeholder { color: var(--field-ph); opacity: 1; }
+.comm-qbar:focus-within { box-shadow: inset 0 0 0 1px var(--focus); }
+.comm-chips { display: contents; }
+.comm-chip { display: inline-flex; align-items: center; gap: 6px; height: calc(16px * var(--fs-scale)); padding: 0 4px 0 6px; background: var(--field-cap); color: var(--field-cap-text); font-size: var(--fs-md); white-space: nowrap; }
+.comm-chip button { padding: 0 2px; border: 0; background: none; color: inherit; font: inherit; line-height: 1; opacity: .75; cursor: pointer; }
+.comm-chip button:hover { opacity: 1; }
+.comm-related { display: flex; gap: 10px; padding: 1px 4px; background: var(--bg-panel); color: var(--text-muted); }
+.comm-related[hidden] { display: none; }
+.comm-related button { min-width: 0; padding: 0; border: 0; overflow: hidden; background: none; color: var(--bb-cyan); font: inherit; text-align: left; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.comm-related button:hover { text-decoration: underline; }
+.comm-workspace { display: flex; flex-direction: column; height: 100%; min-height: 0; background: var(--bg-panel); container-type: inline-size; }
+.comm-main { position: relative; flex: 1; display: flex; min-height: 0; }
+.comm-filters { flex: 0 0 min(34%, 222px); display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--border-strong); background: var(--bg-panel); }
+.comm-filters.fold { flex-basis: 22px; }
+.comm-hide { display: flex; align-items: center; justify-content: space-between; flex: none; width: 100%; height: calc(16px * var(--fs-scale)); padding: 0 4px; border: 0; border-radius: 0; background: var(--seg); color: var(--seg-text); font: inherit; cursor: pointer; }
+.comm-hide b { font-weight: 400; }
+.comm-fbody { flex: 1; min-height: 0; padding-bottom: 8px; overflow: auto; }
+.comm-fh { display: flex; align-items: center; gap: 4px; width: 100%; min-height: calc(18px * var(--fs-scale)); margin-top: 4px; padding: 0 3px; border: 0; background: none; color: var(--text-primary); font: inherit; font-size: var(--fs-md); text-align: left; cursor: pointer; }
+.comm-fh i, .comm-tw { flex: none; width: 10px; color: var(--text-muted); font-style: normal; font-size: 9px; }
+.comm-fv { display: flex; align-items: center; gap: 4px; min-height: calc(18px * var(--fs-scale)); padding: 0 4px 0 8px; }
+.comm-fv.d1 { padding-left: 24px; }
+.comm-fv.d2 { padding-left: 40px; }
+.comm-fv input { flex: none; margin: 0; }
+.comm-fv .comm-tw { padding: 0; border: 0; background: none; cursor: pointer; }
+.comm-fv .comm-fl { flex: 1; min-width: 0; padding: 0; border: 0; overflow: hidden; background: none; color: var(--text-secondary); font: inherit; text-align: left; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.comm-fv:is(.on, :hover) .comm-fl { color: var(--bb-amber-text); }
+.comm-fc { flex: none; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.comm-more { display: block; width: 100%; padding: 0 4px; border: 0; background: none; color: var(--text-muted); font: inherit; text-align: right; cursor: pointer; }
+.comm-more:hover { color: var(--bb-amber-text); }
+.comm-none { padding: 0 24px; color: var(--text-faint); }
+.comm-list { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.comm-grid { flex: 1; min-height: 0; overflow: auto; }
+table.grid.comm-tbl { width: 100%; }
+table.grid.comm-tbl :is(td, th) { height: calc(18px * var(--fs-scale)); padding: 0 5px; white-space: nowrap; }
+table.grid.comm-tbl td { border-bottom: 0; }
+table.grid.comm-tbl .n { text-align: right; font-variant-numeric: tabular-nums; }
+table.grid.comm-tbl td.comm-n { width: 1%; padding: 0 2px 0 4px; color: var(--text-muted); text-align: right; }
+.comm-tbl .comm-st { width: 1%; padding: 0 2px !important; }
+.comm-st button { padding: 0; border: 0; background: none; color: var(--text-secondary); font: inherit; line-height: 1; cursor: pointer; }
+.comm-st button.on, th.comm-st button { color: var(--warn); }
+table.grid.comm-tbl td.comm-product { max-width: 0; width: 60%; overflow: hidden; color: var(--bb-amber-text); text-overflow: ellipsis; }
+.comm-product { color: var(--bb-amber-text); }
+table.grid.comm-tbl tbody tr { cursor: pointer; }
+.comm-tbl .comm-px { color: var(--bb-amber-text); }
+.comm-tbl .comm-picked td { background: var(--accent-soft); }
+.comm-count { display: flex; flex-wrap: wrap; gap: 0 3px; flex: none; padding: 2px 6px; border-top: 1px solid var(--border); color: var(--text-secondary); }
+.comm-count button { padding: 0; border: 0; background: none; color: var(--text-muted); font: inherit; cursor: pointer; }
+.comm-count button.on { color: var(--bb-amber-text); }
+.comm-count .comm-next { margin-left: 12px; color: var(--bb-cyan); }
+.comm-err { margin-left: 12px; color: var(--down); }
+.comm-err button { color: var(--bb-cyan); }
+.comm-detail { flex: 0 0 min(34%, 270px); overflow: auto; border-left: 1px solid var(--border-strong); background: var(--bg-raised); }
+.comm-detail[hidden] { display: none; }
+.comm-detail .kv { padding: 6px 8px; }
+.comm-legs { display: flex; flex-direction: column; }
+.comm-legs > button { padding: 1px 8px; border: 0; background: none; color: var(--bb-amber-text); font: inherit; text-align: left; cursor: pointer; }
+.comm-legs > button:disabled { color: var(--text-secondary); cursor: default; }
+.comm-legs > button:hover:not(:disabled) { text-decoration: underline; }
+.comm-links { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 6px 8px; border-top: 1px solid var(--border); }
+.comm-links button strong { color: var(--bb-amber-text); }
+@container (max-width: 820px) {
+  .comm-detail { position: absolute; top: 0; right: 0; bottom: 0; width: min(270px, 60%); z-index: 2; }
+}

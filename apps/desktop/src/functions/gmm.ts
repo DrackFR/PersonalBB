@@ -7,6 +7,8 @@ import "./gmm.css";
 import { api } from "../api";
 import { register } from "../command";
 import { big, date, num, t } from "../format";
+import { menuAct, actBtn, head, numberKeys, redBar } from "../screen";
+import { load, save } from "../state";
 import type { View } from "../types";
 import { el, fill, loading, showError, sparkDir, sparkMarks } from "../ui";
 
@@ -28,8 +30,15 @@ interface Column {
   pending?: number;                              // candidates still waiting for data: the column ranks a partial set
   window?: string | null;
 }
+/** Sovereign 10y CDS levels at Damodaran's snapshot date (annual): a level at one date, shown under the board, never ranked
+ *  with the period's moves. */
+interface CdsRow { country: string; rating: string | null; cds_bp: number }
+interface Cds {
+  as_of?: string | null; source: string; url?: string; stale?: boolean; n?: number; n_na?: number; error?: string;
+  widest?: CdsRow[]; tightest?: CdsRow[]; majors?: CdsRow[];
+}
 interface Payload {
-  period: Period; src: "official" | "perp"; start: string | null;
+  period: Period; src: "official" | "perp"; start: string | null; cds?: Cds;
   columns: Column[]; fetched_at: string; sources: Record<string, string>;
   notes: { pt: string; en: string; error?: boolean }[]; errors: Record<string, string>; limited: boolean;
   perp?: { dexes: string[]; min_volume: number; funding: string };
@@ -39,6 +48,10 @@ type Period = "1D" | "1M" | "YTD" | "1Y";
 
 const PERIODS: Period[] = ["1D", "1M", "YTD", "1Y"];
 const SLOTS = 8;
+const OPTS_KEY = "pbb.gmm.opts";
+const EVERY_S = [30, 60, 120, 300];
+/** `hide`: columns left out of the board; `sparks`: the mini charts; `every`: seconds between refreshes. */
+interface GmmOpts { hide: string[]; sparks: boolean; every: number }
 const sgn = (x: number) => (x > 0 ? "+" : x < 0 ? "-" : "");
 /** Decimals for a level: yields 3, FX 4 below 100, small prices more. */
 function digits(x: number, col: string, bond: boolean): number {
@@ -111,11 +124,39 @@ register({
     const go = (p: Period, perp: boolean) => v.retail([...(p !== "1D" ? [p] : []), ...(perp ? ["PERP"] : [])]);
     const chip = (on: boolean, label: string, click: () => void, title?: string) =>
       el("button", { class: `chip ${on ? "on" : ""}`, title, onclick: click }, label);
-    v.tool.replaceChildren(
+    const opts: GmmOpts = { hide: [], sparks: true, every: 60, ...load<Partial<GmmOpts>>(OPTS_KEY, {}) };
+    const keep = (p: Partial<GmmOpts>) => { Object.assign(opts, p); save(OPTS_KEY, opts); paintBoard(); };
+    const shownCols = () => { const all = data?.columns ?? [], on = all.filter((c) => !opts.hide.includes(c.id)); return on.length ? on : all; };
+    const bar = redBar({
+      acts: [
+        menuAct(94, t("Opções", "Options"), () => [
+          ...PERIODS.map((p, i) => ({ label: `${p} · ${periodName(p)}`, checked: p === period, head: i ? undefined : t("PERÍODO", "PERIOD"), run: () => go(p, perpMode) })),
+          { label: t("Oficial", "Official"), checked: !perpMode, sep: true, head: t("FONTE", "SOURCE"), run: () => go(period, false) }, { label: "Perp 24/7", checked: perpMode, run: () => go(period, true) },
+          { label: t("Desfazer inversões de ordem", "Undo reversed orders"), sep: true, disabled: !reversed.size, run: () => { reversed.clear(); paintBoard(); } },
+          { label: t("Abrir no Launchpad", "Open in Launchpad"), run: () => v.run(`LP GMM${period !== "1D" ? ` ${period}` : ""}${perpMode ? " PERP" : ""}`) }]),
+        menuAct(95, t("Exportar", "Export"), () => [{ label: "Excel / CSV (.csv)", run: () => v.exportCsv?.() }]),
+        menuAct(96, t("Configurações", "Settings"), () => [
+          ...(data?.columns ?? []).map((c, i) => ({ label: t(c.name, c.name_en), checked: !opts.hide.includes(c.id), head: i ? undefined : t("COLUNAS", "COLUMNS"),
+            disabled: !opts.hide.includes(c.id) && shownCols().length === 1, run: () => keep({ hide: opts.hide.includes(c.id) ? opts.hide.filter((x) => x !== c.id) : [...opts.hide, c.id] }) })),
+          { label: t("Minigráficos", "Mini charts"), checked: opts.sparks, sep: true, head: t("EXIBIÇÃO", "DISPLAY"), run: () => keep({ sparks: !opts.sparks }) },
+          ...EVERY_S.map((x, i) => ({ label: t(`A cada ${x} s`, `Every ${x} s`), checked: x === opts.every, sep: i === 0, head: i ? undefined : t("ATUALIZAR", "REFRESH"), run: () => { keep({ every: x }); arm(); } })),
+          { label: t("Atualizar agora", "Refresh now"), run: () => void paint(false) },
+          { label: t("Restaurar padrão", "Restore defaults"), sep: true, run: () => { keep({ hide: [], sparks: true, every: 60 }); arm(); } }]),
+        actBtn(97, t("Índices mundiais | WEI", "World indices | WEI"), () => v.run("WEI")),
+      ],
+      right: ["Global Macro Movers"],
+    });
+    numberKeys(v, (n) => {
+      const btn = n >= 94 && n <= 97 ? v.tool.querySelector<HTMLElement>(`.fa-bar [data-n="${n}"]`) : null;
+      if (!btn) return false;
+      setTimeout(() => btn.click());
+      return true;
+    });
+    v.tool.replaceChildren(head(bar, el("div", { class: "fa-line gmm-ctl" },
       ...PERIODS.map((p) => chip(p === period, p, () => go(p, perpMode), t(`Período: ${periodName(p)}`, `Period: ${periodName(p)}`))),
       el("span", { style: { width: "10px" } }),
       chip(!perpMode, t("Oficial", "Official"), () => go(period, false), t("Cotações e fechamentos oficiais (brapi, Treasury, BCE, MoF, BoE, B3, CoinGecko)", "Official quotes and closes (brapi, Treasury, ECB, MoF, BoE, B3, CoinGecko)")),
-      chip(perpMode, "Perp 24/7", () => go(period, true), t("Perps da Hyperliquid: contratos sintéticos 24/7 — fora do pregão o preço vem do mercado de perp, não da bolsa", "Hyperliquid perps: synthetic 24/7 contracts — outside the session the price comes from the perp market, not the exchange")));
+      chip(perpMode, "Perp 24/7", () => go(period, true), t("Perps da Hyperliquid: contratos sintéticos 24/7 — fora do pregão o preço vem do mercado de perp, não da bolsa", "Hyperliquid perps: synthetic 24/7 contracts — outside the session the price comes from the perp market, not the exchange")))));
 
     let data: Payload | null = null;
     let selected: string | null = null;            // `${side}:${tile id}`
@@ -180,7 +221,7 @@ register({
                 level(tl.last, col.id, bond),
                 tl.state && tl.state !== "p" ? el("span", { class: "gmm-st" }, tl.state) : null),
               el("span", { class: "gmm-right" }, right))),
-          el("div", { class: "gmm-sp" }, spark(tl.spark))));
+          opts.sparks ? el("div", { class: "gmm-sp" }, spark(tl.spark)) : null));
       return node;
     };
 
@@ -193,7 +234,8 @@ register({
 
     const section = (side: Side) => {
       const cells: HTMLElement[] = [];
-      for (const col of data!.columns) {
+      const columns = shownCols();
+      for (const col of columns) {
         const rkey = `${side}:${col.id}`;
         const rev = reversed.has(rkey);
         const list = rev ? [...col[side]].reverse() : col[side];
@@ -205,7 +247,7 @@ register({
           class: "gmm-head", role: "button", tabindex: "0",
           title: [t(`${col.name} — ${col.n} instrumentos no período ${data!.period}: ${col.n_up} em alta, ${col.n_down} em baixa`, `${col.name_en} — ${col.n} instruments over ${data!.period}: ${col.n_up} up, ${col.n_down} down`),
                   `${t("Fonte", "Source")}: ${col.source}${col.perp ? t(" (perps: contratos sintéticos 24/7)", " (perps: synthetic 24/7 contracts)") : ""}`,
-                  col.id === "crypto" && !col.perp ? t("Substitui a coluna Sovereign CDS do original (sem fonte gratuita de CDS).", "Replaces the original's Sovereign CDS column (no free CDS source).") : "",
+                  col.id === "crypto" && !col.perp ? t("Substitui a coluna Sovereign CDS do original (sem CDS diário gratuito; os níveis anuais estão na faixa abaixo).", "Replaces the original's Sovereign CDS column (no free daily CDS; the annual levels are in the strip below).") : "",
                   col.id === "bonds" ? t("Maiores altas = juro cai (preço sobe).", "Most Up = yield down (price up).") : "",
                   col.window ? t(`Janela: ${windowText(col.window)} — não a data-base das outras colunas.`, `Window: ${windowText(col.window)} — not the other columns' base date.`) : "",
                   col.pending ? t(`Parcial: ${col.pending} candidatos ainda sem dados do período (limite de requisições da Hyperliquid); o ranking pode mudar nas próximas atualizações.`,
@@ -221,7 +263,7 @@ register({
         const emptyText = col.n === 0 ? (col.pending ? t("aguardando candles", "waiting for candles") : t("sem dados", "no data")) : side === "up" ? t("nenhuma alta", "none up") : t("nenhuma baixa", "none down");
         for (let i = 0; i < SLOTS; i++) cells.push(tileEl(list[i], side, col, maxAbs, i === 0 && !list.length ? emptyText : ""));
       }
-      return el("div", { class: `gmm-grid gmm-${side}`, style: { gridTemplateColumns: `repeat(${data!.columns.length}, minmax(0, 1fr))` } }, cells);
+      return el("div", { class: `gmm-grid gmm-${side}`, style: { gridTemplateColumns: `repeat(${columns.length}, minmax(0, 1fr))` } }, cells);
     };
 
     const sectTitle = (side: Side) => {
@@ -232,9 +274,36 @@ register({
         d.src === "perp" ? el("span", { class: "gmm-sperp" }, " · Perp 24/7") : null);
     };
 
+    /** The CDS line: the major economies in one line (title, date and source in front); the toggle adds the widest and the
+     *  tightest. Each "Country bp" carries the rating in its tooltip. */
+    let cdsOpen = false;
+    function cdsStrip(c: Cds | undefined): HTMLElement | null {
+      if (!c) return null;
+      const when = c.as_of ? date(c.as_of) : "";
+      const title = el("span", { class: "gmm-cds-t", title: t("Foto anual (nível na data, não variação). Fonte: ", "Annual snapshot (level at that date, not a move). Source: ") + c.source },
+        t("CDS soberano 10a", "Sovereign CDS 10y"), when ? el("span", { class: "gmm-sper" }, ` · ${when}`) : null,
+        c.stale ? el("span", { class: "gmm-partial" }, t(" · cópia antiga", " · stale copy")) : null);
+      if (c.error) return el("div", { class: "gmm-cds" }, el("div", { class: "gmm-cds-l" }, title, el("span", { class: "gmm-note-err" }, `${t("Indisponível", "Unavailable")}: ${c.error}`)));
+      const chip = (r: CdsRow) => el("span", {
+        class: "gmm-cds-c",
+        title: `${r.country}${r.rating ? ` · Moody's ${r.rating}` : ""} · ${num(r.cds_bp, 0)} bp${when ? ` (${when})` : ""}`,
+      }, el("span", { class: "gmm-cds-n" }, r.country), ` ${num(r.cds_bp, 0)}`);
+      const line = (head: HTMLElement, rows: CdsRow[] | undefined, tail?: HTMLElement | null) =>
+        el("div", { class: "gmm-cds-l" }, head, ...(rows ?? []).map(chip), tail ?? null);
+      const more = el("button", { type: "button", class: "gmm-cds-more", "aria-expanded": String(cdsOpen),
+        onclick: () => { cdsOpen = !cdsOpen; paintBoard(); } },
+        cdsOpen ? t("▾ menos", "▾ less") : t("▸ maiores / menores", "▸ widest / tightest"));
+      const key = (pt: string, en: string) => el("span", { class: "gmm-cds-k" }, t(pt, en));
+      return el("div", { class: "gmm-cds", title: t(`${c.n ?? "?"} países com CDS; ${c.n_na ?? "?"} sem cotação na planilha. Valores em bp.`, `${c.n ?? "?"} countries with a CDS spread; ${c.n_na ?? "?"} without one in the file. Values in bp.`) },
+        line(title, c.majors, more),
+        cdsOpen ? line(key("Maiores", "Widest"), c.widest) : null,
+        cdsOpen ? line(key("Menores", "Tightest"), c.tightest, el("span", { class: "gmm-cds-src" }, c.source)) : null);
+    }
+
     function paintBoard() {
       if (!data) return;
       const scroll = root.scrollTop;
+      const hid = data.columns.length - shownCols().length;
       const notes = data.notes.map((n) => el("div", { class: n.error ? "gmm-note-err" : "" }, t(n.pt, n.en)));
       const cg = data.columns.some((c) => c.id === "crypto" && !c.perp) || data.src === "official";
       fill(root, el("div", { class: "gmm-board" },
@@ -243,7 +312,9 @@ register({
         el("div", { class: "gmm-rule" }),
         sectTitle("down"),
         section("down"),
-        el("div", { class: "gmm-note" }, ...notes, cg ? el("div", {}, "Data by CoinGecko") : null)));
+        cdsStrip(data.cds),
+        el("div", { class: "gmm-note" }, ...notes,
+          hid ? el("div", {}, t(`${hid} coluna(s) oculta(s) em Configurações.`, `${hid} column(s) hidden in Settings.`)) : null, cg ? el("div", {}, "Data by CoinGecko") : null)));
       root.scrollTop = scroll;
     }
 
@@ -277,7 +348,7 @@ register({
                  bonds?.asof ? t(`juros: fechamento ${date(bonds.asof)}`, `rates: close ${date(bonds.asof)}`) : "",
                  t("clique = selecionar · duplo clique = abrir", "click = select · double-click = open")].filter(Boolean).join(" · "),
           badge: errs.length ? "stale" : "fresh",
-          badgeText: errs.length ? t(`parcial: ${errs.join(", ")}`, `partial: ${errs.join(", ")}`) : "60 s",
+          badgeText: errs.length ? t(`parcial: ${errs.join(", ")}`, `partial: ${errs.join(", ")}`) : `${opts.every} s`,
         });
         v.setExport(() => ({
           name: `global_macro_movers_${d.period}_${d.src}`,
@@ -295,8 +366,13 @@ register({
         else if ((e as any)?.name !== "AbortError") v.status({ source: "GMM", badge: "error", badgeText: t("falha na atualização", "refresh failed") });
       }
     };
+    let timer = 0;
+    function arm() {
+      window.clearInterval(timer);
+      if (!v.signal.aborted) timer = window.setInterval(() => void paint(false), opts.every * 1000);
+    }
+    v.onDispose(() => window.clearInterval(timer));
     await paint(true);
-    const timer = setInterval(() => paint(false), 60_000);
-    v.onDispose(() => clearInterval(timer));
+    arm();
   },
 });

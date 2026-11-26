@@ -5,9 +5,9 @@
 import { api, apiContract, qs } from "../api";
 import { register } from "../command";
 import { big, date, num, pct, sectorName, signClass, t } from "../format";
-import { head } from "../screen";
 import { el, emptyState, loading, showError, table, tableExport, type Col } from "../ui";
-import { bookRows, card, expandable, findable, groupHead, kpiCard, navigator, navRow, navSec, reportShell, setExceptions, shownCols, staged, suiteTabs } from "./portfolio";
+import { bookRows, card, expandable, findable, groupHead, kpiCard, navigator, navRow, navSec, reportShell, setExceptions, shownCols, staged, SUITE_CMDS, suiteTabs } from "./portfolio";
+import { withBar } from "./actbar";
 
 const signed = (x: number | null | undefined, d = 2) => (x == null ? "—" : `${x > 0 ? "+" : ""}${pct(x, d)}`);
 const brl = (x: number | null | undefined) => (x == null ? "—" : `R$ ${big(x)}`);
@@ -34,7 +34,7 @@ register({
     const conf = tails.find((x) => CONFS.includes(x)) ?? "95";
     const hz = tails.find((x) => HORIZONS.includes(x)) ?? "1D";
     const window = tails.find((x) => WINDOWS.includes(x)) ?? "1Y";
-    v.tool.replaceChildren(head(suiteTabs(v, "RISK")));
+    v.tool.replaceChildren(withBar(v, { title: t("Risco da carteira", "Portfolio Risk"), cmds: SUITE_CMDS("RISK") }, suiteTabs(v, "RISK")));
     // the navigator's edits are staged; Apply & Reload (or Enter) runs them
     const st = staged({ conf, hz, window }, (s) => v.retail([s.conf, s.hz, s.window]));
     const asOf = el("span", { class: "pf-nav-v" }, "—");
@@ -216,7 +216,7 @@ register({
   ],
   async render(v) {
     const period = v.ctx.tails.find((x) => PERIODS.includes(x)) ?? "12M";
-    v.tool.replaceChildren(head(suiteTabs(v, "ATTR")));
+    v.tool.replaceChildren(withBar(v, { title: t("Atribuição de desempenho", "Performance Attribution"), cmds: SUITE_CMDS("ATTR") }, suiteTabs(v, "ATTR")));
     const st = staged({ period }, (s) => v.retail([s.period]));
     const asOf = el("span", { class: "pf-nav-v" }, "—");
     const sh = reportShell(v, navigator(t("Navegador de atribuição", "Attribution Navigator"), st.apply,

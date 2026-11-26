@@ -78,7 +78,7 @@ def search(text: str, limit: int = 12) -> tuple[list[dict], dict[str, str]]:
                 errors[name] = err
                 continue
             try:
-                results += f.result(timeout=SEARCH_TIMEOUT) or []
+                results += [r for r in (f.result(timeout=SEARCH_TIMEOUT) or []) if r.get("id")]  # yahoo.search rows without an id broke ecst.search
             except FutureTimeout:
                 errors[name] = f"sem resposta em {SEARCH_TIMEOUT} s"
             except (SourceError, ValueError, LookupError, KeyError, TypeError) as e:

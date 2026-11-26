@@ -1,61 +1,53 @@
-/* FIN (fin.ts) — the statement screen of reference 19, on the kit (design/kit.css: .seg, table.grid.stmt, .sect, .btn,
-   .ibtn, .badge) and the screen kit (screen.css: toolbar, field line, sub-tabs, pick fields). Tokens only.
-   The .fa-* table classes are shared with FH (factset.ts, which imports this file and reads --fa-grey): every rule here
-   stands on its own, so FH gets the same look without the kit's table classes. */
+/* FIN (fin.ts) — the terminal's FA screen, on the screen kit (screen.css: crimson bar, field line, tabs, sub-tabs, pick
+   fields). Tokens only. The .fa-* table classes are shared with FH (factset.ts, which imports this file and reads
+   --fa-grey): every rule here stands on its own, so FH gets the same look without the kit's table classes. */
 
-/* Tab line: the segmented statement tabs, the unit note at the right */
-.fin-tabs { display: flex; align-items: center; gap: 12px; min-width: 0; padding: 6px var(--pad) 4px; }
-.fin-unit { margin-left: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-muted); font-size: var(--fs-sm); }
-/* Toolbar row: menus at the left, then the filing, company name and the periods / currency fields (one row, not two) */
-.fin-ctl { display: flex; align-items: center; flex: 1 1 auto; gap: 6px; min-width: 0; margin-left: 10px; overflow: hidden; white-space: nowrap; }
-.fin-ctl > .fa-adj, .fin-ctl > .fa-lbl, .fin-ctl > .fa-pick, .fin-ctl > .fa-num { flex: none; }
+/* company line: [DFP] name notes | Periodicity / Cur / Periods */
+.fin-line { gap: 5px; border-bottom: 0; }
+.fin-line .fa-adj { height: 15px; padding: 0 4px; border: 0; background: #ffffff; color: #000000; font-weight: 700; }
+.fin-line .fa-name { flex: 0 1 auto; color: var(--bb-cyan); font-weight: 400; }
+.fin-line .fa-num { width: 30px; }
+.fin-flags .badge { height: auto; padding: 0; border: 0; background: none; color: var(--bb-lime); font-size: inherit; font-weight: 400; }
 .fin-flags { display: inline-flex; align-items: center; gap: 4px; }
 .fin-flags:empty { display: none; }
 
 /* ---- page: scrolling table, key metrics, the paging / zoom bar at the foot ------------------------------------- */
-.fa-wrap { --fa-grey: var(--text-muted);
+.fa-wrap { --fa-grey: var(--text-muted); --fa-op: #e0dc96;
   display: flex; flex-direction: column; min-height: 100%; width: max-content; min-width: 100%; font: var(--fs)/1.2 var(--stack-num); color: var(--text-primary); }
+:root[data-theme="light"] .fa-wrap { --fa-op: #5f5a12; }
 .fa-scroll { flex: 1; }
 .fa-zoomed { width: max-content; min-width: 100%; }
 
 /* ---- statement table ------------------------------------------------------------------------------------------ */
-table.fa-grid { border-collapse: separate; border-spacing: 0; min-width: 100%; white-space: nowrap; font-variant-numeric: tabular-nums; }
-table.fa-grid th { position: sticky; z-index: 2; box-sizing: border-box; height: 24px; padding: 0 10px; border: 0; background: var(--hdr); color: var(--text-secondary);
-  font-weight: 400; text-align: right; vertical-align: middle; }
-table.fa-grid thead tr:first-child th { top: 0; padding-top: 4px; box-shadow: none; font-size: var(--fs); letter-spacing: normal; text-transform: none; }
-table.fa-grid thead tr:nth-child(2) th { top: 24px; height: 20px; padding-bottom: 4px; box-shadow: inset 0 -1px 0 var(--border); color: var(--text-muted);
-  font-size: var(--fs-xs); }
-table.fa-grid th.fa-cur { color: var(--text-primary); }
-table.fa-grid thead tr:nth-child(2) th.fa-cur { color: var(--text-secondary); }
-table.fa-grid th.fa-lc { left: 0; z-index: 3; min-width: 260px; padding-left: 10px; text-align: left; }
-table.fa-grid td { box-sizing: border-box; height: 24px; min-width: 88px; padding: 0 10px; border: 0; border-top: 1px solid transparent; background: var(--bg-panel);
-  color: var(--text-primary); text-align: right; }
+table.fa-grid { border-collapse: separate; border-spacing: 0; white-space: nowrap; font-variant-numeric: tabular-nums; }
+table.fa-grid th, table.grid.stmt.fa-grid thead tr > th { position: sticky; z-index: 2; box-sizing: border-box; height: calc(19px * var(--fs-scale)); padding: 0 3px 0 10px; border: 0; border-right: 1px solid var(--border);
+  background: var(--hdr); box-shadow: none; color: var(--text-primary); font-size: var(--fs); font-weight: 400; letter-spacing: normal; text-align: right; text-transform: none; vertical-align: middle; }
+table.fa-grid thead tr:first-child th { top: 0; }
+table.fa-grid thead tr:nth-child(2) th, table.grid.stmt.fa-grid thead tr:nth-child(2) > th { top: calc(19px * var(--fs-scale)); }
+table.fa-grid th.fa-lc, table.grid.stmt.fa-grid thead tr > th.fa-lc { left: 0; z-index: 3; min-width: 250px; max-width: 420px; padding-left: 3px; overflow: hidden; text-overflow: ellipsis; text-align: left; }
+table.fa-grid td, table.grid.stmt.fa-grid tbody tr > td { box-sizing: border-box; height: calc(19px * var(--fs-scale)); min-width: 92px; padding: 0 3px 0 10px; border: 0; border-right: 1px solid var(--border-faint);
+  background: var(--bg-panel); color: var(--bb-amber-text); font-weight: 400; text-align: right; }
 /* The icon and label columns stay put while the periods scroll */
-table.fa-grid td.fa-ic { position: sticky; left: 0; z-index: 1; width: 24px; min-width: 24px; padding: 0 0 0 6px; text-align: left; }
-table.fa-grid td.fa-lb { position: sticky; left: 30px; z-index: 1; min-width: 236px; max-width: 420px; padding-left: 8px; overflow: hidden; text-overflow: ellipsis;
-  text-align: left; }
-/* Blocks: a hairline above each main line, a fainter one above sub-lines; detail lines hang under theirs. The
-   table.grid.stmt.fa-grid selectors outrank the kit's own .stmt hairline rule (FIN carries both class sets). */
-table.fa-grid tr:is(.fa-a, .fa-s, .fa-t) td { border-top-color: var(--border); }
-table.fa-grid tr.fa-a.fin-l1 td, table.grid.stmt.fa-grid tbody tr.fa-a.fin-l1 > td { border-top-color: var(--border-faint); }
-table.fa-grid tr.fa-a.fin-op td, table.fa-grid tbody tr:first-child td, table.fa-grid tr.fa-sep + tr td,
-table.grid.stmt.fa-grid tbody tr:is(.fa-g, .fa-p, .fa-sep, .fin-op) > td, table.grid.stmt.fa-grid tbody tr.fa-sep + tr > td { border-top-color: transparent; }
-table.fa-grid tr.fa-s td { font-weight: 500; }
-table.fa-grid tr.fa-t td { font-weight: 500; }
-table.fa-grid tr.fa-p td { color: var(--text-secondary); }
-table.fa-grid tr.fa-g td { color: var(--text-muted); }
-table.fa-grid tr.fa-g td.fa-lb { padding-left: 24px; }
-table.fa-grid tr.fa-sep td { height: 8px; padding: 0; }
-table.fa-grid td.missing { color: var(--text-faint); }
-table.fa-grid :is(td, th).fa-dl { color: var(--text-muted); }
+table.fa-grid td.fa-ic, table.grid.stmt.fa-grid tbody tr > td.fa-ic { position: sticky; left: 0; z-index: 1; width: 22px; min-width: 22px; padding: 0 0 0 2px; text-align: left; }
+table.fa-grid td.fa-lb, table.grid.stmt.fa-grid tbody tr > td.fa-lb { position: sticky; left: 24px; z-index: 1; min-width: 230px; max-width: 420px; overflow: hidden; text-overflow: ellipsis;
+  border-right-color: var(--border); text-align: left; }
+/* the newest period: shaded, as the terminal's Current/LTM column */
+table.fa-grid td.fa-cur, table.grid.stmt.fa-grid tbody tr > td.fa-cur { background: var(--hdr); }
+/* section headings, "- / +" lines, sub-lines, ratios */
+table.grid.stmt.fa-grid tbody tr.fa-s > td, table.fa-grid tr.fa-s td { color: var(--text-primary); }
+table.grid.stmt.fa-grid tbody tr:is(.fin-op, .fa-p) > td, table.fa-grid tr:is(.fin-op, .fa-p) td { color: var(--fa-op); }
+table.grid.stmt.fa-grid tbody tr.fa-g > td, table.fa-grid tr.fa-g td { color: var(--text-muted); }
+table.fa-grid tr.fa-g td.fa-lb { padding-left: 28px; }
+table.grid.stmt.fa-grid tbody tr > td.missing, table.fa-grid td.missing { color: var(--text-faint); }
+table.grid.stmt.fa-grid tbody tr > td.fa-dl, table.fa-grid :is(td, th).fa-dl { color: var(--text-muted); }
 table.fa-grid tr:not(.fa-sep):hover td { background: var(--bg-hover); }
 .fa-code { color: var(--text-faint); }
 /* The line's chart icon and the collapse toggle */
-.fa-chart { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; padding: 0; border: 0; border-radius: var(--r-xs);
+.fa-chart { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 17px; padding: 0; border: 0; border-radius: var(--r-xs);
   background: none; cursor: pointer; }
-.fa-chart svg { fill: var(--text-faint); }
-table.fa-grid tr:hover .fa-chart svg { fill: var(--text-muted); }
-.fa-chart:hover svg, table.fa-grid tr:hover .fa-chart:hover svg { fill: var(--accent); }
+.fa-chart svg { fill: var(--bb-blue-hi); }
+.fa-chart svg rect:last-child { fill: var(--text-secondary); }
+.fa-chart:hover { background: var(--bg-active); }
 .fa-chart:focus-visible { outline: 1px solid var(--focus); }
 .fa-tg { display: inline-flex; align-items: center; justify-content: center; width: 13px; height: 13px; margin-right: 6px; padding: 0; vertical-align: -1px;
   border: 1px solid var(--border-strong); border-radius: var(--r-xs); background: transparent; color: var(--text-muted); font: 10px/1 var(--sans); cursor: pointer; }
@@ -68,16 +60,17 @@ table.fa-grid tr:hover .fa-chart svg { fill: var(--text-muted); }
 .fin-kk { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--text-muted); }
 .fin-kvv { margin-left: auto; color: var(--text-primary); font-variant-numeric: tabular-nums; }
 
-/* ---- paging and zoom bar -------------------------------------------------------------------------------------- */
-.fa-foot { position: sticky; bottom: 0; left: 0; box-sizing: border-box; width: 100%; z-index: 4; display: flex; align-items: center; gap: 6px; height: 36px; padding: 0 var(--pad); border-top: 1px solid var(--border);
-  background: var(--bg-panel); }
-.fa-pg { min-width: 34px; justify-content: center; }
-.fa-zl { color: var(--text-muted); }
-.fa-zb { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: var(--r-sm);
-  background: none; color: var(--text-secondary); font: 14px/1 var(--sans); cursor: pointer; }
-.fa-zb:hover { background: var(--btn-hover); color: var(--text-primary); }
-.fa-slider { width: 140px; margin: 0; accent-color: var(--accent); }
-.fa-zp > .fa-fld { min-width: 38px; justify-content: flex-end; }
+/* ---- the paging line ------------------------------------------------------------------------------------------ */
+.fa-foot { position: sticky; bottom: 0; left: 0; box-sizing: border-box; width: 100%; z-index: 4; display: flex; align-items: center; gap: 2px; height: calc(22px * var(--fs-scale)); padding: 0 2px;
+  border-top: 1px solid var(--border); background: var(--bg-panel); white-space: nowrap; overflow: hidden; }
+.fa-foot .btn.sm.fa-pg { justify-content: center; min-width: 22px; height: calc(17px * var(--fs-scale)); padding: 0 4px; border: 0; border-radius: 0; background: var(--bb-folder); color: var(--bb-folder-text); box-shadow: none; }
+.fa-foot .btn.sm.fa-pg:hover:not(:disabled) { background: var(--bb-folder-hover); }
+.fin-links { display: inline-flex; align-items: center; gap: 6px; margin-left: 10px; min-width: 0; }
+.fin-lk { color: var(--bb-amber-text); }
+.fin-go { padding: 0; border: 0; background: none; color: var(--text-primary); font: inherit; cursor: pointer; }
+.fin-go::before { content: "| "; color: var(--text-muted); }
+.fin-go:hover { color: var(--bb-cyan); }
+.fin-go + .fin-lk { margin-left: 10px; }
 
 /* ---- a line's chart (pop-up from the icon) -------------------------------------------------------------------- */
 .fa-pop { position: fixed; z-index: 1000; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--bg-raised);

@@ -41,6 +41,8 @@ FIX_VENUE = "FIXTURE"
 FIX_TICK = 0.01
 SUPPORTED = ("perpétuos da Hyperliquid (DEX principal e HIP-3): HL-BTC.PERP, BTC, XYZ-NVDA.PERP, ETH CRYPTO; "
              "DEMO3 = livro sintético (FIXTURE)")
+SUPPORTED_EN = ("Hyperliquid perpetuals (main DEX and HIP-3): HL-BTC.PERP, BTC, XYZ-NVDA.PERP, ETH CRYPTO; "
+                "DEMO3 = synthetic book (FIXTURE)")
 
 
 # ------------------------------------------------------------------ symbols
@@ -89,7 +91,7 @@ def resolve(sym: str) -> dict:
     if crypto:
         name, dex = head, ""  # BTC-USD.CRYPTO → the main DEX perp of BTC
     elif rest and head == "PM":
-        raise LookupError(f"{s}: o livro da Polymarket Perps não está disponível aqui — DOM/TAS cobrem {SUPPORTED} / {s}: the Polymarket Perps book is not available here — DOM/TAS cover {SUPPORTED}")
+        raise LookupError(f"{s}: o livro da Polymarket Perps não está disponível aqui — DOM/TAS cobrem {SUPPORTED} / {s}: the Polymarket Perps book is not available here — DOM/TAS cover {SUPPORTED_EN}")
     elif rest and head == "HL":
         name, dex = rest, ""
     elif rest and head.lower() in hl.perp_dexs():
@@ -101,7 +103,7 @@ def resolve(sym: str) -> dict:
         where = "na Hyperliquid" if dex is None else f"no DEX {dex or 'principal'} da Hyperliquid"
         where_en = "on Hyperliquid" if dex is None else f"on the {dex or 'main'} DEX of Hyperliquid"
         raise LookupError(f"{s}: nenhum perpétuo listado {where} — DOM/TAS cobrem {SUPPORTED}"
-                          f" / {s}: no perpetual listed {where_en} — DOM/TAS cover {SUPPORTED}")
+                          f" / {s}: no perpetual listed {where_en} — DOM/TAS cover {SUPPORTED_EN}")
     out = {"coin": r["coin"], "dex": r["dex"], "symbol": r["symbol"]}
     with _lock:
         _resolved[s] = (time.time(), out)

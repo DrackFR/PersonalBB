@@ -1,0 +1,94 @@
+/* FRD — FX forward calculator, and the pieces FXIP / ALLQ share with it (fxq-*: quote rows, currency input, plots).
+   Tokens only; kit classes: .bb-folder-tabs, .bb-amber-input, .bb-suggested-bar, table.grid, .sect. */
+
+/* ---- shared: quote rows ---------------------------------------------------------------------------------------- */
+.fxq { display: flex; flex-direction: column; padding: 2px 0 1px; background: var(--bg-panel); font-size: var(--fs-md); white-space: nowrap; overflow: hidden; }
+.fxq-1, .fxq-2 { display: flex; align-items: center; gap: 10px; min-height: calc(19px * var(--fs-scale)); overflow: hidden; }
+.fxq-tag { flex: none; width: 6px; height: 16px; background: var(--bb-blue); }
+.fxq-tk { color: var(--text-primary); font-weight: 600; }
+.fxq-px { color: var(--text-primary); font-size: var(--fs-lg); font-variant-numeric: tabular-nums; }
+.fxq-chg { font-variant-numeric: tabular-nums; }
+.fxq :is(.fxq-px, .fxq-chg).up { color: var(--up); }
+.fxq :is(.fxq-px, .fxq-chg).down { color: var(--down); }
+.fxq-sp { flex: none; }
+.fxq-ba { color: var(--text-primary); font-variant-numeric: tabular-nums; }
+.fxq-ba .fxq-k { color: var(--text-muted); }
+.fxq-clk { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 15px; height: 15px; background: var(--bb-yellow); color: var(--bb-on-yellow); font-size: 10px; font-style: normal; font-weight: 700; }
+.fxq-kv { display: inline-flex; align-items: baseline; gap: 5px; }
+.fxq-k { color: var(--bb-amber-text); }
+.fxq-v { color: var(--text-primary); font-variant-numeric: tabular-nums; }
+.fxq-src { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--text-muted); font-size: var(--fs-sm); }
+.fxq-ccy { width: 48px; text-transform: uppercase; }
+.fxq-model { flex: none; height: 14px; padding: 0 5px; }
+.fxq-plot { position: relative; min-width: 0; overflow: hidden; background: var(--chart-bg); }
+.fxq-cv { position: absolute; inset: 0; display: block; }
+.fxq-lg { position: absolute; left: 6px; top: 2px; display: flex; gap: 12px; color: var(--chart-axis); font-size: var(--fs-xs); pointer-events: none; }
+.fxq-lg i { display: inline-block; width: 8px; height: 8px; margin-right: 4px; }
+
+/* ---- controls --------------------------------------------------------------------------------------------------- */
+.frd-ctl { display: flex; flex-wrap: wrap; gap: 0 26px; padding: 3px 4px 2px; background: var(--bg-panel); border-bottom: 1px solid var(--border-faint); }
+.frd-col { display: flex; flex-direction: column; min-width: 0; }
+.frd-row { display: flex; align-items: center; gap: 4px; min-height: calc(19px * var(--fs-scale)); white-space: nowrap; }
+.frd-l { min-width: 82px; color: var(--bb-amber-text); }
+.frd-l.wide { min-width: 190px; }
+.frd-l.box { min-width: 78px; padding: 0 4px; background: var(--btn); color: var(--btn-text); line-height: calc(16px * var(--fs-scale)); }
+.frd-v { color: var(--text-primary); font-variant-numeric: tabular-nums; }
+.frd-pick > .fa-fld { width: 118px; }
+.frd-ten > .fa-fld { min-width: 24px; }
+.frd-zone > .fa-fld { width: 64px; }
+.frd-time { width: 76px; }
+.frd-sub > .field.sm.fa-pick.frd-hd { border: 0; border-radius: 0; height: auto; }
+.frd-hd > .fa-fld { background: none; color: inherit; padding: 0; }
+.frd-hd > .fa-arrow { background: none; color: inherit; }
+.frd-xb { width: 18px; height: calc(17px * var(--fs-scale)); padding: 0; border: 0; background: none; color: var(--down); font: inherit; line-height: 1; cursor: pointer; }
+.frd-xb:focus-visible { outline: 1px solid var(--focus); }
+.frd-swap { width: 22px; height: calc(17px * var(--fs-scale)); padding: 0; border: 0; background: none; color: var(--bb-cyan); font: inherit; line-height: 1; cursor: pointer; }
+.frd-swap:hover { background: var(--bg-hover); }
+.frd-swap:focus-visible { outline: 1px solid var(--focus); }
+.frd-date { width: 118px; }
+.frd-rate { width: 88px; text-align: right; }
+
+/* ---- body: curve at the left, calculators at the right ---------------------------------------------------------- */
+.frd { position: absolute; inset: 0; display: flex; flex-direction: column; min-height: 0; background: var(--bg-panel); container-type: inline-size; }
+.frd-main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); }
+.frd-main.one { grid-template-columns: minmax(0, 1fr); }
+.frd-left, .frd-right { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.frd-left { border-right: 1px solid var(--border-strong); }
+.frd-right { gap: 0; }
+.frd-pane { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.frd-pane + .frd-pane { border-top: 1px solid var(--border-strong); }
+.frd-scroll { flex: 1; min-height: 0; overflow: auto; }
+.frd-left.frd-scroll { display: block; }
+.frd-sub { flex: none; display: flex; align-items: stretch; height: calc(17px * var(--fs-scale)); background: var(--bg-panel); }
+.frd-sub > span, .frd-sub > .field.sm.fa-pick.frd-hd { display: inline-flex; align-items: center; justify-content: center; min-width: 150px; padding: 0 22px 0 14px; background: var(--bb-folder); color: var(--bb-folder-text); }
+table.grid.frd-tbl td { height: calc(18px * var(--fs-scale)); color: var(--bb-amber-text); border-bottom: 0; }
+table.grid.frd-tbl td.frd-cip { color: var(--text-muted); }
+table.grid.frd-tbl tr.frd-on > td { background: var(--accent-soft); }
+table.grid.frd-tbl td.missing { color: var(--text-faint); }
+table.grid.frd-tbl td.frd-t { color: var(--bb-lime); }
+table.grid.frd-tbl td.frd-set { color: var(--text-muted); }
+table.grid.frd-tbl tr.frd-sp > td { color: var(--bb-cyan); }
+table.grid.frd-calc td { height: calc(19px * var(--fs-scale)); padding: 0 3px; border-bottom: 0; color: var(--bb-amber-text); }
+table.grid.frd-calc td:first-child { width: 64px; }
+table.grid.frd-calc td:nth-child(2) { width: 124px; }
+.frd-in { width: 100%; min-width: 52px; } /* "days" was cut to "day:" in the narrow Days column */
+.frd-form .frd-in { width: 140px; }
+.frd-form { padding: 4px; }
+.frd-roll { max-width: 460px; padding: 4px; }
+.frd-conv { padding: 3px 4px; gap: 8px; }
+table.grid.frd-mx td.frd-go { color: var(--bb-amber-text); cursor: pointer; }
+.frd-par { margin-bottom: 8px; }
+.frd-charts { flex: 1; min-height: 0; overflow: auto; }
+.frd-leg { flex: none; padding: 2px 4px; color: var(--text-muted); font-size: var(--fs-xs); line-height: 1.35; max-height: 3em; overflow: hidden; }
+.frd-lg { margin-right: 8px; padding: 0 8px; border: 0; background: var(--bb-folder); color: var(--bb-folder-text); font: inherit; cursor: pointer; }
+.frd-lg:focus-visible { outline: 1px solid var(--focus); }
+.frd-legend { flex: none; max-height: 40%; overflow: auto; padding: 3px 6px; border-top: 1px solid var(--border-strong); background: var(--bg-raised); color: var(--text-secondary); font-size: var(--fs-sm); line-height: 1.4; }
+.frd-legend i { display: inline-block; width: 9px; height: 9px; margin-right: 6px; }
+.frd-legend i.cy { background: var(--bb-cyan); }
+.frd-legend i.am { background: var(--bb-amber-text); }
+.frd-legend i.mu { background: var(--text-muted); }
+@container (max-width: 620px) {
+  .frd-main { grid-template-columns: minmax(0, 1fr); grid-auto-rows: auto; overflow: auto; }
+  .frd-left { border-right: 0; min-height: 260px; }
+  .frd-right { min-height: 240px; }
+}

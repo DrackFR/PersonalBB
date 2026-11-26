@@ -1,4 +1,4 @@
-/* PersonalBB base layer (UI rewrite, 2026-11-11): reset, page, typography, links, focus, scrollbars, selection, and the
+/* PersonalBB base layer (Bloomberg look, 2026-11-24): reset, page, typography, links, focus, scrollbars, selection, and the
    font roles of the FONTS screen. Every colour is a token of design/tokens.css (both themes from one rule set); the
    bundled faces (@font-face) live in shell/shell.css. Component classes are in design/kit.css. */
 
@@ -17,7 +17,7 @@ body {
 button, input, select, textarea { font: inherit; color: inherit; letter-spacing: inherit; }
 button { cursor: pointer; }
 button:disabled { cursor: default; }
-input[type="checkbox"], input[type="radio"], input[type="range"], progress { accent-color: var(--accent-fill); }
+input[type="checkbox"], input[type="radio"], input[type="range"], progress { accent-color: var(--bb-blue); }
 ::placeholder { color: var(--field-ph); opacity: 1; }
 /* native drop-down lists (Windows draws <option> with these) */
 option, optgroup { background-color: var(--bg-raised); color: var(--text-primary); }
@@ -42,26 +42,26 @@ a:hover { text-decoration: underline; text-underline-offset: 2px; }
 :root :is(.ptitle, .pstatus, .tb-root, #statusbar, .titlebar) :focus-visible, :root .pbody:focus-visible { outline-offset: -2px; }
 
 /* ---- scrollbars -------------------------------------------------------------------------------------------------
-   Thin and quiet in both themes: an 8 px lane, a rounded 4 px thumb that fills the lane on hover, no arrow buttons.
+   Flat grey bars: a 10 px lane on --sb-track with a square thumb, no arrow buttons.
    WebView2 / Chrome draw these ::-webkit-scrollbar rules; an element that sets the standard scrollbar-width /
    scrollbar-color switches them off for itself, so components should not set those. */
-::-webkit-scrollbar { width: 8px; height: 8px; background: var(--sb-track); }
+::-webkit-scrollbar { width: 10px; height: 10px; background: var(--sb-track); }
 ::-webkit-scrollbar-track { background: var(--sb-track); }
-::-webkit-scrollbar-thumb { min-width: 24px; min-height: 24px; border: 2px solid transparent; border-radius: calc(8px * var(--r-on, 1));
+::-webkit-scrollbar-thumb { min-width: 24px; min-height: 24px; border: 1px solid transparent; border-radius: calc(8px * var(--r-on, 1));
   background: var(--sb-thumb) padding-box; }
-::-webkit-scrollbar-thumb:hover { border-width: 1px; background-color: var(--sb-thumb-hover); }
-::-webkit-scrollbar-thumb:active { border-width: 1px; background-color: var(--sb-thumb-hover); }
+::-webkit-scrollbar-thumb:hover { background-color: var(--sb-thumb-hover); }
+::-webkit-scrollbar-thumb:active { background-color: var(--sb-thumb-hover); }
 ::-webkit-scrollbar-corner { background: transparent; }
 ::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
 
 /* ==== font roles (FONTS) =========================================================================================
    Which elements use which role stack (design/tokens.css composes --sans, --stack-head, --stack-num, --stack-cmd and
-   --fixed from fonts.ts's --font-<role> variables; with no choice made every stack is the bundled JetBrains Mono, so
+   --fixed from fonts.ts's --font-<role> variables; with no choice made every stack is the bundled Inter, so
    these rules change nothing until the user picks a font). Default text (--sans) reaches everything not listed here by
    inheritance. Selectors carry :root so they outrank the component CSS loaded after this file (kit, panel, functions)
    without editing it; font-family only, sizes and weights stay with each component. */
 /* headers: title bars, menus, table headers and group rows, section/help headers, component headings */
-:root .titlebar, :root .ptitle, :root .pact, :root .menu, :root table.grid th, :root table.ai-tbl th, :root .sect,
+:root .titlebar, :root .ptitle, :root .tb-nav, :root .lpb, :root .bb-modal-bar, :root .pact, :root .menu, :root table.grid th, :root table.ai-tbl th, :root .sect,
 :root table.grid.mx tr.gh td, :root table.grid tr.wmon-grp td, :root .card-h, :root .tabs .tab,
 :root .help h3, :root .tl-h, :root .gmm-sect, :root .gmm-head, :root .mmap-head, :root .clock-id, :root .ai-h,
 :root .ai-sheet-h b { font-family: var(--stack-head); }

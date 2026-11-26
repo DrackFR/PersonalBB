@@ -14,12 +14,12 @@
 .home-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--gap-desk, 8px); padding: 10px var(--pad) var(--pad); align-items: start; }
 @container (min-width: 720px) { .home-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
-.home-card { display: flex; flex-direction: column; min-height: 120px; padding: 10px 12px; }
+.home-card { display: flex; flex-direction: column; min-height: 120px; padding: 8px 10px; background: var(--bg-panel); border-color: var(--border); border-radius: var(--r-md); }
 .home-hr { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
 .home-note { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .home-note:empty { display: none; }
-.home-open { font-family: inherit; color: var(--mnemonic); }
-.home-body { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.home-open { font-family: inherit; color: var(--bb-amber-text); font-weight: 600; }
+.home-body { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .home-body > .skeleton { padding: 4px 0; }
 
 /* message cards: the kit's .empty without its outer margin, left-aligned and compact */
@@ -34,16 +34,16 @@
 
 /* P&L */
 .home-kpis { grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); padding: 0; }
-.home-kpis .kpi { padding: 8px 10px; }
+.home-kpis .kpi { padding: 6px 8px; border-radius: var(--r-sm); }
 .home-kpis .kpi-v { font-variant-numeric: tabular-nums; }
 .home-table td, .home-table th { white-space: nowrap; }
 .home-row { cursor: pointer; }
-.home-tk { padding: 0; border: 0; background: none; color: var(--text-primary); font: inherit; cursor: pointer; }
-.home-tk:hover { color: var(--accent); text-decoration: underline; }
+.home-tk { padding: 0; border: 0; background: none; color: var(--bb-amber-text); font: inherit; font-weight: 600; cursor: pointer; }
+.home-tk:hover { color: var(--bb-cyan); text-decoration: underline; }
 .home-tk:focus-visible, .home-item:focus-visible { outline: 1px solid var(--focus); outline-offset: -1px; }
 
 /* section strips inside a card */
-.home-sect { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 -12px; padding: 0 12px; }
+.home-sect { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 -10px; padding: 0 10px; color: var(--bb-amber-text); }
 
 /* rows of alerts, events, earnings and stories: one button per row */
 .home-list { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }

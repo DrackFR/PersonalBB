@@ -26,7 +26,7 @@ from .net import now_iso
 
 MAX_IDS = 40
 ROW_TTL = 20.0
-ID_RE = re.compile(r"^[A-Za-z0-9.\-=^]{1,32}$")
+ID_RE = re.compile(r"^[A-Za-z0-9._\-=^]{1,32}$")  # "_" for Yahoo ids such as EURUSD_X.YF
 
 # Ids that are not securities of the price path but a live brapi quote (WEI): id -> (brapi symbol, pt name, en name, unit)
 LIVE_ONLY = {"DXY": ("DX-Y.NYB", "Índice dólar (DXY)", "US dollar index (DXY)", "pts"),
@@ -78,6 +78,7 @@ def row_from_bars(sid: str, sec: dict, bars: list[dict], errors: list | None = N
             "pct": last["close"] / pc - 1 if pc else None,
             "open": last.get("open") if rng else None,
             "high": last.get("high") if rng else None, "low": last.get("low") if rng else None,
+            "volume": last.get("volume") if rng else None,
             "date": last["date"], "time": None, "source": last.get("source"), "ingested_at": last.get("ingested_at"),
             "warnings": list(errors or []) or None}
 

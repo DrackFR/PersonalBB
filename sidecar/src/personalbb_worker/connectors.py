@@ -57,6 +57,12 @@ CONNECTORS = [
      "source": "Polygon", "secret": "POLYGON_API_KEY", "required": True,
      "licence": "termos Massive/Polygon (plano gratuito: 5 req/min, ~2 anos de histórico, fim do dia)",
      "url": "https://massive.com/dashboard/api-keys", "hint": "chave da API Massive (antigo Polygon.io)"},
+    {"id": "alpaca", "name": "Alpaca Market Data", "region": "US",
+     "kinds": "compra / venda de ações EUA no cabeçalho (feed IEX do plano gratuito, não o NBBO consolidado)",
+     "source": "Alpaca", "secret": "ALPACA_API_KEY_ID", "required": True,
+     "licence": "termos Alpaca Market Data (plano Basic gratuito: feed IEX, 200 req/min; uso pessoal)",
+     "url": "https://app.alpaca.markets/paper/dashboard/overview", "hint": "API Key ID (conta gratuita → API Keys)",
+     "extra": [{"secret": "ALPACA_API_SECRET_KEY", "hint": "API Secret Key (mostrada uma vez ao gerar a chave)"}]},
     {"id": "defillama", "name": "DefiLlama", "region": "CRYPTO",
      "kinds": "DeFi: TVL total e por rede, protocolos, stablecoins (lastro, BRL), volume de DEX, taxas/receita, pools de rendimento",
      "source": "DefiLlama", "secret": None, "licence": "API pública gratuita (dados abertos DefiLlama); pontes e categorias só no plano Pro",
@@ -333,6 +339,9 @@ def test(cid: str) -> dict:
         elif cid == "polygon":
             from .sources import polygon
             msg = polygon.test()
+        elif cid == "alpaca":
+            from .sources import alpaca
+            msg = alpaca.test()
         elif cid == "adsblol":
             from . import aircraft
             r = aircraft.region({"bbox": "-24,-47.25,-23,-46"})

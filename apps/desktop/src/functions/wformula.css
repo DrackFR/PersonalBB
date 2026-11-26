@@ -1,4 +1,4 @@
-/* W formula columns (wformula.ts): the section of the Columns popover and the header mark. Tokens and kit classes only. */
+/* W formula columns (wformula.ts): the section of the Columns popover. Tokens and kit classes only. */
 .colpick-fx { display: flex; flex-direction: column; gap: 6px; max-height: 50vh; overflow: auto; padding: 8px 10px; border-bottom: 1px solid var(--border); }
 .colpick-fx .fx-head { display: flex; align-items: center; justify-content: space-between; }
 .colpick-fx .fx-item { display: flex; align-items: center; gap: 4px; }
@@ -25,6 +25,3 @@
 .colpick-fx .fx-actions { display: flex; align-items: center; gap: 6px; }
 .colpick-fx .fx-busy { display: flex; align-items: center; gap: 6px; font-size: var(--fs-sm); }
 .colpick-fx .fx-notice:empty { display: none; }
-/* the small "fx" mark in the header of a formula column (text, in the caps style of the kit) */
-.fx-mark { margin-left: 4px; padding: 0 3px; border: 1px solid var(--border-strong); border-radius: var(--r-xs); color: var(--text-muted);
-  font-size: var(--fs-xs); font-weight: 500; letter-spacing: var(--ls-caps); text-transform: uppercase; vertical-align: 1px; }

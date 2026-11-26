@@ -319,8 +319,8 @@ function ordered<T>(cols: Col<T>[], order?: string[]): Col<T>[] {
 
 /** Drag a header sideways to move its column; a blue line marks where it will land. A press without movement
  *  stays a click (sort), and the edge grip keeps resizing. */
-function movableColumns(tbl: HTMLTableElement, head: HTMLElement, offset: number, drop: (from: number, to: number) => void) {
-  const ths = ([...head.children] as HTMLElement[]).slice(offset);
+export function movableColumns(tbl: HTMLTableElement, head: HTMLElement, offset: number, drop: (from: number, to: number) => void, end?: number) {
+  const ths = ([...head.children] as HTMLElement[]).slice(offset, end);
   ths.forEach((th, i) => {
     th.addEventListener("pointerdown", (e) => {
       if (e.button !== 0 || (e.target as HTMLElement).closest(".col-grip")) return;

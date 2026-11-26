@@ -555,6 +555,6 @@ def h_hivg_backfill(q, ticker):
 
 ROUTES_GET = [
     (r"^/api/hivg$", h_hivg_index),
-    (r"^/api/hivg/([A-Za-z0-9.\-^]+)$", h_hivg),
-    (r"^/api/hivg/([A-Za-z0-9.\-^]+)/backfill$", h_hivg_backfill),
+    (r"^/api/hivg/([A-Za-z0-9._^=\-]+)$", h_hivg),
+    (r"^/api/hivg/([A-Za-z0-9._^=\-]+)/backfill$", h_hivg_backfill),
 ]

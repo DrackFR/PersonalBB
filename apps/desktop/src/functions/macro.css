@@ -17,27 +17,27 @@ table.grid.mx thead tr + tr th { top: var(--h-row); }
 table.grid.mx :is(th, td).proj { font-style: italic; }
 table.grid.mx td.proj { color: var(--text-secondary); }
 table.grid.mx td.diag { background: var(--bg-sunken); }
-table.grid.mx tr.gh > td { background: var(--hdr); color: var(--text-primary); font-weight: 600; }
+table.grid.mx tr.gh > td { background: var(--hdr); color: var(--bb-amber-text); font-weight: 600; }
 table.grid.mx tbody tr.go { cursor: pointer; }
 table.grid.mx.cal tr.past > td, table.grid.mx.cal tr.past > td.lbl { color: var(--text-muted); }
 table.grid.mx.cal tr.next > td { background: var(--accent-soft); }
-table.grid.mx.cal td.imp { color: var(--warn); letter-spacing: -1px; }
+table.grid.mx.cal td.imp { color: var(--bb-amber-text); letter-spacing: -1px; }
 
-/* ---- CROSS: forex matrix (reference 13) — converter row, filled cells by direction ------------------------------ */
-.fx-conv { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px var(--pad) 6px; }
+/* ---- CROSS: forex matrix — Bloomberg pure-black converter row, square 0px filled cells by direction ------------ */
+.fx-conv { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px var(--pad); background: var(--bg-topbar); border-bottom: 1px solid var(--border); }
 .fx-conv .field { width: auto; }
 .fx-conv input.field { width: 110px; }
-.fx-conv .fx-arrow { color: var(--text-muted); }
+.fx-conv .fx-arrow { color: var(--bb-amber-text); }
 .fx-conv .fx-out { margin-left: 4px; color: var(--text-primary); font-size: var(--fs-md); font-variant-numeric: tabular-nums; }
 .fx-conv .fx-out small { margin-left: 6px; color: var(--text-muted); font-size: var(--fs-sm); }
 .fx-conv .fx-flag { display: inline-flex; margin-right: -2px; }
-table.grid.mx.fxm { width: auto; min-width: 100%; border-collapse: separate; border-spacing: 2px; padding: 0 6px; }
-table.grid.mx.fxm th { height: 26px; padding: 0 10px; text-align: center; }
+table.grid.mx.fxm { width: auto; min-width: 100%; border-collapse: separate; border-spacing: 2px; padding: 4px 6px; background: var(--bg-sunken); }
+table.grid.mx.fxm th { height: 24px; padding: 0 10px; text-align: center; color: var(--bb-amber-text); }
 table.grid.mx.fxm th:first-child { text-align: left; }
-table.grid.mx.fxm td { height: 28px; padding: 0 10px; border: 0; border-radius: var(--r-xs); background: var(--bg-raised); text-align: center; }
-table.grid.mx.fxm td.lbl { background: transparent; color: var(--text-secondary); font-weight: 500; text-align: left; }
+table.grid.mx.fxm td { height: 26px; padding: 0 10px; border: 0; border-radius: var(--r-xs); background: var(--bg-raised); text-align: center; }
+table.grid.mx.fxm td.lbl { background: transparent; color: var(--bb-amber-text); font-weight: 600; text-align: left; }
 table.grid.mx.fxm td.lbl.go { cursor: pointer; }
-table.grid.mx.fxm td.lbl.go:hover { color: var(--accent); }
+table.grid.mx.fxm td.lbl.go:hover { color: var(--bb-cyan); }
 table.grid.mx.fxm td.diag { background: var(--bg-sunken); color: var(--text-faint); }
 table.grid.mx.fxm tr:hover > td:not(.heat-up, .heat-down, .lbl, .diag) { background: var(--bg-hover); }
 table.grid.mx.fxm tr:hover > td.lbl { background: transparent; }

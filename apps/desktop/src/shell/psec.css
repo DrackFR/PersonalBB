@@ -1,0 +1,44 @@
+/* The security of a panel's title line (panels.ts): a grey field (secbox.ts, the amber box of the bars in the title's greys) and
+   its drop-down caret, as in reference #8; the "Suggested Functions" strip above the footer; a locked Launchpad component. Tokens
+   only; placed after design/panel.css, whose .secsel chip it replaces. */
+.ptitle .secsel.psec { display: inline-flex; align-items: center; flex: 0 1 auto; min-width: 0; height: 18px; padding: 0; overflow: visible; background: none; cursor: default; }
+.ptitle .secsel.psec[hidden] { display: none; }
+.ptitle .psec .fa-sec { min-width: 44px; max-width: 220px; height: 17px; margin: 0; background: var(--btn); color: var(--text-secondary); font-size: var(--fs-sm); line-height: 17px; }
+.ptitle .psec .fa-sec::after { padding: 0 8px 0 5px; }
+.ptitle .psec .fa-sec:hover { background: var(--btn-hover); color: var(--text-primary); }
+.ptitle .psec .fa-sec > input.fa-sec-in { padding: 0 5px; }
+/* grey field: the amber fields' brown placeholder is invisible here in dark; it returns once the field turns amber */
+.ptitle .psec .fa-sec > input.fa-sec-in::placeholder { color: var(--text-muted); }
+.ptitle .psec .fa-sec:focus-within > input.fa-sec-in::placeholder { color: var(--field-ph); }
+.ptitle .psec .fa-sec:focus-within { min-width: 130px; background: var(--bb-amber); color: var(--bb-on-amber); box-shadow: none; }
+.ptitle .psec-dd { flex: none; width: 16px; height: 17px; padding: 0; border: 0; background: none; color: var(--text-secondary); cursor: pointer; }
+.ptitle .psec-dd::before { content: ""; display: block; margin: 0 auto; width: 0; border: 4px solid transparent; border-top-color: currentColor; border-bottom: 0; }
+.ptitle .psec-dd:is(:hover, .open) { background: var(--bg-active); color: var(--text-primary); }
+.ptitle .psec-dd:focus-visible { outline: 1px solid var(--focus); outline-offset: -1px; }
+.ptitle .pgrip[data-sec] { cursor: grab; }
+.ptitle .spill.idle { color: var(--text-secondary); }
+@container panel (max-width: 380px) { .ptitle .psec .fa-sec { max-width: 84px; } }
+
+/* the amber box of the crimson bars shows a caret too: the recent securities */
+.fa-sec::after { padding-right: 20px; }
+.fa-sec > .fa-sec-dd { grid-area: 1 / 1; justify-self: end; z-index: 1; width: 15px; padding: 0; border: 0; background: none; color: inherit; cursor: pointer; }
+.fa-sec > .fa-sec-dd::before { content: ""; display: block; margin: 0 auto; width: 0; border: 4px solid transparent; border-top-color: currentColor; border-bottom: 0; }
+.fa-sec > .fa-sec-dd:hover { background: color-mix(in srgb, currentColor 14%, transparent); }
+.fa-sec > input.fa-sec-in { padding-right: 16px; }
+.ptitle .psec .fa-sec-dd { display: none; }
+.ptitle .psec .fa-sec > input.fa-sec-in { padding-right: 4px; }
+
+/* "Suggested Functions": on panels at least 520 px wide and 360 px tall, unless the screen draws its own strip; the others keep the
+   NEXT links in the footer. */
+.panel > .psug { display: none; }
+@container panel (min-width: 520px) {
+  .panel.has-psug:not(.pshort) > .psug:not([hidden]) { display: flex; }
+  .panel.has-psug:not(.pshort) > .pstatus > .pnext { display: none; }
+}
+.panel > .pbody:has(.bb-suggested-bar, .ds-suglbl) ~ .psug:not([hidden]) { display: none; }
+.panel:has(> .pbody .bb-suggested-bar, > .pbody .ds-suglbl) > .pstatus > .pnext { display: none; }
+
+/* windows: the pop-out mark of the bars opens a copy there (it was hidden while it did nothing) */
+body.solo.solo .scr-popout { display: inline-flex; }
+/* a locked Launchpad component (Launcher, Options) */
+body.lp-locked .ptitle .pclose, body.lp-locked .ptitle .ppop { opacity: .35; }

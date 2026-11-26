@@ -4,6 +4,8 @@ import { register } from "../command";
 import { date, num, pct, signClass, t } from "../format";
 import { el, fill, loading, showError, sourceBadge, sparkline, table, tableExport, type Col } from "../ui";
 import "./options.css";
+import { withBar } from "./actbar";
+import { renderOptus } from "./optionsus";
 
 interface Opt {
   symbol: string; side: "call" | "put"; style: string | null; strike: number; expiration: string; lot: number | null;
@@ -49,12 +51,14 @@ register({
   needsSecurity: true,
   aliases: ["OMON"],
   usage: "<TICKER> OPT [vencimento AAAA-MM-DD | AAAA-MM]",
+  examples: ["PETR4 OPT", "AAPL.US OPT"],
   help: [
-    "Cadeia de opções da B3 pela brapi Pro (requer BRAPI_TOKEN; sem token só PETR4): calls à esquerda, strike no centro, puts à direita, com o strike no dinheiro (ATM) destacado e centralizado. IV e gregas são calculadas aqui por Black-Scholes europeu com T = dias úteis/252 (calendário nacional) e r = ln(1 + CDI) (SGS 4389; Selic 432 se faltar; altere em r). O prêmio usado é o fechamento quando a série negociou no pregão da cadeia; senão o meio do bid/ask de fechamento (itálico); senão o último negócio antigo (âmbar). Clique numa opção para adicionar uma perna comprada (Shift+clique: vendida); a tabela de pernas aceita edição de quantidade, prêmio e IV, e o gráfico mostra o P&L no vencimento e hoje. 'Hist.' abre o histórico diário da série (brapi Pro) com a IV recalculada a cada pregão. A IV da brapi (dias corridos/365, binomial nas americanas) aparece só como conferência. Calls americanas sem dividendos valem o mesmo que europeias; puts americanas e calls antes de dividendos têm prêmio de exercício antecipado que o modelo ignora.",
-    "B3 options chain from brapi Pro (needs BRAPI_TOKEN; without it only PETR4): calls on the left, strike in the middle, puts on the right, with the at-the-money strike highlighted and centred. IV and greeks are computed here with European Black-Scholes, T = business days/252 (national calendar) and r = ln(1 + CDI) (SGS 4389; Selic 432 as fallback; override in r). The premium used is the close when the series traded in the chain's session; else the closing bid/ask mid (italic); else the older last trade (amber). Click an option to add a long leg (Shift+click: short); the legs table lets you edit quantity, premium and IV, and the chart shows P&L at expiry and today. 'Hist.' opens the series' daily history (brapi Pro) with IV recomputed for each session. brapi's own IV (calendar days/365, binomial for American series) is shown only as a cross-check. American calls without dividends are worth the same as European ones; American puts and calls ahead of dividends carry an early-exercise premium the model ignores.",
+    "Para um papel dos EUA (AAPL.US) mostra a cadeia do OPTUS (sem chave). Cadeia de opções da B3 pela brapi Pro (requer BRAPI_TOKEN; sem token só PETR4): calls à esquerda, strike no centro, puts à direita, com o strike no dinheiro (ATM) destacado e centralizado. IV e gregas são calculadas aqui por Black-Scholes europeu com T = dias úteis/252 (calendário nacional) e r = ln(1 + CDI) (SGS 4389; Selic 432 se faltar; altere em r). O prêmio usado é o fechamento quando a série negociou no pregão da cadeia; senão o meio do bid/ask de fechamento (itálico); senão o último negócio antigo (âmbar). Clique numa opção para adicionar uma perna comprada (Shift+clique: vendida); a tabela de pernas aceita edição de quantidade, prêmio e IV, e o gráfico mostra o P&L no vencimento e hoje. 'Hist.' abre o histórico diário da série (brapi Pro) com a IV recalculada a cada pregão. A IV da brapi (dias corridos/365, binomial nas americanas) aparece só como conferência. Calls americanas sem dividendos valem o mesmo que europeias; puts americanas e calls antes de dividendos têm prêmio de exercício antecipado que o modelo ignora.",
+    "For a US security (AAPL.US) it shows the OPTUS chain (no key). B3 options chain from brapi Pro (needs BRAPI_TOKEN; without it only PETR4): calls on the left, strike in the middle, puts on the right, with the at-the-money strike highlighted and centred. IV and greeks are computed here with European Black-Scholes, T = business days/252 (national calendar) and r = ln(1 + CDI) (SGS 4389; Selic 432 as fallback; override in r). The premium used is the close when the series traded in the chain's session; else the closing bid/ask mid (italic); else the older last trade (amber). Click an option to add a long leg (Shift+click: short); the legs table lets you edit quantity, premium and IV, and the chart shows P&L at expiry and today. 'Hist.' opens the series' daily history (brapi Pro) with IV recomputed for each session. brapi's own IV (calendar days/365, binomial for American series) is shown only as a cross-check. American calls without dividends are worth the same as European ones; American puts and calls ahead of dividends carry an early-exercise premium the model ignores.",
   ],
   async render(v) {
     const sec = v.ctx.security!;
+    if (/\.US$/.test(sec)) return renderOptus(v);  // US listed chain (Cboe / Yahoo / Nasdaq)
     let expiry = v.ctx.tails.find(isExpiry);
     let chain: Chain | null = null;
     const legs: Leg[] = [];
@@ -69,7 +73,8 @@ register({
     expSel.addEventListener("change", () => { expiry = expSel.value; load(); });
     basisSel.addEventListener("change", () => load());
     rIn.addEventListener("keydown", (e) => e.key === "Enter" && load());
-    v.tool.replaceChildren(expSel, basisSel, el("span", { class: "cap" }, "r %"), rIn, el("span", { class: "tb-sep" }),
+    v.tool.replaceChildren(withBar(v, { sec, title: t("Monitor de opções", "Option Monitor"), refresh: () => void load(true), fns: [["IVS", t("Superfície de volatilidade", "Volatility surface")], ["OPTA", t("Análise agregada", "Aggregated analysis")], ["OSTR", t("Estratégias", "Strategies")], ["HIVG", t("Volatilidade implícita histórica", "Historical implied volatility")], ["OBT", t("Back-test de opções", "Options back-test")]] },
+      expSel, basisSel, el("span", { class: "cap" }, "r %"), rIn, el("span", { class: "tb-sep" }),
       el("button", { class: "btn", onclick: () => load(true), title: t("Ignorar cache e consultar a brapi", "Bypass cache and query brapi") },
         t("Atualizar", "Refresh")),
       el("span", { class: "tb-spacer" }),
@@ -78,7 +83,9 @@ register({
       el("button", { class: "btn", onclick: () => v.run(`${sec} OPTA`), title: t("Análise agregada: put/call, OI por strike, max pain, GEX (OPTA)", "Aggregated analysis: put/call, OI by strike, max pain, GEX (OPTA)") },
         "OPTA"),
       el("button", { class: "btn", onclick: () => v.run(`${sec} OSTR`), title: t("Construtor de estratégias: modelos, curvas, prob. de lucro (OSTR)", "Strategy builder: templates, curves, prob. of profit (OSTR)") },
-        "OSTR"));
+        "OSTR"),
+      el("button", { class: "btn", onclick: () => v.run("OPTUS"), title: t("Opções listadas nos EUA, sem chave (Cboe, Yahoo ou Nasdaq): OPTUS <símbolo>", "US listed options, no key (Cboe, Yahoo or Nasdaq): OPTUS <symbol>") },
+        "OPTUS")));
 
     const head = el("div");
     const grid = el("div", { class: "opt-chain" });

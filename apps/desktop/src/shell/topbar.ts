@@ -1,25 +1,34 @@
-// The shell's two top rows (user reference 23, 2026-11-11):
-//  * the command row (this module's root, a 28 px row of #app on --bg-topbar): the command line at the left ("> "
-//    prompt + #cmd, which search.ts drives; idle placeholder "/ TO OPEN SEARCH"), and centred in the row the outline ★
-//    (favourites menu) followed by the favourites as small neutral shortcut buttons (blue on hover) (favorites.ts). Nothing else.
-//  * the right-hand controls (`right`), which main.ts moves to the right end of the workspace tab strip
-//    (shell/wstabs.ts): market pills, then small icons — settings (gear), workspaces / windows / layout, the function
-//    menu, command history, the clock (settings.tz), notices (bell), language, theme and the account avatar. A
-//    popped-out (?solo=) window has no tab strip: there they stay at the right of the command row, without the
-//    workspace, settings and notice controls, after a "popped-out panel" label.
+// The terminal's top rows under the tab strip (2026-11-24):
+//  * the navigation row (.tb-nav, solid charcoal): ‹ › of the active panel, its security ▾ (recent securities, related
+//    functions — the last one used when the function takes none), its function ▾ (picker) and "Related Functions Menu";
+//    "✉ Message", pop out ▾ and the yellow "? ▾" help at the right. The panel parts hide while no panel is open.
+//  * the command line (.tb-cmd inside .tb-cmd-row): a black box with a steel-blue edge over the left ~58 % of the row, the
+//    solid blue ▶ prompt and #cmd, which search.ts drives, with a blue block cursor drawn where the text ends. Empty when
+//    idle; the hint shows only while the search dropdown is open.
+//  * "BLP <GO> to Open in Launchpad" (.tb-blp-row): opens the active function as a window of its own; at its right, the
+//    Launcher. Not in popped-out windows.
+//  * the window controls (`right`): the person (profile: account, sign-in, sync; a dot when the account needs attention), collapse to
+//    the Launcher and "≡ Options", which main.ts moves to the right end of the workspace tab strip (shell/wstabs.ts). ≡ Options holds everything the old icon strip did: panel and app actions
+//    (host.optionsItems), workspaces, windows, Launchpad, function menu, favourites, history, notices, market hours,
+//    settings, theme, language, shortcuts and the account. A popped-out (?solo=) window has no tab strip: there it stays
+//    at the right of the navigation row, after a "popped-out panel" label.
 // Empty parts of the rows stay a window drag region in Tauri (drag.js skips buttons and inputs); the command line opts
 // out (data-tauri-drag-region="false") so clicking its prompt or padding focuses the input instead of moving the window.
-// The avatar carries a dot when the account needs attention (license ending, pending password change, offline) and
-// repaints whenever account.ts re-reads the session.
+// The person carries a dot when the account needs attention (license ending, pending password change, offline), ≡ Options one
+// when notices are unseen; both repaint whenever account.ts re-reads the session.
 import "./shell.css";
 import { accountAlert, SESSION_EVENT } from "../account";
+import { isTauri } from "../api";
 import { setTheme, type Theme } from "../design/theme";
+import { secLabel } from "../command";
 import { t } from "../format";
 import { history, settings } from "../state";
 import { openMenu, type MenuItem } from "../menus";
+import { titlebarMenuItems } from "../titlebar";
 import { el } from "../ui";
-import { markets, marketTitle, subscribeMarkets } from "./markets";
-import { favoritesBar } from "./favorites";
+import { addFavorite, favorites, manageFavorites } from "./favorites";
+import { markets, marketTitle } from "./markets";
+import { openShortcuts } from "./shortcuts";
 
 /** 16 px line icons (stroke = currentColor) shared by the shell and the panel headers (panels.ts, functions/ai.ts).
  *  Names are part of that contract: add new ones, never rename. */
@@ -54,6 +63,22 @@ const ICONS: Record<string, string> = {
   windows: '<rect x="2" y="3.5" width="8.5" height="7" rx="1"/><path d="M5.5 3.5V2.5h8.5v7h-3.5"/>',
   cog: '<path d="M6.9 1.8h2.2l.4 1.7 1.2.5 1.5-.9 1.6 1.6-.9 1.5.5 1.2 1.7.4v2.2l-1.7.4-.5 1.2.9 1.5-1.6 1.6-1.5-.9-1.2.5-.4 1.7H6.9' +
        'l-.4-1.7-1.2-.5-1.5.9-1.6-1.6.9-1.5-.5-1.2-1.7-.4V6.9l1.7-.4.5-1.2-.9-1.5 1.6-1.6 1.5.9 1.2-.5z"/><circle cx="8" cy="8" r="2"/>',
+  // added with the terminal chrome and the Launchpad bar (2026-11-24)
+  mail: '<rect x="1.8" y="3.4" width="12.4" height="9.2"/><path d="M2.2 4l5.8 4.8L13.8 4"/>',
+  launchpad: '<rect x="1.8" y="2.6" width="12.4" height="3.2"/><rect x="1.8" y="8.2" width="5.4" height="5.2"/><rect x="8.8" y="8.2" width="5.4" height="5.2"/>',
+  save: '<path d="M2.5 2.5h9l2 2v9h-11z"/><path d="M5 2.5v3.6h5.2V2.5M4.8 13.5V9h6.4v4.5"/>',
+  folder: '<path d="M1.8 12.8V3.4h4.4l1.4 1.8h6.6v7.6z"/>',
+  undo: '<path d="M5.6 2.8L2.8 5.6l2.8 2.8"/><path d="M3 5.6h6.2a3.6 3.6 0 0 1 0 7.2H6.4"/>',
+  redo: '<path d="M10.4 2.8l2.8 2.8-2.8 2.8"/><path d="M13 5.6H6.8a3.6 3.6 0 0 0 0 7.2h2.8"/>',
+  back: '<path d="M10 3L5 8l5 5"/>',
+  fwd: '<path d="M6 3l5 5-5 5"/>',
+  // added with the terminal's window controls (rows 1 to 3)
+  collapse: '<path d="M2 2l4 4M6.2 3v3.2H3M14 2l-4 4M9.8 3v3.2H13M2 14l4-4M3 9.8h3.2V13M14 14l-4-4M13 9.8H9.8V13"/>',
+  expand: '<path d="M6.2 6.2L2 2M2 5.2V2h3.2M9.8 6.2L14 2M10.8 2H14v3.2M6.2 9.8L2 14M2 10.8V14h3.2M9.8 9.8L14 14M14 10.8V14h-3.2"/>',
+  dblchev: '<path d="M4 3.5l4 4 4-4M4 8.5l4 4 4-4"/>',
+  mailfill: '<path fill="currentColor" stroke="none" d="M1.2 3.2h13.6L8 9z"/><path fill="currentColor" stroke="none" d="M1.2 4.9v8h13.6v-8L8 10.6z"/>',
+  export: '<path d="M12.5 6.5v-4h-10v10.5h5"/><path class="ic-go" d="M8 10.8h6M11.6 8l2.8 2.8-2.8 2.8"/>',
+  lpout: '<path d="M9.5 5V1.8H1.8v7.7H5"/><path d="M5.2 5.2l5.6 5.6M11 7v4H7"/><path stroke-dasharray="2 1.8" d="M14.2 6.5v7.7H6.5"/>',
 };
 
 /** An inline SVG icon (16 px by default) inside a span, for buttons. */
@@ -64,7 +89,13 @@ export function svgIcon(name: keyof typeof ICONS | string, size = 16): HTMLEleme
   return s;
 }
 
-export interface WorkspaceInfo { name: string; label: string; builtin: boolean; edited: boolean; recipe?: boolean }
+export interface WorkspaceInfo { name: string; label: string; builtin: boolean; edited: boolean; recipe?: boolean;
+  /** Mnemonic its tab shows before the name: the active panel's function (the open workspace) or the first panel's. */
+  fn?: string | null }
+
+/** What the navigation row shows for the active panel (panels.ts navInfo). */
+export interface PanelNav { security: string | null; fn: string | null; title: string; takesSecurity: boolean; back: boolean; fwd: boolean }
+export type NavAct = "back" | "fwd" | "sec" | "fn" | "related" | "popout" | "help" | "message";
 
 /** What the shell rows need from main.ts (workspaces live there; the panel manager runs commands). */
 export interface TopbarHost {
@@ -100,13 +131,23 @@ export interface TopbarHost {
   notices(): { alrt: number; salt: number };
   /** The settings (gear): the settings window on its General section. */
   openSettings(): void;
+  /** The navigation row: the active panel (null: none) and what its controls do (menus hang from `anchor`). */
+  nav?(): PanelNav | null;
+  navAct?(act: NavAct, anchor: HTMLElement): void;
+  /** ≡ Options: the active panel's and the app's actions (the title bar's own menu when absent). */
+  optionsItems?(): MenuItem[];
+  /** LP (the Launcher, a window of its own) and BLP (the active function as one). */
+  launchpad?(cmd: "LP" | "BLP"): void;
+  /** Open the Launcher and take this window off the screen (a browser tab stays). */
+  collapse?(): void;
 }
 
 export interface Topbar {
-  /** The command row. */
+  /** The navigation row, the command line and the Launchpad strip. */
   root: HTMLElement;
   input: HTMLInputElement;
-  /** The right-hand controls: in the command row until main.ts moves them into the workspace tab strip. */
+  /** The window controls (launcher toggle, ≡ Options): in the navigation row until main.ts moves them into the workspace
+   *  tab strip. */
   right: HTMLElement;
   /** Repaint names, pills and texts (workspace switch, language change, sign-in, new notices). */
   paint(): void;
@@ -115,8 +156,8 @@ export interface Topbar {
 /** The two themes: [value, pt, en]. */
 export const THEMES: [Theme, string, string][] = [["dark", "Escuro", "Dark"], ["light", "Claro", "Light"]];
 
-const otherTheme = (): Theme => (settings.theme === "light" ? "dark" : "light");
-const themeLabel = (th: Theme) => { const x = THEMES.find(([v]) => v === th)!; return t(x[1], x[2]); };
+/** Options of the host listed in ≡ Options itself; more than this many open as a group. */
+const INLINE = 16;
 
 /** The workspace list and actions (today's workspace menu): the tab strip's context menu and its ▾ button. */
 export function workspaceItems(host: TopbarHost): MenuItem[] {
@@ -165,47 +206,128 @@ export function windowItems(host: TopbarHost): MenuItem[] {
 export function createTopbar(host: TopbarHost): Topbar {
   const input = el("input", { id: "cmd", type: "text", spellcheck: "false", autocomplete: "off" }) as HTMLInputElement;
   const soloLbl = el("span", { class: "tb-solo" });
-  const prompt = el("span", { class: "tb-prompt", "aria-hidden": "true" }, ">");
+  const prompt = el("span", { class: "tb-prompt", "aria-hidden": "true" });
+  const caret = el("i", { class: "tb-caret", "aria-hidden": "true" });
+  const mirror = el("span", { class: "tb-mirror", "aria-hidden": "true" });
   const cmdBox = el("div", { class: "tb-cmd", "data-tauri-drag-region": "false",
                              onmousedown: (e: MouseEvent) => {
                                // the prompt and the padding focus the input (search.ts adds its spinner here)
                                const tg = e.target as Element;
                                if (tg === cmdBox || tg === prompt) { e.preventDefault(); input.focus(); }
                              } },
-    prompt, input);
-  const left = el("div", { class: "tb-left" }, ...(host.solo ? [soloLbl] : []), cmdBox);
+    prompt, input, mirror, caret);
 
-  const centre = favoritesBar(() => host.activeCommand(), (c) => host.run(c));
-  centre.classList.add("tb-centre");
+  // The block cursor: a mirror of the text before the insertion point gives its place; hidden while text is selected.
+  function placeCaret() {
+    const a = input.selectionStart ?? input.value.length, b = input.selectionEnd ?? a;
+    caret.hidden = a !== b && document.activeElement === input;
+    mirror.textContent = input.value.slice(0, b);
+    caret.style.left = `${Math.min(input.offsetLeft + mirror.offsetWidth - input.scrollLeft, Math.max(0, cmdBox.clientWidth - 12))}px`;
+  }
+  for (const ev of ["input", "keyup", "click", "focus", "blur", "select", "scroll"]) input.addEventListener(ev, placeCaret);
+  input.addEventListener("keydown", () => requestAnimationFrame(placeCaret));
+  document.addEventListener("selectionchange", () => { if (document.activeElement === input) placeCaret(); });
 
-  // ---- the right-hand controls (moved into the workspace tab strip by main.ts) ----
-  const ib = (icon: string, onclick: (e: MouseEvent) => void, extra = "") =>
-    el("button", { type: "button", class: `tb-ib${extra ? ` ${extra}` : ""}`, onclick }, svgIcon(icon, 14));
-  const menuAt = (e: MouseEvent, items: MenuItem[]) => openMenu(e.currentTarget as HTMLElement, items, { plain: true, alignRight: true });
-  const pills = el("div", { class: "tb-mkts" });
-  const sep = el("span", { class: "tb-sep", "aria-hidden": "true" });
-  const gearBtn = ib("cog", () => host.openSettings());
-  // Workspaces, recipes, this workspace's actions, windows and layout (the tab strip's right-click menu, too).
-  const layoutBtn = ib("windows", (e) => menuAt(e, workspaceItems(host)));
-  const fnBtn = ib("grid", () => host.openGallery());
-  const histBtn = ib("history", (e) => menuAt(e, histItems()));
-  const clock = el("span", { class: "tb-clock", role: "timer", "aria-live": "off" });
-  const bellDot = el("i", { class: "tb-dot", hidden: true });
-  const bellBtn = ib("bell", (e) => menuAt(e, noticeItems()), "tb-bell");
-  bellBtn.append(bellDot);
-  const langBtn = ib("globe", () => host.run(`:lang ${settings.lang === "en" ? "pt" : "en"}`));
-  const themeMenu = (b: HTMLElement) => openMenu(b,
-    THEMES.map(([th, pt, en], i) => ({ label: t(pt, en), checked: settings.theme === th, head: i === 0 ? t("TEMA", "THEME") : undefined,
-                                      run: () => { setTheme(th); paint(); } })), { plain: true, alignRight: true });
-  const themeBtn = el("button", { type: "button", class: "tb-ib",
-                                  onclick: () => { setTheme(otherTheme()); paint(); },
-                                  oncontextmenu: (e: MouseEvent) => { e.preventDefault(); themeMenu(e.currentTarget as HTMLElement); } });
-  const avatar = el("button", { type: "button", class: "tb-avatar", onclick: (e: MouseEvent) => menuAt(e, host.userItems()) });
-  const right = el("div", { class: "tb-right", "data-tauri-drag-region": "false" },
-    pills, sep,
-    ...(host.solo ? [] : [gearBtn, layoutBtn]), fnBtn, histBtn, clock, ...(host.solo ? [] : [bellBtn]), langBtn, themeBtn, avatar);
+  // ---- the navigation row ----
+  const act = (a: NavAct) => (e: MouseEvent) => host.navAct?.(a, e.currentTarget as HTMLElement);
+  const dd = () => el("i", { class: "tbn-dd", "aria-hidden": "true" });
+  const navBack = el("button", { type: "button", class: "tbn-ib tbn-go", onclick: act("back") }, svgIcon("back", 14));
+  const navFwd = el("button", { type: "button", class: "tbn-ib tbn-go", onclick: act("fwd") }, svgIcon("fwd", 14));
+  const navSec = el("button", { type: "button", class: "tbn-b tbn-sec", "aria-haspopup": "menu", onclick: act("sec") });
+  const navFn = el("button", { type: "button", class: "tbn-b tbn-fn", "aria-haspopup": "dialog", onclick: act("fn") });
+  const navRel = el("button", { type: "button", class: "tbn-b tbn-rel", "data-rfm": "", "aria-haspopup": "dialog", onclick: act("related") });
+  const bar = () => el("i", { class: "tbn-sep", "aria-hidden": "true" });
+  const navPanel = el("span", { class: "tbn-panel" }, navBack, navFwd, bar(), navSec, bar(), navFn, bar(), navRel);
+  const msgTx = el("span", { class: "tbn-mtx" });
+  const navMsg = el("button", { type: "button", class: "tbn-b tbn-msg", onclick: act("message") }, svgIcon("mailfill", 14), msgTx);
+  const navPopBtn = el("button", { type: "button", class: "tbn-ib tbn-pop", onclick: act("popout") }, svgIcon("export", 15));
+  const navPopDd = el("button", { type: "button", class: "tbn-ib tbn-popdd", "aria-haspopup": "menu",
+                                  onclick: (e: MouseEvent) => openMenu(e.currentTarget as HTMLElement, popItems(), { plain: true, alignRight: true }) }, dd());
+  const navPop = el("span", { class: "tbn-popwrap" }, navPopBtn, navPopDd);
+  const navHelp = el("button", { type: "button", class: "tbn-help", "aria-haspopup": "menu", onclick: act("help") }, "?", dd());
 
-  const root = el("div", { class: "tb-root", "data-tauri-drag-region": "deep" }, left, centre, right);
+  // ---- the window controls (moved into the workspace tab strip by main.ts) ----
+  const userDot = el("i", { class: "tb-dot warn", hidden: true });
+  const userBtn = el("button", { type: "button", class: "tb-ib tb-user", "aria-haspopup": "menu",
+                                 onclick: () => openMenu(userBtn, host.userItems(), { plain: true, alignRight: true }) }, svgIcon("user", 15), userDot);
+  const launchBtn = el("button", { type: "button", class: "tb-ib tb-launch", onclick: () => host.collapse?.() }, svgIcon("collapse", 15));
+  const optTx = el("span");
+  const optDot = el("i", { class: "tb-dot", hidden: true });
+  const optBtn = el("button", { type: "button", class: "tb-opts", "aria-haspopup": "menu", onclick: () => openOptions() }, svgIcon("menu", 14), optTx, optDot);
+  const right = el("div", { class: "tb-right", "data-tauri-drag-region": "false" }, ...(host.solo ? [] : [userBtn, launchBtn]), optBtn);
+
+  // ---- "BLP <GO> to Open in Launchpad" ----
+  const blpBtn = el("button", { type: "button", class: "tb-blp", onclick: () => host.launchpad?.("BLP") });
+  const blpOut = el("button", { type: "button", class: "tb-blp-out", onclick: () => host.launchpad?.("LP") }, svgIcon("lpout", 16));
+  const blpRow = el("div", { class: "tb-blp-row", hidden: true }, blpBtn, blpOut);
+
+  const root = el("div", { class: "tb-root" },
+    el("div", { class: "tb-nav", "data-tauri-drag-region": "deep" },
+      ...(host.solo ? [soloLbl] : []), navPanel, el("span", { class: "tbn-end" }, navMsg, ...(host.solo ? [] : [navPop]), navHelp), right),
+    el("div", { class: "tb-cmd-row" }, cmdBox),
+    blpRow);
+
+  /** The ▾ beside the pop-out mark. */
+  function popItems(): MenuItem[] {
+    return [
+      { label: t("Destacar o painel em uma nova janela", "Pop the panel out into a new window"), run: () => host.navAct?.("popout", navPopDd) },
+      { label: t("Abrir no Launchpad (BLP)", "Open in Launchpad (BLP)"), run: () => host.launchpad?.("BLP") },
+      { label: t("Abrir o Launcher (LP)", "Open the Launcher (LP)"), run: () => host.launchpad?.("LP") },
+      { label: t("Janelas independentes (estilo Bloomberg)", "Independent windows (Bloomberg style)"), checked: host.winMode(), sep: true,
+        run: () => host.setWinMode(!host.winMode()) },
+    ];
+  }
+
+  // ---- ≡ Options: one short menu; the long groups open in its place ("▸"), with "◂ Options" to come back ----
+  const drop = (items: MenuItem[]) => openMenu(optBtn, items, { plain: true, alignRight: true });
+  function openOptions() { drop(optionsMenu()); }
+  /** An item that opens `items` in the menu's place (menu items run on mousedown, whose document handler would close a
+   *  menu opened right here). */
+  const group = (label: string, items: () => MenuItem[], extra: Partial<MenuItem> = {}): MenuItem => ({ ...extra, label: `${label} ▸`,
+    run: () => setTimeout(() => drop([{ label: `◂ ${t("Opções", "Options")}`, run: () => setTimeout(openOptions, 0) },
+      ...items().map((it, i) => (i === 0 ? { ...it, sep: true } : it))]), 0) });
+
+  function optionsMenu(): MenuItem[] {
+    const n = host.notices(), unseen = n.alrt + n.salt;
+    const own = (host.optionsItems ?? titlebarMenuItems)();
+    const name = host.userName(), alert = name ? accountAlert() : null;
+    const panel = t("Painel", "Panel");
+    const built: MenuItem[] = [
+      ...(host.solo ? [] : [
+        { label: t("Launcher (LP)", "Launcher (LP)"), head: "LAUNCHPAD", run: () => host.launchpad?.("LP") },
+        { label: t("Abrir esta função no Launchpad (BLP)", "Open this function in Launchpad (BLP)"), disabled: !host.activeCommand(), run: () => host.launchpad?.("BLP") },
+        group("Workspaces", () => workspaceItems(host), { head: t("TELA", "SCREEN"), sep: true }),
+        group(t("Janelas e painéis", "Windows and panels"), () => windowItems(host)),
+      ]),
+      ...(own.length > INLINE ? [group(panel, () => own)] : []),
+      { label: t("Menu de Funções", "Function Menu"), run: () => host.openGallery(), head: t("FUNÇÕES", "FUNCTIONS"), sep: !host.solo },
+      group(t("Favoritos", "Favorites"), favItems),
+      group(t("Histórico de comandos", "Command history"), histItems),
+      group(`${t("Avisos", "Notices")}${unseen ? ` · ${unseen}` : ""}`, noticeItems),
+      { label: t("Mensagens", "Messages"), run: () => host.navAct?.("message", optBtn) },
+      ...(markets.length ? [group(t("Horários de mercado", "Market hours"), marketItems)] : []),
+      { label: t("Configurações…", "Settings…"), run: () => host.openSettings(), head: t("PREFERÊNCIAS", "PREFERENCES"), sep: true },
+      ...THEMES.map(([th, pt, en]) => ({ label: `${t("Tema", "Theme")}: ${t(pt, en)}`, checked: settings.theme === th, run: () => { setTheme(th); paint(); } })),
+      { label: settings.lang === "en" ? "Português (pt-BR)" : "English (en-US)", run: () => host.run(`:lang ${settings.lang === "en" ? "pt" : "en"}`) },
+      { label: t("Atalhos de teclado (?)", "Keyboard shortcuts (?)"), run: () => setTimeout(() => openShortcuts(host.nav?.()?.fn ?? undefined), 0) },
+      group(`${t("Conta", "Account")}${name ? ` · ${name}` : ""}${alert ? ` · ${alert}` : ""}`, () => host.userItems(), { sep: true }),
+    ];
+    if (!own.length || own.length > INLINE) return built;
+    const seen = new Set(built.map((it) => it.label));
+    const extra = own.filter((it) => !seen.has(it.label));
+    return [...extra.map((it, i) => (i === 0 ? { ...it, head: it.head ?? panel.toUpperCase() } : it)), ...built.map((it, i) => (i === 0 && extra.length ? { ...it, sep: true } : it))];
+  }
+
+  function favItems(): MenuItem[] {
+    const list = favorites(), cur = host.activeCommand()?.trim() ?? "";
+    return [
+      ...(list.length ? list.map((f, i) => ({ label: `${f.label || f.cmd}${i < 9 ? `  (Ctrl+Shift+${i + 1})` : ""}`, run: () => host.run(f.cmd) }))
+        : [{ label: t("Nenhum favorito ainda", "No favorites yet"), disabled: true, run: () => {} }]),
+      { label: cur ? t(`★ Adicionar “${cur}”`, `★ Add “${cur}”`) : t("★ Adicionar o comando do painel ativo", "★ Add the active panel's command"), sep: true,
+        disabled: !cur || list.some((f) => f.cmd.toUpperCase() === cur.toUpperCase()), run: () => { addFavorite(cur); } },
+      { label: t("Gerenciar favoritos…", "Manage favorites…"), run: () => setTimeout(() => manageFavorites((c) => host.run(c)), 0) },
+    ];
+  }
 
   function histItems(): MenuItem[] {
     const h = history.slice(0, 20);
@@ -223,67 +345,84 @@ export function createTopbar(host: TopbarHost): Topbar {
     ];
   }
 
-  function paintPills() {
-    pills.replaceChildren(...markets.map((m) =>
-      el("span", { class: `tb-mkt ${m.open ? "open" : "closed"}`, title: marketTitle(m) }, el("i"), m.market)));
-    sep.hidden = !markets.length;
+  /** Open / closed markets and the time in the settings' zone (:tz). */
+  function marketItems(): MenuItem[] {
+    const locale = settings.lang === "en" ? "en-US" : "pt-BR";
+    const opts: Intl.DateTimeFormatOptions = { dateStyle: "medium", timeStyle: "medium" };
+    let now: string;
+    try { now = new Intl.DateTimeFormat(locale, { ...opts, timeZone: settings.tz }).format(new Date()); }
+    catch { now = new Intl.DateTimeFormat(locale, opts).format(new Date()); } // an unknown :tz value: the computer's zone
+    return [
+      ...markets.map((m) => ({ label: marketTitle(m).split(" · ").slice(0, 2).join(" · "), swatch: m.open ? "var(--up)" : "var(--text-faint)", disabled: true, run: () => {} })),
+      { label: `${now} · ${settings.tz} (:tz)`, disabled: true, sep: true, run: () => {} },
+    ];
   }
-  subscribeMarkets(paintPills);
 
-  // The clock (5:55:08 PM / 17:55:08) in the time zone of the settings (:tz), ticking every second.
-  let fmt: { key: string; time: Intl.DateTimeFormat; full: Intl.DateTimeFormat } | null = null;
-  function tick() {
-    const locale = settings.lang === "en" ? "en-US" : "pt-BR", key = `${locale}|${settings.tz}`;
-    if (fmt?.key !== key) {
-      try {
-        fmt = { key, time: new Intl.DateTimeFormat(locale, { timeZone: settings.tz, hour: "numeric", minute: "2-digit", second: "2-digit" }),
-                full: new Intl.DateTimeFormat(locale, { timeZone: settings.tz, dateStyle: "full", timeStyle: "long" }) };
-      } catch { // an unknown :tz value: the computer's zone
-        fmt = { key, time: new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "2-digit", second: "2-digit" }),
-                full: new Intl.DateTimeFormat(locale, { dateStyle: "full", timeStyle: "long" }) };
-      }
+  // Idle: an empty black box, as on the terminal; while the search dropdown is open, what can be typed.
+  const paintHint = () => {
+    input.placeholder = input.getAttribute("aria-expanded") === "true" ? t("Buscar ativos, funções ou comandos (PETR4 CHART)", "Search securities, functions or commands (PETR4 CHART)") : "";
+  };
+
+  /** The active panel in the navigation row. The security and the related functions show on market-wide functions too. */
+  function paintNav() {
+    const n = host.nav?.() ?? null;
+    navPanel.hidden = !n;
+    navPop.hidden = !n;
+    if (n) {
+      navBack.disabled = !n.back;
+      navFwd.disabled = !n.fwd;
+      navSec.replaceChildren(el("span", { class: "tbn-t" }, n.security ? secLabel(n.security) : t("Ativo", "Security")), dd());
+      navFn.replaceChildren(el("span", { class: "tbn-t" }, n.fn ?? t("Função", "Function")), dd());
+      navRel.replaceChildren(el("span", { class: "tbn-t" }, t("Menu de funções relacionadas", "Related Functions Menu")), svgIcon("dblchev", 14));
+      navBack.title = t("Voltar (Alt+←)", "Back (Alt+←)");
+      navFwd.title = t("Avançar (Alt+→)", "Forward (Alt+→)");
+      navSec.title = t("Ativo do painel: recentes e funções relacionadas", "The panel's security: recent ones and related functions");
+      navFn.title = `${n.title ? `${n.title} · ` : ""}${t("escolher a função do painel", "choose the panel's function")}`;
+      navRel.title = t("Menu de funções relacionadas", "Related Functions Menu");
+      for (const b of [navBack, navFwd]) b.setAttribute("aria-label", b.title);
     }
-    const now = new Date();
-    clock.textContent = fmt.time.format(now);
-    clock.title = `${fmt.full.format(now)} · ${settings.tz} (:tz)`;
+    msgTx.textContent = t("Mensagens", "Message");
+    navMsg.title = t("Mensagens e avisos", "Messages and notices");
+    navPopBtn.title = t("Destacar o painel ativo em uma nova janela", "Pop the active panel out into a new window");
+    navPopDd.title = t("Destacar, Launchpad, janelas", "Pop out, Launchpad, windows");
+    navHelp.title = t("Ajuda", "Help");
+    for (const b of [navMsg, navPopBtn, navPopDd, navHelp]) b.setAttribute("aria-label", b.title);
   }
-  tick();
-  setInterval(tick, 1000);
 
-  // Idle: the quiet "/ TO OPEN SEARCH"; while the search dropdown is open, the full description.
-  const hint = () => `/ ${t("PARA ABRIR A BUSCA", "TO OPEN SEARCH")}`;
-  const fullHint = () => t("Buscar ativos, funções ou comandos (PETR4 CHART)", "Search securities, functions or commands (PETR4 CHART)");
-  const paintHint = () => { input.placeholder = input.getAttribute("aria-expanded") === "true" ? fullHint() : hint(); };
+  /** The window controls and the Launchpad strip. */
+  function paintWindow() {
+    const n = host.notices(), alert = host.userName() ? accountAlert() : null;
+    optTx.textContent = t("Opções", "Options");
+    optDot.hidden = !(n.alrt + n.salt || (host.solo && alert));
+    optDot.classList.toggle("warn", host.solo && !!alert);
+    userDot.hidden = !alert;
+    userBtn.title = [host.userName() ?? t("Conta", "Account"), alert].filter(Boolean).join(" · ");
+    userBtn.setAttribute("aria-label", userBtn.title);
+    optBtn.title = [t("Opções: painel, workspaces, janelas, favoritos, configurações, conta", "Options: panel, workspaces, windows, favorites, settings, account"),
+      n.alrt + n.salt ? `ALRT ${n.alrt} · SALT ${n.salt}` : null, host.solo ? alert : null].filter(Boolean).join(" · ");
+    // a browser tab cannot leave the screen: there the button only opens the Launcher
+    launchBtn.title = isTauri ? t("Recolher para o Launcher", "Collapse to the Launcher") : t("Abrir o Launcher", "Open the Launcher");
+    launchBtn.setAttribute("aria-label", launchBtn.title);
+    blpRow.hidden = host.solo;
+    blpBtn.textContent = t("BLP <GO> para abrir no Launchpad", "BLP <GO> to Open in Launchpad");
+    blpBtn.title = t("Abrir a função ativa em uma janela própria (BLP)", "Open the active function in a window of its own (BLP)");
+    blpOut.title = t("Abrir o Launcher (LP)", "Open the Launcher (LP)");
+    blpOut.setAttribute("aria-label", blpOut.title);
+  }
   new MutationObserver(paintHint).observe(input, { attributes: true, attributeFilter: ["aria-expanded"] });
 
   function paint() {
     soloLbl.textContent = t("Painel destacado", "Popped-out panel");
     paintHint();
-    input.setAttribute("aria-label", t("Busca e linha de comando (Ctrl+K, F2 ou /)", "Search and command line (Ctrl+K, F2 or /)"));
-    cmdBox.title = t("Ctrl+K, F2 ou / focam a busca", "Ctrl+K, F2 or / focus the search");
-    gearBtn.title = t("Configurações", "Settings");
-    layoutBtn.title = t("Workspaces, janelas e organização dos painéis", "Workspaces, windows and panel layout");
-    fnBtn.title = t("Menu de Funções", "Function Menu");
-    histBtn.title = t("Histórico de comandos", "Command history");
-    const n = host.notices();
-    bellDot.hidden = !(n.alrt + n.salt);
-    bellBtn.title = n.alrt + n.salt ? t(`Avisos: ALRT ${n.alrt} · SALT ${n.salt}`, `Notices: ALRT ${n.alrt} · SALT ${n.salt}`) : t("Avisos", "Notices");
-    langBtn.title = settings.lang === "en" ? "Português (pt-BR)" : "English (en-US)";
-    themeBtn.replaceChildren(svgIcon(settings.theme === "light" ? "sun" : "moon", 14));
-    themeBtn.title = `${t("Tema", "Theme")}: ${themeLabel(settings.theme)} · ${t("clique", "click")}: ${themeLabel(otherTheme())} · ${t("botão direito: temas", "right-click: themes")}`;
-    for (const b of [gearBtn, layoutBtn, fnBtn, histBtn, bellBtn, langBtn, themeBtn]) b.setAttribute("aria-label", b.title);
-    const name = host.userName();
-    const initials = name ? name.split(/[\s._@-]+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("") : "";
-    avatar.replaceChildren(initials ? el("span", {}, initials) : svgIcon("user", 13));
-    avatar.classList.toggle("anon", !initials);
-    const alert = name ? accountAlert() : null;
-    avatar.classList.toggle("alert", !!alert);
-    avatar.title = name ? `${name} · ${alert ? `${alert} · ` : ""}${t("conta, fontes, ajuda", "account, fonts, help")}` : t("Configurações e ajuda", "Settings and help");
-    avatar.setAttribute("aria-label", avatar.title);
-    paintPills();
-    tick();
+    paintNav();
+    paintWindow();
+    placeCaret();
+    const f2 = settings.yellowKeys !== "bloomberg"; // F2 is the Govt key then
+    input.setAttribute("aria-label", f2 ? t("Busca e linha de comando (Ctrl+K, F2 ou /)", "Search and command line (Ctrl+K, F2 or /)") : t("Busca e linha de comando (Ctrl+K ou /)", "Search and command line (Ctrl+K or /)"));
+    cmdBox.title = f2 ? t("Ctrl+K, F2 ou / focam a busca", "Ctrl+K, F2 or / focus the search") : t("Ctrl+K ou / focam a busca", "Ctrl+K or / focus the search");
   }
   addEventListener(SESSION_EVENT, paint);
   paint();
+  requestAnimationFrame(placeCaret); // the rows have a place only after the caller mounts them
   return { root, input, right, paint };
 }

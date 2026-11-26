@@ -410,7 +410,7 @@ def _current_units(bars: list[dict], divs: list[dict], bq: dict | None, extra: d
 
 
 def _monitor_row(ticker: str) -> dict:
-    """One monitor line: last, %1D/%1M/%YTD, volume and a 60-bar sparkline."""
+    """One monitor line: last, open/high/low, %1D/%1M/%YTD, volume, 52-week range and a 60-bar sparkline."""
     try:
         d = h_prices({}, ticker)
     except Exception as e:
@@ -429,7 +429,7 @@ def _monitor_row(ticker: str) -> dict:
     month = (date.fromisoformat(last["date"]) - timedelta(days=30)).isoformat()
     ytd = f"{last['date'][:4]}-01-01"
     ytd_base = next((b for b in reversed(bars) if b["date"] < ytd), None)
-    from . import monitorflags  # W row extras (ex-dividend flag, relative volume)
+    from . import monitorflags, monitorquote  # W row extras: ex-dividend flag, relative volume; open / high / low / 52 weeks / time
     return {
         "ticker": d["security"]["ticker"], "name": d["security"].get("name"), "last": last["close"],
         "date": last["date"], "volume": last.get("volume"),
@@ -439,7 +439,7 @@ def _monitor_row(ticker: str) -> dict:
         "rytd": last["close"] / ytd_base["close"] - 1 if ytd_base else None,
         "spark": [b["close"] for b in bars[-60:]], "source": " + ".join(d["sources"]),
         "history_from": bars[0]["date"],
-        **monitorflags.extra(d, bars),
+        **monitorflags.extra(d, bars), **monitorquote.extra(d, bars),
     }
 
 
@@ -470,6 +470,9 @@ def h_monitor(q):
 def h_news(q):
     region = (q.get("region") or "BR").upper()
     if region in ("US", "CRYPTO") and config.MODE != "fixtures":
+        if not config.FINNHUB_API_KEY:  # keyless: the international RSS stories (newspages.py)
+            from . import newspages
+            return newspages.region_items(region, newsfeed.search_terms(q.get("q")), int(q.get("limit") or 80))
         rows = finnhub.market_news("crypto" if region == "CRYPTO" else "general")
         terms = newsfeed.search_terms(q.get("q"))
         return {"items": [{"delivered": n["delivered"], "time": n["time"], "company": n["related"], "ticker": n["related"] or None,
@@ -744,6 +747,22 @@ ROUTE_MODULES = (
     "aitrace",  # PBB-01: local privacy-sanitised task telemetry (/api/ai/telemetry*)
     "capabilities",  # PBB-02..04: semantic capability catalogue, availability check & intent retriever
     "wsops",  # PBB-10: validated incremental workspace operations (/api/ai/workspace/preview|apply)
+    "bi",  # BI: research feed, taxonomy, industry dashboards, key data, directory, podcasts (BF-1)
+    "bnef",  # BNEF: energy-transition research, data and tools on public sources (BF-1)
+    "commcurve",  # COMM / CT / CCRV / CFVL: commodity products, listed contracts, futures curves, fair values (BF-2)
+    "gasflows",  # LINE: commodity flows - ENTSOG gas flows and other real flow pages (BF-2)
+    "datasets",  # DSET: dataset library with pivots (BF-2)
+    "fxfc",  # FXFC: FX forecasts - official surveys, forwards, models and their measured accuracy (BF-2)
+    "fxvol",  # FXFM / FXIP 92 / ALLQ: FX implied and realized volatility, distributions (BF-2)
+    "fxratings",  # CRPR: sovereign ratings (BF-2)
+    "sdr",  # SDRV: swap data repository volumes - DTCC public dissemination (BF-2)
+    "docsearch",  # DS / DOCV: document search (EDGAR full text, CVM, local corpus), readable text of a document (BF-2)
+    "chartfields",  # CHART: field catalogue, field history, chart events (BF-3)
+    "newspages",  # TOP / FIRS / NSE: sections, key themes, saved searches, story access (BF-3)
+    "wsboards",  # WEI breadth, WSL sample worksheets, WLIB versions (BF-3)
+    "bidask",  # security header: best bid / ask of public sources (Coinbase, Hyperliquid book, AwesomeAPI)
+    "compfree",  # COMP without brapi Pro: TradingView peers, TTM or filings basis
+    "mgmt",  # MGMT: officers, board, committees and pay (CVM FRE; Yahoo / SEC Form 4 elsewhere)
 )
 
 
@@ -1097,6 +1116,10 @@ def _start_pollers():
     threading.Thread(target=_warm_universe, daemon=True).start()
     manifest.warm()  # C12: build id and code hash in the background, so no request waits on them
     newsfeed.start_poller()
+    from . import bi_feed
+    bi_feed.start_poller()  # BI: public research feeds, first poll 90 s after boot (no-op in fixtures mode)
+    from . import newspages
+    newspages.start_poller(90.0)  # TOP / FIRS international RSS feeds (world-poller; no-op in fixtures mode)
     alerts.start_poller()
     aircraft.start_poller()
     ivhist.start_poller()  # daily ATM-IV snapshot for watched B3 underlyings

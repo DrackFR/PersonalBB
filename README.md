@@ -10,7 +10,7 @@ Quotes, fundamentals, rates, macro, quant tools and an AI analyst, all in one de
 ![Tauri](https://img.shields.io/badge/Tauri-2-24C8DB?logo=tauri&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-UI-3178C6?logo=typescript&logoColor=white)
 ![Python](https://img.shields.io/badge/Python-3.11%2B%20·%20stdlib%20core%20%2B%20optional%20packs-3776AB?logo=python&logoColor=white)
-![Functions](https://img.shields.io/badge/functions-194-ff9800)
+![Functions](https://img.shields.io/badge/functions-223-ff9800)
 ![Tests](https://img.shields.io/badge/tests-3500%2B-2ea44f)
 ![Supabase](https://img.shields.io/badge/accounts-Supabase-3ECF8E?logo=supabase&logoColor=white)
 
@@ -35,6 +35,7 @@ Quotes, fundamentals, rates, macro, quant tools and an AI analyst, all in one de
 
 - ⌨️ **Command-line first.** Type `PETR4 FIN`, `WIRP`, `AAPL US CHART 5MIN` and the function opens. Ctrl+K opens a search for securities, functions and commands, with an *Ask ASK* tab.
 - 🪟 **A desktop of panels.** Free windows you drag, resize and overlap, with optional Windows-style snapping. Panels in colour-linked groups (A–F) follow the same ticker. You can save workspaces and pop a panel out into its own window.
+- 🚀 **Launchpad outside the terminal.** `LP` opens the Launcher, a small window of its own. Every component you add is another loose window on any screen, and they stay open when the terminal closes. Save views, switch pages, tile, undo. `BLP` opens the function on screen this way, `LP PETR4 GP` any command.
 - 🇧🇷 **Brazil in depth.** CVM filings and statements, B3 quotes, DI1 curve, Copom path implied by the curve, Focus, Tesouro, debentures, FIIs, options, short interest, CVM fund holdings and flows.
 - 🌎 **US, global and crypto too.** SEC EDGAR, Tiingo (including IEX intraday), FRED, world indices, commodities, FX and crypto exchanges, with the same functions on every market. Stocks on other exchanges open by their Yahoo symbol, no extra word needed: `SAP.DE CHART`, `7203.T DESC`, `HSBA.L`, `EURUSD=X` (indices: `^N225 YF`; `PETR4.SA` opens the native B3 ticker).
 - 🗺️ **Global macro catalogue.** World Bank, DBnomics (≈90 providers: IMF, OECD, Eurostat, ECB, BIS, ILO…), Eurostat, OECD, BIS, BLS, BEA, EIA, US Treasury FiscalData and CFTC positioning, all searchable in `ECON` and usable in `SERIES`/`CALC` (connectors ported from FinceptTerminal; see `docs/fincept-review.md`).
@@ -67,14 +68,14 @@ Also: **Terminal** (amber on black, modern shapes), **Marinho** (navy) and **Esc
 
 ## 🧭 Functions
 
-194 functions, each opened by a mnemonic. Every one has `HELP <FN>`. Click a group to expand it.
+223 functions, each opened by a mnemonic. Every one has `HELP <FN>`. Click a group to expand it.
 
 <details open>
 <summary><b>📈 Markets and monitors</b></summary>
 
 | Function | What it does |
 |---|---|
-| `W` | Watchlists: heat cells, sparklines, relative-volume bars, d/xd flags, custom columns, grouping by Top/Bottom or **sector** |
+| `W` | Watchlists in the terminal's worksheet: 2-day and 60-day graphs, filled %1D, in-cell bars, relative-volume bars, d/xd flags, custom columns (right-click a header to remove, insert, sort or move), undo/redo, grouping by Top/Bottom, **sector** or your own groups |
 | `CHART` | Candles/line, intraday (1–90 min), comparisons (`VS CDI`, Base 100, total return), indicators, drawings, replay, multi-timeframe, paper trading |
 | `GD` · `TEAR` | Graphic dashboard and one-page tear sheet |
 | `COT` · `HP` · `MOST` · `MMAP` | Quote table, historical prices, movers, intraday market map (sunburst by sector or region) |
@@ -82,6 +83,11 @@ Also: **Terminal** (amber on black, modern shapes), **Marinho** (navy) and **Esc
 | `CGRID` · `SEAS` · `TRA` · `CLOCK` | Chart grid, seasonality, total return, world clock with weather |
 | `BRDTH` | B3 market breadth: A/D line, McClellan, % above 20/50/200-day averages, new highs/lows, TRIN, Zweig thrust — IBOV/IBrA/SMLL, a sector or a W list |
 | `PRED` | Prediction markets (Kalshi, Polymarket; read-only): categories, search, probability chart, order book, rules; FOMC / Copom / CPI odds |
+| `WSL` · `WLIB` | Sample worksheets (real tickers and index members, live tiles) and the worksheet library: numbering, versions, trash, templates, import and share as files |
+| `COMM` · `CT` · `CCRV` · `CFVL` | Commodity product catalogue, listed contracts, futures curves and fair values (ICE public pages, Yahoo futures) |
+| `LINE` · `DSET` | Commodity flows (ENTSOG gas, EIA, Comex Stat, UN Comtrade, energy-charts) and a dataset library with pivots (JODI, USDA PSD, Pink Sheet, IMF WEO, Eurostat, EEX, GSCPI) |
+| `FXFC` · `FXFM` · `FXIP` · `FRD` · `ALLQ` · `OVML` | FX forecasts (official surveys, forwards, models, measured accuracy), implied/realised vol and distributions, forwards, all quotes by feed, option pricer |
+| `CRPR` · `FXCA` · `WCR` · `DMMV` · `SDRV` | Sovereign ratings, currency calculator, world currency rates, money-market moves, DTCC swap-repository volumes |
 | `DEFI` | DeFi monitor (DefiLlama): TVL by chain and protocol, stablecoins (BRL-pegged flagged), DEX volume, fees, yield pools; crypto Fear & Greed |
 
 </details>
@@ -97,6 +103,8 @@ Also: **Terminal** (amber on black, modern shapes), **Marinho** (navy) and **Esc
 | `SCREEN` · `SETOR` | Screen ~440 companies with formulas (`roe > 15% and dl_ebit < 2`); sector panel |
 | `GEQS` | Global equity screener on TradingView's scanner (~40 markets, presets, editable criteria; rows open SAP.DE / 7203.T / AAPL.US) — unofficial, personal use |
 | `MNA` | M&A deal scanner: SEC deal filings (S-4, merger proxies, tender offers, 13E-3, 425, 8-K, activist 13D) and CVM material facts (incorporação, fusão, OPA…), grouped into deals; keyword-based |
+| `MGMT` · `CACS` | Officers, board, committees and pay (CVM FRE; Yahoo / SEC Form 4 elsewhere); corporate-action calendar (earnings, dividends, events) |
+| `DS` · `DOCV` | Document search (EDGAR full text, CVM, local corpus) with trends, topics and excerpts; document viewer with bookmarks and annotations |
 | `DOCS` · `CN` · `ALRT` · `RATG` · `TRNS` | CVM filings with an as-filed viewer, company news, material-fact alerts, credit ratings, earnings-call transcripts |
 
 </details>
@@ -151,11 +159,14 @@ Also: **Terminal** (amber on black, modern shapes), **Marinho** (navy) and **Esc
 | Function | What it does |
 |---|---|
 | `FII` · `FIIS` · `FIIM` · `FUND` · `FUNDS` · `FHLD` · `FFLOW` | Real-estate and listed funds, CVM monthly reports, funds holding a stock, fund net flows |
+| `TOP` · `FIRS` · `SEAR` | Top stories ranked by coverage across 29 international feeds and the Brazil feed, First Word desks (wires, SEC 8-K, per-symbol headlines), unified search |
+| `BI` · `BNEF` | Research by industry on public sources (158 feeds, key data, companies, events, podcasts); energy transition data and tools (OWID, Ember, ONS, CCEE, EIA outlooks) |
 | `NEWS` · `NSE` · `ALT` | Market news (official + press, topic filter, ✦ AI brief), full-text search of the local corpus, alternative data |
 | `ASK` | AI research assistant (Claude): answers from the terminal's data with source chips, charts/tables in the answer, follow-up chips, awareness of the open panels, reusable workflows; opens functions for you |
 | `QL` · `NB` · `SNAP` · `XL` · `APIDOC` | Read-only SQL (✦ ask in plain language), notebooks, reproducible snapshots, Excel formulas, local API reference |
 | `RTN` | Command routines: scripts of terminal commands and exports with variables, B3-calendar dates and foreach over W lists, with run history |
 | `AIR` · `SHIP` | Aircraft (adsb.lol) and vessels at Brazilian ports (AISStream) |
+| `LP` · `BLP` | Launcher: opens functions as loose windows outside the terminal; saved views and pages |
 | `SOURCES` · `IMPORT` · `STATUS` · `USERS` · `FONTS` · `HELP` · `LAST` | Data connectors and key vault, manual B3 COTAHIST import, worker status, account admin, fonts and theme, help, history |
 
 </details>

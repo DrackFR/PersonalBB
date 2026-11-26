@@ -622,7 +622,8 @@ def for_response(path: str, payload: dict, tag: str | None = None) -> dict | Non
 def attach(path: str, payload):
     """app.Handler hook: a contracted answer, or one carrying a recipe, gets its `manifest`; anything else passes
     untouched. A manifest that cannot be built never fails the request (it carries `error` instead)."""
-    if type(payload) is not dict or (payload.get("contract") not in FLOWS and _recipe_of(payload) is None):
+    tag = payload.get("contract") if type(payload) is dict else None  # OPTA/OSTR carry a dict "contract" (option size)
+    if type(payload) is not dict or ((not isinstance(tag, str) or tag not in FLOWS) and _recipe_of(payload) is None):
         return payload
     try:
         m = for_response(path, payload)

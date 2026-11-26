@@ -1,9 +1,13 @@
 // COMP: comparable-companies table on brapi Pro fundamentals (multiples, margins, peer median/mean).
 import { api, qs } from "../api";
 import { register } from "../command";
-import { big, num, pct, signClass, t } from "../format";
+import { big, num, pct, reco, recoText, signClass, t } from "../format";
 import type { View } from "../types";
-import { el, emptyState, fill, loading, showError, sourceBadge, table, tableExport, type Col } from "../ui";
+import { el, emptyState, fill, loading, showError, sourceBadge, table, tableExport, toast, type Col } from "../ui";
+import { load as loadPref, save as savePref } from "../state";
+import type { MenuItem } from "../menus";
+import { pickField } from "../screen";
+import { withBar } from "./actbar";
 import { fsConfigured, fsForward, fsNotice, type FsForward } from "./factsetkit";
 import "./factset.css";
 
@@ -17,45 +21,131 @@ const fmtBy = (kind: Metric["kind"]) => (x: any) => {
     case "money": return big(x);
     case "price": return num(x, 2);
     case "count": return num(x, 0);
-    default: return String(x);
+    default: return recoText(String(x));
   }
 };
 
-const isTicker = (s: string) => /^[A-Z0-9]{4,6}[0-9]{1,2}[A-Z]?$/.test(s);
+const isB3 = (s: string) => /^[A-Z0-9]{4}[0-9]{1,2}[A-Z]?$/.test(s);
+/** A peer typed as a tail: a B3 ticker, or any id with a market suffix (AAPL.US, SAP.DE, 7203.T). */
+const isTicker = (s: string) => isB3(s) || /^[A-Z0-9][A-Z0-9-]{0,9}\.[A-Z]{1,4}$/.test(s);
+type Basis = "PRO" | "TV" | "FIL";
+const BASES: [Basis, string, string][] = [["PRO", "brapi Pro", "brapi Pro"], ["TV", "TradingView (12 meses)", "TradingView (TTM)"], ["FIL", "Balanços CVM/SEC", "CVM/SEC filings"]];
+const HIDDEN = "pbb.comp.hidden";
 
 register({
   name: "COMP",
   title: ["Comparáveis (múltiplos)", "Comparable companies"],
   needsSecurity: true,
   aliases: ["RV"],
-  usage: "COMP <ticker> [par par …] [n]",
+  tails: ["PRO", "TV", "FIL", "GLOBAL", "SETOR", "USD"],
+  usage: "COMP <ticker> [par par …] [n] [PRO|TV|FIL] [GLOBAL] [SETOR] [USD]",
+  examples: ["PETR4 COMP", "AAPL.US COMP", "VALE3 COMP FIL"],
   help: [
-    "Tabela de comparáveis com dados da brapi Pro (requer BRAPI_TOKEN): preço, valor de mercado, EV, P/L, P/VP, EV/EBITDA, EV/Receita, dividend yield, ROE, ROIC, margens bruta/EBITDA/líquida e dívida líquida/EBITDA. Sem pares informados, usa empresas do mesmo setor da lista brapi, ordenadas pela proximidade do valor de mercado (uma classe de ação por empresa; um número na linha define quantos pares). Valores fornecidos pela brapi são usados como estão; quando a brapi traz os insumos mas não o índice, ele é calculado aqui e aparece em itálico (passe o mouse para ver). ROIC (NOPAT anual ÷ PL + dívida líquida) e dívida líquida/EBITDA são sempre calculados. Múltiplos negativos (ex.: P/L com prejuízo) ficam em branco, assim como dados ausentes — nunca zero. Mediana e média consideram só os pares; prêmio/desconto = alvo ÷ mediana − 1. Preço-alvo, recomendação e nº de analistas são consenso de terceiros repassado pela brapi, não estimativas próprias.",
-    "Comparable-companies table on brapi Pro data (needs BRAPI_TOKEN): price, market cap, EV, P/E, P/B, EV/EBITDA, EV/Revenue, dividend yield, ROE, ROIC, gross/EBITDA/net margins and net debt/EBITDA. Without explicit peers it takes same-sector companies from brapi's asset list ranked by market-cap closeness (one share class per company; a number on the line sets how many peers). Values brapi provides are used as-is; when brapi has the inputs but not the ratio it is computed here and shown in italics (hover for details). ROIC (annual NOPAT ÷ equity + net debt) and net debt/EBITDA are always computed. Negative multiples (e.g. P/E with a loss) are blank, like missing data — never zero. Median and mean cover peers only; premium/discount = target ÷ median − 1. Target price, recommendation and analyst count are third-party consensus passed through by brapi, not in-house estimates.",
+    "Comparáveis de qualquer empresa listada. Fonte: brapi Pro (B3, com BRAPI_TOKEN), TradingView (sem chave, qualquer bolsa) ou balanços CVM/SEC recalculados aqui (B3 e EUA); sem token a tela usa o TradingView. Pares editáveis na própria tela (× remove, campo adiciona); colunas, moeda (local ou US$), setor ou indústria e mercado ou mundo nos campos do topo. Com a brapi: preço, valor de mercado, EV, P/L, P/VP, EV/EBITDA, EV/Receita, dividend yield, ROE, ROIC, margens bruta/EBITDA/líquida e dívida líquida/EBITDA. Sem pares informados, usa empresas do mesmo setor da lista brapi, ordenadas pela proximidade do valor de mercado (uma classe de ação por empresa; um número na linha define quantos pares). Valores fornecidos pela brapi são usados como estão; quando a brapi traz os insumos mas não o índice, ele é calculado aqui e aparece em itálico (passe o mouse para ver). ROIC (NOPAT anual ÷ PL + dívida líquida) e dívida líquida/EBITDA são sempre calculados. Múltiplos negativos (ex.: P/L com prejuízo) ficam em branco, assim como dados ausentes — nunca zero. Mediana e média consideram só os pares; prêmio/desconto = alvo ÷ mediana − 1. Preço-alvo, recomendação e nº de analistas são consenso de terceiros repassado pela brapi, não estimativas próprias.",
+    "Comparables of any listed company. Source: brapi Pro (B3, with BRAPI_TOKEN), TradingView (no key, any exchange) or CVM/SEC filings recomputed here (B3 and US); without a token the screen uses TradingView. Peers are edited on the screen (× removes, the field adds); columns, currency (local or US$), sector or industry and market or world in the fields at the top. With brapi: price, market cap, EV, P/E, P/B, EV/EBITDA, EV/Revenue, dividend yield, ROE, ROIC, gross/EBITDA/net margins and net debt/EBITDA. Without explicit peers it takes same-sector companies from brapi's asset list ranked by market-cap closeness (one share class per company; a number on the line sets how many peers). Values brapi provides are used as-is; when brapi has the inputs but not the ratio it is computed here and shown in italics (hover for details). ROIC (annual NOPAT ÷ equity + net debt) and net debt/EBITDA are always computed. Negative multiples (e.g. P/E with a loss) are blank, like missing data — never zero. Median and mean cover peers only; premium/discount = target ÷ median − 1. Target price, recommendation and analyst count are third-party consensus passed through by brapi, not in-house estimates.",
   ],
   async render(v) {
-    const peers = v.ctx.tails.filter(isTicker).filter((p) => p !== v.ctx.security);
-    const nTail = v.ctx.tails.find((x) => /^\d{1,2}$/.test(x));
+    const sec = v.ctx.security!;
+    const tails = v.ctx.tails;
+    const peers = tails.filter(isTicker).filter((p) => p !== sec);
+    const nTail = tails.find((x) => /^\d{1,2}$/.test(x));
+    const b3 = isB3(sec);
+    const asked = (["PRO", "TV", "FIL"] as Basis[]).find((b) => tails.includes(b));
+    const basis: Basis = asked ?? (b3 ? "PRO" : "TV");
+    const set = (drop: (x: string) => boolean, ...add: string[]) => v.retail([...tails.filter((x) => !drop(x)), ...add]);
+    const word = (w: string) => set((x) => x === w, ...(tails.includes(w) ? [] : [w]));
+    const setPeers = (list: string[]) => v.retail([...list, ...tails.filter((x) => !isTicker(x))]);
+    let shown: string[] = [];
+    let cur: any = null, curFwd: [Map<string, FsForward> | undefined, string | undefined] = [undefined, undefined];
+    const draw = () => cur && renderComps(v, cur, ...curFwd);
+
+    const bar = (d: any | null) => {
+      const pro = d ? !d.basis : basis === "PRO";
+      const used: Basis = pro ? "PRO" : d?.basis === "filings" || (!d && basis === "FIL") ? "FIL" : "TV";
+      const add = el("input", { class: "field sm", placeholder: t("+ par (ex.: PRIO3, XOM.US)", "+ peer (e.g. PRIO3, XOM.US)"), style: { width: "150px" }, "aria-label": t("Adicionar par", "Add a peer") }) as HTMLInputElement;
+      add.addEventListener("keydown", (e) => {
+        if (e.key !== "Enter") return;
+        e.preventDefault();
+        let id = add.value.trim().toUpperCase().replace(/\s+/g, ".");
+        if (id && !isB3(id) && !id.includes(".")) id = `${id}.US`;
+        if (!isTicker(id)) return toast(t("Ticker inválido: use PRIO3, XOM.US, SAP.DE…", "Invalid ticker: use PRIO3, XOM.US, SAP.DE…"));
+        if (shown.includes(id) || id === sec) return toast(t(`${id} já está na tabela`, `${id} is already in the table`));
+        setPeers([...shown, id]);
+      });
+      const chips = el("div", { class: "chips comp-chips" }, el("span", { class: "cap" }, t("Pares", "Peers")),
+        ...shown.map((p) => el("span", { class: "chip on" }, el("span", { role: "button", title: t("Descrição (DESC)", "Description (DESC)"), onclick: () => v.run(`${p} DESC`) }, p), " ",
+          el("button", { type: "button", class: "ibtn sm", title: t(`Remover ${p}`, `Remove ${p}`), "aria-label": t(`Remover ${p}`, `Remove ${p}`), disabled: shown.length < 2,
+                         onclick: () => setPeers(shown.filter((x) => x !== p)) }, "×"))),
+        add,
+        peers.length ? el("button", { type: "button", class: "btn sm ghost", title: t("Voltar aos pares do setor", "Back to the sector's peers"), onclick: () => setPeers([]) }, t("Automático", "Automatic")) : null);
+      const hidden = new Set(loadPref<string[]>(HIDDEN, []));
+      const columns = (): MenuItem[] => ((cur?.metrics ?? []) as Metric[]).map((m) => ({ label: t(m.pt, m.en), checked: !hidden.has(m.key), run: () => {
+        if (hidden.has(m.key)) hidden.delete(m.key); else hidden.add(m.key);
+        savePref(HIDDEN, [...hidden]);
+        draw();
+      } }));
+      const src = pickField(t(...(BASES.find(([k]) => k === used)!.slice(1) as [string, string])), () => BASES.map(([k, pt, en]) => ({ label: t(pt, en), checked: k === used,
+        disabled: (k === "PRO" && !b3) || (k === "FIL" && !b3 && !sec.endsWith(".US")), run: () => set((x) => ["PRO", "TV", "FIL"].includes(x), k) })));
+      const count = pickField(nTail ?? "8", () => ["5", "8", "10", "15", "20"].map((n) => ({ label: n, checked: n === (nTail ?? "8"), disabled: peers.length > 0, run: () => set((x) => /^\d{1,2}$/.test(x), n) })));
+      const row = el("div", { class: "fa-line", style: { flexWrap: "wrap" } }, el("label", { class: "fa-lbl" }, t("Fonte", "Source")), src, el("label", { class: "fa-lbl" }, t("Pares", "Peers")), count,
+        ...(used === "PRO" ? [] : [
+          el("label", { class: "fa-lbl" }, t("Grupo", "Group")), pickField(tails.includes("SETOR") ? t("Setor", "Sector") : t("Indústria", "Industry"), () => [
+            { label: t("Indústria", "Industry"), checked: !tails.includes("SETOR"), run: () => tails.includes("SETOR") && word("SETOR") },
+            { label: t("Setor", "Sector"), checked: tails.includes("SETOR"), run: () => { if (!tails.includes("SETOR")) word("SETOR"); } }]),
+          el("label", { class: "fa-lbl" }, t("Mercado", "Market")), pickField(tails.includes("GLOBAL") ? t("Mundo", "World") : t("O mesmo", "Same"), () => [
+            { label: t("O mesmo mercado", "Same market"), checked: !tails.includes("GLOBAL"), run: () => tails.includes("GLOBAL") && word("GLOBAL") },
+            { label: t("Mundo (19 mercados)", "World (19 markets)"), checked: tails.includes("GLOBAL"), run: () => { if (!tails.includes("GLOBAL")) word("GLOBAL"); } }]),
+          el("label", { class: "fa-lbl" }, t("Moeda", "Cur")), pickField(tails.includes("USD") ? "USD" : t("Local", "Local"), () => [
+            { label: t("Moeda da listagem", "Listing currency"), checked: !tails.includes("USD"), run: () => tails.includes("USD") && word("USD") },
+            { label: t("US$ (valor de mercado e EV)", "US$ (market cap and EV)"), checked: tails.includes("USD"), run: () => { if (!tails.includes("USD")) word("USD"); } }])]),
+        el("label", { class: "fa-lbl" }, t("Colunas", "Columns")), pickField(t("Escolher", "Choose"), columns));
+      v.tool.replaceChildren(withBar(v, { sec, title: t("Comparáveis", "Comparable Companies"), refresh: () => void load(true),
+        fns: [["FIN", t("Análise financeira", "Financial analysis")], ["DCF", t("Fluxo de caixa descontado", "Discounted cash flow")], ["WACC", "WACC"], ["DESC", t("Descrição", "Description")]] },
+        el("div", { class: "fa-stack" }, row, chips)));
+    };
+
+    const free = (b: Basis) => api(`/api/compfree/${encodeURIComponent(sec)}?${qs({ peers: peers.join(","), n: nTail, basis: b === "FIL" ? "filings" : "tv",
+      by: tails.includes("SETOR") ? "sector" : undefined, scope: tails.includes("GLOBAL") ? "global" : undefined, ccy: tails.includes("USD") ? "USD" : undefined })}`, { signal: v.signal, timeoutMs: 60_000 });
     const load = async (refresh = false) => {
-      loading(v, "brapi Pro");
+      loading(v, basis === "PRO" ? "brapi Pro" : basis === "FIL" ? "CVM / SEC" : "TradingView");
       try {
-        const d = await api(`/api/comps/${v.ctx.security}?${qs({ peers: peers.join(","), n: nTail, refresh: refresh ? 1 : undefined })}`, { signal: v.signal });
-        renderComps(v, d);
+        let d: any;
+        const foreign = peers.some((p) => !isB3(p));
+        if (basis === "PRO" && b3 && !foreign) {
+          try {
+            d = await api(`/api/comps/${sec}?${qs({ peers: peers.join(","), n: nTail, refresh: refresh ? 1 : undefined })}`, { signal: v.signal });
+          } catch (e) {
+            if ((e as any)?.name === "AbortError" || asked === "PRO") throw e;
+            d = await free("TV");  // no token, or brapi could not answer: the keyless source, and why
+            d.errors = [...(d.errors ?? []), t(`brapi Pro indisponível: ${(e as Error).message}`, `brapi Pro unavailable: ${(e as Error).message}`)];
+          }
+        } else d = await free(basis === "PRO" ? "TV" : basis);
+        cur = d;
+        curFwd = [undefined, undefined];
+        shown = (d.peers ?? []).map((r: any) => r.ticker);
+        bar(d);
+        draw();
+        // Filings that did not finish in the request's time keep loading in the worker: ask once more.
+        if (d.pending?.length) {
+          const id = setTimeout(() => void load(), 6000);
+          v.onDispose(() => clearTimeout(id));
+        }
         // FactSet consensus (when a key is saved): forward multiples merged in the browser, display only.
-        if (d.rows?.length && !d.fixture && await fsConfigured()) {
+        if (d.rows?.length && !d.fixture && !d.basis && await fsConfigured()) {
           try {
             const f = await fsForward(d.rows.map((r: any) => r.ticker), v.signal);
-            renderComps(v, d, new Map(f.items.map((x) => [x.ticker, x])));
+            curFwd = [new Map(f.items.map((x) => [x.ticker, x])), undefined];
           } catch (e) {
-            if ((e as any)?.name !== "AbortError") renderComps(v, d, undefined, String((e as Error).message));
+            if ((e as any)?.name !== "AbortError") curFwd = [undefined, String((e as Error).message)];
           }
+          draw();
         }
       } catch (e) {
+        bar(null);
         showError(v, e);
       }
     };
-    v.tool.replaceChildren(el("button", { class: "btn sm", onclick: () => load(true), title: t("Ignorar cache e consultar a brapi", "Bypass cache and query brapi") },
-      t("Atualizar", "Refresh")));
+    bar(null);
     await load();
   },
 });
@@ -82,19 +172,23 @@ const median = (xs: number[]) => {
 
 function renderComps(v: View, d: any, fwd?: Map<string, FsForward>, fwdError?: string) {
   if (!d.rows?.length) return emptyState(v, "Sem dados para comparar", "No data to compare");
-  const metrics: Metric[] = d.metrics;
+  const off = new Set(loadPref<string[]>(HIDDEN, []));
+  const metrics: Metric[] = d.metrics.filter((m: Metric) => !off.has(m.key));
   const label = (m: Metric) => t(m.pt, m.en);
   const basisTitle = (r: any, k: string) =>
-    r.basis?.[k] === "computed" ? t("Calculado internamente a partir de campos da brapi", "Computed in-house from brapi fields")
+    r.basis?.[k] === "tv" ? t("Publicado pelo TradingView (12 meses)", "Published by TradingView (TTM)")
+      : r.basis?.[k] === "filings" ? t(`Calculado aqui do último exercício arquivado (${r.filings_source ?? ""} ${r.statement_date ?? ""})`, `Computed here from the last filed fiscal year (${r.filings_source ?? ""} ${r.statement_date ?? ""})`)
+      : r.basis?.[k] === "computed" ? (d.basis ? t("Calculado aqui a partir de campos do TradingView", "Computed here from TradingView fields") : t("Calculado internamente a partir de campos da brapi", "Computed in-house from brapi fields"))
       : r.basis?.[k] === "provided" ? t("Fornecido pela brapi", "Provided by brapi")
       : r.basis?.[k] === "yahoo" ? t("Consenso do Yahoo Finance (a brapi não tinha)", "Yahoo Finance consensus (brapi had none)") : undefined;
   const cols: Col<any>[] = [
     { key: "ticker", label: "Ticker", title: (r) => r.name ?? undefined },
     { key: "name", label: t("Empresa", "Company") },
+    ...(d.basis ? [{ key: "currency", label: t("Moeda", "Cur") }] as Col<any>[] : []),
     ...metrics.map((m): Col<any> => ({
       key: m.key, label: m.third_party ? `${label(m)} ³` : label(m), num: m.kind !== "text", fmt: fmtBy(m.kind),
-      cls: (_, r) => [r.basis?.[m.key] === "computed" ? "comp-calc" : "", m.third_party ? "comp-3p" : ""].join(" "),
-      title: (r) => [basisTitle(r, m.key), m.third_party ? t("Dado de terceiros (consenso via brapi ou Yahoo)", "Third-party data (consensus via brapi or Yahoo)") : ""]
+      cls: (x, r) => [m.key === "recommendation" ? reco(x)?.cls ?? "" : "", r.basis?.[m.key] === "computed" ? "comp-calc" : "", m.third_party ? "comp-3p" : ""].join(" "),
+      title: (r) => [basisTitle(r, m.key), m.kind === "price" || m.kind === "money" ? r.currency && d.currency !== "USD" ? r.currency : "" : "", m.third_party ? t("Dado de terceiros (consenso via brapi ou Yahoo)", "Third-party data (consensus via brapi or Yahoo)") : ""]
         .filter(Boolean).join(" · ") || undefined,
     })),
   ];
@@ -132,7 +226,7 @@ function renderComps(v: View, d: any, fwd?: Map<string, FsForward>, fwdError?: s
 
   // Peer aggregates and the target's premium/discount, under the same columns (not sortable).
   const aggCols: Col<any>[] = shownCols.map((c) => ({ ...c, cls: undefined, title: undefined }));
-  const premCols: Col<any>[] = aggCols.map((c) => c.key === "ticker" || c.key === "name" ? c
+  const premCols: Col<any>[] = aggCols.map((c) => c.key === "ticker" || c.key === "name" || c.key === "currency" ? c
     : { ...c, fmt: (x: any) => (x == null ? null : (x > 0 ? "+" : "") + pct(x)), cls: (x: any) => signClass(x) });
   const med = { ticker: t("Mediana", "Median"), name: t(`pares (n=${d.peers.length})`, `peers (n=${d.peers.length})`), ...d.median };
   const mean = { ticker: t("Média", "Mean"), name: t("pares", "peers"), ...d.mean };
@@ -147,13 +241,15 @@ function renderComps(v: View, d: any, fwd?: Map<string, FsForward>, fwdError?: s
   fill(v.body,
     el("div", { class: "chips comp-chips" },
       el("span", { class: "covchip" }, sel.method === "sector"
-        ? t(`Pares por setor: ${sel.sector} · ${d.peers.length}/${sel.candidates} por proximidade de valor de mercado`,
-            `Sector peers: ${sel.sector} · ${d.peers.length}/${sel.candidates} by market-cap closeness`)
+        ? t(`Pares por ${sel.level === "industry" ? "indústria" : "setor"}: ${sel.sector} · ${d.peers.length}/${sel.candidates} por proximidade de valor de mercado`,
+            `${sel.level === "industry" ? "Industry" : "Sector"} peers: ${sel.sector} · ${d.peers.length}/${sel.candidates} by market-cap closeness`)
         : t(`Pares informados: ${d.peers.length}`, `Explicit peers: ${d.peers.length}`)),
       d.missing?.length ? el("span", { class: "covchip", title: t("Sem dados na fonte", "No data from the source") },
         `${t("Sem dados", "No data")}: ${d.missing.join(", ")}`) : null,
       el("span", { class: "covchip comp-calc" }, t("itálico = calculado", "italic = computed")),
-      el("span", { class: "covchip" }, t("³ = terceiros (consenso via brapi)", "³ = third-party (consensus via brapi)")),
+      el("span", { class: "covchip" }, d.basis ? t("³ = terceiros (consenso via TradingView)", "³ = third-party (consensus via TradingView)") : t("³ = terceiros (consenso via brapi)", "³ = third-party (consensus via brapi)")),
+      d.pending?.length ? el("span", { class: "covchip" }, `${t("Carregando balanços", "Loading filings")}: ${d.pending.join(", ")}`) : null,
+      ...(d.notes ?? []).map((n: string) => { const [pt, en] = n.split(" / "); return el("span", { class: "covchip" }, t(pt, en ?? pt)); }),
       notes.length ? el("span", { class: "covchip", title: notes.join("\n") }, `${notes.length} ${t("avisos", "warnings")}`) : null,
       fwd ? el("span", { class: "covchip fs-cons", title: t("P/L e EV/EBITDA sobre o consenso FactSet do próximo exercício (FY1) e do seguinte (FY2). Fora da exportação.",
                                                           "P/E and EV/EBITDA on FactSet consensus for the next fiscal year (FY1) and the one after (FY2). Not exported.") },
@@ -171,6 +267,7 @@ function renderComps(v: View, d: any, fwd?: Map<string, FsForward>, fwdError?: s
     return { ...main, rows: [...main.rows, ...extra.rows] };
   });
   v.status({ source: d.source, ingested: d.ingested_at,
-             base: t("múltiplos LTM/último exercício; mediana só dos pares", "LTM/latest-FY multiples; median of peers only"),
-             ...sourceBadge(d.source, d.ingested_at, 60 * 12, d.stale) });
+             base: d.basis === "filings" ? t("último exercício arquivado; preço do TradingView; mediana só dos pares", "last filed fiscal year; TradingView price; median of peers only")
+             : t("múltiplos LTM/último exercício; mediana só dos pares", "LTM/latest-FY multiples; median of peers only"),
+             ...sourceBadge(d.source, d.ingested_at, d.basis ? 30 : 60 * 12, d.stale) });
 }

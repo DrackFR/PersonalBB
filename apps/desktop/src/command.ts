@@ -47,6 +47,31 @@ export function loadHelp(): Promise<void> {
   return helpDone;
 }
 
+/** Screens that take no security but filter by one when they are given it (they read ctx.security): the security stays with the
+ *  panel, shows in its title line and follows its link group. `typed`: also the first word after the name ("FIRS AAPL US"). */
+const USES_SECURITY: Readonly<Record<string, { typed?: boolean }>> = { FIRS: { typed: true }, DS: {}, DOCV: {} };
+export const usesSecurity = (def: Pick<FnDef, "name" | "needsSecurity">): boolean => !def.needsSecurity && Object.prototype.hasOwnProperty.call(USES_SECURITY, def.name);
+export const takesSecurity = (def: Pick<FnDef, "name" | "needsSecurity">): boolean => !!def.needsSecurity || usesSecurity(def);
+/** Unmistakably a security: a B3 code, a market word or suffix after it, a Yahoo symbol — not just a word of a search. */
+const surelySecurity = (word: string, next?: string) => looksLikeTicker(word) && (/^[A-Z]{4}\d{1,2}[A-Z]?$/.test(word) || /[.=]/.test(word) || withMarket(word, next)[1] > 0 || macroId(word) !== undefined);
+
+/** What a screen that reads its security among its words (FIRS: `typed`) is given: the panel's security also as a word, so the
+ *  title line, a drop and the link group reach it. Other screens get the context as it is. */
+export function viewCtx(c: Ctx): Ctx {
+  const sec = c.security;
+  if (!sec || !USES_SECURITY[c.fn]?.typed || c.tails.some((x) => x.toUpperCase() === sec.toUpperCase())) return c;
+  return { ...c, tails: [sec, ...c.tails] };
+}
+
+/** The context after such a screen changed its own words (View.retail): the security word, when there is one, is its security
+ *  again; none clears it. */
+export function retailCtx(c: Ctx, tails: string[]): Ctx {
+  if (!USES_SECURITY[c.fn]?.typed) return { ...c, tails };
+  const i = tails.findIndex((x) => surelySecurity(x.toUpperCase()));
+  const { security: _old, ...rest } = c;
+  return i < 0 ? { ...rest, tails } : { ...rest, security: tails[i].toUpperCase(), tails: tails.filter((_, k) => k !== i) };
+}
+
 export function lookup(token: string): FnDef | undefined {
   const up = token.toUpperCase();
   const direct = registry.get(up);
@@ -207,6 +232,9 @@ export function parse(input: string, current?: Ctx): Parsed {
   // PETR4 NSE …? keep their function) — opens the AI search page with the words as typed.
   const question = /^SEAR\s+(.+)$/is.exec(raw)?.[1] ?? (/\S\s+\S/.test(raw) && raw.endsWith("?") && !startsWithCommand(raw) ? raw : undefined);
   if (question && lookup("SEAR")) return { kind: "fn", ctx: { fn: "SEAR", tails: [question.trim()] }, explicitSecurity: false };
+  // A document link keeps its case (SEC and CVM paths are case-sensitive).
+  const docLink = /^(?:DOCV|VIEWER)\s+((?:URL:)?https?:\/\/\S+)$/i.exec(raw)?.[1];
+  if (docLink && lookup("DOCV")) return { kind: "fn", ctx: { fn: "DOCV", tails: [docLink] }, explicitSecurity: false };
   const tokens = raw.toUpperCase().split(/\s+/);
   if (isShell(tokens)) return { kind: "shell", name: tokens[0], args: tokens.slice(1) };
 
@@ -215,7 +243,8 @@ export function parse(input: string, current?: Ctx): Parsed {
   if (first) {
     let rest = tokens.slice(1);
     let security: string | undefined;
-    if (first.needsSecurity && rest.length && !(first.tails ?? []).includes(rest[0]) && looksLikeTicker(rest[0])) {
+    if (rest.length && !(first.tails ?? []).includes(rest[0])
+        && (first.needsSecurity ? looksLikeTicker(rest[0]) : usesSecurity(first) && USES_SECURITY[first.name].typed && surelySecurity(rest[0], rest[1]))) {
       const [id, used] = withMarket(rest[0], rest[1]);
       security = id;
       rest = rest.slice(1 + used);
@@ -253,6 +282,7 @@ export function parse(input: string, current?: Ctx): Parsed {
   rest = foldVs(rest);
   // Functions without a security take the token as a plain tail: "IBOV IDX MEMB" stays MEMB IBOV.
   const plain = used && /\.(IDX|CMD|FX)$/.test(security) ? tokens[0] : security;
+  if (usesSecurity(fn)) return { kind: "fn", ctx: { fn: fn.name, security, tails: rest }, explicitSecurity: true };
   if (!fn.needsSecurity) return { kind: "fn", ctx: { fn: fn.name, tails: [plain, ...rest] }, explicitSecurity: false };
   return { kind: "fn", ctx: { fn: fn.name, security, tails: rest }, explicitSecurity: true };
 }

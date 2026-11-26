@@ -5,6 +5,9 @@ volume, market cap, sector), fetched in full and cached for three minutes. Ranki
 liquid names — fractional lots ("…F" tickers) are dropped and a minimum traded value and market cap
 apply — otherwise a 3-share trade in an illiquid stock tops the list. Crypto comes from CoinGecko's top
 100 by market cap. Delayed data (brapi ~15 min); the payload says so.
+
+The other markets (US, UK, Germany… and the members of a WEI index) come from one TradingView scanner call per market:
+primary listings above a market cap and a traded value floor, both in US$; prices stay in the listing currency.
 """
 
 import json
@@ -68,9 +71,92 @@ def rank(rows: list[dict], n: int = 25) -> dict:
     }
 
 
+# market code -> (scanner path, pt, en, minimum market cap, minimum traded value: US$)
+WORLD = {
+    "US": ("america", "EUA", "US", 2e9, 1e7), "CA": ("canada", "Canadá", "Canada", 1e9, 2e6), "MX": ("mexico", "México", "Mexico", 1e9, 1e6),
+    "UK": ("uk", "Reino Unido", "UK", 1e9, 2e6), "DE": ("germany", "Alemanha", "Germany", 1e9, 2e6), "FR": ("france", "França", "France", 1e9, 2e6),
+    "IT": ("italy", "Itália", "Italy", 1e9, 2e6), "ES": ("spain", "Espanha", "Spain", 1e9, 2e6), "NL": ("netherlands", "Holanda", "Netherlands", 1e9, 2e6),
+    "CH": ("switzerland", "Suíça", "Switzerland", 1e9, 2e6), "SE": ("sweden", "Suécia", "Sweden", 1e9, 2e6),
+    "JP": ("japan", "Japão", "Japan", 1e9, 5e6), "HK": ("hongkong", "Hong Kong", "Hong Kong", 1e9, 3e6), "CN": ("china", "China", "China", 2e9, 1e7),
+    "IN": ("india", "Índia", "India", 1e9, 3e6), "KR": ("korea", "Coreia", "Korea", 1e9, 5e6), "TW": ("taiwan", "Taiwan", "Taiwan", 1e9, 5e6),
+    "AU": ("australia", "Austrália", "Australia", 1e9, 2e6),
+}
+US_LISTINGS = ["NASDAQ", "NYSE", "AMEX"]
+TV_COLUMNS = ["name", "description", "close", "change", "volume", "Value.Traded", "market_cap_basic", "currency", "sector", "country"]
+
+
+def world_rows(rows: list[dict], market: str) -> list[dict]:
+    """Scanner rows as movers rows; a listing with no PersonalBB id or no trade today is left out."""
+    from . import wsboards
+    out, seen = [], set()
+    for r in rows:
+        tid, close, chg, traded = wsboards.to_id(r, market), r.get("close"), r.get("change"), r.get("Value.Traded")
+        if not tid or tid in seen or close is None or chg is None or not traded:
+            continue
+        seen.add(tid)
+        out.append({"ticker": tid, "name": r.get("description") or r.get("name"), "close": close, "change_pct": chg / 100, "volume": r.get("volume"),
+                    "traded": traded, "market_cap": r.get("market_cap_basic"), "sector": r.get("sector"), "currency": r.get("currency"), "type": "stock"})
+    return out
+
+
+def world(code: str) -> tuple[list[dict], int, str, bool]:
+    """(liquid rows of a market, listings found, fetched at, stale)."""
+    from .kvcache import cached
+    from .sources import tradingview_scanner as tvs
+    path, _, _, mcap, traded = WORLD[code]
+    filters = [{"left": "type", "operation": "in_range", "right": ["stock", "dr"]}, {"left": "is_primary", "operation": "equal", "right": True},
+               {"left": "market_cap_basic", "operation": "egreater", "right": mcap}, {"left": "Value.Traded", "operation": "egreater", "right": traded}]
+    if code == "US":
+        filters.append({"left": "exchange", "operation": "in_range", "right": US_LISTINGS})
+
+    def fetch():
+        total, rows = tvs.scan(path, TV_COLUMNS, filters, sort="Value.Traded", desc=True, limit=3000)
+        return {"rows": world_rows(rows, path), "total": total}
+
+    data, at, stale = cached(f"movers:tv:{code}", TTL, fetch)
+    return data["rows"], data["total"], at, stale
+
+
+def index_rows(sym: str) -> tuple[list[dict], int, str, bool]:
+    """Members of a WEI index, no liquidity floor (wsboards.INDEXES)."""
+    from . import wsboards
+    from .kvcache import cached
+
+    def fetch():
+        rows = wsboards._scan(sym, TV_COLUMNS)
+        return {"rows": world_rows(rows, wsboards.INDEXES[sym][0]), "total": len(rows)}
+
+    data, at, stale = cached(f"movers:idx:{sym}", TTL, fetch)
+    return data["rows"], data["total"], at, stale
+
+
+def h_movers_world(q, market: str, n: int):
+    from . import wsboards
+    sym = (q.get("universe") or "").upper()
+    if sym and sym not in wsboards.INDEXES:
+        raise ValueError(f"índice desconhecido: {sym} / unknown index: {sym}")
+    rows, total, at, stale = index_rows(sym) if sym else world(market)
+    floor = {"min_traded": 0, "min_mcap": 0} if sym else {"min_traded": WORLD[market][4], "min_mcap": WORLD[market][3]}
+    return {"market": market, "currency": "USD", "type": "stock", "universe": len(rows), "listed": total, "filter": floor, "as_of": at, "stale": stale,
+            "index": sym or None, "index_name": wsboards.INDEXES[sym][2] if sym else None,
+            "source": "TradingView (atraso ~15 min; valor negociado em US$)", **rank(rows, n)}
+
+
+def h_markets(q):
+    from . import wsboards
+    home = {v[0]: k for k, v in WORLD.items()}
+    idx: dict[str, list] = {}
+    for sym, (path, _, name, _) in wsboards.INDEXES.items():
+        if path in home and sym not in ("000001.SS", "^TWII"):  # the whole exchange: the market itself says it
+            idx.setdefault(home[path], []).append({"id": sym, "name": name})
+    return {"markets": [{"id": k, "pt": v[1], "en": v[2], "min_mcap": v[3], "min_traded": v[4], "indexes": idx.get(k, [])} for k, v in WORLD.items()]}
+
+
 def h_movers(q):
     market = (q.get("market") or "B3").upper()
     n = max(5, min(int(q.get("n") or 25), 100))
+    if market in WORLD:
+        return h_movers_world(q, market, n)
     if market == "CRYPTO":
         from .sources import coingecko
         coins = coingecko.markets("usd", 100)
@@ -95,4 +181,4 @@ def h_movers(q):
             "filter": {"min_traded": MIN_TRADED[kind], "min_mcap": MIN_MCAP[kind]}, **rank(pool, n)}
 
 
-ROUTES_GET = [(r"^/api/movers$", h_movers)]
+ROUTES_GET = [(r"^/api/movers$", h_movers), (r"^/api/movers/markets$", h_markets)]

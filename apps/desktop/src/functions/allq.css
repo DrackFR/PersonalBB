@@ -1,0 +1,52 @@
+/* ALLQ — every source of an FX quote: source stack at the left, forward points and volatility at the right.
+   Tokens and kit classes; the quote rows and inputs are frd.css (fxq-*). */
+.allq-sec { min-width: 136px; }
+.allq-ctl { display: flex; flex-direction: column; padding: 2px 4px; background: var(--bg-panel); border-bottom: 1px solid var(--border-faint); }
+.allq-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; min-height: calc(20px * var(--fs-scale)); }
+.allq-row > .bb-opt { margin-right: 10px; }
+.allq-l { color: var(--bb-amber-text); white-space: nowrap; }
+.allq-date { width: 116px; margin-left: 8px; }
+.allq-src > .fa-fld { min-width: 64px; }
+.allq-ar { width: 16px; height: calc(17px * var(--fs-scale)); margin-left: -6px; padding: 0; border: 0; background: var(--field-cap); color: var(--field-cap-text); font: inherit; line-height: 1; cursor: pointer; }
+.allq-time { width: 72px; }
+.allq-ar.red { width: 18px; margin: 0; background: none; color: var(--down); }
+.allq-ar.cy { width: 20px; margin: 0; background: none; color: var(--bb-cyan); }
+.allq-ar:focus-visible { outline: 1px solid var(--focus); }
+.allq { position: absolute; inset: 0; display: flex; flex-direction: column; min-height: 0; background: var(--bg-panel); container-type: inline-size; }
+.allq-title { flex: none; display: flex; align-items: center; gap: 14px; height: calc(18px * var(--fs-scale)); padding: 0 6px; }
+.allq-nm2 { color: var(--bb-cyan); }
+.allq-main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); border-top: 1px solid var(--border-strong); }
+.allq-scroll { flex: 1; min-height: 0; overflow: auto; }
+.allq-left { border-right: 1px solid var(--border-strong); }
+.allq-right { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+.allq-pane { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.allq-pane + .allq-pane { border-top: 1px solid var(--border-strong); }
+.allq-ph { flex: none; display: flex; align-items: center; gap: 4px; padding: 1px; background: var(--bg-panel); }
+.allq-ph .grow { flex: 1 1 auto; }
+table.grid.allq-tbl td { height: calc(17px * var(--fs-scale)); border-bottom: 0; border-left: 0; color: var(--bb-amber-text); }
+table.grid.allq-tbl td.rn { color: var(--text-muted); }
+table.grid.allq-tbl td.allq-c { color: var(--text-primary); white-space: nowrap; }
+table.grid.allq-tbl td.allq-nm { color: var(--text-primary); }
+table.grid.allq-tbl td.allq-nm.sub { padding-left: 14px; }
+table.grid.allq-tbl tr.allq-ex > td:is(.allq-c, .allq-nm) { color: var(--down); }
+table.grid.allq-tbl tr.allq-rl > td:is(.allq-c, .allq-nm) { color: var(--bb-cyan); }
+table.grid.allq-tbl :is(th, td).allq-sl { width: 8px; padding: 0; color: var(--text-muted); text-align: center; box-shadow: none; }
+table.grid.allq-tbl th.allq-sl { box-shadow: inset 0 -1px 0 var(--border-strong); }
+table.grid.allq-tbl td.allq-best { color: var(--text-primary); font-weight: 600; }
+table.grid.allq-tbl td.missing { color: var(--text-faint); }
+table.grid.allq-tbl td.up { color: var(--up); }
+table.grid.allq-tbl td.down { color: var(--down); }
+table.grid.allq-tbl tr.allq-go { cursor: pointer; }
+.allq-tw { display: inline-block; width: 14px; padding: 0; border: 0; background: none; color: var(--text-secondary); font: inherit; text-align: left; line-height: 1; }
+button.allq-tw { cursor: pointer; }
+button.allq-tw:focus-visible { outline: 1px solid var(--focus); }
+.allq-pop { padding: 0 3px; border: 0; background: none; color: var(--bb-cyan); font: inherit; line-height: 1; cursor: pointer; }
+.allq-pop:focus-visible { outline: 1px solid var(--focus); }
+table.grid.allq-tbl tr.allq-dim > td { color: var(--text-faint); }
+table.grid.allq-tbl tr.allq-sdr > td:is(.allq-c, .allq-nm) { color: var(--bb-lime); }
+table.grid.allq-tbl tr.allq-comp > td { background: var(--accent-soft); color: var(--text-primary); font-weight: 600; }
+.allq-err { padding: 3px 6px; color: var(--down); font-size: var(--fs-xs); }
+@container (max-width: 600px) {
+  .allq-main { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(160px, 1.3fr) minmax(160px, 1fr); overflow: auto; }
+  .allq-left { border-right: 0; border-bottom: 1px solid var(--border-strong); }
+}

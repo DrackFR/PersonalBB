@@ -30,7 +30,7 @@
 .cgrid-mbtn:hover, .cgrid-mbtn.open { border-color: var(--border-strong); background-color: var(--bg-hover); }
 .ptool input.cgrid-page { width: 4ch; padding: 0 4px; text-align: right; }
 .cgrid-of { margin: 0 2px; color: var(--text-muted); font-size: var(--fs-sm); }
-.cgrid-dim { color: var(--text-muted); font-size: var(--fs-sm); white-space: nowrap; }
+.cgrid-dim { font-size: var(--fs-sm); white-space: nowrap; }
 
 /* ---- CGRID grid of tiles */
 .cgrid { position: absolute; inset: 0; display: flex; flex-direction: column; padding: 8px 6px 4px 8px; outline: none; }

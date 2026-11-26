@@ -1,16 +1,31 @@
 // Story reader for NEWS and TOP: a headline opened inside the panel, over the list, in the layout of the terminal's
 // story screen (NSN) — the action bar (Anterior | Próxima | Enviar ▾ | Ações ▾ … n de N), the date and source band, the
 // headline, the "Buscar por palavra-chave" box, the Sidebar / Abrir no site strip, and a sidebar
-// (relevance, tickers, other outlets, current news) beside the lead. Only what the RSS terms allow is shown (title, lead
-// and link): nothing is fetched here, the full story opens on the outlet's site.
-import { t } from "../format";
+// (relevance, tickers, other outlets, current news; the Annotations tab holds the user's notes on the story) beside the
+// lead. Only what the RSS terms allow is shown (title, lead and link): the full story opens on the outlet's site.
+// Translate sends the title and the lead to the user's AI key on a click (POST /api/newspages/translate, cached).
+import { post } from "../api";
+import { dateTime, t } from "../format";
 import { settings } from "../state";
 import type { View } from "../types";
 import { closeMenu, menuAnchor, openMenu, type MenuItem } from "../menus";
+import { needsKeyCard } from "../needskey";
 import { el, fill, toast } from "../ui";
 import { canView, openDoc } from "./docview";
+import type { Story } from "./news-core";
 import { aiState, headlineText, rated, relBars, verdictOf, type NewsPrefs } from "./newsai";
+import { copyText, errText, shareItems } from "./newskit";
+import { addNote, notesOf, removeNote } from "./storynotes";
 import "./storyreader.css";
+
+/** Translations of title + lead asked in this session, by link (or key) and language. */
+const translated = new Map<string, { title: string; lead: string; cost: number; cached: boolean }>();
+
+/** A row of any list (NEWS, TOP, FIRS, NSE) in the story shape the notes and the share menu read. */
+const story = (g: any): Story => ({ key: String(g.key ?? g.url ?? g.title), source: g.source ?? "", publisher: g.publisher ?? g.src ?? "", code: g.code ?? "", group: g.group ?? "press",
+  kind: g.kind ?? "", title: g.title ?? g.subject ?? "", url: g.url ?? g.link ?? null, summary: g.summary ?? null, published_at: g.published_at ?? g.time ?? null, latest: g.latest ?? null,
+  collected_at: g.collected_at ?? null, topics: g.topics ?? [], cats: g.cats ?? [], tickers: g.tickers ?? (g.ticker ? [g.ticker] : []), others: g.others ?? [], outlets: g.outlets ?? 1,
+  regions: g.regions ?? [], lang: g.lang ?? null });
 
 /** The reader open over each panel body (one at a time: opening another story replaces it). */
 const openIn = new WeakMap<HTMLElement, () => void>();
@@ -52,6 +67,47 @@ export function openStory(v: View, rows: any[], index: number, prefs: NewsPrefs)
   let side = true;                // the sidebar, kept while the reader is open
   let big = false;                // larger text (A˄ / A)
   let word = "";                  // "Buscar por palavra-chave": highlighted in the headline and the lead
+  let tab: "home" | "notes" = "home"; // the sidebar's tab
+  let showTr = false;             // the AI translation of title and lead, asked with a click
+  const trState = new Map<string, { pending?: boolean; error?: string; consent?: boolean }>();
+  const lang = () => (settings.lang === "en" ? "en" : "pt");
+  const trKey = (g: any) => `${lang()}|${g.url ?? g.key ?? g.title}`;
+  async function translate(g: any) {
+    const k = trKey(g);
+    if (translated.has(k) || trState.get(k)?.pending) return;
+    trState.set(k, { pending: true });
+    render(false);
+    try {
+      const r = await post<any>("/api/newspages/translate", { title: g.title, summary: g.summary ?? g.raw?.summary ?? "", lang: lang() }, {}, { signal: v.signal, timeoutMs: 90_000 });
+      translated.set(k, { title: r.title, lead: r.lead, cost: r.cost ?? 0, cached: !!r.cached });
+      trState.delete(k);
+    } catch (e) {
+      if ((e as Error)?.name === "AbortError") return;
+      const x = e as { message?: string; status?: number; body?: { code?: string } };
+      trState.set(k, { error: String(x?.message ?? e), consent: x?.body?.code === "consent_required" || x?.status === 403 });
+    }
+    if (!closed) render(false);
+  }
+  const toggleTr = () => { showTr = !showTr; if (showTr) void translate(rows[i]); render(false); };
+  /** The Annotations tab: the user's notes on this story (a viewer document keeps them in DOCV's store). */
+  function notesPane(g: any): (HTMLElement | null)[] {
+    const s = story(g), ns = notesOf(s);
+    const ta = el("textarea", { class: "nwr-nta", rows: "3", placeholder: t("Nova nota sobre esta matéria", "New note on this story") }) as HTMLTextAreaElement;
+    ta.addEventListener("keydown", (e) => { if (e.key !== "Escape") e.stopPropagation(); });
+    const add = () => {
+      const x = ta.value.trim();
+      if (!x) { ta.focus(); return; }
+      addNote(s, x.slice(0, 2000), word ? word : "");
+      render(false);
+    };
+    return [
+      el("div", { class: "nwr-sh" }, t("Anotações", "Annotations"), el("span", { class: "nwr-cnt" }, ` ${ns.length}`)),
+      ...ns.map((n) => el("div", { class: "nwr-si nwr-note" }, el("div", {}, n.text || n.quote), el("span", { class: "nwr-ailbl" }, dateTime(n.at)),
+        el("button", { type: "button", class: "nwr-x", title: t("Excluir a nota", "Delete the note"), onclick: () => { removeNote(s, n.id); render(false); } }, "×"))),
+      ns.length ? null : el("div", { class: "nwr-si nwr-none" }, t("Nenhuma nota nesta matéria.", "No note on this story.")),
+      el("div", { class: "nwr-si" }, ta, el("button", { type: "button", class: "nwr-sb", onclick: add }, t("Adicionar nota", "Add note"))),
+    ];
+  }
   let closed = false;
   const overflow = v.body.style.overflow;
   const list = v.body.querySelector("table[data-numbered]"); // the list under the reader: its row follows on close
@@ -113,13 +169,12 @@ export function openStory(v: View, rows: any[], index: number, prefs: NewsPrefs)
     const kwHad = kwFocus || document.activeElement === kw;
     const k0 = kw.selectionStart, k1 = kw.selectionEnd;
     const when = g.published_at ?? g.collected_at ?? g.latest;
-    const send = (): MenuItem[] => [
-      { label: t("Copiar link", "Copy link"), disabled: !g.url, run: () => navigator.clipboard?.writeText(g.url).then(() => toast(t("Link copiado", "Link copied"))) },
-      { label: t("Copiar manchete e link", "Copy headline and link"), run: () => navigator.clipboard?.writeText(`${g.title}${g.url ? `\n${g.url}` : ""}`).then(() => toast(t("Copiado", "Copied"))) },
-    ];
+    // copy, e-mail draft, note, SALT alert, related news (NSE / CN), the document (DOCV); IB messages are out of scope
+    const send = (): MenuItem[] => shareItems(v, story(g), () => render(false));
     const actions = (): MenuItem[] => [
       { label: isDoc(g) ? t("Abrir documento", "Open document") : t("Abrir no site (Enter)", "Open on site (Enter)"), disabled: !g.url && !isDoc(g), run: site },
       { label: t("Voltar à lista (Esc)", "Back to the list (Esc)"), run: () => close() },
+      { label: t("Traduzir título e lead (IA)", "Translate title and lead (AI)"), checked: showTr, sep: true, run: toggleTr },
       ...(vd?.tr ? [{ label: t("Manchete original", "Original headline"), checked: original, sep: true, run: () => { original = true; render(false); } },
                     { label: t("Manchete traduzida (IA)", "Translated headline (AI)"), checked: !original, run: () => { original = false; render(false); } }] as MenuItem[] : []),
     ];
@@ -130,14 +185,18 @@ export function openStory(v: View, rows: any[], index: number, prefs: NewsPrefs)
       act(t("◂ Voltar", "◂ Back"), t("Voltar à lista (Esc)", "Back to the list (Esc)"), () => close()),
       act(t("Anterior", "Previous"), t("Notícia anterior (↑)", "Previous story (↑)"), () => go(-1), { disabled: i === 0 }),
       act(t("Próxima", "Next"), t("Próxima notícia (↓)", "Next story (↓)"), () => go(1), { disabled: i >= rows.length - 1 }),
-      act(t("Enviar", "Send"), t("Copiar para enviar", "Copy to send"), (b) => openMenu(b, send(), { plain: true, cls: "fa-menu" }), { arrow: true }),
+      act(t("Enviar", "Send"), t("Copiar, e-mail, nota, alerta, relacionadas", "Copy, e-mail, note, alert, related"), (b) => openMenu(b, send(), { plain: true, cls: "fa-menu" }), { arrow: true }),
       act(t("Ações", "Actions"), t("Ações da notícia", "Story actions"), (b) => openMenu(b, actions(), { plain: true, cls: "fa-menu" }), { arrow: true }),
       el("span", { class: "fa-title" }, t(`${i + 1} de ${rows.length}`, `${i + 1} of ${rows.length}`)))));
     const lead = g.summary ?? g.raw?.summary;
     const keep = top ? 0 : doc.scrollTop;
     const others = rows.slice(i + 1, i + 6);
     const sideEl = side ? el("aside", { class: "nwr-side" },
-      el("div", { class: "nwr-stabs" }, el("span", { class: "on" }, t("Início", "Home")), el("span", {}, t("Anotações", "Annotations"))),
+      el("div", { class: "nwr-stabs", role: "tablist" },
+        el("button", { type: "button", role: "tab", class: tab === "home" ? "on" : "", "aria-selected": String(tab === "home"), onclick: () => { tab = "home"; render(false); } }, t("Início", "Home")),
+        el("button", { type: "button", role: "tab", class: tab === "notes" ? "on" : "", "aria-selected": String(tab === "notes"), onclick: () => { tab = "notes"; render(false); } },
+          t("Anotações", "Annotations"), notesOf(story(g)).length ? el("span", { class: "nwr-cnt" }, ` ${notesOf(story(g)).length}`) : null)),
+      ...(tab === "notes" ? notesPane(g) : [
       rv && (rv.score != null || rv.why) ? el("div", { class: "nwr-sh" }, t("Relevância IA", "AI relevance"), el("span", { class: "nwr-cnt" }, rv.score != null ? ` ${rv.score}/5` : "")) : null,
       rv && (rv.score != null || rv.why) ? el("div", { class: "nwr-si nwr-ai" }, relBars(rv), el("span", { class: "nwr-why" }, rv.why || ""),
         el("span", { class: "nwr-ailbl" }, `${t("IA", "AI")} · ${aiState.model}`)) : null,
@@ -150,7 +209,17 @@ export function openStory(v: View, rows: any[], index: number, prefs: NewsPrefs)
         : el("span", { class: "nwr-o" }, el("b", {}, o.publisher), " ", o.title))),
       others.length ? el("div", { class: "nwr-sh" }, t("Notícias atuais", "Current News")) : null,
       ...others.map((o: any, k: number) => el("div", { class: "nwr-si nwr-cur", role: "button", title: o.title, onclick: () => go(k + 1) },
-        ...headlineText(o.title, verdictOf(o.key), { translate: !original })))) : null;
+        ...headlineText(o.title, verdictOf(o.key), { translate: !original })))])) : null;
+    const tr = translated.get(trKey(g)), ts = trState.get(trKey(g));
+    const trBox = !showTr ? null : el("div", { class: "nwr-tr" }, el("span", { class: "nwr-k" }, t("Tradução (IA)", "Translation (AI)")),
+      tr ? [el("p", { class: "nwr-trh" }, tr.title), tr.lead ? el("p", {}, tr.lead) : null,
+        el("span", { class: "nwr-ailbl" }, `${aiState.model || "AI"}${tr.cached ? t(" · em cache", " · cached") : tr.cost ? ` · US$ ${tr.cost.toFixed(4)}` : ""}`)]
+        : ts?.pending ? el("p", { class: "nwr-ailbl" }, t("Traduzindo…", "Translating…"))
+          : ts?.error ? (!ts.consent && /chave|_key|api key/i.test(ts.error) ? needsKeyCard("anthropic", "Anthropic (IA)", { run: (c) => v.run(c), why: errText({ message: ts.error }), compact: true })
+            : el("p", { class: "down" }, errText({ message: ts.error }), " ",
+              ts.consent ? el("button", { type: "button", class: "nwr-sb", onclick: () => void import("./ai").then((m) => m.openConsent()) }, t("Ver e concordar", "Review and agree")) : null,
+              el("button", { type: "button", class: "nwr-sb", onclick: () => { trState.delete(trKey(g)); void translate(g); } }, t("Tentar de novo", "Retry"))))
+          : null);
     fill(doc,
       el("div", { class: "nwr-date" }, el("span", { title: fullTime(when) }, fullTime(when) || storyTime(when)), ` [${g.publisher}]`,
         REGIONS[g.region] ? el("span", { class: "nwr-reg" }, ` ${t(...REGIONS[g.region])}`) : null,
@@ -163,7 +232,8 @@ export function openStory(v: View, rows: any[], index: number, prefs: NewsPrefs)
       el("div", { class: "nwr-strip" },
         el("button", { type: "button", class: "nwr-sb", onclick: () => { side = !side; render(false); } }, t("Barra lateral", "Sidebar"), side ? " «" : " »"),
         el("button", { type: "button", class: "nwr-sb", disabled: !g.url && !isDoc(g), onclick: site }, isDoc(g) ? t("⎘ Abrir documento", "⎘ Open document") : t("⎘ Abrir no site", "⎘ Open on site")),
-        el("button", { type: "button", class: "nwr-sb", onclick: () => navigator.clipboard?.writeText(`${g.title}${g.url ? `\n${g.url}` : ""}`).then(() => toast(t("Copiado", "Copied"))) }, t("⤓ Copiar", "⤓ Copy"))),
+        el("button", { type: "button", class: "nwr-sb", onclick: () => void copyText(`${g.title}${g.url ? `\n${g.url}` : ""}`, t("Copiado", "Copied")) }, t("⤓ Copiar", "⤓ Copy")),
+        el("button", { type: "button", class: `nwr-sb${showTr ? " on" : ""}`, "aria-pressed": String(showTr), title: t("Traduz título e lead com a sua chave de IA (um clique, guardado em cache)", "Translates the title and lead with your AI key (one click, cached)"), onclick: toggleTr }, t("文A Traduzir", "文A Translate"))),
       el("div", { class: `nwr-cols${side ? "" : " noside"}${big ? " big" : ""}` },
         sideEl,
         el("article", { class: "nwr-story" },
@@ -171,6 +241,7 @@ export function openStory(v: View, rows: any[], index: number, prefs: NewsPrefs)
             : el("p", { class: "nwr-lead none" }, t("O feed não traz lead para esta manchete: a matéria está no site do veículo.",
                                                     "The feed carries no lead for this headline: the story is on the outlet's site.")),
           vd?.tr && !original ? el("p", { class: "nwr-orig" }, el("span", { class: "nwr-k" }, "Original: "), g.title) : null,
+          trBox,
           el("p", { class: "nwr-foot" }, t("Só título, lead e link (termos do RSS) — a matéria completa abre no site do veículo.",
                                            "Title, lead and link only (RSS terms) — the full story opens on the outlet's site.")))));
     doc.scrollTop = keep;

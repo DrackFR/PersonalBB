@@ -43,7 +43,8 @@ _cache: "OrderedDict[str, tuple[float, dict]]" = OrderedDict()
 _lock = threading.Lock()
 _flights = SingleFlight()
 
-_B3 = re.compile(r"^[A-Z]{4}\d{1,2}[A-Z]?$")
+_B3 = re.compile(r"^[A-Z][A-Z0-9]{3}\d{1,2}[A-Z]?$")  # PETR4, and the roots with a digit: B3SA3, M1TA34
+_US_BARE = re.compile(r"^[A-Z]{1,5}$")  # B3 codes always end in a digit: letters alone are a US ticker ("NVDA")
 _RAW = re.compile(r"^[A-Z0-9.]{1,12}-[A-Z]{2}$")
 _MONTHS = {m: i for i, m in enumerate("JAN FEB MAR APR MAY JUN JUL AUG SEP OCT NOV DEC".split(), 1)}
 
@@ -56,12 +57,14 @@ _RAW_MONEY = {"revenue/emps"}  # currency per employee, sent in units
 # ------------------------------------------------------------------ identifiers, credentials
 
 def fs_id(ticker: str) -> str:
-    """PersonalBB security id -> FactSet ticker-region: PETR4 -> PETR4-BR, AAPL.US -> AAPL-US, VOD-GB as is."""
+    """PersonalBB security id -> FactSet ticker-region: PETR4 -> PETR4-BR, AAPL.US and AAPL -> AAPL-US, VOD-GB as is."""
     t = (ticker or "").strip().upper()
     if t.endswith(".US") and len(t) > 3:
         return f"{t[:-3]}-US"
     if _B3.match(t):
         return f"{t}-BR"
+    if _US_BARE.match(t):
+        return f"{t}-US"
     if _RAW.match(t):
         return t
     raise LookupError(f"FactSet: {ticker} não é uma ação B3 nem dos EUA (use PETR4 ou AAPL.US) / FactSet: {ticker} is neither a B3 nor a US stock (use PETR4 or AAPL.US)")

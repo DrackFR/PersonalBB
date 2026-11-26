@@ -29,8 +29,24 @@ export function seriesColors(): string[] {
   return Array.from({ length: 8 }, (_, i) => cs.getPropertyValue(`--series-${i + 1}`).trim()).filter(Boolean);
 }
 
-/** `color` at `alpha` (0–1) as a CSS colour, for canvas fills: works with any token value. */
-export const withAlpha = (color: string, alpha: number): string => `color-mix(in srgb, ${color} ${Math.round(alpha * 100)}%, transparent)`;
+/** `color` at `alpha` (0–1) as a CSS colour, for canvas fills and lightweight-charts series. A literal colour (#rgb,
+ *  #rrggbb, rgb(), rgba() — what tokens() returns) becomes plain rgba(), which lightweight-charts can parse (it throws on
+ *  color-mix()); anything else (var(), a name) falls back to color-mix(), fine for canvas and CSS. */
+export function withAlpha(color: string, alpha: number): string {
+  const x = color.trim().toLowerCase();
+  const a = Math.min(1, Math.max(0, alpha));
+  const h = /^#([0-9a-f]{3}|[0-9a-f]{6})$/.exec(x);
+  if (h) {
+    const n = parseInt(h[1].length === 3 ? [...h[1]].map((d) => d + d).join("") : h[1], 16);
+    return `rgba(${n >> 16}, ${(n >> 8) & 255}, ${n & 255}, ${Math.round(a * 1000) / 1000})`;
+  }
+  const m = /^rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)(?:\s*[,/]\s*([\d.]+)(%?))?\s*\)$/.exec(x);
+  if (m) {
+    const base = m[4] === undefined ? 1 : Number(m[4]) / (m[5] ? 100 : 1);
+    return `rgba(${m[1]}, ${m[2]}, ${m[3]}, ${Math.round(Math.min(1, base) * a * 1000) / 1000})`;
+  }
+  return `color-mix(in srgb, ${color} ${Math.round(a * 100)}%, transparent)`;
+}
 
 /** The options every lightweight-charts chart starts from (background, text, grid, borders) in the current theme. */
 export function chartTheme() {

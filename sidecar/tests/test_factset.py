@@ -43,7 +43,10 @@ class Ids(unittest.TestCase):
     def test_mapping(self):
         self.assertEqual(factset.fs_id("petr4"), "PETR4-BR")
         self.assertEqual(factset.fs_id("TAEE11"), "TAEE11-BR")
+        self.assertEqual(factset.fs_id("B3SA3"), "B3SA3-BR")  # a digit inside the root
+        self.assertEqual(factset.fs_id("M1TA34"), "M1TA34-BR")
         self.assertEqual(factset.fs_id("AAPL.US"), "AAPL-US")
+        self.assertEqual(factset.fs_id("nvda"), "NVDA-US")  # a bare US ticker, as W rows may carry it
         self.assertEqual(factset.fs_id("VOD-GB"), "VOD-GB")
         for bad in ("BTCUSD.CRYPTO", "SAP.DE.YF", ""):
             with self.assertRaises(LookupError):

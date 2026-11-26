@@ -10,6 +10,8 @@
 .sp.sc-hint { cursor: default; }
 .sc-link { padding: 0; border: 0; background: none; color: var(--accent); font: inherit; cursor: pointer; }
 .sc-link:hover { text-decoration: underline; }
+.sb-tv { margin-right: 12px; color: var(--text-muted); text-decoration: none; }
+.sb-tv:hover { color: var(--text-primary); text-decoration: underline; }
 .sc-h { padding: 10px 0 4px; color: var(--text-muted); font: var(--fs-xs)/1 var(--sans); letter-spacing: var(--ls-caps); text-transform: uppercase; }
 .sc-h:first-child { padding-top: 0; }
 .sc-link kbd { padding: 0 5px; border: 1px solid var(--border-strong); border-radius: var(--r-xs); background: var(--bg-panel); color: var(--text-secondary); font: 600 var(--fs-xs)/15px var(--stack-cmd); }

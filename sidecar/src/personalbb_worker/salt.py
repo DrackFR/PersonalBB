@@ -14,9 +14,12 @@ Rule kinds (one ticker each, except news):
   tech           — technical conditions (techscreen.py: crosses, new highs/lows, RSI exits, abnormal volume, gaps; the
                    condition text, canonical, is kept in `words`); fires when they hold on today's bar and the event
                    happened on it (a state such as ABOVE fires on every session it holds). TSCR creates these rules.
-  news           — a new item of the Brazil news feed (newsfeed.py, off-topic items excluded) whose title or
-                   lead contains one of the keywords (accent/case-insensitive, whole words) and/or is tagged
+  news           — a new item of the Brazil news feed (newsfeed.py, off-topic items excluded) or of the international
+                   and research feeds (bi_item: newspages.py / bi_feed.py; an item older than 3 days never fires) whose
+                   title or lead contains one of the keywords (accent/case-insensitive, whole words) and/or is tagged
                    with the ticker. Only items collected after the rule was created count.
+  docs           — a new SEC (EDGAR full text) or CVM document that matches the words and/or the filer (docsearch.salt_hits,
+                   one round per rule every 15 min; the first round only records what is already there).
 
 Prices come from app.h_prices (the same bars as the W monitor rows; for B3 the 15-minute brapi quote is refreshed
 first), so latency is the provider's: brapi quotes are cached 15 min, US quotes come from Finnhub/Tiingo, COTAHIST
@@ -42,8 +45,9 @@ BRT = timezone(timedelta(hours=-3))  # Brazil has no DST since 2019
 POLL_SECONDS = 60
 MAX_RULES = 200
 RETENTION_DAYS = 120
-KINDS = ("above", "below", "move", "high52", "low52", "volume", "news", "tech")
-PRICE_KINDS = set(KINDS) - {"news"}
+NEWS_MAX_AGE_DAYS = 3
+KINDS = ("above", "below", "move", "high52", "low52", "volume", "news", "tech", "docs")
+PRICE_KINDS = set(KINDS) - {"news", "docs"}
 DIRS = {"move": ("any", "up", "down"), "high52": ("within", "beyond"), "low52": ("within", "beyond")}
 RANGES = {"above": (0.0, 1e9, False), "below": (0.0, 1e9, False), "move": (0.0, 100.0, False),
           "high52": (0.0, 95.0, True), "low52": (0.0, 1000.0, True), "volume": (1.0, 100.0, False)}
@@ -51,7 +55,7 @@ TICKER_RX = re.compile(r"^[A-Z0-9][A-Z0-9.\-^]{0,24}$")
 FIELDS = ("kind", "ticker", "value", "dir", "words", "note", "enabled")
 NOTE = ("Preços: os mesmos do W (brapi com cache de 15 min, EUA via Finnhub/Tiingo, COTAHIST no fim do dia) — não é tempo real; "
         "consultados só no horário de pregão (B3 09h30–18h30, EUA ~10h–18h30 de Brasília, cripto sempre). "
-        "Notícias: feed Brasil (NEWS). Cada regra dispara no máximo 1× por dia (horário de Brasília), salvo se rearmada.")
+        "Notícias: feed Brasil (NEWS) e feeds internacionais e de pesquisa (TOP, BI); documentos: SEC EDGAR e CVM, a cada 15 min. Cada regra dispara no máximo 1× por dia (horário de Brasília), salvo se rearmada.")
 
 _lock = threading.Lock()
 _ready: set[int] = set()
@@ -120,7 +124,7 @@ def clean_rule(r, old: dict | None = None) -> dict:
         if d not in DIRS[kind]:
             raise ValueError(f"dir deve ser {'/'.join(DIRS[kind])} / dir must be {'/'.join(DIRS[kind])}")
     words = None
-    if kind == "news":
+    if kind in ("news", "docs"):
         raw = str(m.get("words") or "")
         if len(raw) > 300:
             raise ValueError("palavras-chave longas demais (máx. 300) / keywords too long (max 300)")
@@ -139,10 +143,17 @@ def clean_rule(r, old: dict | None = None) -> dict:
             "enabled": 1 if enabled is None or bool(enabled) else 0}
 
 
+def _seen_out(kind: str, seen):
+    """What the screen shows of the last check (a docs rule keeps the ids it saw: only their number is sent)."""
+    if kind == "docs" and isinstance(seen, dict):
+        return {"new_items": seen.get("new") or 0, "matches": len(seen.get("ids") or [])}
+    return seen
+
+
 def _rule_out(r: dict) -> dict:
     return {**{k: r[k] for k in ("id", "kind", "ticker", "value", "dir", "words", "note", "fired_day", "last_value",
                                  "last_checked_at", "last_error", "created_at", "updated_at")},
-            "enabled": bool(r["enabled"]), "rearm": bool(r["rearm"]), "last_seen": json.loads(r["last_seen"] or "null")}
+            "enabled": bool(r["enabled"]), "rearm": bool(r["rearm"]), "last_seen": _seen_out(r["kind"], json.loads(r["last_seen"] or "null"))}
 
 
 def _get(rid) -> dict:
@@ -308,8 +319,16 @@ def evaluate(rule: dict, s: dict, today: str) -> tuple[bool, float | None, str, 
 def _news_since(since: str) -> list[dict]:
     from . import newsfeed
     newsfeed._db()
-    return store.rows("SELECT key, source, title, summary, url, tickers, collected_at, published_at FROM news_item "
+    rows = store.rows("SELECT key, source, title, summary, url, tickers, collected_at, published_at FROM news_item "
                       "WHERE off_topic IS NULL AND collected_at > ? ORDER BY collected_at, key", (since,))
+    if store.one("SELECT 1 AS x FROM sqlite_master WHERE type='table' AND name='bi_item'"):
+        # a feed polled for the first time brings old items at once: only what was published in the last 3 days counts
+        fresh = (datetime.now(timezone.utc) - timedelta(days=NEWS_MAX_AGE_DAYS)).isoformat()
+        rows += store.rows("SELECT key, feed AS source, title, summary, url, tickers, collected_at, published_at FROM bi_item "
+                           "WHERE future=0 AND kind <> 'sport' AND feed NOT IN ('ibge', 'bcb_notas') AND collected_at > ? AND published_at >= ? "
+                           "ORDER BY collected_at, key", (since, fresh))
+        rows.sort(key=lambda r: (r["collected_at"], r["key"]))
+    return rows
 
 
 def news_match(rule: dict, item: dict) -> bool:
@@ -348,6 +367,11 @@ def check(now: datetime | None = None, prices_fn=None, wait: float = 0, force: b
         stamp = now_iso()
         rules = store.rows("SELECT * FROM salt_rule WHERE enabled=1 ORDER BY id")
         news_rules = [r for r in rules if r["kind"] == "news"]
+        docs_rules = [r for r in rules if r["kind"] == "docs"]
+        doc_hits: dict[int, dict] = {}
+        if docs_rules:  # network: before the transaction
+            from . import docsearch
+            doc_hits = docsearch.salt_hits(docs_rules, now, force)
         price_rules = [r for r in rules if r["kind"] in PRICE_KINDS
                        and (force or not r["last_checked_at"] or market_open(r["ticker"], now))]
         tickers = sorted({r["ticker"] for r in price_rules})
@@ -384,7 +408,7 @@ def check(now: datetime | None = None, prices_fn=None, wait: float = 0, force: b
                     fired += 1
             if news_rules:
                 items = _news_since(min(r["cursor"] or r["created_at"] for r in news_rules))
-                from .newsfeed import SOURCE_BY_ID
+                from .newspages import publisher_of
                 for r in news_rules:
                     cur = r["cursor"] or r["created_at"]
                     fresh = [it for it in items if it["collected_at"] > cur]
@@ -394,14 +418,28 @@ def check(now: datetime | None = None, prices_fn=None, wait: float = 0, force: b
                                  (newest, stamp, json.dumps({"new_items": len(fresh), "matches": len(hits)}), r["id"]))
                     if hits and _due(r, today):
                         first = hits[-1]  # the newest match leads; the count says how many matched
-                        pub = (SOURCE_BY_ID.get(first["source"]) or (None, first["source"]))[1]
+                        pub = publisher_of(first["source"])[0]
                         msg = f"{pub}: {first['title']}" + (f" (+{len(hits) - 1})" if len(hits) > 1 else "")
                         _fire(conn, r, today, msg, len(hits), {"matches": len(hits), "titles": [h["title"] for h in hits[-5:]],
                                                                "key": first["key"], "published_at": first["published_at"]}, first["url"])
                         fired += 1
+            for r in docs_rules:
+                h = doc_hits.get(r["id"])
+                if h is None:  # checked less than 15 min ago
+                    continue
+                due = _due(r, today)
+                # an alert already fired today keeps the unseen documents for the next day
+                seen = r["last_seen"] if h["seen"] is None or (h["items"] and not due) else json.dumps({"ids": h["seen"], "new": len(h["items"])})
+                conn.execute("UPDATE salt_rule SET last_checked_at=?, last_error=?, last_seen=? WHERE id=?", (stamp, h.get("error"), seen, r["id"]))
+                if h["items"] and due:
+                    first = h["items"][0]
+                    msg = f"{first['source']}: {first['title']}" + (f" (+{len(h['items']) - 1})" if len(h["items"]) > 1 else "")
+                    _fire(conn, r, today, msg, len(h["items"]), {"matches": len(h["items"]), "titles": [i["title"] for i in h["items"][:5]]}, first["url"])
+                    fired += 1
             conn.execute("DELETE FROM salt_trigger WHERE day < ?",
                          ((date.fromisoformat(today) - timedelta(days=RETENTION_DAYS)).isoformat(),))
-        out = {"checked": len(price_rules) + len(news_rules), "skipped_closed": len(rules) - len(price_rules) - len(news_rules),
+        out = {"checked": len(price_rules) + len(news_rules) + len(doc_hits),
+               "skipped_closed": len(rules) - len(price_rules) - len(news_rules) - len(docs_rules),
                "tickers": len(tickers), "fired": fired, "errors": sum(1 for s in snaps.values() if "error" in s), "at": stamp, "day": today}
         _state.update(last_run=stamp, last_error=None, last_result=out)
         return out

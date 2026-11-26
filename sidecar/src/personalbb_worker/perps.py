@@ -219,6 +219,8 @@ BOARD_GROUPS = [
 ]
 SPARK_SPAN = 50 * 3600        # 1 h candles fetched per contract: the 48 h sparkline and the 2-day change
 SPARK_HOURS = 48
+SPARK_GAP = 6 * 3600          # a bar this much older than 48 h is not "the price 48 h ago"
+SPARK_STALE_MAX = 3 * 3600    # cached candles this old are not drawn (a two-point line, a wrong 2-day change): refetched first
 PM_KLINES_TTL = 600           # Polymarket 1 h candles for the board
 REF_TTL = 90                  # seconds a Yahoo reference quote is reused
 REF_RETRY = 3600              # a reference Yahoo failed on is retried after an hour
@@ -312,33 +314,48 @@ def board_name(symbol: str) -> list[str]:
 
 def spark_stats(bars: list | None, mark: float | None, now_ms: int) -> tuple[list[float] | None, float | None]:
     """(sparkline, price 48 h ago) from ascending [[open ms, close]] bars. The price 48 h ago is the close of the last
-    1 h bar that ended at or before then; the sparkline starts there, runs through the later hourly closes and ends
-    at the mark — so its own move (what colours its tail) is the 2D change."""
+    1 h bar that ended at or before then (None when that bar is more than SPARK_GAP older); the sparkline starts there,
+    runs through the later hourly closes and ends at the mark — so its own move is the 2D change. With fewer than two
+    closes inside the window there is nothing to draw: the old price and the mark alone would be a straight line."""
     if not bars:
         return None, None
     target = now_ms - SPARK_HOURS * 3600_000
-    before = [c for t, c in bars if t + 3600_000 <= target]
-    closes = before[-1:] + [c for t, c in bars if t + 3600_000 > target]
-    if mark is not None:
-        closes = closes + [mark]
-    return (closes if len(closes) >= 2 else None), (before[-1] if before else None)
+    before = [(t + 3600_000, c) for t, c in bars if t + 3600_000 <= target]
+    px2d = before[-1][1] if before and target - before[-1][0] <= SPARK_GAP * 1000 else None
+    inside = [c for t, c in bars if t + 3600_000 > target]
+    if len(inside) < 2:
+        return None, px2d
+    return ([px2d] if px2d is not None else []) + inside + ([mark] if mark is not None else []), px2d
 
 
-def _pm_bars(inst_id: int, fetch: bool) -> list | None:
+def _pm_bars(inst_id: int, fetch: bool) -> dict | None:
+    """{"bars", "stale", "age" (seconds)} of a Polymarket contract, like hl.candles."""
     key = f"pmp:board:k1h:{inst_id}"
     raw = store.kv_get(key)
     hit = json.loads(raw) if raw else None
     if hit and time.time() - hit["epoch"] < PM_KLINES_TTL:
-        return hit["data"]
+        return {"bars": hit["data"], "stale": False, "age": time.time() - hit["epoch"]}
     if fetch:
         try:
             rows = pm.klines(inst_id, "1h", int((time.time() - SPARK_SPAN) * 1000))
             data = [[t, c] for t, _o, _h, _l, c, _v in rows]
             store.kv_set(key, json.dumps({"epoch": time.time(), "data": data}))
-            return data
+            return {"bars": data, "stale": False, "age": 0}
         except (SourceError, ValueError):
             pass
-    return hit["data"] if hit else None
+    return {"bars": hit["data"], "stale": True, "age": time.time() - hit["epoch"]} if hit else None
+
+
+def _age(iso: str | None) -> float:
+    """Seconds since an ingested_at stamp (a very old one when it cannot be read)."""
+    try:
+        at = datetime.fromisoformat(iso or "")
+    except ValueError:
+        return 1e9
+    return time.time() - (at if at.tzinfo else at.replace(tzinfo=timezone.utc)).timestamp()
+
+
+_tried: dict = {}             # contract -> epoch of the last candle request that failed: the others go first
 
 
 def _ref_state(ticker: str) -> tuple[dict | None, bool, bool]:
@@ -458,32 +475,51 @@ def board(venue: str | None = None, group: str | None = None) -> dict:
     now_ms = int(time.time() * 1000)
 
     def bars_of(r, fetch):
+        """(bars | None, stale): cached candles too old to draw count as missing."""
         if r.get("_hl"):
-            c = hl.candles(r["_hl"], "1h", fetch=fetch, span=SPARK_SPAN)
-            return c["bars"] if c else None
-        return _pm_bars(r["_pm"], fetch) if r.get("_pm") is not None else None
+            hit = hl.candles(r["_hl"], "1h", fetch=fetch, span=SPARK_SPAN)
+            age = _age(hit["ingested_at"]) if hit and hit["stale"] else 0
+        else:
+            hit = _pm_bars(r["_pm"], fetch) if r.get("_pm") is not None else None
+            age = hit["age"] if hit and hit["stale"] else 0
+        if not hit or age > SPARK_STALE_MAX:
+            return None, bool(hit)
+        return hit["bars"], hit["stale"]
+
+    def contract(r):
+        return r.get("_hl") or f"pm:{r.get('_pm')}"
 
     def set_ref(r, q):
         r["ref"] = {"ticker": r["_ref"], "price": q["price"] if q else None, "time": q["time"] if q else None, "source": "Yahoo"}
 
-    todo = []
+    todo, again = [], []  # what has nothing to show, then the candles that only need refreshing
     for r in shown:
-        b = bars_of(r, False)
+        b, stale = bars_of(r, False)
         r["spark"], r["px2d"] = spark_stats(b, r.get("mark"), now_ms)
-        if b is None and (r.get("_hl") or r.get("_pm") is not None):
-            todo.append(("bars", r))
+        if r.get("_hl") or r.get("_pm") is not None:
+            if b is None:
+                todo.append(("bars", r))
+            elif stale:
+                again.append(("bars", r))
         if r.get("_ref"):
             q, fresh, failed = _ref_state(r["_ref"])
             set_ref(r, q)
             if not fresh and not failed:
                 todo.append(("ref", r))
-    batch = todo[:BOARD_FETCH_MAX]
+    # A contract whose candles were just refused (budget spent) waits behind the others, so it never holds up a whole call.
+    todo.sort(key=lambda j: _tried.get(contract(j[1]), 0) if j[0] == "bars" else 0)
+    again.sort(key=lambda j: _tried.get(contract(j[1]), 0))
+    batch = (todo + again)[:BOARD_FETCH_MAX]
 
     def run(job):
         kind, r = job
         if kind == "bars":
-            b = bars_of(r, True)
+            b, stale = bars_of(r, True)
             r["_missing"] = b is None  # budget spent or request failed: retried on the next poll
+            if b is None or stale:
+                _tried[contract(r)] = time.time()
+            else:
+                _tried.pop(contract(r), None)
             r["spark"], r["px2d"] = spark_stats(b, r.get("mark"), now_ms)
         else:
             set_ref(r, _ref_fetch(r["_ref"]))
@@ -491,7 +527,7 @@ def board(venue: str | None = None, group: str | None = None) -> dict:
         with ThreadPoolExecutor(max_workers=BOARD_WORKERS) as pool:
             list(pool.map(run, batch))
     # still missing: never fetched (beyond this call's share) or refused for budget; quotes that failed wait REF_RETRY
-    pending = len(todo) - len(batch) + sum(1 for k, r in batch if k == "bars" and r.get("_missing"))
+    pending = max(0, len(todo) - len(batch)) + sum(1 for k, r in batch if k == "bars" and r.get("_missing"))
 
     groups = []
     for g, pt, en in BOARD_GROUPS:

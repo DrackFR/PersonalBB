@@ -350,6 +350,12 @@ def docs(r: Route) -> dict:
                        "link": n["link"], "alert": False, "src": "Finnhub"} for n in finnhub.company_news(r.symbol)]
         except SourceError:
             pass
+    else:  # keyless: Yahoo Finance's public per-symbol headlines
+        try:
+            from . import newspages
+            items += newspages.company_items(f"{r.symbol}.US")
+        except SourceError:
+            pass
     items.sort(key=lambda x: (x.get("time") or x["delivered"]), reverse=True)
     return {"security": sec, "items": items, "meta": res["meta"]}
 

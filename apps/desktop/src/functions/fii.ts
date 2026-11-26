@@ -6,6 +6,7 @@ import type { View } from "../types";
 import { el, emptyState, fill, loading, showError, sourceBadge, table, tableExport, type Col } from "../ui";
 import { kpiTile, ownCard, ownCards, ownHead, segOf } from "./ownkit";
 import "./ownership.css";
+import { fundStart, looksLikeFund } from "./fundpick";
 
 type Kind = "price" | "multiple" | "pct" | "money" | "count";
 interface Metric { key: string; pt: string; en: string; kind: Kind; value: number | null; basis: "provided" | "computed" | null; note: string | null }
@@ -115,6 +116,7 @@ register({
   async render(v) {
     const tab = FII_TABS.find(([k]) => v.ctx.tails.includes(k)) ?? FII_TABS[0];
     const [key, , , path, draw] = tab;
+    if (!looksLikeFund(v.ctx.security)) return fundStart(v, { fn: "FII", what: ["um fundo imobiliário", "a real-estate fund"], list: "FIIS", listLabel: ["Lista de FIIs", "FII list"], examples: ["HGLG11", "KNRI11", "MXRF11"] });
     const load = async (refresh = false) => {
       loading(v, "brapi Pro");
       try {

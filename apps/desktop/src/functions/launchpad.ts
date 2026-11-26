@@ -3,26 +3,31 @@
 // W styles (volume bars, tick arrow, flags, grouped view) live in monitor.css.
 import { api, post, qs } from "../api";
 import type { PriceBarV1, PricesV1 } from "../contracts.gen";
-import { register, withMarket } from "../command";
-import { big, curSym, date, dateTime, num, pct, sectorName, signClass, t } from "../format";
+import { macroId, register, secLabel, withMarket } from "../command";
+import { big, curSym, date, dateTime, num, pct, reco, sectorName, signClass, t } from "../format";
 import { load, save, settings } from "../state";
 import type { View } from "../types";
-import { closeMenu, enterMenu, menuOpen, moveMenu, openMenu, type MenuItem } from "../menus";
+import { openMenu, type MenuItem } from "../menus";
 import { needsKeyCard } from "../needskey";
+import { head, menuAct, redBar } from "../screen";
+import { secBox } from "../shell/secbox";
 import { securityHeader } from "../shell/sechead";
 import { quoteFromBars } from "../shell/sechead-logic";
-import { el, emptyState, fill, loading, showError, sparkline, table, tableExport, toast, type Col } from "../ui";
+import { el, emptyState, fill, loading, movableColumns, showError, sparkline, table, tableExport, toast, type Col } from "../ui";
 import { newsBrief } from "./ai";
 import { canView, openDoc } from "./docview";
 import { openStory } from "./storyreader";
 import { aiState, aiWanted, arrange, headlineText, newsPrefs, rankItems, rated, ratedNow, relBars, relClass, saveNewsPrefs, shownTr, storyWeight, verdictOf, type NewsPrefs } from "./newsai";
-import { FS_FIELDS, fsConfigured, fsForwardMemo, fsNotice, fsValues, isFsField } from "./factsetkit";
-import { formulaSection, fxCol, fxKey, isFxKey, loadFormulas, watchFxHeads } from "./wformula";
+import { FS_FIELDS, fsBlank, fsConfigured, fsForwardMemo, fsFx, fsHeld, fsNotice, fsReason, fsValues, isFsField, type FxRate } from "./factsetkit";
+import { formulaSection, fxCol, fxKey, isFxKey, loadFormulas } from "./wformula";
+import { noteSheet, numbered, saveFile } from "./wmeta";
+import { freeName, noteVersion, plainText, shareText, versionDiff, type SharedSheet, type SheetMeta, type Version } from "./wlist-core";
+import { allDay, barScale, barShare, colWidth, COLUMN_SETS, dropZero, FILL_W, HEAD_W, LEAD, MAX_AUTO_W, MIN_W, nextWSort, placeKey, quoteTime, sortedBy, Undo, yahooOf, type WSort } from "./wgrid";
 import "./factset.css";
 import "./monitor.css";
 import "./news.css";
 
-const DEFAULT_WATCH = ["PETR4", "VALE3", "ITUB4", "MGLU3", "DEMO3"];
+export const DEFAULT_WATCH = ["PETR4", "VALE3", "ITUB4", "BBDC4", "WEGE3"];
 
 /** "AAPL US BTC CRYPTO PETR4" -> ["AAPL.US", "BTC-USD.CRYPTO", "PETR4"] (market tokens fold into the id). */
 function parseTickers(tokens: string[]): string[] {
@@ -47,7 +52,10 @@ const GROUP_KEY = "pbb.watch.group";
 const COLLAPSE_KEY = "pbb.watch.collapsed";
 const NOFLAG_KEY = "pbb.watch.noflag"; // lists whose Flag (d / xd) column is hidden (Columns picker)
 const CGROUP_KEY = "pbb.watch.cgroups"; // the user's own groups per list: names in order + ticker -> group
-const PER_LIST_KEYS = ["pbb.watch.cols", GROUP_KEY, COLLAPSE_KEY, NOFLAG_KEY, CGROUP_KEY];
+const WIDTH_KEY = "pbb.watch.w"; // column widths the user dragged, per list
+const SORT_KEY = "pbb.watch.sort"; // the header sorted by, per list
+const VERSIONS_KEY = "pbb.watch.versions"; // a list's earlier states, the last 20 (File → View Older Versions)
+const PER_LIST_KEYS = ["pbb.watch.cols", GROUP_KEY, COLLAPSE_KEY, NOFLAG_KEY, CGROUP_KEY, WIDTH_KEY, SORT_KEY, VERSIONS_KEY, "pbb.wlib.meta"];
 interface CustomGroups { groups: { id: string; name: string }[]; of: Record<string, string> }
 const cgroupsOf = (list: string): CustomGroups => {
   const g = load<Record<string, CustomGroups>>(CGROUP_KEY, {})[list];
@@ -89,23 +97,39 @@ const EVERY = [5, 15, 30, 60];
 const GROUP_NS = [5, 10, 20];
 /** Root row of the grouped view (the reference monitor hangs its groups under the index). */
 const BENCH = "IBOV.IDX";
-/** /api/monitor answers for the first 60 tickers (plus the benchmark as a 61st, for the grouped view). */
+/** /api/monitor answers for 60 tickers a call (plus the benchmark as a 61st, for the grouped view): a longer list is asked
+ *  in pieces. */
 const MAX_ROWS = 60;
 /** Fired on this window after a list rename, so other W panels showing that list follow it. */
 const LISTS_EVENT = "pbb:lists";
 // Custom columns (W): chosen per list from /api/monitor/fields (price columns + fundamentals/consensus from COMP).
-const DEFAULT_COLS = ["spark", "last", "chg", "r1d", "r1m", "rytd", "volume", "date", "name"];
+const DEFAULT_COLS = ["d2", "spark", "last", "r1d", "zscore", "r1d_bar", "r1m", "chg", "rytd"];
+/** Columns drawn from what /api/monitor always sends (the others are asked for by name). */
+const BUILTIN_COLS = new Set([...DEFAULT_COLS, "volume", "name", "date", "open", "high", "low", "prev", "time", "high52", "low52", "rvol", "avg_volume20", "chg_tx", "pchg", "ern_next", "sanc"]);
+type WCol = Col<any> & { kind?: string; /** why a row has no value here */ why?: (r: any) => string | undefined };
 const MAX_COLS = 14;
+const WLIB_FAV_KEY = "pbb.wlib.favs";
 interface FieldDef { key: string; name: string; name_en: string; kind: string; group: string }
+/** Columns worked out here, not by the worker: in the pickers, never in a formula. */
+const LOCAL_FIELDS: FieldDef[] = [
+  { key: "d2", name: "Gráfico de 2 dias", name_en: "2-Day Graph", kind: "local", group: "Preço" },
+  { key: "zscore", name: "Z-score da variação do dia", name_en: "1D Move Z-Score", kind: "local", group: "Preço" },
+  { key: "r1d_bar", name: "%1D em barra", name_en: "1D Percent Bar", kind: "local", group: "Preço" },
+  { key: "pchg", name: "%Var com barra", name_en: "%Chg with Bar", kind: "local", group: "Preço" },
+  { key: "chg_tx", name: "Variação líquida", name_en: "Net Chg", kind: "local", group: "Preço" },
+  { key: "ern_next", name: "Resultado (próxima data)", name_en: "Earnings (next date)", kind: "local", group: "Indicadores" },
+  { key: "sanc", name: "Sanções (OFAC)", name_en: "Sanctions (OFAC)", kind: "local", group: "Indicadores" },
+];
 let fieldCatalogue: Promise<FieldDef[]> | null = null;
 // FactSet consensus columns (fs_*) join the catalogue when a FactSet key is saved; their values are merged in the browser
 // (factsetkit) and kept out of the export, like every FactSet figure.
 const FS_GROUP = "FactSet (consenso)ᶠ";
-const fieldsList = () => (fieldCatalogue ??= Promise.all([
-  api("/api/monitor/fields").then((d: any) => d.fields as FieldDef[]),
-  fsConfigured(),
-]).then(([fields, fs]) => [...fields, ...(fs ? FS_FIELDS.map(([key, name, name_en, kind]) => ({ key, name, name_en, kind, group: FS_GROUP })) : [])])
-  .catch(() => { fieldCatalogue = null; return []; }));
+const fieldsList = async (): Promise<FieldDef[]> => {
+  fieldCatalogue ??= api("/api/monitor/fields").then((d: any) => d.fields as FieldDef[]).catch(() => { fieldCatalogue = null; return []; });
+  const [fields, fs] = await Promise.all([fieldCatalogue, fsConfigured()]);
+  return [...fields, ...LOCAL_FIELDS, ...(fs ? FS_DEFS : [])];
+};
+const FS_DEFS: FieldDef[] = FS_FIELDS.map(([key, name, name_en, kind]) => ({ key, name, name_en, kind, group: FS_GROUP }));
 const colsFor = (list: string): string[] => load<Record<string, string[]>>("pbb.watch.cols", {})[list] ?? DEFAULT_COLS;
 const saveCols = (list: string, keys: string[] | null) => {
   const all = load<Record<string, string[]>>("pbb.watch.cols", {});
@@ -194,6 +218,8 @@ function renameList(id: string, n: string): boolean {
     moveKey("pbb.lists", id, n);
     for (const k of PER_LIST_KEYS) moveKey(k, id, n); // custom columns, grouping and collapsed groups follow the list
     renamed[old] = n;
+    const favs = load<string[]>(WLIB_FAV_KEY, []);
+    if (favs.includes(id)) save(WLIB_FAV_KEY, favs.map((x) => (x === id ? n : x)));
   }
   for (const k of Object.keys(renamed)) if (renamed[k] === old) renamed[k] = n; // keep alias chains one hop long
   save(RENAMED_KEY, renamed);
@@ -204,6 +230,7 @@ function createList(n: string) {
   const renamed = load<Record<string, string>>(RENAMED_KEY, {});
   if (own(renamed, n)) { delete renamed[n]; save(RENAMED_KEY, renamed); }
   saveWatchList(n, []);
+  noteSheet(n, { created: new Date().toISOString() });
 }
 
 /** Create a new named W list holding `tickers` (TSCR "Save as W list"), under W's own naming rules. Returns the list
@@ -219,6 +246,55 @@ export function createWatchList(name: string, tickers: string[]): { id: string |
     : { id: null, error: t("Não foi possível salvar a lista (armazenamento indisponível).", "Could not save the list (storage unavailable).") };
 }
 
+/** Every list, main first: internal id → tickers (WLIB). */
+export const allWatchLists = (): Record<string, string[]> => watchLists();
+export const watchListLabel = (id: string): string => listLabel(id);
+
+/** A list as it travels (Share, Send, WLIB export): securities, columns and groups. */
+export function sheetOf(id: string): SharedSheet | null {
+  const tickers = watchLists()[id];
+  if (!tickers) return null;
+  const g = cgroupsOf(id);
+  return { name: listLabel(id), tickers, cols: perList<string[]>("pbb.watch.cols", id), group: perList<GroupPref>(GROUP_KEY, id), groups: g.groups.length ? g : null };
+}
+/** Makes a list of yours out of a shared or sample worksheet; a name already taken gets a number. */
+export function installSheet(x: SharedSheet, from: "import" | "template", origin?: string): { id: string | null; error: string | null } {
+  const name = freeName(cleanName(x.name) || "W", (n) => nameError(n, null) !== null && !!n);
+  const r = createWatchList(name, x.tickers);
+  if (!r.id) return r;
+  if (x.cols?.length) saveCols(r.id, x.cols.slice(0, MAX_COLS));
+  if (x.groups) saveCgroups(r.id, x.groups);
+  if (x.group) setGroupPref(r.id, { on: x.group.on, n: x.group.n, by: x.group.by as GroupPref["by"], avg: x.group.avg });
+  noteSheet(r.id, { from, origin });
+  window.dispatchEvent(new CustomEvent(LISTS_EVENT));
+  return r;
+}
+/** Renames a list under W's rules; the reason it could not be, or null when done. */
+export function renameWatchList(id: string, name: string): string | null {
+  const n = cleanName(name), err = nameError(n, id);
+  if (err) return err;
+  if (!renameList(id, n)) return t("A lista não existe mais.", "The list no longer exists.");
+  window.dispatchEvent(new CustomEvent(LISTS_EVENT));
+  return null;
+}
+/** What the trash can keeps of a list: all of it. */
+export interface TrashedList { state: unknown; meta?: SheetMeta }
+/** Deletes a named list and returns what brings it back; null when there is no such list. */
+export function trashList(id: string): TrashedList | null {
+  if (id === MAIN || !own(namedLists(), id)) return null;
+  const kept: TrashedList = { state: listState(id), meta: numbered([id])[id] };
+  if (!deleteList(id)) return null;
+  window.dispatchEvent(new CustomEvent(LISTS_EVENT));
+  return kept;
+}
+export function untrashList(name: string, tickers: string[], kept?: TrashedList): { id: string | null; error: string | null } {
+  const r = createWatchList(freeName(cleanName(name) || "W", (n) => nameError(n, null) !== null), tickers);
+  if (r.id && kept?.state) restoreList(r.id, { ...(kept.state as ListState) });
+  if (r.id && kept?.meta) noteSheet(r.id, { created: kept.meta.created, opened: kept.meta.opened, from: kept.meta.from, origin: kept.meta.origin });
+  if (r.id) window.dispatchEvent(new CustomEvent(LISTS_EVENT));
+  return r;
+}
+
 /** false (nothing deleted) for the main list or a list that no longer exists. */
 function deleteList(id: string): boolean {
   if (id === MAIN || !own(namedLists(), id)) return false;
@@ -232,7 +308,7 @@ function deleteList(id: string): boolean {
 
 /** by: "rank" = Top N / Bottom N / Everything Else by %1D; "sector" = one group per sector (B3 classification);
  *  "custom" = the user's own groups (pbb.watch.cgroups), filled by dragging rows or a row's right-click menu. */
-interface GroupPref { on: boolean; n: number; by?: "rank" | "sector" | "custom" }
+interface GroupPref { on: boolean; n: number; by?: "rank" | "sector" | "custom"; avg?: boolean }
 const groupPref = (id: string): GroupPref => ({ on: false, n: 10, by: "rank", ...(load<Record<string, Partial<GroupPref>>>(GROUP_KEY, {})[id] ?? {}) });
 const setGroupPref = (id: string, p: GroupPref) => {
   const all = load<Record<string, GroupPref>>(GROUP_KEY, {});
@@ -291,7 +367,7 @@ async function pickColumns(anchor: HTMLElement, list: string, onDone: (id: strin
     onDone(cur);
   };
   const fx = fxItems && formulaSection({
-    defs, tickers: () => watchLists()[resolveListId(list) ?? list] ?? [], isOn: (k) => chosen.includes(k), canAdd: () => chosen.length < MAX_COLS,
+    defs: defs.filter((d) => !LOCAL_FIELDS.includes(d)), tickers: () => watchLists()[resolveListId(list) ?? list] ?? [], isOn: (k) => chosen.includes(k), canAdd: () => chosen.length < MAX_COLS,
     toggle: (k, on) => { chosen = on ? [...chosen.filter((x) => x !== k), k] : chosen.filter((x) => x !== k); paint(); },
     gone: (k) => { chosen = chosen.filter((x) => x !== k); paint(); },
   }, fxItems);
@@ -310,64 +386,67 @@ async function pickColumns(anchor: HTMLElement, list: string, onDone: (id: strin
   paint();
 }
 
-/** Formatting for a custom (non-price) column by its kind. */
-function extraCol(d: FieldDef): Col<any> {
+/** Formatting for a custom (non-price) column by its kind, the way the terminal prints it: no "x", no leading zero. */
+function extraCol(d: FieldDef): WCol {
   const f = (x: any) => {
-    if (x == null) return "—";
+    if (x == null) return "";
     switch (d.kind) {
-      case "pct": return pct(x, 1);
-      case "multiple": return `${num(x, 2)}x`;
+      case "pct": return dropZero(pct(x, 1));
+      case "multiple": return dropZero(num(x, 3));
       case "money": return big(x);
       case "price": return num(x);
       case "count": return num(x, 0);
       default: return String(x);
     }
   };
-  if (isFsField(d.key)) {
-    return { key: d.key, label: t(d.name, d.name_en), num: true, fmt: f, cls: () => "fs-fwd",
-             headTitle: `${t(d.name, d.name_en)} — ${t("consenso FactSet; preço da lista", "FactSet consensus; list price")} · ${fsNotice()}`,
-             title: (r: any) => r._fs_fy ? `FY1 = ${r._fs_fy}` : undefined };
+  const full = t(d.name, d.name_en), label = full.replace(/\s*\((terceiros|third-party)\)$/, "");
+  if (d.key === "recommendation") {
+    return { key: d.key, label, kind: "text", num: false, headTitle: full, fmt: (x) => reco(x)?.label ?? "", cls: (x) => reco(x)?.cls ?? "wmon-tx", raw: (r) => { const x = reco(r.recommendation); return x ? 6 - x.rank : null; } };
   }
-  return { key: d.key, label: t(d.name, d.name_en), num: !["text"].includes(d.kind), fmt: d.key === "sector" ? (x) => sectorName(x) : f, headTitle: t(d.name, d.name_en) };
+  if (isFsField(d.key)) {
+    return { key: d.key, label, num: true, fmt: f, kind: d.kind, cls: () => "wmon-v fs-fwd",
+             headTitle: `${label} — ${t("consenso FactSet; preço da lista", "FactSet consensus; list price")} · ${fsNotice()}`,
+             title: (r: any) => [r._fs_fy ? `FY1 = ${r._fs_fy}` : "", r._fs_fx].filter(Boolean).join(" · ") || undefined, why: (r: any) => r._fs_why || (r._fs_fy ? fsBlank() : undefined) };
+  }
+  return { key: d.key, label, kind: d.kind, num: d.kind !== "text", fmt: d.key === "sector" ? (x) => sectorName(x) : f, headTitle: full };
 }
 
-// ---- row glyphs: volume bars, last-tick arrow, d/xd flag, in-cell % bar
+// ---- row glyphs: volume bars, bell, badge, last-tick arrow, d/xd flag, in-cell bar
 const SVG_NS = "http://www.w3.org/2000/svg";
 const todayBrt = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
-
-/** Five ascending bars; `lit` of them on (white, amber when `hot`). */
-function bars5(lit: number, hot = false): SVGSVGElement {
+const svgEl = (w: number, h: number, ...kids: [tag: string, attrs: Record<string, string | number>][]): SVGSVGElement => {
   const svg = document.createElementNS(SVG_NS, "svg");
-  svg.setAttribute("width", "14");
-  svg.setAttribute("height", "11");
-  svg.setAttribute("viewBox", "0 0 14 11");
-  svg.setAttribute("aria-hidden", "true");
-  if (hot) svg.classList.add("wmon-hot");
-  for (let i = 0; i < 5; i++) {
-    const h = 3 + i * 2;
-    const r = document.createElementNS(SVG_NS, "rect");
-    r.setAttribute("x", String(i * 3));
-    r.setAttribute("y", String(11 - h));
-    r.setAttribute("width", "2");
-    r.setAttribute("height", String(h));
-    r.setAttribute("class", i < lit ? "wmon-on" : "wmon-off");
-    svg.append(r);
+  for (const [k, x] of Object.entries({ width: w, height: h, viewBox: `0 0 ${w} ${h}`, "aria-hidden": "true" })) svg.setAttribute(k, String(x));
+  for (const [tag, attrs] of kids) {
+    const n = document.createElementNS(SVG_NS, tag);
+    for (const [k, x] of Object.entries(attrs)) n.setAttribute(k, String(x));
+    svg.append(n);
   }
   return svg;
-}
+};
+/** Five ascending bars, `lit` of them on; the header's are smaller and touch. */
+const BARS = [4, 6, 9, 11, 14];
+const bars5 = (lit: number) => svgEl(19, 14, ...BARS.map((h, i): [string, Record<string, string | number>] => ["rect", { x: i * 4, y: 14 - h, width: 3, height: h, class: i < lit ? "wmon-on" : "wmon-off" }]));
+const barsHead = () => svgEl(14, 10, ...[2, 4, 6, 8, 10].map((h, i): [string, Record<string, string | number>] => ["rect", { x: i * 2.8, y: 10 - h, width: 2.3, height: h, fill: "currentColor" }]));
+const bellIcon = () => svgEl(12, 13, ["path", { d: "M6 .6C8.2.6 9.4 2 9.4 4.2V8l2.2 2H.4l2.2-2V4.2C2.6 2 3.8.6 6 .6zM4 11h4a2 1.9 0 0 1-4 0z", fill: "currentColor" }]);
+/** The terminal's gauge — ring open at the bottom, its ticks and the needle: black on a yellow square in the rows, grey
+ *  with an amber needle in the header. */
+const gaugeIcon = (filled: boolean) => svgEl(16, 16,
+  ...(filled ? [["rect", { width: 16, height: 16, class: "wmon-gauge" }] as [string, Record<string, string | number>]] : []),
+  ["path", { d: "M3.55 12.45A5.75 5.75 0 1 1 12.45 12.45M3.55 12.45l1.1-.85M12.45 12.45l-1.1-.85M2.3 8.85h2.1M13.7 8.85h-2.1M4.1 4.95l1.35 1.35M11.9 4.95l-1.35 1.35", fill: "none", stroke: filled ? "#241c00" : "currentColor", "stroke-width": filled ? 1.15 : 1.2 }],
+  ["path", { d: "M7.8 4h.4l.9 8.7a1.1 1.1 0 0 1-2.2 0z", fill: filled ? "#000" : "#d9952f" }]);
 
 /** Relative-volume glyph: last session's volume / mean of the previous 20 sessions (worker field rvol). */
 function volGlyph(r: any): HTMLElement {
   const rv: number | null = r.rvol ?? null;
   const lit = rv == null ? 0 : rv >= 1.75 ? 5 : rv >= 1.2 ? 4 : rv >= 0.8 ? 3 : rv >= 0.45 ? 2 : 1;
-  const hot = rv != null && rv >= 3;
   const title = rv == null
     ? t("Volume relativo indisponível (sem volume no pregão ou menos de 5 pregões com volume)", "Relative volume unavailable (no volume in the session or fewer than 5 sessions with volume)")
     : t(`Volume relativo ${num(rv, 2)}× — ${big(r.volume)} em ${date(r.date)} vs média de 20 pregões ${big(r.avg_volume20)}`,
         `Relative volume ${num(rv, 2)}× — ${big(r.volume)} on ${date(r.date)} vs 20-session average ${big(r.avg_volume20)}`)
       + (r.date === todayBrt() ? t(" · pregão de hoje: volume até agora", " · today's session: volume so far") : "")
-      + (hot ? t(" · volume incomum (≥ 3×)", " · unusual volume (≥ 3×)") : "");
-  return el("span", { class: "wmon-vol", title }, bars5(lit, hot));
+      + (rv >= 3 ? t(" · volume incomum (≥ 3×)", " · unusual volume (≥ 3×)") : "");
+  return el("span", { class: `wmon-vol${lit === 5 ? " full" : lit === 1 ? " low" : ""}`, title }, bars5(lit));
 }
 
 /** Last-tick direction per ticker, remembered across refreshes and re-renders (module scope). */
@@ -397,20 +476,20 @@ function tickArrow(r: any): HTMLElement {
 /** The change shown includes an ex-date's payout drop (xd on the latest session, not pending pre-open). */
 const xdInChange = (r: any) => !!r.xd && !r.xd_pending;
 
-/** Legend of the Flag column (header tooltip). Meanings from the worker (monitorflags.py). */
+/** Meaning of the letter at the right of the ticker (header tooltip). From the worker (monitorflags.py). */
 const FLAG_LEGEND: [string, string] = [
-  "Flag\nd = cotação não é ao vivo: atrasada (brapi, ~15 min), de fim de dia (COTAHIST, Tiingo) ou série diária\n"
+  "d = cotação não é ao vivo: atrasada (brapi, ~15 min), de fim de dia (COTAHIST, Tiingo) ou série diária\n"
     + "xd = data ex de provento em dinheiro (dividendo, JCP, rendimento): a variação do dia inclui a queda do provento\n"
     + "xd contornado = hoje é a data ex, mas o pregão ainda não tem cotação: a variação ainda é a do último pregão, com direito\n"
-    + "vazio = cotação ao vivo (Finnhub, cripto)\nPasse o mouse na marca para a data com, o valor e a hora da coleta; Colunas oculta a coluna.",
-  "Flag\nd = not a live quote: delayed (brapi, ~15 min), end-of-day (COTAHIST, Tiingo) or a daily series\n"
+    + "vazio = cotação ao vivo (Finnhub, cripto)\nPasse o mouse na marca para a data com, o valor e a hora da coleta; Formato → Marcas d / xd as oculta.",
+  "d = not a live quote: delayed (brapi, ~15 min), end-of-day (COTAHIST, Tiingo) or a daily series\n"
     + "xd = ex-date of a cash distribution (dividend, JCP, income): the day's change includes the payout drop\n"
     + "outlined xd = today is the ex-date but the session has no quote yet: the change is still the last session's, cum rights\n"
-    + "blank = live quote (Finnhub, crypto)\nHover a mark for the cum date, the amount and when it was fetched; Columns hides the column.",
+    + "blank = live quote (Finnhub, crypto)\nHover a mark for the cum date, the amount and when it was fetched; Format → d / xd Marks hides them.",
 ];
 
-/** Flag column: 'xd' on the ex-date of a cash distribution, else 'd' for a delayed / end-of-day source. */
-function flagOf(r: any): HTMLElement {
+/** 'xd' on the ex-date of a cash distribution, else 'd' for a delayed / end-of-day source. */
+function flagOf(r: any): HTMLElement | null {
   const lines: string[] = [];
   const x = r.xd_info;
   if (r.xd && x) {
@@ -431,113 +510,241 @@ function flagOf(r: any): HTMLElement {
     const asOf = r.as_of ? t(` · ingerido em ${dateTime(r.as_of)}`, ` · ingested ${dateTime(r.as_of)}`) : "";
     lines.push(`${t(pt, en)}${asOf} · ${r.source ?? ""}`);
   }
-  if (!r.xd && !r.delayed) return el("span");
+  if (!r.xd && !r.delayed) return null;
   const kind = r.xd ? (r.xd_pending ? "wmon-fl-xd wmon-fl-pend" : "wmon-fl-xd") : "wmon-fl-d";
   const tip = lines.join("\n");
   return el("span", { class: `wmon-fl ${kind}`, title: tip, "aria-label": tip }, r.xd ? "xd" : "d");
 }
 
-/** Ticker cell: volume glyph | ticker (the d / xd flag has its own column). */
-const tickerCell = (r: any, label?: string, glyph = true) =>
-  el("span", { class: "wmon-tk" }, glyph ? volGlyph(r) : el("span", { class: "wmon-vol" }), el("span", { class: "wmon-sym" }, label ?? r.ticker));
-
-/** % change with a bar from the cell's centre (right = up, left = down), scaled to the largest move shown. The bar is
- *  a translucent wash painted behind the figure (monitor.css), so it never hides a digit. */
-function pctBar(x: number | null | undefined, maxAbs: number): Node | string {
-  if (x == null) return "—";
-  const w = Math.min(50, (Math.abs(x) / maxAbs) * 50);
-  return el("span", { class: "wmon-pb" },
-    el("i", { class: `wmon-pb-fill ${x >= 0 ? "wmon-pos" : "wmon-neg"}`, style: { width: `${w.toFixed(1)}%` }, "aria-hidden": "true" }),
-    el("span", { class: "wmon-pb-tx" }, pctSigned(x)));
+/** 1D move z-score from the row's 60-day sparkline closes (r1d / daily return std dev). */
+function zScoreOf(r: any): number | null {
+  if (r.r1d == null || !Array.isArray(r.spark) || r.spark.length < 6) return null;
+  const pts = r.spark.filter((x: unknown): x is number => typeof x === "number" && x > 0);
+  if (pts.length < 6) return null;
+  const rets: number[] = [];
+  for (let i = 1; i < pts.length; i++) rets.push(pts[i] / pts[i - 1] - 1);
+  const mean = rets.reduce((a, x) => a + x, 0) / rets.length;
+  const variance = rets.reduce((a, x) => a + (x - mean) ** 2, 0) / Math.max(1, rets.length - 1);
+  const sd = Math.sqrt(variance);
+  if (!Number.isFinite(sd) || sd < 1e-6) return null;
+  return (r.r1d - mean) / sd;
 }
 
-/** A secondary toolbar control: a chip inline, or an entry of the "⋯" menu once its group folds. `on` marks a toggle
- *  (pressed chip, checked entry). */
-interface ToolAct { label: string; menu: string; title?: string; on?: boolean; run: () => void }
-/** Chips that fold together, under one heading in the "⋯" menu. */
-interface ToolGroup { head: string; acts: ToolAct[] }
+interface FieldHost { keys: () => string[]; add: (key: string) => void; drop: (key: string) => void; browse: (formula?: boolean) => void }
+const REC_FIELDS = ["d2", "last", "high", "low", "open", "time", "volume", "r1d", "chg", "high52", "low52", "pchg", "r1d_bar", "zscore", "rytd", "r1m", "spark", "name"];
+const REC_N = 6;
+const REC_IND: [key: string, icon: string, cls: string][] = [["ern_next", "E", "wht"], ["sanc", "●", "red"], ["recommendation", "★", "grn"], ["dy", "●", "grn"], ["pe", "E", "wht"], ["roe", "●", "purp"], ["forward_pe", "E", "wht"], ["target_upside", "▲", "red"], ["ev_ebitda", "E", "wht"]];
 
-/** W toolbar: elements show as they are, each group as a small gap plus its chips. When the row would wrap (narrow
- *  panel), groups fold into one "⋯" menu, the last group first, until the rest fits on one row; the menu offers the
- *  folded groups' actions. A ResizeObserver on the panel decides again on every resize (the panel's size does not
- *  depend on the toolbar, so folding never re-triggers it). */
-function foldingToolbar(v: View, slots: (HTMLElement | ToolGroup)[]): () => MenuItem[] {
-  const groups = slots.filter((x): x is ToolGroup => !(x instanceof HTMLElement));
-  const nodes = new Map(groups.map((g) => [g, [el("span", { class: "wtb-gap" }), ...g.acts.map((a) =>
-    el("button", { type: "button", class: `chip${a.on ? " on" : ""}`, title: a.title, "aria-pressed": a.on === undefined ? undefined : String(a.on),
-                   onclick: a.run }, a.label))]]));
-  const folded = new Set<ToolGroup>();
-  const more = el("button", {
-    type: "button", class: "chip wtb-more", "aria-haspopup": "menu", title: t("Mais ações", "More actions"), "aria-label": t("Mais ações", "More actions"),
-    onclick: (e: Event) => openMenu(e.currentTarget as HTMLElement, groups.filter((g) => folded.has(g)).flatMap((g, gi) =>
-      g.acts.map((a, i) => ({ label: a.menu, checked: a.on, head: i ? undefined : g.head, sep: gi > 0 && !i, run: a.run }))), { plain: true, alignRight: true }),
-    // The open menu is driven from its button: arrows move, Enter picks, Esc closes (Enter with nothing picked toggles it).
-    onkeydown: (e: KeyboardEvent) => {
-      if (!menuOpen()) return;
-      if (e.key === "ArrowDown" || e.key === "ArrowUp") moveMenu(e.key === "ArrowDown" ? 1 : -1);
-      else if (e.key === "Escape") closeMenu();
-      else if (!(e.key === "Enter" && enterMenu())) return;
+/** The terminal's "Search for field" on a column header: the header becomes the amber field, the list opens under it. */
+async function openFieldSearch(anchor: HTMLElement, host: FieldHost) {
+  document.querySelector(".wmon-fpop")?.dispatchEvent(new Event("pbb:close"));
+  const defs = await fieldsList();
+  if (!anchor.isConnected) return;
+  const inp = el("input", { class: "wmon-fpop-in", placeholder: t("Buscar campo", "Search for field"), spellcheck: "false", "aria-label": t("Buscar campo", "Search for field") }) as HTMLInputElement;
+  const list = el("div", { class: "wmon-fpop-list" });
+  let runs: (() => void)[] = [], sel = -1;
+  const close = () => { root.remove(); document.removeEventListener("mousedown", outside, true); window.removeEventListener("resize", close); };
+  const outside = (e: MouseEvent) => { if (!root.contains(e.target as Node)) close(); };
+  const act = (fn: () => void) => () => { close(); fn(); };
+  const row = (icon: HTMLElement, label: string, code: string, run: () => void, on = false) => {
+    const i = runs.push(act(run)) - 1;
+    return el("div", { class: `wmon-fpop-row${on ? " on" : ""}`, "data-i": i, title: on ? t("Já está na lista: clique para remover", "Already in the list: click to remove") : undefined, onclick: () => runs[i]() },
+      icon, el("span", { class: "wmon-fpop-lbl" }, label), el("span", { class: "wmon-fpop-code" }, on ? "✓" : code));
+  };
+  const field = (d: FieldDef, icon?: HTMLElement) => {
+    const on = host.keys().includes(d.key);
+    return row(icon ?? el("span", { class: "wmon-fpop-ic" }, "◷"), t(d.name, d.name_en), d.key.toUpperCase(), () => (on ? host.drop(d.key) : host.add(d.key)), on);
+  };
+  const paint = () => {
+    runs = [];
+    sel = -1;
+    const q = inp.value.trim().toLowerCase();
+    const by = new Map(defs.map((d) => [d.key, d]));
+    const rec = REC_FIELDS.filter((k) => by.has(k) && !host.keys().includes(k)).slice(0, REC_N).map((k) => by.get(k)!);
+    const ind = REC_IND.filter(([k]) => by.has(k) && !host.keys().includes(k)).slice(0, 4);
+    const hits = q ? defs.filter((d) => `${d.key} ${d.name} ${d.name_en}`.toLowerCase().includes(q)).slice(0, 12) : [];
+    const more = (label: string) => row(el("span", { class: "wmon-fpop-ic" }), label, "", () => host.browse());
+    list.replaceChildren(...(q
+      ? [el("div", { class: "wmon-fpop-sec" }, t("Campos", "Fields")), ...(hits.length ? hits.map((d) => field(d)) : [el("div", { class: "wmon-fpop-no" }, t("Nenhum campo encontrado", "No field found"))])]
+      : [el("div", { class: "wmon-fpop-sec" }, t("Campos recomendados", "Recommended Fields")), ...rec.map((d) => field(d)), more(t("Ver todos os campos…", "Browse All Fields...")),
+         ...(ind.length ? [el("div", { class: "wmon-fpop-div" }), el("div", { class: "wmon-fpop-sec" }, t("Indicadores recomendados", "Recommended Indicators")),
+           ...ind.map(([k, ic, cls]) => field(by.get(k)!, el("span", { class: `wmon-fpop-ind ${cls}` }, ic))), more(t("Ver todos os indicadores…", "Browse All Indicators..."))] : [])]),
+      el("div", { class: "wmon-fpop-div" }),
+      row(el("span", { class: "wmon-fpop-ic" }, "\"\""), t("Coluna personalizada", "Custom Column"), "", () => host.browse(true)));
+  };
+  inp.addEventListener("input", paint);
+  inp.addEventListener("keydown", (e) => {
+    e.stopPropagation();
+    if (e.key === "Escape") { e.preventDefault(); close(); }
+    else if (e.key === "Enter") { e.preventDefault(); if (inp.value.trim() || sel >= 0) runs[Math.max(0, sel)]?.(); }
+    else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault();
-      e.stopPropagation();
-    },
-  }, "⋯");
-  /** Every group's actions as menu entries (folded or not): the tab's right-click menu. */
-  const asMenu = (): MenuItem[] => groups.flatMap((g, gi) =>
-    g.acts.map((a, i) => ({ label: a.menu, checked: a.on, head: i ? undefined : g.head, sep: gi > 0 && !i, run: a.run })));
-  const bar = v.tool;
-  bar.classList.add("wtb");
-  bar.replaceChildren(...slots.flatMap((x) => (x instanceof HTMLElement ? [x] : nodes.get(x)!)), more);
-  const fold = (g: ToolGroup, on: boolean) => {
-    if (on) folded.add(g);
-    else folded.delete(g);
-    for (const n of nodes.get(g)!) n.hidden = on;
-  };
-  // Items of one row are centred on it (their tops differ by their heights); a wrapped item starts below the first row.
-  const wraps = () => {
-    const [first, ...rest] = ([...bar.children] as HTMLElement[]).filter((c) => c.offsetParent);
-    return !!first && rest.some((c) => c.offsetTop >= first.offsetTop + first.offsetHeight);
-  };
-  const fit = () => {
-    if (!bar.isConnected) return;
-    groups.forEach((g) => fold(g, false));
-    more.hidden = true;
-    if (!wraps()) return;
-    more.hidden = false;
-    for (let i = groups.length - 1; i >= 0 && wraps(); i--) fold(groups[i], true);
-  };
-  const panel = bar.closest(".panel");
-  if (panel) {
-    const ro = new ResizeObserver(fit);
-    ro.observe(panel);
-    v.onDispose(() => ro.disconnect());
-  }
-  return asMenu;
+      const n = runs.length;
+      sel = sel < 0 ? (e.key === "ArrowDown" ? 0 : n - 1) : (sel + (e.key === "ArrowDown" ? 1 : -1) + n) % n;
+      list.querySelectorAll<HTMLElement>("[data-i]").forEach((x) => x.classList.toggle("sel", Number(x.dataset.i) === sel));
+    }
+  });
+  const r = anchor.getBoundingClientRect();
+  const left = Math.max(2, Math.min(r.left, innerWidth - 268)), top = r.top;
+  Object.assign(inp.style, { width: `${Math.round(Math.max(104, Math.min(r.width, 130)))}px`, height: `${Math.round(r.height)}px` });
+  list.style.maxHeight = `${Math.max(120, Math.round(innerHeight - r.bottom - 8))}px`;
+  const root = el("div", { class: "wmon-fpop", role: "dialog", "aria-label": t("Buscar campo", "Search for field"), style: { left: `${Math.round(left)}px`, top: `${Math.round(top)}px` } }, inp, list);
+  root.addEventListener("pbb:close", close);
+  document.body.append(root);
+  setTimeout(() => document.addEventListener("mousedown", outside, true));
+  window.addEventListener("resize", close);
+  paint();
+  inp.focus();
 }
 
-const pxClass = (x: number | null | undefined) => (x == null || x === 0 ? "" : x > 0 ? "wmon-up" : "wmon-down");
-const signedNum = (x: number | null | undefined) => (x == null ? "—" : `${x > 0 ? "+" : ""}${num(x)}`);
-
-/** Columns in the user's saved order for this column set (same key as table()'s drag-to-move). */
-function orderedCols<T>(cols: Col<T>[]): Col<T>[] {
-  const order = load<Record<string, string[]>>("pbb.colorder", {})[cols.map((c) => c.key).join("|")];
-  if (!order) return cols;
-  const by = new Map(cols.map((c) => [c.key, c]));
-  const out = order.map((k) => by.get(k)).filter((c): c is Col<T> => !!c);
-  return out.length ? [...out, ...cols.filter((c) => !order.includes(c.key))] : cols;
+/** A move with its bar from the middle of the cell (right = up, left = down); a bar past the scale is cut, with a break. */
+function barCell(x: number | null | undefined, scale: number, text: string): Node | string {
+  if (x == null) return "";
+  const { pct: share, cut } = barShare(x, scale);
+  return el("span", { class: "wmon-pb" },
+    el("i", { class: `wmon-pb-fill ${x >= 0 ? "wmon-pos" : "wmon-neg"}${cut ? " cut" : ""}`, style: { width: `${share.toFixed(1)}%` }, "aria-hidden": "true" }),
+    el("span", { class: "wmon-pb-tx" }, text));
 }
 
-/** One body cell, the way table() draws it ("—" + tooltip when missing, heat cells, per-column classes). */
-function cellFor(c: Col<any>, r: any): HTMLTableCellElement {
+const pxClass = (x: number | null | undefined) => (x == null || x === 0 ? "wmon-v" : x > 0 ? "wmon-up" : "wmon-down");
+const signedNum = (x: number | null | undefined) => (x == null ? "" : dropZero(`${x > 0 ? "+" : ""}${num(x)}`));
+const signedPct = (x: number | null | undefined) => (x == null ? "" : `${x > 0 ? "+" : ""}${pct(x, 2)}`);
+/** "NVDA.US" → "NVDA": the market is in the row's tooltip. */
+const symOf = (id: string) => id.replace(/\.(US|IDX|CMD|FX|CRYPTO|YF|PERP|CIX)$/, "");
+
+/** The order the user gave these columns in the old table (dragged headers) goes into the list's own columns, once. */
+function adoptOrder(list: string, keys: string[]): string[] {
+  const all = load<Record<string, string[]>>("pbb.colorder", {});
+  const sig = ["ticker", ...(flagHidden(list) ? [] : ["flag"]), ...keys].join("|");
+  if (!own(all, sig)) return keys;
+  const order = all[sig].filter((k) => keys.includes(k));
+  delete all[sig];
+  save("pbb.colorder", all);
+  const out = [...order, ...keys.filter((k) => !order.includes(k))];
+  saveCols(list, out);
+  return out;
+}
+
+/** One body cell: blank when the source has no value, amber figures unless the column has a colour of its own. */
+function cellFor(c: WCol, r: any): HTMLTableCellElement {
   const x = r[c.key];
   const shown = c.fmt ? c.fmt(x, r) : x;
   const missing = shown === null || shown === undefined || shown === "" || shown === "—";
-  const hv = c.heat ? (c.raw ? c.raw(r) : x) : null;
-  const heat = typeof hv === "number" && hv !== 0 ? (hv > 0 ? "heat-up" : "heat-down") : "";
   return el("td", {
-    class: [c.num ? "n" : "", missing ? "missing" : heat, c.cls?.(x, r) ?? ""].join(" "),
-    title: missing ? t("Não disponível na fonte", "Not available from the source") : c.title?.(r),
-  }, missing ? "—" : (shown as any));
+    class: `${c.num ? "n " : ""}${missing ? "wmon-none" : c.cls ? c.cls(x, r) : c.num ? "wmon-v" : "wmon-tx"}`,
+    title: missing ? c.why?.(r) ?? t("Não disponível na fonte", "Not available from the source") : c.title?.(r),
+  }, missing ? "" : (shown as any));
 }
+
+// ---- a list's state, for ↶ ↷
+interface ListState { list: string[]; cols: string[] | null; gp: GroupPref; cg: CustomGroups; noflag: boolean; w: Record<string, number> | null }
+const perList = <T>(key: string, list: string): T | null => load<Record<string, T>>(key, {})[list] ?? null;
+const savePerList = (key: string, list: string, x: unknown) => {
+  const all = load<Record<string, unknown>>(key, {});
+  if (x === null || x === undefined) delete all[list];
+  else all[list] = x;
+  save(key, all);
+};
+const listState = (list: string): ListState => ({ list: watchLists()[list] ?? [], cols: perList("pbb.watch.cols", list), gp: groupPref(list), cg: cgroupsOf(list),
+  noflag: flagHidden(list), w: perList(WIDTH_KEY, list) });
+function restoreList(list: string, s: ListState) {
+  saveWatchList(list, s.list);
+  saveCols(list, s.cols);
+  setGroupPref(list, s.gp);
+  saveCgroups(list, s.cg);
+  setFlagHidden(list, s.noflag);
+  savePerList(WIDTH_KEY, list, s.w);
+}
+const undoOf = new Map<string, Undo>();
+
+// ---- earlier versions of a list
+const versionsOf = (id: string): Version<ListState>[] => load<Record<string, Version<ListState>[]>>(VERSIONS_KEY, {})[id] ?? [];
+function keepVersion(id: string) {
+  const log = versionsOf(id), next = noteVersion(log, listState(id), new Date().toISOString());
+  if (next !== log) savePerList(VERSIONS_KEY, id, next);
+}
+
+// ---- indicators: the next results date (ERN) and the OFAC lists, kept in memory for every W on screen
+interface Ern { date: string | null; hour?: string | null; status?: string; period?: string | null; last?: string | null; why?: string; at: number }
+const ernMemo = new Map<string, Ern>();
+const ERN_MS = 1_800_000;
+const ernAsks = (tk: string) => /^[A-Z][A-Z0-9]{3}\d{1,2}$/.test(tk) || tk.endsWith(".US");
+async function loadErn(tickers: string[], signal: AbortSignal): Promise<string | null> {
+  const due = tickers.filter((x) => ernAsks(x) && Date.now() - (ernMemo.get(x)?.at ?? 0) > ERN_MS);
+  let fault: string | null = null;
+  for (let i = 0; i < due.length && !signal.aborted; i += 20) {
+    const part = due.slice(i, i + 20);
+    try {
+      const d = await api(`/api/ern?${qs({ tickers: part.join(","), days: 120 })}`, { signal, timeoutMs: 60_000 });
+      for (const tk of part) {
+        const r = (d.rows ?? []).find((x: any) => x.ticker === tk);
+        ernMemo.set(tk, { date: r?.date ?? null, hour: r?.hour, status: r?.status, period: r?.period, last: d.last?.[tk]?.date ?? null, why: d.errors?.[tk] ?? d.warnings?.[tk], at: Date.now() });
+      }
+    } catch (e) {
+      if (signal.aborted) return null;
+      fault = (e as Error).message;
+    }
+  }
+  return fault;
+}
+interface Sanc { entity: string; program: string; list: string; alias: string | null }
+const sancMemo = new Map<string, { hit: Sanc | null; at: number }>();
+let sancDate = "";
+const sancAsks = (r: any) => !!r.name && !/\.(FX|CMD|IDX|CRYPTO|PERP|CIX)$|^IDX_|_[XF]\.YF$/.test(r.ticker);
+async function loadSanc(rows: any[], signal: AbortSignal): Promise<string | null> {
+  const due = [...new Set(rows.filter(sancAsks).map((r) => String(r.name).replace(/\|/g, " ")))].filter((n) => Date.now() - (sancMemo.get(n)?.at ?? 0) > 6 * 3_600_000);
+  let fault: string | null = null;
+  for (let i = 0; i < due.length && !signal.aborted; i += 40) {
+    const part = due.slice(i, i + 40);
+    try {
+      const d = await api(`/api/w/sanctions?${qs({ names: part.join("|") })}`, { signal, timeoutMs: 60_000 });
+      sancDate = (d.lists ?? []).map((x: any) => x.fetched).filter(Boolean).sort()[0] ?? "";
+      for (const n of part) sancMemo.set(n, { hit: d.hits?.[n.slice(0, 120).trim()] ?? null, at: Date.now() });
+    } catch (e) {
+      if (signal.aborted) return null;
+      fault = (e as Error).message;
+    }
+  }
+  return fault;
+}
+/** Both indicators of a row, from memory. */
+function setIndicators(r: any, fault = "") {
+  const e = ernMemo.get(r.ticker);
+  r.ern_next = e?.date ?? null;
+  r._ern = e;
+  r._ern_why = ernAsks(r.ticker) ? e ? [e.why ?? t("Nenhuma data nos próximos 120 dias", "No date in the next 120 days"), e.last ? t(`Último resultado ${date(e.last)}`, `Last report ${date(e.last)}`) : ""].filter(Boolean).join(" · ")
+    : fault || t("Carregando o calendário de resultados…", "Loading the earnings calendar…") : t("Sem calendário de resultados para este mercado (B3 e EUA)", "No earnings calendar for this market (B3 and US)");
+  const s = r.name ? sancMemo.get(String(r.name).replace(/\|/g, " ")) : undefined;
+  r.sanc = !sancAsks(r) ? null : s ? (s.hit ? 1 : 0) : null;
+  r._sanc = s?.hit ?? null;
+  r._sanc_why = !sancAsks(r) ? t("Não se aplica a este ativo", "Does not apply to this security") : fault || t("Carregando as listas da OFAC…", "Loading the OFAC lists…");
+}
+/** The panel whose blank row takes the focus when the list is drawn again (adding one ticker after another). */
+let addingIn: number | string | null = null;
+
+/** Two-day graphs: each security's last sessions at 15 minutes, shared by every W on screen. WEI's module draws them and
+ *  is loaded with the first one. */
+type D2 = { bars: { time: number; close: number; volume: number }[]; at: number };
+const d2 = new Map<string, D2>();
+const D2_MS = 300_000;
+const d2Sym = (id: string) => yahooOf(macroId(id) ?? id);
+let d2Draw: typeof import("./markets").split2Day | null = null;
+const d2Graph = (id: string) => { const x = d2.get(id); return d2Draw && x?.bars.length ? d2Draw(x.bars, 70, 18, allDay(id)) : null; };
+/** The lists that already had columns of their own get the two-day graph beside the 60-day one, once. */
+function adoptD2() {
+  if (load("pbb.watch.d2", false)) return;
+  save("pbb.watch.d2", true);
+  const all = load<Record<string, string[]>>("pbb.watch.cols", {});
+  for (const [k, xs] of Object.entries(all)) if (Array.isArray(xs) && xs.includes("spark") && !xs.includes("d2") && xs.length < MAX_COLS) all[k] = placeKey(xs, "d2", xs.indexOf("spark"));
+  save("pbb.watch.cols", all);
+}
+
+type RibbonTab = "file" | "news" | "analytics" | "edit" | "format" | "formulas";
+const FS_SET = ["last", "r1d", "fs_pe1", "fs_pe2", "fs_eps1", "fs_eps2", "fs_eps_g", "fs_dy1", "fs_rev1", "fs_ebitda1", "fs_ni1"];
+const RIBBON: [RibbonTab, string, string][] = [["file", "Arquivo", "File"], ["news", "Notícias", "News"], ["analytics", "Análise", "Analytics"],
+  ["edit", "Editar", "Edit"], ["format", "Formato", "Format"], ["formulas", "Fórmulas", "Formulas"]];
+const ROW_FNS: [fn: string, pt: string, en: string][] = [["DESC", "Descrição", "Description"], ["CHART", "Gráfico", "Chart"], ["GD", "Painel gráfico", "Graphic dashboard"],
+  ["CN", "Notícias e documentos", "News and filings"], ["FIN", "Demonstrações", "Financials"], ["DIV", "Proventos", "Dividends"]];
 
 register({
   name: "W",
@@ -545,8 +752,8 @@ register({
   aliases: ["MON"],  // "WATCH" is now the AI watchers function (aiwatch.ts, AF-5.4)
   usage: "W [@LISTA] [TICKER …]   ·   W + PETR4   ·   W - PETR4",
   help: [
-    "Monitor de ativos em listas nomeadas: último preço com a seta do último tick (verde ↑ / vermelho ↓ entre atualizações; antes da primeira mudança, a direção vs o fechamento anterior), variação, %1D com barra na célula, %1M/%YTD em células coloridas, volume e minigráfico de 60 pregões. À esquerda do ticker, 5 barras de volume relativo (volume do pregão / média dos 20 anteriores; âmbar ≥ 3×); depois do ticker, 'd' = cotação atrasada ou de fim de dia e 'xd' = data ex de dividendo/JCP (a variação inclui a queda do provento; antes da primeira cotação do dia, avisa que a data ex é hoje). O preço pisca verde/vermelho quando muda entre atualizações (a cada 5, 15, 30 ou 60 s). Grupos 5/10/20: Top N e Bottom N pela variação do dia e Demais, cada um com a média, sob a linha do Ibovespa; '▾' recolhe e '▸' expande; clicar num cabeçalho ordena dentro de cada grupo. Escolha a lista no seletor, crie (Nova), renomeie — inclusive a principal — ou exclua; nomes antigos continuam abrindo a lista ('W @NOME_ANTIGO'). Cada painel pode mostrar uma lista diferente ('W @DIVIDENDOS'). Clique (ou número da linha + Enter) para carregar o ativo no grupo. Para remover: × na linha, Delete na linha selecionada ou 'W - TICKER'. 'W + TICKER' adiciona (aceita 'AAPL US', 'BTC CRYPTO'). Sem token brapi o histórico gratuito é de ~3 meses, então %YTD pode ficar vazio. Colunas → “Colunas por fórmula”: descreva uma coluna em palavras (“dívida líquida sobre EBITDA”) e a IA escreve a fórmula sobre os campos do monitor, com prévia antes de Salvar (ou escreva a fórmula à mão, sem IA); depois ela é calculada sem chamar a IA, conta nas 14 colunas, ordena e exporta como as demais, e o cabeçalho tem a marca fx.",
-    "Security monitor with named lists: last price with the last-tick arrow (green ↑ / red ↓ between refreshes; before the first change, the direction vs the previous close), change, %1D with an in-cell bar, %1M/%YTD as heat cells, volume and a 60-session sparkline. Left of the ticker, 5 relative-volume bars (session volume / mean of the previous 20; amber at ≥ 3×); after it, 'd' = delayed or end-of-day quote and 'xd' = dividend/JCP ex-date (the change includes the payout drop; before the day's first quote, it warns that today is the ex-date). The price flashes green/red when it changes between refreshes (every 5, 15, 30 or 60 s). Groups 5/10/20: Top N and Bottom N by the day's change and Everything Else, each with its average, under the Ibovespa row; '▾' collapses and '▸' expands; clicking a header sorts within each group. Pick the list in the selector, create (New), rename — the main list too — or delete; old names keep opening the list ('W @OLD_NAME'). Each panel can show a different list ('W @DIVIDENDS'). Click (or row number + Enter) to load the security into the group. To remove: the × on the row, Delete on the selected row, or 'W - TICKER'. 'W + TICKER' adds (accepts 'AAPL US', 'BTC CRYPTO'). Without a brapi token free history is ~3 months, so %YTD can be blank. Columns → “Formula columns”: describe a column in words (“net debt over EBITDA”) and AI writes the formula over the monitor's fields, with a preview before Save (or write the formula by hand, no AI); it is then computed without calling AI, counts toward the 14 columns, and sorts and exports like the others, its header carrying the fx mark.",
+    "Monitor de ativos em listas nomeadas, na planilha do terminal. Colunas: 5 barras de volume relativo (volume do pregão / média dos 20 anteriores), sino (cria um alerta), ticker com 'd' = cotação atrasada ou de fim de dia e 'xd' = data ex de dividendo/JCP, gráfico de dois dias (2 dias: o pregão anterior em branco, hoje em verde acima e vermelho abaixo do fechamento dele) e minigráfico de 60 pregões, último preço com a seta do último tick (verde ↑ / vermelho ↓ entre atualizações; antes da primeira mudança, a direção vs o fechamento anterior), %1D em célula cheia, z-score da variação do dia (borda quando ≥ 1,5) e barras de %1D, %1M, variação e %YTD na própria célula. O preço pisca quando muda entre atualizações (a cada 5, 15, 30 ou 60 s, em Configurações). Botão direito num cabeçalho: remover a coluna, inserir outra, ordenar, mover, editar ou excluir a fórmula; arraste o cabeçalho para mover e a borda dele para a largura; clique ordena (maior, menor, ordem da lista); a coluna vazia no fim abre a busca de campos. A última linha, em branco, adiciona um ativo: digite e escolha. Para remover: botão direito na linha, Delete na linha selecionada ou 'W - TICKER'. ↶ ↷ (Ctrl+Z / Ctrl+Y) desfazem e refazem mudanças da lista. As abas Arquivo, Notícias, Análise (grupos Top/Bottom 5, 10, 20, por setor ou os seus, com média opcional), Editar, Formato e Fórmulas trocam os botões; ⌃ as recolhe. Clique no título à direita para trocar de lista, criar, renomear ou excluir; nomes antigos continuam abrindo a lista ('W @NOME_ANTIGO'). Cada painel pode mostrar uma lista diferente ('W @DIVIDENDOS'). Clique numa linha (ou número da linha + Enter) para carregar o ativo no grupo. 'W + TICKER' adiciona (aceita 'AAPL US', 'BTC CRYPTO'). Sem token brapi o histórico gratuito é de ~3 meses, então %YTD pode ficar vazio. Fórmulas → Coluna personalizada: descreva uma coluna em palavras (“dívida líquida sobre EBITDA”) e a IA escreve a fórmula sobre os campos do monitor, com prévia antes de Salvar (ou escreva a fórmula à mão, sem IA); depois ela é calculada sem chamar a IA, conta nas 14 colunas, ordena e exporta como as demais, e o cabeçalho fica em itálico com uma marca no canto.",
+    "Security monitor with named lists, in the terminal's worksheet. Columns: 5 relative-volume bars (session volume / mean of the previous 20), a bell (creates an alert), the ticker with 'd' = delayed or end-of-day quote and 'xd' = dividend/JCP ex-date, the two-day graph (2Day: the previous session in white, today green above and red below its close) and a 60-session sparkline, last price with the last-tick arrow (green ↑ / red ↓ between refreshes; before the first change, the direction vs the previous close), %1D as a filled cell, the z-score of the day's move (outlined at ≥ 1.5) and in-cell bars for %1D, %1M, net change and %YTD. The price flashes when it changes between refreshes (every 5, 15, 30 or 60 s, in Settings). Right-click a header: remove the column, insert another, sort, move, edit or delete its formula; drag a header to move it and its edge for the width; a click sorts (largest, smallest, the list's order); the blank column at the end opens the field search. The last, blank row adds a security: type and choose. To remove one: right-click its row, Delete on the selected row, or 'W - TICKER'. ↶ ↷ (Ctrl+Z / Ctrl+Y) undo and redo changes to the list. The File, News, Analytics (Top/Bottom 5, 10, 20, sector or your own groups, with optional averages), Edit, Format and Formulas tabs swap the buttons; ⌃ folds them. Click the title at the right to switch, create, rename or delete lists; old names keep opening the list ('W @OLD_NAME'). Each panel can show a different list ('W @DIVIDENDS'). Click a row (or row number + Enter) to load the security into the group. 'W + TICKER' adds (accepts 'AAPL US', 'BTC CRYPTO'). Without a brapi token free history is ~3 months, so %YTD can be blank. Formulas → Custom Column: describe a column in words (“net debt over EBITDA”) and AI writes the formula over the monitor's fields, with a preview before Save (or write the formula by hand, no AI); it is then computed without calling AI, counts toward the 14 columns, and sorts and exports like the others, its header in italics with a corner mark.",
   ],
   async render(v) {
     let tails = v.ctx.tails;
@@ -567,6 +774,10 @@ register({
     }
     const all = watchLists();
     let list: string[] = all[id] ?? [];
+    const history = undoOf.get(id) ?? new Undo();
+    undoOf.set(id, history);
+    history.track(JSON.stringify(listState(id))); // what was there before "W + TICKER" / "W - TICKER" is applied
+    if (own(all, id)) keepVersion(id);
     const [op, ...rest] = tails;
     if (op === "+" && rest.length) list = [...new Set([...list, ...parseTickers(rest)])];
     else if (op === "-" && rest.length) {
@@ -585,10 +796,16 @@ register({
       toast(t(`A lista ${name} não existe mais (excluída em outro painel)`, `List ${name} no longer exists (deleted in another panel)`));
       go(MAIN);
     };
+    const track = () => {
+      history.track(JSON.stringify(listState(id)));
+      keepVersion(id);
+      paintUndo();
+    };
     const onList = (fn: (cur: string) => void) => {
       const cur = current();
-      if (cur === null) gone();
-      else fn(cur);
+      if (cur === null) return gone();
+      fn(cur);
+      if (cur === id) track();
     };
     // Follow a rename made in another panel (custom event) or window (storage event) right away.
     const me = {};
@@ -602,50 +819,65 @@ register({
     window.addEventListener("storage", onLists);
     v.onDispose(() => { window.removeEventListener(LISTS_EVENT, onLists); window.removeEventListener("storage", onLists); });
 
-    const add = el("input", { placeholder: t("<adicionar ticker>", "<add ticker>"), style: { width: "150px", textTransform: "uppercase" } }) as HTMLInputElement;
-    add.addEventListener("keydown", (e) => {
-      if (e.key === "Enter" && add.value.trim()) onList((cur) => go(cur, ["+", ...add.value.trim().toUpperCase().split(/[\s,]+/)]));
-    });
+    const addTickers = (raw: string) => onList((cur) => { addingIn = v.panelId; go(cur, ["+", ...raw.trim().toUpperCase().split(/[\s,]+/).filter(Boolean)]); });
     const remove = (ticker: string) => onList((cur) => go(cur, ["-", ticker]));
     let selected: string | null = null;
-    // Delete / Backspace on the selected row removes it from the list (listener dropped with this render).
+    const step = (dir: "undo" | "redo") => {
+      const cur = current();
+      if (cur === null) return gone();
+      const s = cur === id ? history[dir]() : null;
+      if (!s) return;
+      restoreList(cur, JSON.parse(s) as ListState);
+      go(cur);
+    };
+    // Delete / Backspace on the selected row removes it, Ctrl+Z / Ctrl+Y undo and redo (dropped with this render).
     const onKey = (e: KeyboardEvent) => {
+      if ((e.target as HTMLElement).closest("input, textarea, select")) return;
+      const k = e.key.toLowerCase();
       if ((e.key === "Delete" || e.key === "Backspace") && selected) {
         e.preventDefault();
         remove(selected);
+      } else if (e.ctrlKey && !e.altKey && (k === "z" || k === "y")) {
+        e.preventDefault();
+        step(k === "y" || e.shiftKey ? "redo" : "undo");
       }
     };
     v.body.addEventListener("keydown", onKey);
     v.onDispose(() => v.body.removeEventListener("keydown", onKey));
 
-    // The lists as tabs (reference: MAIN | TECH | +) while they fit; a longer set of lists keeps the selector.
-    const LIST_TABS_MAX = 6;
+    // ---- the list: its name at the right of the bar; its menu switches, creates, renames and deletes
     const listIds = Object.keys(all);
-    const listTitle = t("Lista exibida neste painel", "List shown in this panel");
-    const picker: HTMLElement = listIds.length <= LIST_TABS_MAX
-      ? el("span", { class: "wtabs", role: "tablist", "aria-label": listTitle },
-          ...listIds.map((n) => el("button", { type: "button", role: "tab", class: n === id ? "on" : "", "aria-selected": String(n === id),
-                                                title: `${listTitle} · ${listLabel(n)} (${all[n].length})`, onclick: () => { if (n !== id) go(n); } },
-            listLabel(n))),
-          el("button", { type: "button", class: "wtabs-add", title: t("Nova lista (Enter cria, Esc cancela)", "New list (Enter creates, Esc cancels)"),
-                         "aria-label": t("Nova lista", "New list"), onclick: () => editName("new") }, "+"))
-      : (() => {
-          const sel = el("select", { class: "dark-select", title: listTitle, onchange: (e: Event) => go((e.target as HTMLSelectElement).value) },
-            listIds.map((n) => el("option", { value: n }, `${listLabel(n)} (${all[n].length})`))) as HTMLSelectElement;
-          sel.value = id;
-          return sel;
-        })();
-    /** Inline name field in place of the list tabs / selector: Enter saves, Esc cancels. */
+    const listNo = numbered(listIds.includes(id) ? listIds : [...listIds, id])[id].no; // the number it has in WLIB
+    noteSheet(id, { opened: new Date().toISOString() });
+    const dropList = () => onList((cur) => {
+      if (cur === MAIN) return gone(); // its name now belongs to the main list: never delete that one from here
+      if (!confirm(t(`Excluir a lista ${cur}?`, `Delete list ${cur}?`))) return;
+      if (!deleteList(cur)) return gone();
+      go(MAIN);
+    });
+    const nameItems = (): MenuItem[] => [
+      { label: t("Nova lista…", "New Worksheet…"), run: () => editName("new") },
+      { label: t("Renomear…", "Rename…"), run: () => editName("rename") },
+      ...(id !== MAIN ? [{ label: t("Excluir a lista", "Delete Worksheet"), run: dropList }] : []),
+    ];
+    const listItems = (): MenuItem[] => [
+      ...Object.entries(watchLists()).map(([n, xs]) => ({ label: `${listLabel(n)} (${xs.length})`, checked: n === id, run: () => { if (n !== id) go(n); } })),
+      ...nameItems().map((x, i) => (i ? x : { ...x, sep: true })),
+      { label: t("Biblioteca (WLIB)", "Worksheet Library (WLIB)"), sep: true, run: () => v.run("WLIB") },
+    ];
+    const title = el("button", { type: "button", class: "wmon-title", "aria-haspopup": "menu", title: t("Trocar de lista, criar, renomear ou excluir", "Switch, create, rename or delete lists"),
+      onclick: (e: Event) => openMenu(e.currentTarget as HTMLElement, listItems(), { plain: true, alignRight: true, cls: "fa-menu" }) }, `W ${listNo}: ${name}`);
+    /** Inline name field in place of the title: Enter saves, Esc cancels. */
     let openField: HTMLInputElement | null = null;
     const editName = (mode: "rename" | "new") => {
-      if (openField?.isConnected) openField.replaceWith(picker);
+      if (openField?.isConnected) openField.replaceWith(title);
       const initial = mode === "rename" ? name : "";
       const field = el("input", {
-        class: "wmon-name", value: initial, maxlength: "20", spellcheck: "false",
+        class: "wmon-name-in", value: initial, maxlength: "20", spellcheck: "false",
         placeholder: mode === "new" ? t("<nome da nova lista>", "<new list name>") : "",
         title: t("Enter salva · Esc cancela (letras, números, _ e -)", "Enter saves · Esc cancels (letters, digits, _ and -)"),
       }) as HTMLInputElement;
-      const cancel = () => { if (field.isConnected) field.replaceWith(picker); };
+      const cancel = () => { if (field.isConnected) field.replaceWith(title); };
       field.addEventListener("keydown", (e) => {
         e.stopPropagation();
         if (e.key === "Escape") { e.preventDefault(); cancel(); return; }
@@ -671,90 +903,400 @@ register({
       // Leaving the field untouched cancels; a typed name stays until Enter or Esc.
       field.addEventListener("blur", () => setTimeout(() => { if (upperName(field.value) === initial || cleanName(field.value) === initial) cancel(); }, 150));
       openField = field;
-      picker.replaceWith(field);
+      title.replaceWith(field);
       field.focus();
       field.select();
     };
+
+    // ---- columns
     const every = load<number>("pbb.watch.every", 60);
-    const keys = colsFor(id);
-    const fxTitles = new Set<string>(); // header tooltips of the shown formula columns: they get the "fx" mark
-    v.onDispose(watchFxHeads(v.body, () => fxTitles));
+    adoptD2();
+    let keys = adoptOrder(id, colsFor(id));
     let fxPruned = false;
     const gp = groupPref(id);
-    const colsBtn = el("button", { class: "chip", title: t("Escolher as colunas desta lista (até 14)", "Choose this list's columns (up to 14)"),
-                                   onclick: (e: Event) => { const at = e.currentTarget as HTMLElement; onList((cur) => pickColumns(at, cur, (now) => (now === null ? gone() : go(now)), listLabel(cur))); } },
-      t("Colunas", "Columns"));
-    const dropList = () => onList((cur) => {
-      if (cur === MAIN) return gone(); // its name now belongs to the main list: never delete that one from here
-      if (!confirm(t(`Excluir a lista ${cur}?`, `Delete list ${cur}?`))) return;
-      if (!deleteList(cur)) return gone();
-      go(MAIN);
+    const openCols = (anchor: HTMLElement, focusFormula = false) => onList((cur) => {
+      void pickColumns(anchor, cur, (now) => (now === null ? gone() : go(now)), listLabel(cur)).then(() => {
+        if (focusFormula) (document.querySelector(".colpick .fx-make input") as HTMLInputElement | null)?.focus();
+      });
     });
-    const groupBy = (p: Partial<GroupPref>) => onList((cur) => { setGroupPref(cur, { ...groupPref(cur), ...p }); go(cur); });
-    const toolbarMenu = foldingToolbar(v, [picker, colsBtn,
-      { head: t("LISTA", "LIST"), acts: [
-        { label: t("Nova", "New"), menu: t("Nova lista…", "New list…"), run: () => editName("new"),
-          title: t("Criar uma lista (campo de nome: Enter cria, Esc cancela)", "Create a list (name field: Enter creates, Esc cancels)") },
-        { label: t("Renomear", "Rename"), menu: t("Renomear a lista…", "Rename the list…"), run: () => editName("rename"),
-          title: t("Renomear esta lista (campo de nome: Enter salva, Esc cancela)", "Rename this list (name field: Enter saves, Esc cancels)") },
-        ...(id !== MAIN ? [{ label: t("Excluir", "Delete"), menu: t("Excluir a lista", "Delete the list"), run: dropList }] : [])] },
-      { head: t("AGRUPAMENTO", "GROUPING"), acts: [
-        { label: t("Grupos", "Groups"), menu: t("Agrupar (Top N / Bottom N)", "Group (Top N / Bottom N)"), on: gp.on,
-          title: t("Agrupar: Top N e Bottom N pela variação do dia, Demais; cada grupo com a média", "Group: Top N and Bottom N by the day's change, Everything Else; each with its average"),
-          run: () => groupBy({ on: !gp.on }) },
-        ...GROUP_NS.map((k): ToolAct => ({ label: String(k), menu: t(`Grupos de ${k}`, `Groups of ${k}`), on: gp.on && (gp.by ?? "rank") === "rank" && gp.n === k,
-          title: t(`Grupos de ${k} (Top ${k} / Bottom ${k})`, `Groups of ${k} (Top ${k} / Bottom ${k})`), run: () => groupBy({ on: true, n: k, by: "rank" }) })),
-        { label: t("Setor", "Sector"), menu: t("Agrupar por setor", "Group by sector"), on: gp.on && gp.by === "sector",
-          title: t("Agrupar por setor (classificação setorial da B3; EUA, cripto, índices e câmbio por tipo), cada setor com a média",
-                   "Group by sector (B3 sector classification; US, crypto, indices and FX by kind), each sector with its average"),
-          run: () => groupBy({ on: true, by: "sector" }) },
-        { label: t("Meus grupos", "My groups"), menu: t("Agrupar pelos meus grupos", "Group by my groups"), on: gp.on && gp.by === "custom",
-          title: t("Seus próprios grupos: crie com + Grupo e arraste as ações entre eles (ou botão direito numa linha → Mover para)",
-                   "Your own groups: create them with + Group and drag stocks between them (or right-click a row → Move to)"),
-          run: () => groupBy({ on: true, by: "custom" }) },
-        ...(gp.on && gp.by === "custom" ? [{ label: t("+ Grupo", "+ Group"), menu: t("Novo grupo…", "New group…"),
-          title: t("Criar um grupo nesta lista", "Create a group in this list"), run: () => onList((cur) => { if (newGroup(cur)) go(cur); }) } as ToolAct] : [])] },
-      add,
-      { head: t("ATUALIZAÇÃO", "REFRESH"), acts: EVERY.map((sec): ToolAct => ({ label: `${sec}s`, menu: t(`A cada ${sec} s`, `Every ${sec} s`),
-        on: sec === every, title: t("Intervalo de atualização", "Refresh interval"), run: () => { save("pbb.watch.every", sec); onList((cur) => go(cur)); } })) },
-      ...(id === MAIN ? [{ head: t("LISTA PADRÃO", "DEFAULT LIST"), acts: [{ label: t("Padrão", "Default"), menu: t("Restaurar a lista padrão", "Reset to the default list"),
-        title: t("Voltar à lista padrão", "Back to the default list"),
-        run: () => { if (confirm(t("Restaurar a lista padrão do monitor?", "Reset the monitor to the default list?"))) go(MAIN, DEFAULT_WATCH); } }] }] : []),
-    ]);
+    /** The list's columns from now on: drawn at once, the new ones filled by the refresh that follows. */
+    const setKeys = (next: string[], refresh = true) => onList((cur) => {
+      saveCols(cur, next);
+      keys = next;
+      drawGrid();
+      if (refresh) void paint(false);
+    });
+    const dropCol = (key: string, label: string) => {
+      setKeys(shownKeys().filter((k) => k !== key), false);
+      toast(t(`Coluna ${label} removida · ↶ desfaz`, `Column ${label} removed · ↶ undoes`));
+    };
+    const addCol = (key: string, at?: number) => {
+      const now = shownKeys();
+      if (now.length >= MAX_COLS) return toast(t(`A lista já tem ${MAX_COLS} colunas: remova uma (botão direito no cabeçalho).`, `The list already has ${MAX_COLS} columns: remove one (right-click its header).`));
+      setKeys(placeKey(now, key, at ?? now.length));
+    };
+    const fieldSearch = (anchor: HTMLElement, at?: number) => void openFieldSearch(anchor, { keys: shownKeys, add: (k) => addCol(k, at),
+      drop: (k) => dropCol(k, colBy(k)?.label ?? k), browse: (fx) => openCols(title, fx) });
+    const groupBy = (p: Partial<GroupPref>) => onList((cur) => {
+      if (p.on && p.by === "custom" && !cgroupsOf(cur).groups.length && !newGroup(cur)) return; // "My Groups" with none: name the first
+      setGroupPref(cur, { ...groupPref(cur), ...p });
+      go(cur);
+    });
+    /** The list is drawn in groups ("My Groups" without any group left is the plain list). */
+    const grouped = () => gp.on && !(gp.by === "custom" && !cgroupsOf(id).groups.length);
+    const addGroup = () => onList((cur) => { setGroupPref(cur, { ...groupPref(cur), on: true, by: "custom" }); if (newGroup(cur)) go(cur); });
+    const ask = (ptText: string, enText: string) => confirm(t(ptText, enText));
+
+    const isFav = () => load<string[]>(WLIB_FAV_KEY, []).includes(id);
+    const doRefresh = () => { void paint(false); toast(t("Monitor atualizado", "Watch List refreshed")); };
+    const copyLink = () => {
+      const cmd = id === MAIN ? "W" : `W @${name}`;
+      navigator.clipboard?.writeText(cmd).catch(() => {});
+      toast(t(`Link copiado: ${cmd}`, `Link copied: ${cmd}`));
+    };
+    /** Share = a file anybody can import (WLIB → Import); Send = text to paste in a message; Copy Link = this list's command. */
+    const copyText = (text: string, done: string) => {
+      const said = () => toast(done);
+      navigator.clipboard?.writeText(text).then(said, () => toast(t("A área de transferência recusou a cópia.", "The clipboard refused the copy.")));
+    };
+    const shareFile = () => onList((cur) => {
+      const x = sheetOf(cur);
+      if (!x?.tickers.length) return toast(t("A lista está vazia.", "The list is empty."));
+      saveFile(`W_${x.name}.json`, shareText([x], new Date().toISOString()));
+      noteSheet(cur, { shared: new Date().toISOString() });
+      toast(t(`Planilha ${x.name} salva em W_${x.name}.json: quem receber a abre em WLIB → Importar.`, `Worksheet ${x.name} saved as W_${x.name}.json: whoever gets it opens it in WLIB → Import.`));
+    });
+    const sendItems = (): MenuItem[] => {
+      const x = sheetOf(current() ?? id);
+      if (!x?.tickers.length) return [{ label: t("A lista está vazia", "The list is empty"), disabled: true, run: () => undefined }];
+      const sent = () => noteSheet(current() ?? id, { shared: new Date().toISOString() });
+      return [
+        { label: t("Copiar como texto (mensagem)", "Copy as Text (message)"), run: () => { copyText(plainText(x), t(`Texto da planilha ${x.name} copiado`, `Worksheet ${x.name} copied as text`)); sent(); } },
+        { label: t("Copiar para importar (JSON)", "Copy to Import (JSON)"), run: () => { copyText(shareText([x], new Date().toISOString()), t(`Planilha ${x.name} copiada: cole em WLIB → Importar`, `Worksheet ${x.name} copied: paste it in WLIB → Import`)); sent(); } },
+        { label: t("Salvar arquivo (.json)", "Save File (.json)"), run: shareFile },
+      ];
+    };
+    /** The states this list had before, newest first; choosing one brings it back (↶ undoes). */
+    const versionItems = (): MenuItem[] => {
+      const log = versionsOf(id);
+      if (log.length < 2) return [{ label: t("Nenhuma versão anterior guardada", "No earlier version kept yet"), disabled: true, run: () => undefined }];
+      const at = new Intl.DateTimeFormat(t("pt-BR", "en-US"), { timeZone: settings.tz, day: "2-digit", month: "2-digit", year: "2-digit", hour: "2-digit", minute: "2-digit" });
+      return log.map((x, i) => ({ x, d: versionDiff(log[i - 1]?.s ?? null, x.s), i })).reverse().map(({ x, d, i }, k) => {
+        const few = (xs: string[], sign: string) => xs.slice(0, 3).map((y) => `${sign}${symOf(y)}`).join(" ") + (xs.length > 3 ? ` … (${xs.length})` : "");
+        const what = i === 0 ? "" : [few(d.added, "+"), few(d.removed, "−"), d.cols ? t("colunas", "columns") : ""].filter(Boolean).join(" ") || t("grupos e formato", "groups and format");
+        return { label: `${at.format(new Date(x.at))}  ${x.s.list.length} ${t("ativos", "securities")}${what ? `  ${what}` : ""}`, checked: k === 0, head: k === 0 ? t("VERSÕES GUARDADAS", "SAVED VERSIONS") : undefined,
+          run: () => onList((cur) => {
+            if (k === 0) return toast(t("Esta é a versão em uso.", "This is the version in use."));
+            restoreList(cur, x.s);
+            go(cur);
+            toast(t("Versão restaurada · ↶ desfaz", "Version restored · ↶ undoes"));
+          }) };
+      });
+    };
+    const exportItems = (): MenuItem[] => [
+      { label: "Excel / CSV (.csv)", run: () => v.exportCsv?.() },
+      { label: t("Copiar o comando da lista", "Copy Worksheet Link"), run: copyLink },
+      { label: t("Arquivo para importar (.json)", "File to Import (.json)"), run: shareFile },
+    ];
+    const everyItems = (): MenuItem[] => EVERY.map((sec, i) => ({ label: t(`A cada ${sec} s`, `Every ${sec} s`), checked: sec === every, head: i ? undefined : t("ATUALIZAR", "REFRESH"),
+      run: () => { save("pbb.watch.every", sec); onList((cur) => go(cur)); } }));
+    const flagItem = (): MenuItem => ({ label: t("Marcas d / xd", "d / xd Marks"), checked: !flagHidden(id), run: () => onList((cur) => { setFlagHidden(cur, !flagHidden(cur)); drawGrid(); }) });
+    const groupItems = (): MenuItem[] => [
+      { label: t("Sem grupos", "No Groups"), checked: !grouped(), run: () => groupBy({ on: false }) },
+      ...GROUP_NS.map((k) => ({ label: `Top / Bottom ${k}`, checked: gp.on && (gp.by ?? "rank") === "rank" && gp.n === k, run: () => groupBy({ on: true, n: k, by: "rank" }) })),
+      { label: t("Por setor", "By Sector"), checked: gp.on && gp.by === "sector", run: () => groupBy({ on: true, by: "sector" }) },
+      { label: t("Meus grupos", "My Groups"), checked: gp.on && gp.by === "custom", run: () => groupBy({ on: true, by: "custom" }) },
+    ];
+    /** What feeds the rows on screen: the terminal's "Exchange Permissions". */
+    const permissionItems = (): MenuItem[] => {
+      const by = new Map<string, { n: number; delayed: boolean }>();
+      for (const r of last?.rows ?? []) {
+        if (!r.source) continue;
+        const x = by.get(r.source) ?? { n: 0, delayed: !!r.delayed };
+        by.set(r.source, { n: x.n + 1, delayed: x.delayed || !!r.delayed });
+      }
+      return [...[...by].map(([src, x]) => ({ label: `${src} — ${x.delayed ? t("atrasada", "delayed") : t("ao vivo", "live")} (${x.n})`, disabled: true, run: () => undefined })),
+        { label: t("Fontes de dados (SOURCES)", "Data Sources (SOURCES)"), sep: by.size > 0, run: () => v.run("SOURCES") }];
+    };
+
+    // ---- the crimson bar
+    const bar = redBar({
+      acts: [
+        menuAct(null, t("Opções", "Options"), () => [
+          { label: t("Biblioteca de planilhas (WLIB)", "Worksheet Library (WLIB)"), run: () => v.run("WLIB") },
+          { label: t("Modelos de planilhas (WSL)", "Sample Library (WSL)"), run: () => v.run("WSL") },
+          { label: t("Colunas e fórmulas…", "Columns & Formulas…"), sep: true, run: () => setTimeout(() => openCols(title)) },
+          ...groupItems().map((x, i) => (i ? x : { ...x, sep: true })),
+          ...(id === MAIN ? [{ label: t("Restaurar a lista padrão", "Reset Default List"), sep: true, run: () => { if (ask("Restaurar a lista padrão do monitor?", "Reset the monitor to the default list?")) go(MAIN, DEFAULT_WATCH); } }] : []),
+        ]),
+        menuAct(null, t("Exportar", "Export"), exportItems),
+        menuAct(null, t("Configurações", "Settings"), () => [...everyItems(), { ...flagItem(), sep: true }, { label: t("Médias dos grupos", "Group Averages"), checked: !!gp.avg, run: () => groupBy({ avg: !gp.avg }) }], false),
+      ],
+      right: [title],
+    });
+
+    // ---- the ribbon: File | News | Analytics | Edit | Format | Formulas, each with its two rows of buttons
+    const rib = { tab: "file" as RibbonTab, closed: false, ...load<{ tab?: RibbonTab; closed?: boolean }>("pbb.watch.ribbon", {}) };
+    const caret = () => el("i", { class: "wmon-caret", "aria-hidden": "true" });
+    const btn = (label: string, run: (a: HTMLElement) => void, o: { on?: boolean; off?: boolean; arrow?: boolean; tip?: string } = {}) =>
+      el("button", { type: "button", class: `wmon-gbtn${o.on ? " on" : ""}`, disabled: o.off, title: o.tip, "aria-pressed": o.on === undefined ? undefined : String(o.on),
+        onclick: (e: Event) => run(e.currentTarget as HTMLElement) }, el("span", {}, label), o.arrow ? caret() : null);
+    const drop = (label: string, items: () => MenuItem[], off = false) => btn(label, (a) => openMenu(a, items(), { plain: true }), { arrow: true, off });
+    const block = (...rows: HTMLElement[][]) => el("div", { class: "wmon-block" }, ...rows.map((r) => el("div", { class: "wmon-brow" }, ...r)));
+    const removeItems = (): MenuItem[] => shownKeys().map((k) => ({ label: colBy(k)?.label ?? k, run: () => dropCol(k, colBy(k)?.label ?? k) }));
+    /** Whole sets of columns, in place of the list's (↶ brings them back). */
+    const setItems = (): MenuItem[] => [
+      ...COLUMN_SETS.map(([, ptName, enName, ks]) => ({ label: t(ptName, enName), checked: ks.join() === keys.join(), run: () => setKeys([...ks]) })),
+      { label: "FactSet", checked: FS_SET.join() === keys.join(), run: () => setKeys([...FS_SET]) },
+    ];
+    const strip = el("div", { class: "wmon-strip" });
+    const strips: Record<RibbonTab, () => HTMLElement[]> = {
+      file: () => [
+        block([btn(t("Ver biblioteca", "View Library"), () => v.run("WLIB"))],
+          [drop(t("Criar", "Create"), () => [{ label: t("Nova lista…", "New Worksheet…"), run: () => editName("new") }, { label: t("Novo grupo…", "New Group…"), run: addGroup },
+            { label: t("Coluna personalizada…", "Custom Column…"), run: () => setTimeout(() => openCols(title, true)) }])]),
+        block([btn(t("Enviar", "Send"), (a) => openMenu(a, sendItems(), { plain: true })), btn(t("Compartilhar", "Share"), shareFile, { tip: t("Salva a planilha num arquivo que se importa na WLIB", "Saves the worksheet to a file that WLIB imports") })], [btn(t("Copiar link", "Copy Link"), copyLink)]),
+        block([btn(t("Atualizar", "Refresh"), doRefresh)], [drop(t("Renomear", "Rename"), () => nameItems().slice(1))]),
+        block([drop(t("Exportar", "Export"), exportItems)], [btn(`${isFav() ? "★" : "☆"} ${t("Favorita", "Favorite")}`, () => {
+          const s = new Set(load<string[]>(WLIB_FAV_KEY, []));
+          if (!s.delete(id)) s.add(id);
+          save(WLIB_FAV_KEY, [...s]);
+          paintStrip();
+        })]),
+        block([btn(t("Permissões das bolsas", "Exchange Permissions"), (a) => openMenu(a, permissionItems(), { plain: true }))], [btn(t("Versões anteriores", "View Older Versions"), (a) => openMenu(a, versionItems(), { plain: true }))]),
+        block([btn(t("Abrir no Launchpad", "Open in Launchpad"), () => v.run(`LP W${id === MAIN ? "" : ` @${id}`}`))], []),
+      ],
+      news: () => [
+        block([btn("Worksheet Feed", () => { feedOpen = !feedOpen; void paintFeed(); paintStrip(); }, { on: feedOpen })],
+          [btn(t("Notícias do ativo", "Company News"), () => (selected ? v.run(`${selected} CN`) : toast(t("Selecione uma linha", "Select a row"))))]),
+        block([btn(t("Principais notícias", "Top News"), () => v.run("TOP"))], [btn(t("Busca de notícias", "News Search"), () => v.run("NSE"))]),
+      ],
+      analytics: () => [
+        block([btn(t("Sem grupos", "No Groups"), () => groupBy({ on: false }), { on: !grouped() })],
+          [btn(t("Meus grupos", "My Groups"), () => groupBy({ on: true, by: "custom" }), { on: grouped() && gp.by === "custom" })]),
+        block(GROUP_NS.map((k) => btn(`Top ${k}`, () => groupBy({ on: true, n: k, by: "rank" }), { on: gp.on && (gp.by ?? "rank") === "rank" && gp.n === k, tip: `Top / Bottom ${k} (%1D)` })),
+          [btn(t("Por setor", "By Sector"), () => groupBy({ on: true, by: "sector" }), { on: gp.on && gp.by === "sector" })]),
+        block([btn(t("+ Novo grupo…", "+ New Group…"), addGroup)], [btn(t("Médias", "Averages"), () => groupBy({ avg: !gp.avg }), { on: !!gp.avg, off: !grouped() })]),
+        block([btn(t("Correlação", "Correlation"), () => (list.length < 2 ? toast(t("A correlação pede ao menos dois ativos.", "Correlation needs at least two securities.")) : v.run(`CORR ${list.slice(0, 20).join(" ")} MATRIX`)), { tip: list.length > 20 ? t("Os 20 primeiros ativos da lista", "The first 20 securities of the list") : undefined })], [btn(t("Resultados", "Earnings"), () => v.run(`ERN @${name}`))]),
+      ],
+      edit: () => [
+        block([btn(t("Adicionar ticker", "Add Ticker"), () => addBox()?.focus())],
+          [btn(t("Remover o selecionado", "Remove Selected"), () => (selected ? remove(selected) : toast(t("Selecione uma linha", "Select a row"))))]),
+        block([btn(t("Desfazer", "Undo"), () => step("undo"), { off: !history.canUndo }), btn(t("Refazer", "Redo"), () => step("redo"), { off: !history.canRedo })],
+          [btn(t("Renomear…", "Rename…"), () => editName("rename"))]),
+        block([btn(t("Nova lista…", "New Worksheet…"), () => editName("new"))], [btn(t("Excluir a lista", "Delete Worksheet"), dropList, { off: id === MAIN })]),
+      ],
+      format: () => [
+        block([btn(t("Colunas…", "Columns…"), (a) => openCols(a))], [btn(t("Inserir coluna", "Insert Column"), () => { const th = scroll.querySelector<HTMLElement>("th.wmon-fill"); if (th) fieldSearch(th); })]),
+        block([drop(t("Remover coluna", "Remove Column"), removeItems)], [btn(t("Colunas padrão", "Default Columns"), () => onList((cur) => { saveCols(cur, null); savePerList(WIDTH_KEY, cur, null); go(cur); }))]),
+        block([drop(t("Conjuntos de colunas", "Column Sets"), setItems)], [drop(t("Agrupar", "Group"), groupItems)]),
+        block([btn(t("Larguras automáticas", "Automatic Widths"), () => onList((cur) => { savePerList(WIDTH_KEY, cur, null); drawGrid(); }))],
+          [btn(t("Marcas d / xd", "d / xd Marks"), () => { flagItem().run(); paintStrip(); }, { on: !flagHidden(id) })]),
+      ],
+      formulas: () => [
+        block([btn(t("Coluna personalizada…", "Custom Column…"), (a) => openCols(a, true))],
+          [drop(t("Editar fórmula", "Edit Formula"), () => fxShown().map((c) => ({ label: c.label, run: () => setTimeout(() => editFormula(c.key)) })), !fxShown().length)]),
+        block([btn(t("Todas as fórmulas…", "All Formulas…"), (a) => openCols(a, true))],
+          [drop(t("Remover coluna", "Remove Column"), () => fxShown().map((c) => ({ label: c.label, run: () => dropCol(c.key, c.label) })), !fxShown().length)]),
+      ],
+    };
+    const keepRib = () => save("pbb.watch.ribbon", { tab: rib.tab, closed: rib.closed });
+    const tabs = RIBBON.map(([k, ptName, enName]) => el("button", { type: "button", class: "wmon-ribbtn", "data-tab": k,
+      onclick: () => { rib.closed = rib.tab === k && !rib.closed; rib.tab = k; keepRib(); paintStrip(); } }, t(ptName, enName)));
+    const arrow = (d: string) => svgEl(13, 11, ["path", { d, fill: "none", stroke: "currentColor", "stroke-width": 1.8, "stroke-linejoin": "round" }]);
+    const foldBtn = el("button", { type: "button", class: "wmon-ribbtn wmon-ribic wmon-fold", onclick: () => { rib.closed = !rib.closed; keepRib(); paintStrip(); } },
+      arrow("M2.5 5.2 6.5 1.6l4 3.6M2.5 9.6l4-3.6 4 3.6"));
+    const undoBtn = el("button", { type: "button", class: "wmon-ribbtn wmon-ribic", title: t("Desfazer (Ctrl+Z)", "Undo (Ctrl+Z)"), onclick: () => step("undo") }, arrow("M5 1.2 1.8 4.2 5 7.2M2 4.2h5.4c2.6 0 4 1.6 4 4.6"));
+    const redoBtn = el("button", { type: "button", class: "wmon-ribbtn wmon-ribic", title: t("Refazer (Ctrl+Y)", "Redo (Ctrl+Y)"), onclick: () => step("redo") }, arrow("M8 1.2l3.2 3L8 7.2M11 4.2H5.6C3 4.2 1.6 5.8 1.6 8.8"));
+    function paintUndo() {
+      undoBtn.toggleAttribute("disabled", !history.canUndo);
+      redoBtn.toggleAttribute("disabled", !history.canRedo);
+    }
+    function paintStrip() {
+      for (const b of tabs) {
+        const on = b.dataset.tab === rib.tab;
+        b.classList.toggle("on", on && !rib.closed);
+        b.setAttribute("aria-pressed", String(on && !rib.closed));
+      }
+      foldBtn.classList.toggle("shut", rib.closed);
+      foldBtn.title = rib.closed ? t("Mostrar os botões", "Show the buttons") : t("Recolher os botões", "Fold the buttons");
+      strip.hidden = rib.closed;
+      if (!rib.closed) strip.replaceChildren(...(strips[rib.tab] ?? strips.file)());
+    }
+    v.tool.replaceChildren(head(bar, el("div", { class: "wmon-ribbon", role: "toolbar" }, ...tabs, foldBtn, undoBtn, redoBtn), strip));
     v.subtitle(`${name} (${list.length})`);
-    // Right-click on the tab or the header: the list's actions, plus "Novo grupo" at any time (it switches the list to
-    // its own groups), columns and the add field.
+
+    // Collapsible bottom Worksheet Feed news strip
+    let feedOpen = false;
+    const feedBody = el("div", { class: "wmon-wfeed-body", hidden: true });
+    const feedTog = el("span", { class: "wmon-wfeed-tog", "aria-hidden": "true" }, arrow("M2.5 5.2 6.5 1.6l4 3.6M2.5 9.6l4-3.6 4 3.6"));
+    let feedLoaded = false;
+    const paintFeed = async () => {
+      feedBody.hidden = !feedOpen;
+      feedTog.classList.toggle("shut", !feedOpen);
+      if (!feedOpen || feedLoaded) return;
+      feedBody.replaceChildren(el("div", { class: "wmon-wfeed-msg" }, t("Carregando Worksheet Feed…", "Loading Worksheet Feed…")));
+      try {
+        const d = await api("/api/news?limit=30", { signal: v.signal });
+        const allNews: any[] = d?.groups ?? [];
+        const symSet = new Set(list.map((x) => symOf(x).toUpperCase()));
+        const matched = allNews.filter((g) => (g.tickers ?? []).some((tk: string) => symSet.has(tk.toUpperCase())));
+        const show = (matched.length ? matched : allNews).slice(0, 8);
+        feedLoaded = true;
+        const other = !matched.length && show.length ? el("div", { class: "wmon-wfeed-msg" }, t("Nenhuma notícia recente dos ativos da lista; as últimas do mercado:", "No recent story on this list's securities; the market's latest:")) : null;
+        feedBody.replaceChildren(...(other ? [other] : []), ...(show.length ? show.map((g) => el("div", {
+          class: "wmon-wfeed-row",
+          onclick: () => openStory(v, show, show.indexOf(g), newsPrefs()),
+        },
+          el("span", { class: "wmon-wf-tm" }, newsTime(g.published_at ?? g.latest)),
+          el("span", { class: "wmon-wf-hl", title: g.title }, g.title),
+          el("span", { class: "wmon-wf-src" }, g.publisher ?? "")))
+          : [el("div", { class: "wmon-wfeed-msg" }, t("Sem notícias recentes para os ativos da lista.", "No recent news for this worksheet."))]));
+      } catch (e) {
+        if (v.signal.aborted) return;
+        feedBody.replaceChildren(el("div", { class: "wmon-wfeed-msg" }, `${t("Feed indisponível", "Worksheet Feed unavailable")}: ${(e as Error).message} `,
+          el("button", { type: "button", class: "wmon-gbtn", onclick: () => void paintFeed() }, t("Tentar de novo", "Retry"))));
+      }
+    };
+    const feed = el("div", { class: "wmon-wfeed" },
+      el("div", { class: "wmon-wfeed-hd", onclick: () => { feedOpen = !feedOpen; void paintFeed(); if (rib.tab === "news") paintStrip(); } }, el("span", {}, "Worksheet Feed"), el("span", { class: "wmon-sp" }), feedTog),
+      feedBody);
+    const scroll = el("div", { class: "wmon-scroll" });
+    const shell = el("div", { class: "wmon-shell" }, scroll, feed);
+
     v.tabMenu?.(() => [
-      { label: t("Novo grupo…", "New group…"), head: t("MEUS GRUPOS", "MY GROUPS"),
-        run: () => onList((cur) => { setGroupPref(cur, { ...groupPref(cur), on: true, by: "custom" }); newGroup(cur); go(cur); }) },
-      { label: t("Adicionar ticker…", "Add ticker…"), run: () => setTimeout(() => add.focus()) },
-      { label: t("Colunas…", "Columns…"), run: () => setTimeout(() => colsBtn.click()) },
-      ...toolbarMenu().map((it, i) => (i ? it : { ...it, sep: true })),
+      { label: t("Novo grupo…", "New group…"), head: t("MEUS GRUPOS", "MY GROUPS"), run: addGroup },
+      { label: t("Adicionar ticker…", "Add ticker…"), run: () => setTimeout(() => addBox()?.focus()) },
+      { label: t("Colunas…", "Columns…"), run: () => setTimeout(() => openCols(title)) },
+      ...nameItems().map((x, i) => (i ? x : { ...x, sep: true })),
+      { label: t("Biblioteca (WLIB)", "View Library (WLIB)"), run: () => v.run("WLIB") },
     ]);
 
     // Flash-on-update: each price is compared with this panel's previous refresh.
     const prev = new Map<string, number>();
-    const flash = (_: unknown, r: any) => {
+    const flash = (r: any) => {
       const p = prev.get(r.ticker);
-      return p == null || r.last == null || p === r.last ? "" : r.last > p ? "flash-up" : "flash-down";
+      return p == null || r.last == null || p === r.last ? "" : r.last > p ? " flash-up" : " flash-down";
     };
-    let maxAbs = 0.005;
-    let sort: { key: string; dir: number } | null = null; // grouped view: header click sorts within each group
-    let last: { rows: any[]; bench: any; cols: Col<any>[] } | null = null;
+    let last: { rows: any[]; bench: any; defs: FieldDef[]; fx: Map<string, Col<any>> } | null = null;
+    let sort = perList<WSort>(SORT_KEY, id);
+    const auto: Record<string, number> = {}; // widths that values asked for, this render
     const collapsed = collapsedOf(id);
 
-    /** Grouped view (reference monitor): root benchmark row, then Top N / Bottom N / Everything Else, each with
-     *  a '-'/'+' toggle and an Average row. Its own <table> styled like table(), same columns and order. */
-    const groupedTable = (rows: any[], bench: any, cols: Col<any>[]): HTMLTableElement => {
-      const N = gp.n;
-      const ranked = rows.filter((r) => r.r1d != null).sort((a, b) => b.r1d - a.r1d);
-      const nTop = Math.min(N, Math.ceil(ranked.length / 2));
-      const nBot = Math.min(N, ranked.length - nTop);
-      let sections = [
-        { id: "top", label: `Top ${N}`, rows: ranked.slice(0, nTop) },
-        { id: "bottom", label: `Bottom ${N}`, rows: ranked.slice(ranked.length - nBot).reverse() },
-        { id: "rest", label: t("Demais", "Everything Else"), rows: [...ranked.slice(nTop, ranked.length - nBot), ...rows.filter((r) => r.r1d == null)] },
+    /** The columns of the list that exist now (a deleted formula or field is left out), in order. */
+    function gridCols(): WCol[] {
+      const rows = last?.rows ?? [], defs = last?.defs ?? [];
+      const scale = (key: string, floor: number) => barScale(rows.map((r) => r[key]), floor);
+      const sDay = scale("r1d", 0.005), s1m = scale("r1m", 0.02), sNet = scale("chg", 0.05), sYtd = scale("rytd", 0.05);
+      const heat = (x: number) => (x ? `wmon-h ${x > 0 ? "up" : "dn"}${Math.abs(x) >= 0.03 ? " hi" : ""}` : "wmon-v");
+      const builtin = new Map<string, WCol>(([
+        { key: "d2", label: t("2 dias", "2Day"), num: true, fmt: (_, r) => el("span", { class: "wmon-d2", "data-tk": r.ticker }, d2Graph(r.ticker)), raw: (r) => r.r1d, cls: () => "wmon-sp60 wmon-d2c",
+          headTitle: t("Pregão anterior em branco; hoje em verde acima e vermelho abaixo do fechamento anterior (15 min, Yahoo)", "Previous session in white; today green above and red below the previous close (15 min, Yahoo)") },
+        { key: "spark", label: t("60 dias", "60Day"), num: true, fmt: (s) => (s?.length ? sparkline(s, 70, 16) : ""), raw: (r) => (r.spark?.length ? r.spark[r.spark.length - 1] / r.spark[0] - 1 : null),
+          cls: () => "wmon-sp60", headTitle: t("Fechamentos dos últimos 60 pregões", "Closes of the last 60 sessions") },
+        { key: "last", label: t("Último preço", "Last Price"), num: true, fmt: (x, r) => (x == null ? "" : el("span", { class: "wmon-px" }, tickArrow(r), num(x), r.delay_kind === "eod" ? el("i", { class: "wmon-c" }, "c") : null)),
+          cls: (_, r) => `${xdInChange(r) ? "wmon-v" : pxClass(r.chg)}${flash(r)}` },
+        { key: "r1d", label: "%1D", num: true, fmt: (x) => signedPct(x), cls: heat, headTitle: t("Variação percentual do dia (célula cheia)", "1-day percentage change (filled cell)") },
+        { key: "zscore", label: "%1D (z-score)", num: true, fmt: (x) => (x == null ? "" : dropZero(`${x > 0 ? "+" : ""}${num(x, 2)}`)),
+          cls: (x) => `wmon-v${x >= 1.5 ? " wmon-zup" : x <= -1.5 ? " wmon-zdn" : ""}`,
+          headTitle: t("Desvio-padrão da variação do dia vs últimos 60 pregões (borda quando |z| ≥ 1,5)", "1-day move z-score vs trailing 60 sessions (outlined when |z| ≥ 1.5)") },
+        { key: "r1d_bar", label: "%1D", num: true, fmt: (x) => barCell(x, sDay, dropZero(signedPct(x))), cls: () => "wmon-bar", headTitle: t("Variação do dia em barra", "Day's change as a bar") },
+        { key: "r1m", label: "%1M", num: true, fmt: (x) => barCell(x, s1m, signedPct(x)), cls: () => "wmon-bar" },
+        { key: "chg", label: "Net", num: true, fmt: (x) => barCell(x, sNet, signedNum(x)), cls: (_, r) => `wmon-bar${flash(r)}`,
+          title: (r) => (xdInChange(r) ? t("Dia de data ex: a variação inclui a queda do provento", "Ex-date: the change includes the payout drop") : undefined), headTitle: t("Variação do dia em preço", "Day's net change") },
+        { key: "rytd", label: "%YTD", num: true, fmt: (x) => barCell(x, sYtd, signedPct(x)), cls: () => "wmon-bar" },
+        { key: "chg_tx", label: t("Var líq", "Net Chg"), num: true, fmt: (_, r) => signedNum(r.chg), raw: (r) => r.chg, cls: (_, r) => `${pxClass(r.chg)}${flash(r)}`, headTitle: t("Variação do dia em preço", "Day's net change") },
+        { key: "pchg", label: t("%Var", "%Chg"), num: true, raw: (r) => r.r1d, headTitle: t("Variação do dia, com a barra em escala da lista", "Day's change, its bar on the list's scale"),
+          fmt: (_, r) => (r.r1d == null ? "" : el("span", { class: "wmon-pc" }, el("i", { class: r.r1d >= 0 ? "up" : "dn", style: { width: `${(barShare(r.r1d, sDay).pct * 0.4).toFixed(1)}%` } }), signedPct(r.r1d))),
+          cls: (_, r) => `wmon-pcc ${pxClass(r.r1d)}` },
+        { key: "time", label: t("Hora", "Time"), num: true, fmt: (_, r) => quoteTime(r.time, r.date, settings.tz, settings.lang === "en"), raw: (r) => r.time ?? r.date, title: (r) => (r.time ? dateTime(r.time) : date(r.date)),
+          headTitle: t("Hora da cotação; a data do pregão quando não é de hoje ou a fonte não informa a hora", "Time of the quote; the session's date when it is not today's or the source gives no time") },
+        ...([["open", "Abertura", "Open"], ["high", "Máxima", "High"], ["low", "Mínima", "Low"], ["prev", "Fech. ant.", "Prev Close"], ["high52", "Máx. 52s", "52Wk High"], ["low52", "Mín. 52s", "52Wk Low"]] as const)
+          .map(([key, ptName, enName]): WCol => ({ key, label: t(ptName, enName), num: true, fmt: (x) => (x == null ? "" : num(x)) })),
+        { key: "rvol", label: t("Vol rel", "Rel Vol"), num: true, fmt: (x) => (x == null ? "" : dropZero(num(x, 2))), headTitle: t("Volume do pregão / média de 20 pregões", "Session volume / 20-session average") },
+        { key: "avg_volume20", label: t("Vol médio 20", "20D Avg Vol"), num: true, fmt: (x) => (x == null ? "" : big(x)) },
+        { key: "volume", label: "Volume", num: true, fmt: (x) => (x == null ? "" : num(x, 0)) },
+        { key: "ern_next", label: t("Resultado", "Earnings"), num: true, raw: (r) => r.ern_next, why: (r) => r._ern_why,
+          fmt: (x) => (x ? el("span", { class: "wmon-ind" }, el("i", { class: "wmon-fpop-ind wht", "aria-hidden": "true" }, "E"), quoteTime(null, x, settings.tz, settings.lang === "en")) : ""),
+          cls: (_, r) => (r._ern?.status === "estimado" ? "wmon-v wmon-est" : "wmon-v"),
+          title: (r) => [date(r.ern_next), r._ern?.period, r._ern?.hour, r._ern?.status === "estimado" ? t("data estimada", "estimated date") : r._ern?.status].filter(Boolean).join(" · "),
+          headTitle: t("Próximo resultado (ERN: calendário da CVM, Finnhub ou 8-K + 52 semanas). Itálico = estimado", "Next results date (ERN: CVM calendar, Finnhub or 8-K + 52 weeks). Italics = estimated") },
+        { key: "sanc", label: t("Sanções", "Sanctions"), num: false, raw: (r) => r.sanc, why: (r) => r._sanc_why,
+          fmt: (x, r) => (x == null ? "" : x ? el("span", { class: "wmon-ind" }, el("i", { class: "wmon-fpop-ind red", "aria-hidden": "true" }, "●"), r._sanc.program) : t("nenhuma", "none")),
+          cls: (x) => (x ? "wmon-down" : "wmon-tx wmon-mut"),
+          title: (r) => `${r.sanc ? `${r._sanc.entity}${r._sanc.alias ? ` (${r._sanc.alias})` : ""} — ${r._sanc.list}: ${r._sanc.program}` : t("Nenhuma coincidência de nome nas listas da OFAC", "No name match on the OFAC lists")}\n`
+            + t(`Coincidência de nome (SDN e consolidada, listas de ${date(sancDate)}); confirme em sanctionssearch.ofac.treas.gov`, `Name match (SDN and consolidated, lists of ${date(sancDate)}); confirm at sanctionssearch.ofac.treas.gov`),
+          headTitle: t("Nome do emissor nas listas da OFAC (SDN e consolidada)", "Issuer's name on the OFAC lists (SDN and consolidated)") },
+        { key: "date", label: t("Data", "Date"), num: true, fmt: date, cls: () => "wmon-v" },
+        { key: "name", label: t("Nome", "Name"), fmt: (x, r) => x ?? r.error ?? "", kind: "text", title: (r) => r.name ?? undefined },
+      ] as WCol[]).map((c) => [c.key, c]));
+      const cols = keys.map((k): WCol | null => {
+        const d = defs.find((x) => x.key === k) ?? (isFsField(k) ? FS_DEFS.find((x) => x.key === k) : undefined); // a FactSet column stays without a key, saying why
+        return builtin.get(k) ?? last?.fx.get(k) ?? (isFxKey(k) || !d || LOCAL_FIELDS.includes(d) ? null : extraCol(d));
+      }).filter((c): c is WCol => !!c);
+      return cols;
+    }
+    const shownKeys = () => { const k = gridCols().map((c) => c.key); return [...k, ...keys.filter((x) => !k.includes(x))]; };
+    const colBy = (key: string) => gridCols().find((c) => c.key === key);
+    const fxShown = () => gridCols().filter((c) => isFxKey(c.key));
+    const addBox = () => scroll.querySelector<HTMLInputElement>(".wmon-new input");
+    /** Opens the column picker on a formula's card. */
+    const editFormula = (key: string) => onList((cur) => {
+      const label = colBy(key)?.label ?? "";
+      void pickColumns(title, cur, (now) => (now === null ? gone() : go(now)), listLabel(cur)).then(() => {
+        const row = [...document.querySelectorAll<HTMLElement>(".colpick .fx-item")].find((x) => x.querySelector(".fx-name")?.textContent === label);
+        row?.querySelector<HTMLElement>("button")?.click();
+      });
+    });
+    const deleteFormula = async (key: string, label: string) => {
+      if (!ask(`Excluir a fórmula ${label} de todas as listas?`, `Delete the formula ${label} from every list?`)) return;
+      try {
+        await post(`/api/monitor/formulas/${key.slice(2)}/delete`, {});
+        setKeys(shownKeys().filter((k) => k !== key));
+      } catch (e) {
+        toast((e as Error).message);
+      }
+    };
+
+    const setSort = (s: WSort | null) => { sort = s; onList((cur) => { savePerList(SORT_KEY, cur, s); drawGrid(); }); };
+    const at = (e: MouseEvent, items: MenuItem[]) => { // a menu at the pointer
+      const a = el("span", { style: { position: "fixed", left: `${e.clientX}px`, top: `${e.clientY}px`, width: "0", height: "0" } });
+      document.body.append(a);
+      openMenu(a, items, { plain: true });
+      setTimeout(() => a.remove());
+    };
+    /** Right-click on a header. The columns the list can lose come first: that is what it is opened for. */
+    const headMenu = (e: MouseEvent, th: HTMLElement, c: WCol | null, i: number) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const now = shownKeys(), key = c?.key ?? "ticker", widths = perList<Record<string, number>>(WIDTH_KEY, id) ?? {};
+      const sorts: MenuItem[] = [
+        { label: t("Ordem decrescente", "Sort Descending"), checked: sort?.key === key && sort.dir < 0, sep: !!c, run: () => setSort({ key, dir: -1 }) },
+        { label: t("Ordem crescente", "Sort Ascending"), checked: sort?.key === key && sort.dir > 0, run: () => setSort({ key, dir: 1 }) },
+        ...(sort ? [{ label: t("Ordem da lista", "List Order"), run: () => setSort(null) }] : []),
       ];
+      at(e, [
+        ...(c ? [
+          { label: t(`Remover a coluna ${c.label}`, `Remove Column ${c.label}`), head: c.label, run: () => dropCol(c.key, c.label) },
+          ...(isFxKey(c.key) ? [{ label: t("Editar a fórmula…", "Edit Formula…"), run: () => setTimeout(() => editFormula(c.key)) },
+            { label: t("Excluir a fórmula…", "Delete Formula…"), run: () => void deleteFormula(c.key, c.label) }] : []),
+          { label: t("Inserir coluna à esquerda…", "Insert Column Left…"), sep: true, run: () => setTimeout(() => fieldSearch(headCell(c.key) ?? th, i)) },
+          { label: t("Inserir coluna à direita…", "Insert Column Right…"), run: () => setTimeout(() => fieldSearch(headCell(c.key) ?? th, i + 1)) },
+          { label: t("Mover para a esquerda", "Move Left"), disabled: i <= 0, run: () => setKeys(placeKey(now, c.key, i - 1), false) },
+          { label: t("Mover para a direita", "Move Right"), disabled: i >= now.length - 1, run: () => setKeys(placeKey(now, c.key, i + 1), false) },
+        ] : []),
+        ...sorts,
+        ...(c && widths[c.key] ? [{ label: t("Largura automática", "Automatic Width"), run: () => onList((cur) => { const w = { ...widths }; delete w[c.key]; savePerList(WIDTH_KEY, cur, Object.keys(w).length ? w : null); drawGrid(); }) }] : []),
+        ...(c ? [] : [{ ...flagItem(), sep: true }]),
+        { label: t("Colunas e fórmulas…", "Columns & Formulas…"), sep: true, run: () => setTimeout(() => openCols(headCell(key) ?? th)) },
+        { label: t("Colunas padrão", "Default Columns"), run: () => onList((cur) => { saveCols(cur, null); savePerList(WIDTH_KEY, cur, null); go(cur); }) },
+      ]);
+    };
+    const headCell = (key: string) => scroll.querySelector<HTMLElement>(`th[data-key="${CSS.escape(key)}"]`);
+
+    /** Groups of the grouped view: Top N / Bottom N / Everything Else, sectors, or the user's own. */
+    const sectionsOf = (rows: any[]) => {
+      const ranked = rows.filter((r) => r.r1d != null).sort((a, b) => b.r1d - a.r1d);
       if (gp.by === "sector") {
         // One group per sector, alphabetical ("Sem setor" last); inside, by %1D (ranked order, then rows without it).
         const bySec = new Map<string, { id: string; label: string; rows: any[] }>();
@@ -764,49 +1306,93 @@ register({
           s.rows.push(r);
           bySec.set(g.id, s);
         }
-        sections = [...bySec.values()].sort((a, b) => Number(a.id === "sec:na") - Number(b.id === "sec:na") || a.label.localeCompare(b.label, "pt-BR"));
+        return [...bySec.values()].sort((a, b) => Number(a.id === "sec:na") - Number(b.id === "sec:na") || a.label.localeCompare(b.label, "pt-BR"));
       }
-      const custom = gp.by === "custom";
-      const cg = custom ? cgroupsOf(id) : null;
-      if (cg) {
+      if (gp.by === "custom") {
         // The user's groups in their order, then "Sem grupo"; inside, the list's own order.
+        const cg = cgroupsOf(id);
         const known = new Set(cg.groups.map((g) => g.id));
-        sections = [
+        return [
           ...cg.groups.map((g) => ({ id: `cg:${g.id}`, label: g.name, rows: rows.filter((r) => cg.of[r.ticker] === g.id) })),
           { id: "cg:", label: t("Sem grupo", "Ungrouped"), rows: rows.filter((r) => !known.has(cg.of[r.ticker])) },
         ];
       }
-      if (sort) {
-        const col = cols.find((c) => c.key === sort!.key);
-        const val = (r: any) => (col?.raw ? col.raw(r) : r[sort!.key]);
-        for (const s of sections) s.rows = [...s.rows].sort((a, b) => {
-          const x = val(a), y = val(b);
-          if (x == null) return 1;
-          if (y == null) return -1;
-          return (x > y ? 1 : x < y ? -1 : 0) * sort!.dir;
-        });
-      }
-      const tbl = el("table", { class: "grid wmon wmon-groups", role: "grid" });
-      const head = el("tr", {}, el("th", { class: "rn" }, ""), cols.map((c) => el("th", {
-        class: [c.num ? "n" : "", c.key !== "del" && c.key !== "spark" ? "sortable" : "", c.key === "r1d" ? "wmon-rank" : ""].join(" "),
-        "aria-sort": sort?.key === c.key ? (sort.dir > 0 ? "ascending" : "descending") : "none",
-        title: c.key === "r1d" ? t("Coluna que define os grupos · clique para ordenar dentro de cada grupo", "Column that defines the groups · click to sort within each group") : c.headTitle,
-        onclick: c.key === "del" || c.key === "spark" ? undefined : () => {
-          sort = sort?.key === c.key ? { key: c.key, dir: -sort.dir } : { key: c.key, dir: -1 };
-          if (last) paintGrouped();
-        },
-      }, c.key === "ticker" ? [el("span", { class: "wmon-hicon" }, bars5(5)), c.label] : c.label)));
-      const tbody = el("tbody");
-      tbl.append(el("thead", {}, head), tbody);
-      const flip = (sid: string) => {
-        if (collapsed.has(sid)) collapsed.delete(sid);
-        else collapsed.add(sid);
-        const cur = current();
-        if (cur !== null) saveCollapsed(cur, collapsed); // a deleted list: just repaint
-        paintGrouped();
+      const N = gp.n, nTop = Math.min(N, Math.ceil(ranked.length / 2)), nBot = Math.min(N, ranked.length - nTop);
+      return [
+        { id: "top", label: `Top ${N}`, rows: ranked.slice(0, nTop) },
+        { id: "bottom", label: `Bottom ${N}`, rows: ranked.slice(ranked.length - nBot).reverse() },
+        { id: "rest", label: t("Demais", "Everything Else"), rows: [...ranked.slice(nTop, ranked.length - nBot), ...rows.filter((r) => r.r1d == null)] },
+      ];
+    };
+
+    /** The whole grid. Columns are as wide as their reference width or their widest value; the blank one at the end takes
+     *  what is left of the panel, so nothing stretches. */
+    function drawGrid() {
+      const byGroup = grouped();
+      const rows = last?.rows ?? [], bench = byGroup && gp.by !== "custom" ? last?.bench : null;
+      const cols = gridCols(), custom = byGroup && gp.by === "custom";
+      const saved = perList<Record<string, number>>(WIDTH_KEY, id) ?? {};
+      const widthOf = (c: WCol) => saved[c.key] ?? Math.max(auto[c.key] ?? 0, colWidth(c.key, c.kind));
+      const tickerW = saved.ticker ?? Math.max(auto.ticker ?? 0, LEAD.ticker);
+      const tbl = el("table", { class: `grid wmon${byGroup ? " wmon-groups" : ""}`, role: "grid" });
+      const colEls = [LEAD.sig, LEAD.bell, LEAD.tag, tickerW, ...cols.map(widthOf)].map((w) => el("col", { style: { width: `${w}px` } }));
+      const fit = () => { tbl.style.minWidth = `${colEls.reduce((s, c) => s + parseFloat(c.style.width), 0) + FILL_W}px`; };
+      fit();
+
+      // ---- header
+      const th = (key: string, label: string | Node, o: { cls?: string; tip?: string; c?: WCol; i?: number; col?: number; grip?: boolean; plain?: boolean }) => {
+        const cell = el("th", { class: `${o.cls ?? ""}${sort?.key === key ? " sorted" : ""}`.trim(), "data-key": key, title: o.tip, "aria-sort": sort?.key === key ? (sort.dir > 0 ? "ascending" : "descending") : "none",
+          onclick: o.plain ? undefined : () => { if (!tbl.dataset.resizing) setSort(nextWSort(sort, key)); },
+          oncontextmenu: (e: MouseEvent) => headMenu(e, cell, o.c ?? null, o.i ?? 0) },
+          typeof label === "string" ? el("span", { class: "wmon-hl" }, label) : label) as HTMLElement;
+        if (o.grip) {
+          const n = o.col!;
+          const grip = el("span", { class: "col-grip", title: t("Arraste: largura · duplo clique: automática", "Drag: width · double-click: automatic") });
+          const write = (w: number | null) => onList((cur) => {
+            const all = { ...(perList<Record<string, number>>(WIDTH_KEY, cur) ?? {}) };
+            if (w === null) delete all[key];
+            else all[key] = w;
+            savePerList(WIDTH_KEY, cur, Object.keys(all).length ? all : null);
+          });
+          grip.addEventListener("click", (e) => e.stopPropagation());
+          grip.addEventListener("dblclick", (e) => { e.stopPropagation(); write(null); drawGrid(); });
+          grip.addEventListener("pointerdown", (e) => {
+            if (e.button !== 0) return;
+            e.preventDefault();
+            e.stopPropagation();
+            const x0 = e.clientX, w0 = cell.getBoundingClientRect().width;
+            let w = w0;
+            document.body.classList.add("resizing-col");
+            const move = (ev: PointerEvent) => { w = Math.max(MIN_W, Math.round(w0 + ev.clientX - x0)); colEls[n].style.width = `${w}px`; fit(); };
+            const up = () => {
+              document.removeEventListener("pointermove", move);
+              document.body.classList.remove("resizing-col");
+              if (Math.abs(w - w0) > 1) write(w);
+            };
+            document.addEventListener("pointermove", move);
+            document.addEventListener("pointerup", up, { once: true });
+          });
+          cell.append(grip);
+        }
+        return cell;
       };
-      const toggle = (sid: string) => el("span", { class: "wmon-tog", title: collapsed.has(sid) ? t("Expandir", "Expand") : t("Recolher", "Collapse"),
-        "aria-expanded": String(!collapsed.has(sid)), onclick: (e: Event) => { e.stopPropagation(); flip(sid); } }, collapsed.has(sid) ? "▸" : "▾");
+      const hrow = el("tr", {},
+        th("rvol", barsHead(), { cls: "wmon-ic", tip: t("Volume do pregão / média de 20 pregões", "Session volume / 20-session average") }),
+        th("bell", bellIcon(), { cls: "wmon-ic", plain: true, tip: t("Alertas: passe o mouse na linha e clique no sino", "Alerts: hover a row and click its bell") }),
+        th("tag", gaugeIcon(false), { cls: "wmon-ic wmon-tagh", plain: true }),
+        th("ticker", "Ticker", { cls: "wmon-tkh", tip: t(...FLAG_LEGEND), grip: true, col: 3 }),
+        ...cols.map((c, i) => th(c.key, c.label, { cls: `${c.num ? "n" : ""}${isFxKey(c.key) ? " wmon-fx" : ""}${isFsField(c.key) && fsFault ? " wmon-fault" : ""}`.trim(), tip: isFsField(c.key) && fsFault ? `${fsFault}\n${c.headTitle ?? ""}` : c.headTitle ?? c.label, c, i, grip: true, col: 4 + i })),
+        el("th", { class: "wmon-fill", title: t("Clique para buscar um campo e inserir uma coluna", "Click to search for a field and insert a column"),
+          onclick: (e: Event) => fieldSearch(e.currentTarget as HTMLElement), oncontextmenu: (e: MouseEvent) => {
+            e.preventDefault();
+            const here = e.currentTarget as HTMLElement;
+            at(e, [{ label: t("Inserir coluna…", "Insert Column…"), run: () => setTimeout(() => fieldSearch(here)) }, { label: t("Colunas e fórmulas…", "Columns & Formulas…"), run: () => setTimeout(() => openCols(here)) }]);
+          } }, el("span", { class: "wmon-hl" }, t("Buscar campo", "Search for field"))));
+      const tbody = el("tbody");
+      tbl.append(el("colgroup", {}, ...colEls, el("col")), el("thead", {}, hrow), tbody);
+      movableColumns(tbl, hrow, 4, (from, to) => setKeys(placeKey(shownKeys(), cols[from].key, to), false), 4 + cols.length);
+
+      // ---- rows
       const picks: { tr: HTMLElement; r: any }[] = [];
       const select = (tr: HTMLElement, r: any) => {
         tbody.querySelectorAll("tr.sel").forEach((x) => x.classList.remove("sel"));
@@ -814,19 +1400,51 @@ register({
         selected = r.ticker;
         v.link(r.ticker);
       };
-      if (bench) {
-        const benchCols = cols.map((c) => (c.key === "r1d" ? { ...c, fmt: (x: number) => pctSigned(x) } : c.key === "ticker"
-          ? { ...c, fmt: () => el("span", { class: "wmon-tk" }, el("span", { class: "wmon-vol" }), el("span", { class: "wmon-sym" }, toggle("all"), " ", String(bench.ticker ?? BENCH).replace(/\.IDX$/, ""))) }
-          : c.key === "del" ? { ...c, fmt: () => el("span") } : c));
-        tbody.append(el("tr", { class: "wmon-root", title: bench.name ?? "", style: { cursor: "pointer" },
-                                onclick: () => { selected = null; v.link(bench.ticker ?? BENCH); } },
-          el("td", { class: "rn" }), benchCols.map((c) => cellFor(c, bench))));
-      }
-      const avgFmt: Record<string, (x: number) => string> = { last: (x) => num(x), chg: signedNum, r1d: pctSigned, r1m: pctSigned, rytd: pctSigned, volume: (x) => num(x, 0) };
+      const flip = (sid: string) => {
+        if (collapsed.has(sid)) collapsed.delete(sid);
+        else collapsed.add(sid);
+        const cur = current();
+        if (cur !== null) saveCollapsed(cur, collapsed); // a deleted list: just repaint
+        drawGrid();
+      };
+      const toggle = (sid: string) => el("span", { class: `wmon-tog${collapsed.has(sid) ? " shut" : ""}`, title: collapsed.has(sid) ? t("Expandir", "Expand") : t("Recolher", "Collapse"),
+        "aria-expanded": String(!collapsed.has(sid)), onclick: (e: Event) => { e.stopPropagation(); flip(sid); } });
+      const order = (xs: any[]) => {
+        if (!sort) return xs;
+        const c = cols.find((x) => x.key === sort!.key);
+        return sortedBy(xs, (r) => (c?.raw ? c.raw(r) : r[sort!.key]), sort.dir);
+      };
+      const rowFor = (r: any, lead?: HTMLElement) => el("tr", { class: r.ticker === selected ? "sel" : "", "data-sec": r.ticker, style: { cursor: "pointer" } },
+        el("td", { class: "wmon-ic" }, volGlyph(r)),
+        el("td", { class: "wmon-ic" }, el("button", { type: "button", class: "wmon-bell", tabindex: "-1", title: t(`Criar alerta para ${r.ticker} (SALT)`, `Create alert for ${r.ticker} (SALT)`),
+          onclick: (e: Event) => { e.stopPropagation(); v.run(`SALT ${r.ticker}`); } }, bellIcon())),
+        el("td", { class: "wmon-ic" }, gaugeIcon(true)),
+        el("td", { class: "wmon-tkc", title: `${secLabel(r.ticker)}${r.name ? ` · ${r.name}` : ""}` },
+          el("span", { class: "wmon-tk" }, lead ?? null, el("span", { class: "wmon-sym" }, symOf(r.ticker)), flagHidden(id) ? null : flagOf(r))),
+        cols.map((c) => cellFor(c, r)),
+        el("td", { class: "wmon-fillc" }));
+      const addRow = (r: any, sid: string) => {
+        const tr = rowFor(r);
+        tr.addEventListener("click", () => select(tr, r));
+        tr.addEventListener("contextmenu", (e) => { e.preventDefault(); select(tr, r); rowMenu(e, r, sid); });
+        if (custom) {
+          tr.draggable = true;
+          tr.addEventListener("dragstart", (e) => {
+            e.dataTransfer?.setData("text/pbb-ticker", r.ticker);
+            if (e.dataTransfer) e.dataTransfer.effectAllowed = "move";
+            document.body.classList.add("wmon-dragging");
+          });
+          tr.addEventListener("dragend", () => document.body.classList.remove("wmon-dragging"));
+          dropOn(tr, sid);
+        }
+        picks.push({ tr, r });
+        tbody.append(tr);
+      };
+
       // My groups: rows drag onto a group (its header or any of its rows); right-click menus move, rename, delete.
       const gidOf = (sid: string) => sid.slice(3) || null; // "cg:<id>" -> id, "cg:" -> no group
-      const regroup = (ticker: string, sid: string) => onList((cur) => { assignGroup(cur, ticker, gidOf(sid)); paintGrouped(); });
-      const dropOn = (tr: HTMLElement, sid: string) => {
+      const regroup = (ticker: string, sid: string) => onList((cur) => { assignGroup(cur, ticker, gidOf(sid)); drawGrid(); });
+      function dropOn(tr: HTMLElement, sid: string) {
         if (!custom) return;
         tr.addEventListener("dragover", (e) => { if (e.dataTransfer?.types.includes("text/pbb-ticker")) { e.preventDefault(); tr.classList.add("wmon-drop"); } });
         tr.addEventListener("dragleave", () => tr.classList.remove("wmon-drop"));
@@ -836,72 +1454,82 @@ register({
           const tk = e.dataTransfer?.getData("text/pbb-ticker");
           if (tk) regroup(tk, sid);
         });
-      };
-      const rowMenu = (anchor: HTMLElement, r: any, sid: string) => openMenu(anchor, [
-        ...cg!.groups.map((g, i) => ({ label: g.name, checked: sid === `cg:${g.id}`, head: i === 0 ? t(`MOVER ${r.ticker} PARA`, `MOVE ${r.ticker} TO`) : undefined,
-                                        run: () => regroup(r.ticker, `cg:${g.id}`) })),
-        { label: t("Sem grupo", "Ungrouped"), checked: sid === "cg:", head: cg!.groups.length ? undefined : t(`MOVER ${r.ticker} PARA`, `MOVE ${r.ticker} TO`),
-          run: () => regroup(r.ticker, "cg:") },
-        { label: t("Novo grupo…", "New group…"), sep: true, run: () => onList((cur) => { if (newGroup(cur, r.ticker)) paintGrouped(); }) },
-      ], { plain: true });
-      const groupMenu = (anchor: HTMLElement, sid: string) => {
-        const gid = gidOf(sid);
-        if (!gid) return;
+      }
+      function rowMenu(e: MouseEvent, r: any, sid: string) {
+        const cg = custom ? cgroupsOf(id) : null;
+        at(e, [
+          ...ROW_FNS.map(([fn, ptName, enName], i) => ({ label: `${fn.padEnd(6)} ${t(ptName, enName)}`, head: i ? undefined : secLabel(r.ticker), run: () => v.run(`${r.ticker} ${fn}`) })),
+          { label: t("Criar alerta (SALT)", "Create Alert (SALT)"), run: () => v.run(`SALT ${r.ticker}`) },
+          ...(cg ? [...cg.groups.map((g, i) => ({ label: g.name, checked: sid === `cg:${g.id}`, sep: i === 0, head: i === 0 ? t("MOVER PARA", "MOVE TO") : undefined, run: () => regroup(r.ticker, `cg:${g.id}`) })),
+            { label: t("Sem grupo", "Ungrouped"), checked: sid === "cg:", run: () => regroup(r.ticker, "cg:") },
+            { label: t("Novo grupo…", "New group…"), run: () => onList((cur) => { if (newGroup(cur, r.ticker)) drawGrid(); }) }] : []),
+          { label: t(`Remover ${symOf(r.ticker)} da lista`, `Remove ${symOf(r.ticker)} from the List`), sep: true, run: () => remove(r.ticker) },
+        ]);
+      }
+      const plain: MenuItem = { label: t("Ver sem grupos", "View without Groups"), run: () => groupBy({ on: false }) };
+      const groupMenu = (e: MouseEvent, sid: string) => {
+        const gid = custom ? gidOf(sid) : null;
+        if (!gid) return at(e, [...(custom ? [{ label: t("Novo grupo…", "New group…"), run: () => onList((cur) => { if (newGroup(cur)) drawGrid(); }) }] : []), plain]);
+        const cg = cgroupsOf(id);
         const edit = (fn: (g: CustomGroups, i: number) => void) => onList((cur) => {
           const g = cgroupsOf(cur);
           const i = g.groups.findIndex((x) => x.id === gid);
           if (i < 0) return;
           fn(g, i);
           saveCgroups(cur, g);
-          paintGrouped();
+          drawGrid();
         });
-        const i = cg!.groups.findIndex((x) => x.id === gid);
-        openMenu(anchor, [
+        const i = cg.groups.findIndex((x) => x.id === gid);
+        at(e, [
           { label: t("Renomear…", "Rename…"), run: () => edit((g, j) => { const n = groupName(prompt(t("Novo nome do grupo:", "New group name:"), g.groups[j].name)); if (n) g.groups[j].name = n; }) },
           { label: t("Mover para cima", "Move up"), disabled: i <= 0, run: () => edit((g, j) => { if (j > 0) [g.groups[j - 1], g.groups[j]] = [g.groups[j], g.groups[j - 1]]; }) },
-          { label: t("Mover para baixo", "Move down"), disabled: i >= cg!.groups.length - 1,
+          { label: t("Mover para baixo", "Move down"), disabled: i >= cg.groups.length - 1,
             run: () => edit((g, j) => { if (j < g.groups.length - 1) [g.groups[j + 1], g.groups[j]] = [g.groups[j], g.groups[j + 1]]; }) },
           { label: t("Excluir o grupo (as ações vão para Sem grupo)", "Delete the group (its stocks become ungrouped)"), sep: true,
-            run: () => edit((g, j) => { for (const k of Object.keys(g.of)) if (g.of[k] === gid) delete g.of[k]; g.groups.splice(j, 1); }) },
-          { label: t("Novo grupo…", "New group…"), sep: true, run: () => onList((cur) => { if (newGroup(cur)) paintGrouped(); }) },
-        ], { plain: true });
+            run: () => edit((g, j) => {
+              for (const k of Object.keys(g.of)) if (g.of[k] === gid) delete g.of[k];
+              g.groups.splice(j, 1);
+              if (g.groups.length) return;
+              gp.on = false; // the last one: back to the plain list
+              setGroupPref(current() ?? id, { ...groupPref(current() ?? id), on: false }); // inside edit(): one step for the undo
+              setTimeout(paintStrip);
+            }) },
+          { label: t("Novo grupo…", "New group…"), sep: true, run: () => onList((cur) => { if (newGroup(cur)) drawGrid(); }) },
+          plain,
+        ]);
       };
-      if (!(bench && collapsed.has("all"))) sections.forEach((s) => {
-        const gtr = el("tr", { class: "wmon-grp", onclick: () => flip(s.id),
-          title: custom ? t("Arraste ações para cá · botão direito: renomear, ordenar, excluir", "Drag stocks here · right-click: rename, reorder, delete") : undefined },
-          el("td", { class: "rn" }),
-          el("td", { colspan: String(cols.length) }, el("span", { class: "wmon-glabel" }, toggle(s.id), s.label, el("span", { class: "wmon-gn" }, `(${s.rows.length})`))));
-        dropOn(gtr, s.id);
-        if (custom) gtr.addEventListener("contextmenu", (e) => { e.preventDefault(); groupMenu(gtr, s.id); });
-        tbody.append(gtr);
-        if (collapsed.has(s.id)) return;
-        tbody.append(el("tr", { class: "wmon-avg" }, el("td", { class: "rn" }), cols.map((c) => {
-          if (c.key === "ticker") return el("td", {}, el("span", { class: "wmon-tk" }, el("span", { class: "wmon-vol" }), el("span", { class: "wmon-sym wmon-avglbl" }, t("Média", "Average"))));
-          const f = own(avgFmt, c.key) ? avgFmt[c.key] : (c.num && !["date", "spark", "del"].includes(c.key) && !DEFAULT_COLS.includes(c.key) ? (x: number) => String(c.fmt ? c.fmt(x, {}) ?? "" : x) : null);
-          const xs = s.rows.map((r) => r[c.key]).filter((x): x is number => typeof x === "number" && Number.isFinite(x));
-          return el("td", { class: c.num ? "n" : "", title: f && xs.length ? t(`Média simples de ${xs.length} ativos`, `Simple mean of ${xs.length} securities`) : undefined },
-            f && xs.length ? f(xs.reduce((a, x) => a + x, 0) / xs.length) : "");
-        })));
-        for (const r of s.rows) {
-          // data-sec: right-click opens the security's functions, dragging drops it on another panel (secactions.ts).
-          const tr = el("tr", { class: r.ticker === selected ? "sel" : "", style: { cursor: "pointer" }, "data-sec": r.ticker },
-            el("td", { class: "rn" }, `${picks.length + 1})`), cols.map((c) => cellFor(c, r)));
-          tr.addEventListener("click", () => select(tr, r));
-          if (custom) {
-            tr.draggable = true;
-            tr.addEventListener("dragstart", (e) => {
-              e.dataTransfer?.setData("text/pbb-ticker", r.ticker);
-              if (e.dataTransfer) e.dataTransfer.effectAllowed = "move";
-              document.body.classList.add("wmon-dragging");
-            });
-            tr.addEventListener("dragend", () => document.body.classList.remove("wmon-dragging"));
-            tr.addEventListener("contextmenu", (e) => { e.preventDefault(); select(tr, r); rowMenu(tr, r, s.id); });
-            dropOn(tr, s.id);
-          }
-          picks.push({ tr, r });
+      const avgFmt: Record<string, (x: number) => string> = { last: (x) => num(x), chg: signedNum, r1d: signedPct, r1d_bar: signedPct, r1m: signedPct, rytd: signedPct, volume: (x) => num(x, 0), zscore: (x) => dropZero(num(x, 2)) };
+      const averages = (xs: any[]) => el("tr", { class: "wmon-avg" }, el("td", { colspan: "3" }), el("td", { class: "wmon-tkc" }, el("span", { class: "wmon-avglbl" }, t("Média", "Average"))),
+        cols.map((c) => {
+          const f = own(avgFmt, c.key) ? avgFmt[c.key] : c.num && !["date", "spark", "d2"].includes(c.key) ? (x: number) => String(c.fmt ? c.fmt(x, {}) ?? "" : x) : null;
+          const vs = xs.map((r) => r[c.key]).filter((x): x is number => typeof x === "number" && Number.isFinite(x));
+          return el("td", { class: c.num ? "n" : "", title: f && vs.length ? t(`Média simples de ${vs.length} ativos`, `Simple mean of ${vs.length} securities`) : undefined },
+            f && vs.length ? f(vs.reduce((a, x) => a + x, 0) / vs.length) : "");
+        }), el("td", { class: "wmon-fillc" }));
+
+      if (!byGroup) for (const r of order(rows)) addRow(r, "");
+      else {
+        if (bench) {
+          const tr = rowFor(bench, toggle("all"));
+          tr.classList.add("wmon-root");
+          tr.addEventListener("click", () => { selected = null; v.link(bench.ticker ?? BENCH); });
           tbody.append(tr);
         }
-      });
+        if (!(bench && collapsed.has("all"))) for (const s of sectionsOf(rows)) {
+          const gtr = el("tr", { class: "wmon-grp", onclick: () => flip(s.id), title: custom ? t("Arraste ações para cá · botão direito: renomear, ordenar, excluir, ver sem grupos", "Drag stocks here · right-click: rename, reorder, delete, view without groups") : t("Botão direito: ver sem grupos", "Right-click: view without groups") },
+            el("td", { colspan: String(5 + cols.length) }, el("span", { class: "wmon-glabel" }, toggle(s.id), `${s.label} (${s.rows.length})`)));
+          dropOn(gtr, s.id);
+          gtr.addEventListener("contextmenu", (e) => { e.preventDefault(); groupMenu(e, s.id); });
+          tbody.append(gtr);
+          if (collapsed.has(s.id)) continue;
+          if (gp.avg) tbody.append(averages(s.rows));
+          for (const r of order(s.rows)) addRow(r, s.id);
+        }
+      }
+      // The blank row: type a security to add it.
+      const box = secBox({ cls: "wmon-new", label: "", placeholder: t("<adicionar ticker>", "<Add Ticker>"), pick: addTickers });
+      tbody.append(el("tr", { class: "wmon-addrow" }, el("td", { colspan: "3" }), el("td", { class: "wmon-tkc" }, box), cols.map(() => el("td")), el("td", { class: "wmon-fillc" })));
+
       // "<n> <GO>" picks the n-th visible security row (see PanelManager.pickNumber).
       tbl.dataset.numbered = "1";
       (tbl as any).pick = (n: number) => {
@@ -910,110 +1538,174 @@ register({
         select(p.tr, p.r);
         return true;
       };
-      return tbl;
+      if (!shell.isConnected) fill(v.body, shell);
+      scroll.replaceChildren(tbl);
+      // Values wider than their column: it grows to them (once; the width is kept for the next refreshes).
+      if (tbl.offsetWidth) {
+        let grew = false;
+        ["ticker", ...cols.map((c) => c.key)].forEach((key, i) => {
+          if (saved[key]) return;
+          const hl = hrow.children[3 + i].querySelector<HTMLElement>(".wmon-hl"), wide = parseFloat(colEls[3 + i].style.width);
+          let need = hl && wide < HEAD_W ? Math.min(hl.scrollWidth - hl.clientWidth, HEAD_W - wide) : 0; // a long name is shown in full, up to a point
+          for (const { tr } of picks) {
+            const td = tr.children[3 + i] as HTMLElement;
+            const over = td.scrollWidth - td.clientWidth;
+            if (over > 0) need = Math.max(need, over);
+          }
+          if (need <= 0) return;
+          const w = Math.min(MAX_AUTO_W, Math.ceil(parseFloat(colEls[3 + i].style.width) + need + 2));
+          if (w <= parseFloat(colEls[3 + i].style.width)) return;
+          auto[key] = w;
+          colEls[3 + i].style.width = `${w}px`;
+          grew = true;
+        });
+        if (grew) fit();
+      }
+      if (addingIn === v.panelId) {
+        addingIn = null;
+        box.querySelector("input")?.focus();
+      }
+    }
+
+    /** FactSet's figures of a row (the list's own price), or why there are none. */
+    let fsFault = "", fsTold = "", fx: FxRate | undefined;
+    const setFs = (r: any, f: ReturnType<typeof fsHeld>, fault: string) =>
+      Object.assign(r, fsValues(r.ticker, f, r.last, fx), { _fs_fy: f?.fy1?.label, _fs_fx: fx && f?.currency ? fx.note(f.currency, r.ticker) : "", _fs_why: fsReason(r.ticker, f, fx) || (f ? "" : fault) });
+    let fsBusy = false;
+    const loadFs = async () => {
+      const cur = last;
+      if (fsBusy || !cur || !keys.some(isFsField)) return;
+      fsBusy = true;
+      try {
+        if (!(await fsConfigured())) fsFault = t("FactSet: sem chave — cadastre em SOURCES", "FactSet: no key — add it in SOURCES");
+        else {
+          const fwd = await fsForwardMemo(cur.rows.map((r) => r.ticker), v.signal);
+          if (!fx && [...fwd].some(([tk, f]) => !f.error && fsReason(tk, f))) fx = await fsFx(); // figures in another currency than the price
+          const why = new Set([...fwd.values()].map((f) => f.error ?? ""));
+          fsFault = why.size === 1 && !why.has("") ? fsReason(cur.rows.find((r) => fwd.get(r.ticker)?.error)?.ticker ?? "", [...fwd.values()][0]) : "";
+        }
+      } catch (e) {
+        if ((e as any)?.name === "AbortError" || v.signal.aborted) return;
+        fsFault = `FactSet: ${(e as Error).message}`;
+      } finally {
+        fsBusy = false;
+      }
+      for (const r of last?.rows ?? []) setFs(r, fsHeld(r.ticker), fsFault);
+      drawGrid();
+      if (fsFault && fsFault !== fsTold) toast((fsTold = fsFault), 6000);
     };
-    const paintGrouped = () => {
-      if (!last) return;
-      const top = v.body.scrollTop;
-      fill(v.body, groupedTable(last.rows, last.bench, last.cols));
-      v.body.scrollTop = top;
+
+    /** The Earnings and Sanctions columns, drawn when they come. */
+    let indBusy = false, indFault = "", indTold = "";
+    const loadInd = async () => {
+      const cur = last, ern = keys.includes("ern_next"), sanc = keys.includes("sanc");
+      if (indBusy || !cur || !(ern || sanc)) return;
+      indBusy = true;
+      const faults = await Promise.all([ern ? loadErn(cur.rows.map((r) => r.ticker), v.signal) : null, sanc ? loadSanc(cur.rows, v.signal) : null]);
+      indBusy = false;
+      if (v.signal.aborted) return;
+      indFault = faults.filter(Boolean).join(" · ");
+      for (const r of last?.rows ?? []) setIndicators(r, indFault);
+      drawGrid();
+      if (indFault && indFault !== indTold) toast((indTold = indFault), 6000);
+    };
+
+    /** Fetches the two-day graphs that are missing or old, a few at a time, and draws each in its cell when it comes. */
+    let d2Busy = false;
+    const loadD2 = async () => {
+      if (d2Busy || !keys.includes("d2") || !last) return;
+      const due = [...last.rows, ...(last.bench ? [last.bench] : [])].map((r) => r.ticker as string).filter((tk) => d2Sym(tk) && Date.now() - (d2.get(tk)?.at ?? 0) > D2_MS);
+      if (!due.length) return;
+      d2Busy = true;
+      try {
+        const m = await import("./markets");
+        d2Draw = m.split2Day;
+        await m.pool(due, 3, async (tk) => {
+          if (v.signal.aborted) return;
+          const bars = await m.intraday5d(d2Sym(tk)!);
+          d2.set(tk, { bars: bars.length ? bars : d2.get(tk)?.bars ?? [], at: Date.now() });
+          const svg = d2Graph(tk);
+          if (svg) scroll.querySelector(`.wmon-d2[data-tk="${CSS.escape(tk)}"]`)?.replaceChildren(svg);
+        });
+      } catch { /* the column stays blank */ }
+      d2Busy = false;
     };
 
     const paint = async (first: boolean) => {
       // Don't swap the table out from under a column being dragged or resized; the next tick catches up.
       if (!first && ["moving-col", "resizing-col", "wmon-dragging"].some((c) => document.body.classList.contains(c))) return;
-      if (!list.length) {
-        if (first) emptyState(v, `Lista ${name} vazia — adicione tickers no campo acima`, `List ${name} is empty — add tickers in the box above`);
-        return;
-      }
-      if (first) loading(v, "brapi / COTAHIST");
+      if (first && list.length) loading(v, "brapi / COTAHIST");
       try {
         const defs = await fieldsList();
-        const base = new Set(DEFAULT_COLS);
-        const extra = keys.filter((k) => !base.has(k) && !isFsField(k) && !isFxKey(k));
+        if (!list.length) {
+          last = { rows: [], bench: null, defs, fx: new Map() };
+          return drawGrid();
+        }
+        const extra = keys.filter((k) => !BUILTIN_COLS.has(k) && !isFsField(k) && !isFxKey(k));
         // Ticked formula columns: asked as formulas=<ids>, read from f_<id>; one deleted elsewhere is dropped silently.
         const fxAll = keys.some(isFxKey) ? await loadFormulas() : null;
         const fxOn = (fxAll ?? []).filter((f) => keys.includes(fxKey(f.id)));
         const fxCols = new Map(fxOn.map((f) => [fxKey(f.id), fxCol(f, defs)]));
-        fxTitles.clear();
-        for (const c of fxCols.values()) fxTitles.add(c.headTitle!);
         if (fxAll && !fxPruned && fxOn.length < keys.filter(isFxKey).length) {
           fxPruned = true;
+          keys = keys.filter((k) => !isFxKey(k) || fxCols.has(k));
           const cur = current();
-          if (cur) saveCols(cur, keys.filter((k) => !isFxKey(k) || fxCols.has(k)));
+          if (cur) saveCols(cur, keys);
         }
-        const wantFs = keys.some(isFsField);
-        // The worker answers for MAX_ROWS tickers and accepts the benchmark as one more: with a longer list,
-        // [...list, BENCH] would lose the root row, so the grouped view asks for the first MAX_ROWS plus BENCH.
-        const shown = list.slice(0, MAX_ROWS);
-        const asked = gp.on ? [...shown, BENCH] : list;
-        const d = await api(`/api/monitor?${qs({ tickers: asked.join(","), fields: extra.join(",") || undefined,
+        // The worker answers for MAX_ROWS tickers and accepts the benchmark as one more: a longer list is asked in
+        // pieces of MAX_ROWS, the first one with BENCH (the grouped view's root row).
+        const pieces: string[][] = [];
+        for (let i = 0; i < list.length; i += MAX_ROWS) pieces.push(list.slice(i, i + MAX_ROWS));
+        const got = await Promise.allSettled(pieces.map((part, i) => api(`/api/monitor?${qs({ tickers: (i === 0 && grouped() ? [...part, BENCH] : part).join(","), fields: extra.join(",") || undefined,
                                                          formulas: fxOn.map((f) => f.id).join(",") || undefined,
-                                                         group: gp.on && gp.by === "sector" ? "sector" : undefined })}`, { signal: v.signal });
-        const rows: any[] = d.rows.slice(0, shown.length);
-        const bench = gp.on ? d.rows[shown.length] ?? null : null;
-        for (const r of [...rows, ...(bench ? [bench] : [])]) noteTick(r);
-        if (wantFs) {
-          try {
-            const fwd = await fsForwardMemo(rows.map((r) => r.ticker), v.signal);
-            for (const r of rows) Object.assign(r, fsValues(r.ticker, fwd.get(r.ticker), r.last), { _fs_fy: fwd.get(r.ticker)?.fy1?.label });
-          } catch (e) {
-            if ((e as any)?.name === "AbortError") throw e; // FactSet down: the columns stay blank, the list still paints
-          }
+                                                         group: grouped() && gp.by === "sector" ? "sector" : undefined })}`, { signal: v.signal, timeoutMs: list.length > MAX_ROWS ? 90_000 : undefined })));
+        const failed = got.find((x): x is PromiseRejectedResult => x.status === "rejected");
+        if (failed && got.every((x) => x.status === "rejected")) throw failed.reason;
+        if (v.signal.aborted) return;
+        // A piece that failed keeps the rows of the refresh before, else the rows say why they are empty.
+        const before = new Map<string, any>((last?.rows ?? []).map((r) => [r.ticker, r]));
+        const rows: any[] = got.flatMap((x, i) => (x.status === "fulfilled" ? x.value.rows.slice(0, pieces[i].length)
+          : pieces[i].map((tk) => before.get(tk) ?? { ticker: tk, name: String((x.reason as Error)?.message ?? x.reason) })));
+        const first0 = got[0];
+        const bench = grouped() ? (first0.status === "fulfilled" ? first0.value.rows[pieces[0].length] ?? null : last?.bench ?? null) : null;
+        const d: { time: string | null; rows: any[] } = { time: (got.find((x) => x.status === "fulfilled") as PromiseFulfilledResult<any>).value.time, rows: [...rows, ...(bench ? [bench] : [])] };
+        for (const r of [...rows, ...(bench ? [bench] : [])]) {
+          noteTick(r);
+          r.zscore = zScoreOf(r);
+          r.r1d_bar = r.r1d;
         }
-        maxAbs = Math.max(0.005, ...rows.map((r) => Math.abs(r.r1d ?? 0)));
-        const builtin: Record<string, Col<any>> = {};
-        for (const c of [
-          { key: "spark", label: "", fmt: (s) => (s?.length ? sparkline(s, 64, 14, "var(--chart-line)") : null), raw: () => null },
-          { key: "last", label: t("Último", "Last Price"), num: true, fmt: (x, r) => (x == null ? "—" : el("span", { class: "wmon-px" }, tickArrow(r), num(x))),
-            cls: (_, r) => `${xdInChange(r) ? "" : pxClass(r.chg)} ${flash(_, r)}` },
-          { key: "chg", label: "Chg", num: true, fmt: (x) => signedNum(x), cls: (x, r) => `${xdInChange(r) ? "" : pxClass(x)} ${flash(x, r)}`,
-            title: (r) => (xdInChange(r) ? t("Dia de data ex: a variação inclui a queda do provento", "Ex-date: the change includes the payout drop") : undefined) },
-          { key: "r1d", label: "%1D", num: true, fmt: (x) => pctBar(x, maxAbs), headTitle: t("Variação do dia; barra proporcional à maior variação da lista", "Day's change; bar scaled to the list's largest move") },
-          { key: "r1m", label: "%1M", num: true, fmt: (x) => pctSigned(x), heat: true },
-          { key: "rytd", label: "%YTD", num: true, fmt: (x) => pctSigned(x), heat: true },
-          { key: "volume", label: "Volume", num: true, fmt: (x) => (x == null ? "—" : num(x, 0)) },
-          { key: "date", label: t("Data", "Date"), fmt: date, cls: () => "wmon-date" },
-          { key: "name", label: t("Nome", "Name"), fmt: (x, r) => x ?? r.error ?? "", cls: (_, r) => `wmon-name${r.error ? " muted" : ""}`,
-            title: (r) => r.name ?? undefined },
-        ] as Col<any>[]) builtin[c.key] = c;
-        const cols: Col<any>[] = [
-          { key: "ticker", label: "Ticker", fmt: (_, r) => tickerCell(r), headTitle: t("Barras: volume relativo", "Bars: relative volume") },
-          ...(flagHidden(id) ? [] : [{ key: "flag", label: "Flag", fmt: (_: unknown, r: any) => flagOf(r), raw: (r: any) => (r.xd ? "xd" : r.delayed ? "d" : ""),
-            headTitle: t(...FLAG_LEGEND) } as Col<any>]),
-          // No per-row × button: Delete (or Backspace) removes the selected row.
-          // NAME sits next to the ticker and takes the spare width (ellipsis, full name in the tooltip).
-          ...[...keys.filter((k) => k === "name"), ...keys.filter((k) => k !== "name")].map((k) => builtin[k] ?? fxCols.get(k) ?? (isFxKey(k) ? undefined : defs.find((x) => x.key === k) ? extraCol(defs.find((x) => x.key === k)!) : null)).filter((c): c is Col<any> => !!c),
-        ];
-        if (gp.on) {
-          last = { rows, bench, cols: orderedCols(cols) };
-          paintGrouped();
-        } else {
-          // kit: false — the monitor has its own Columns picker (per list), sort, export and a refresh every few seconds
-          const tbl = table(rows, cols, { sortable: true, numbered: true, kit: false, sec: (r) => r.ticker, onRow: (r) => { selected = r.ticker; v.link(r.ticker); } });
-          tbl.classList.add("wmon");
-          // Header glyph above the volume bars (table() labels are plain text).
-          const at = orderedCols(cols).findIndex((c) => c.key === "ticker");
-          tbl.querySelector("thead tr")?.children[at + 1]?.prepend(el("span", { class: "wmon-hicon" }, bars5(5)));
-          fill(v.body, tbl);
-        }
+        for (const r of rows) setIndicators(r, indFault);
+        for (const r of rows) setFs(r, fsHeld(r.ticker), fsFault); // what is in memory now; the rest comes after the list is drawn
+        last = { rows, bench, defs, fx: fxCols };
+        drawGrid();
+        void loadD2();
+        void loadFs();
+        void loadInd();
+        if (first) paintStrip(); // the Formulas tab lists the columns
         for (const r of rows) if (r.last != null) prev.set(r.ticker, r.last);
+        const cols = gridCols();
         const exportCols: Col<any>[] = [
           // FactSet columns are display-only: never in the CSV/TSV export or SNAP.
-          ...cols.filter((c) => c.key !== "spark" && c.key !== "del" && c.key !== "flag" && !isFsField(c.key)),
+          { key: "ticker", label: "Ticker" },
+          ...cols.filter((c) => c.key === "recommendation").map((c): Col<any> => ({ ...c, raw: (r) => reco(r.recommendation)?.label ?? null })),
+          ...cols.filter((c) => c.key !== "recommendation").filter((c) => !["d2", "spark", "r1d_bar"].includes(c.key) && !isFsField(c.key)).map((c) => ({ ...c, raw: c.raw ?? ((r: any) => r[c.key]) })),
           { key: "flag", label: "flag", raw: (r) => (r.xd ? "xd" : r.delayed ? "d" : "") },
           { key: "rvol", label: "rvol" },
         ];
         v.setExport(() => tableExport(`monitor_${name}`, rows, exportCols));
         const srcs = [...new Set(d.rows.map((r: any) => r.source).filter(Boolean))].join(" · ");
         v.status({ source: srcs || "—", ingested: d.time,
-                   base: t("clique = carregar no grupo · Del = remover · d = não é ao vivo · xd = data ex (variação inclui o provento)",
-                           "click = load into group · Del = remove · d = not live · xd = ex-date (change includes the payout)"),
-                   badge: "fresh", badgeText: `${every} s` });
+                   base: t("clique = carregar no grupo · botão direito = menu · Del = remover · d = não é ao vivo · xd = data ex (variação inclui o provento)",
+                           "click = load into group · right-click = menu · Del = remove · d = not live · xd = ex-date (change includes the payout)"),
+                   badge: failed ? "stale" : "fresh", badgeText: failed ? t("parcial", "partial") : `${every} s` });
+        if (failed && first) toast(t(`Parte da lista não respondeu: ${(failed.reason as Error).message}`, `Part of the list did not answer: ${(failed.reason as Error).message}`), 6000);
       } catch (e) {
         if (first) showError(v, e);
       }
     };
+    track();
+    paintStrip();
+    void paintFeed();
     await paint(true);
     const timer = setInterval(() => paint(false), every * 1000);
     v.onDispose(() => clearInterval(timer));

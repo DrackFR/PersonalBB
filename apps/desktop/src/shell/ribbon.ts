@@ -1,7 +1,7 @@
 // Ticker ribbon: a thin strip above the footer that scrolls right to left, as on the Bloomberg terminal: quotes of the
 // main W list (/api/monitor, as W reads them) and the Brazil feed's top headlines (/api/news: AI score 4–5 or a
 // regulator alert, rated by functions/newsai.ts, translations with the "Tradução:" label). It pauses under the
-// pointer or keyboard focus; a quote opens its CHART, a headline opens NEWS. The same 60 s poll hands the headlines to
+// pointer or keyboard focus; a quote opens its CHART, a headline opens that story in the reader (functions/story.ts). The same 60 s poll hands the headlines to
 // notify.ts, which turns new score-5 / alert ones into breaking-news notices (also while the strip is switched off).
 // Look: ribbon.css (tokens; the "Tradução:" label in --warn).
 // Main window only (main.ts mounts it there). With reduced motion the items stand still and scroll by hand.
@@ -9,6 +9,7 @@ import { api, qs } from "../api";
 import { num, pct, t } from "../format";
 import { aiState, aiWanted, headlineText, newsPrefs, rankItems, rated, shownTr, verdictOf, type NewsPrefs, type Verdict } from "../functions/newsai";
 import { announceNews, notifyOn, type NewsNotice } from "../notify";
+import { handStory } from "../storyhand";
 import { load, save, settings } from "../state";
 import { el, fill } from "../ui";
 import "./ribbon.css";
@@ -65,7 +66,11 @@ export function mountRibbon(statusbar: HTMLElement, runCmd: (cmd: string) => voi
       if (!it) return;
       if (e.detail) it.blur(); // a mouse click would leave the button focused and the strip paused
       if (it.dataset.sec) run(`${it.dataset.sec} CHART`);
-      else if (it.classList.contains("rbn-nws")) run("NEWS");
+      else if (it.classList.contains("rbn-nws")) {
+        const g = stories.find((s) => s.key === it.dataset.key);
+        if (g && handStory(g)) run("STORY");
+        else run("NEWS");
+      }
     },
     onmouseenter: () => { hover = true; anim?.pause(); },
     onmouseleave: () => { hover = false; resume(); },
@@ -166,6 +171,7 @@ function notice(g: Story): NewsNotice {
     key: g.key, at, title: shownTr(verdictOf(g.key)) || g.title,
     body: [t("Urgente", "Breaking"), g.alert ? g.category ?? "" : `${t("relevância", "relevance")} 5/5`, g.publisher, when(at)].filter(Boolean).join(" · "),
     hot: g.alert ? true : v ? v.score === 5 : aiUsable() ? null : false,
+    story: g,  // a click on the notice opens this story (STORY, storyhand.ts)
   };
 }
 
@@ -195,10 +201,10 @@ function storyItem(g: Story, prefs: NewsPrefs): HTMLElement {
   const v: Verdict | undefined = verdictOf(g.key);
   const rv = rated(v, prefs);
   const at = g.published_at ?? g.collected_at;
-  return el("button", { type: "button", class: `rbn-it rbn-nws${g.alert || rv?.score === 5 ? " rbn-hot" : ""}`, "data-k": `n:${g.key}`,
+  return el("button", { type: "button", class: `rbn-it rbn-nws${g.alert || rv?.score === 5 ? " rbn-hot" : ""}`, "data-k": `n:${g.key}`, "data-key": g.key,
     title: [g.title, shownTr(v, prefs) ? `${t("Tradução", "Translation")}: ${v!.tr}` : "",
             rv?.score ? `${t("Relevância", "Relevance")} ${rv.score}/5${rv.why ? ` — ${rv.why}` : ""}` : "",
-            [g.publisher, when(at)].filter(Boolean).join(" · "), t("clique: abrir NEWS", "click: open NEWS")].filter(Boolean).join("\n") },
+            [g.publisher, when(at)].filter(Boolean).join(" · "), t("clique: ler a notícia", "click: read the story")].filter(Boolean).join("\n") },
     g.kind === "oficial" && g.category ? `${g.category}: ` : null,
     ...headlineText(g.title, v, prefs),
     el("span", { class: "rbn-src" }, ` · ${g.publisher}`));

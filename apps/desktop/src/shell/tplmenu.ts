@@ -1,7 +1,7 @@
 // "New from template" (workspace templates by task, wstemplates.ts): the popup of the workspace tab strip's `+`, the
 // gallery's template cards and the `TEMPLATE` / `TPL` command all end here. The popup is a kit `.menu` with a small
 // inline ticker field (the command line's own security resolution: wstemplates.ts resolveSecurity, with a live preview
-// of what the text becomes) above the four templates: pick a template, type the ticker (templates that need none ignore
+// of what the text becomes) above the templates by task and the desk presets: pick a template, type the ticker (templates that need none ignore
 // it), Enter or click. Applying creates a NEW workspace through the host (main.ts stores it under a free name and opens
 // its tab); the workspace that was open is stored as it is and never overwritten.
 import "./tplmenu.css";
@@ -9,7 +9,7 @@ import { t } from "../format";
 import { closeMenu } from "../menus";
 import type { ViewDef } from "../panels";
 import { el, toast } from "../ui";
-import { expand, findTemplate, parseTpl, resolveSecurity, templateFns, templateNames, TEMPLATES, type Template } from "../wstemplates";
+import { expand, findTemplate, parseTpl, resolveSecurity, templateFns, templateNames, ALL_TEMPLATES, BLOOMBERG_PRESETS, type Template } from "../wstemplates";
 
 export interface TemplateHost {
   /** A popped-out window holds one panel: no workspaces there. */
@@ -63,7 +63,7 @@ export function createTemplates(host: TemplateHost): Templates {
     close();
     closeMenu();
     if (reopen) return;
-    const list = opts.only ? [opts.only] : TEMPLATES;
+    const list = opts.only ? [opts.only] : ALL_TEMPLATES;
     let sel = 0;
 
     const input = el("input", { class: "field sm tpl-in", type: "text", spellcheck: "false", autocomplete: "off",
@@ -114,7 +114,7 @@ export function createTemplates(host: TemplateHost): Templates {
       ]),
       el("p", { class: "mhead" }, opts.only ? t(...opts.only.label) : t("A PARTIR DE UM MODELO", "FROM A TEMPLATE")),
       el("div", { class: "tpl-tk" }, input, res),
-      ...rows,
+      ...rows.flatMap((r, i) => (!opts.only && list[i] === BLOOMBERG_PRESETS[0] ? [el("p", { class: "mhead" }, t("MESAS PRONTAS", "DESK PRESETS")), r] : [r])),
       opts.only ? el("div", { class: "tpl-act" },
         el("button", { type: "button", class: "btn sm", onclick: close }, t("Cancelar", "Cancel")),
         el("button", { type: "button", class: "btn primary sm", onclick: () => go(0) }, t("Criar workspace", "Create workspace"))) : null);

@@ -7,12 +7,19 @@ rows leave these columns blank — except the analyst consensus: what brapi leav
 from Yahoo Finance (analyst.py, cached per symbol), together with the YAHOO columns below.
 """
 
+import re
+
 from . import comps, movers
 
 BASE = [  # columns /api/monitor always returns
     ("last", "Último", "Last", "price", "Preço"), ("chg", "Variação", "Change", "price", "Preço"),
+    ("open", "Abertura", "Open", "price", "Preço"), ("high", "Máxima", "High", "price", "Preço"),
+    ("low", "Mínima", "Low", "price", "Preço"), ("prev", "Fechamento anterior", "Previous Close", "price", "Preço"),
+    ("time", "Hora da cotação", "Time", "date", "Preço"),
+    ("high52", "Máxima 52 semanas", "52Wk High", "price", "Preço"), ("low52", "Mínima 52 semanas", "52Wk Low", "price", "Preço"),
     ("r1d", "%1D", "%1D", "pct", "Preço"), ("r1m", "%1M", "%1M", "pct", "Preço"), ("rytd", "%YTD", "%YTD", "pct", "Preço"),
-    ("volume", "Volume", "Volume", "count", "Preço"), ("date", "Data", "Date", "date", "Preço"), ("name", "Nome", "Name", "text", "Preço"),
+    ("volume", "Volume", "Volume", "count", "Preço"), ("avg_volume20", "Volume médio 20 pregões", "20D Avg Volume", "count", "Preço"),
+    ("rvol", "Volume relativo", "Relative Volume", "multiple", "Preço"), ("date", "Data", "Date", "date", "Preço"), ("name", "Nome", "Name", "text", "Preço"),
     ("spark", "Minigráfico 60d", "60d sparkline", "spark", "Preço"),
 ]
 LIST = [("sector", "Setor", "Sector", "text", "Cadastro"), ("subsector", "Subsetor", "Subsector", "text", "Cadastro"),
@@ -41,6 +48,9 @@ def catalogue() -> list[dict]:
         out.append({"key": key, "name": pt, "name_en": en, "kind": kind, "group": "Consenso (terceiros)"})
     return out
 
+
+# A bare US ticker ("NVDA", quoted by brapi under its own name): B3 codes always end in a digit. Yahoo knows it as NVDA.US.
+_US_BARE = re.compile(r"^[A-Z]{1,5}$")
 
 EXTRA = {k for k, *_ in LIST} | {k for k, *_ in comps.METRICS} | {k for k, *_ in YAHOO}
 
@@ -85,14 +95,15 @@ def _yahoo(out: dict[str, dict], tickers: list[str], want: list[str]) -> dict[st
         from . import analyst  # lazy: keeps the W route import light
         ask = [t for t in tickers if not t.startswith("^") and not t.endswith((".CRYPTO", ".PERP"))
                and any((out.get(t) or {}).get(f) is None for f in cons)]
+        as_of = {f"{t}.US" if _US_BARE.match(t) else t: t for t in ask}
         try:
-            rows = analyst.batch(ask)
+            rows = analyst.batch(list(as_of))
         except Exception:  # noqa: BLE001 — Yahoo down: the columns stay blank
             rows = {}
-        for t, y in rows.items():
+        for asked, y in rows.items():
             if "error" in y:
                 continue
-            d = out.setdefault(t, {})
+            d = out.setdefault(as_of.get(asked, asked), {})
             for f in cons:
                 if d.get(f) is None and y.get(f) is not None:
                     d[f] = y[f]

@@ -243,6 +243,7 @@ register({
   name: "HIVG",
   title: ["Volatilidade implícita × realizada", "Implied vs realised volatility"],
   needsSecurity: true,
+  aliases: ["HVG"],
   tails: [...IV_PERIODS, ...IV_INDICES, "RV63"],
   usage: "<TICKER> HIVG [1Y|2Y|5Y|10Y|MAX] [RV63] · <ÍNDICE> HIVG (VIX, VXEWZ, VXAPL…)",
   examples: ["VIX HIVG", "VXEWZ HIVG", "PETR4 HIVG", "AAPL US HIVG"],

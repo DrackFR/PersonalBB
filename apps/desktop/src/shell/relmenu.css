@@ -1,0 +1,6 @@
+/* Related Functions (relatedmenu.ts): the one-column menu over a small panel (reference #35) and a function's title. The frame,
+   rows and colours are design/panel.css .rfm. */
+.rfm.rfm-small { position: fixed; z-index: 60; min-width: 300px; max-width: calc(100vw - 8px); overflow: auto; }
+.rfm.rfm-small .rfm-cols { grid-template-columns: minmax(0, 1fr); }
+.rfm-sect { color: var(--bb-amber-text); font-size: var(--fs-md); }
+.rfm-head:focus-visible, .rfm-link:focus-visible { outline: 1px solid var(--focus); outline-offset: -1px; }

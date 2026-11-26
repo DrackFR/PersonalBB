@@ -16,6 +16,7 @@ import type { View } from "../types";
 import { el, fill, loading, showError, sourceBadge, tableExport, type Col } from "../ui";
 import { makeChart } from "./charts";
 import { cssVar, onThemeChange } from "../design/theme";
+import { withBar } from "./actbar";
 
 type N = number | null;
 interface Pt { date: string; value: number; kind?: string; key?: string; label?: string }
@@ -288,8 +289,8 @@ register({
     const edBtn = el("button", { class: "btn sm", onclick: () => go({ editor: !o.editor }) }, o.editor ? t("Ocultar editor »", "Hide Editor »") : t("« Mostrar editor", "« Show Editor"));
     const refBtn = el("button", { class: "btn sm ghost", title: t("Buscar de novo no Yahoo (ignora o cache de 6 h)", "Fetch again from Yahoo (skips the 6 h cache)"),
       onclick: async () => { try { await load(sec, o.sector, true, v.signal); go({}); } catch (e) { showError(v, e); } } }, "↻");
-    fill(v.tool, el("div", { class: "toolbar eeg-tool" }, mSel, fSel, seg, dIn(start, "from"), el("span", { class: "eeg-dash" }, "–"), dIn(end, "to"),
-      el("span", { class: "cap" }, d.currency ?? ""), el("span", { class: "tb-spacer" }), refBtn, edBtn));
+    fill(v.tool, withBar(v, { sec, title: t("Gráfico de estimativas", "Earnings Estimates Graph"), refresh: () => refBtn.click(), fns: [["EE", t("Resultados e estimativas", "Earnings & estimates")], ["EM", t("Matriz de resultados", "Earnings matrix")], ["ANR", t("Recomendações de analistas", "Analyst recommendations")], ["EST", t("Suas estimativas", "Your estimates")]] }, el("div", { class: "toolbar eeg-tool" }, mSel, fSel, seg, dIn(start, "from"), el("span", { class: "eeg-dash" }, "–"), dIn(end, "to"),
+      el("span", { class: "cap" }, d.currency ?? ""), el("span", { class: "tb-spacer" }), refBtn, edBtn)));
 
     // ---- body
     const box = el("div", { class: "eeg-chart" });

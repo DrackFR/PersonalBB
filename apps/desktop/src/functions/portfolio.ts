@@ -8,11 +8,11 @@ import { apiContract, post } from "../api";
 import { register } from "../command";
 import { cssVar, onThemeChange } from "../design/theme";
 import { date, dateTime, num, pct, signClass, t } from "../format";
-import { head } from "../screen";
 import { load, save } from "../state";
 import type { View } from "../types";
 import { openMenu, type MenuItem } from "../menus";
 import { el, fill, loading, showError, table, tableExport, toast, type Col } from "../ui";
+import { withBar } from "./actbar";
 
 type Kid = HTMLElement | SVGElement | string | null | undefined | false;
 const kids = (xs: Kid[]) => xs.filter((x) => x !== null && x !== undefined && x !== false) as (HTMLElement | SVGElement | string)[];
@@ -23,6 +23,9 @@ const SUITE: [fn: string, pt: string, en: string][] = [
   ["PORT", "Posições", "Positions"], ["EXPO", "Exposição", "Exposure"], ["RISK", "Risco", "Risk"], ["SCEN", "Cenários", "Scenarios"],
   ["PERF", "Desempenho", "Performance"], ["ATTR", "Atribuição", "Attribution"], ["LEDGER", "Livro", "Ledger"],
 ];
+
+/** The other screens of the suite, for a bar's Actions menu. */
+export const SUITE_CMDS = (cur: string): [string, string][] => SUITE.filter(([fn]) => fn !== cur).map(([fn, pt, en]) => [fn, t(pt, en)]);
 
 /** Load state of each report in this session, for the tabs: ok = loaded for the definition last run (✓), err = its
  *  last load failed (warn dot), absent = not loaded yet or loading. */
@@ -50,6 +53,19 @@ export function suiteTabs(v: View, cur: string): HTMLElement {
     el("span", { class: "tb-spacer" }), pill);
 }
 
+/** Takes the user to what an exception line names: its row in the table on screen (scrolled to and flashed), else the
+ *  security's description; a line about the book itself opens the ledger. */
+function openException(v: View, text: string) {
+  const tk = /^\s*([A-Z]{4}\d{1,2}[A-Z]?|[A-Z0-9][A-Z0-9-]*\.[A-Z]{1,6})\b/.exec(text)?.[1];
+  const row = tk ? [...v.body.querySelectorAll<HTMLElement>("tbody tr")].find((r) => r.dataset.sec === tk || r.querySelector("td")?.textContent?.trim().startsWith(tk)) : undefined;
+  if (row) {
+    row.scrollIntoView({ block: "center" });
+    row.classList.add("sel");
+    setTimeout(() => row.classList.remove("sel"), 2500);
+  } else if (tk) v.run(`${tk} DESC`);
+  else if (v.ctx.fn !== "LEDGER") v.run("LEDGER");
+}
+
 /** The EXCEPTIONS (n) pill of the suite strip: what the report left out or could not compute; a click lists them. */
 export function setExceptions(v: View, list: string[]) {
   const pill = v.tool.querySelector<HTMLElement>(".pf-exc");
@@ -57,7 +73,7 @@ export function setExceptions(v: View, list: string[]) {
   pill.hidden = !list.length;
   pill.replaceChildren(el("span", { class: "dot warn" }), t(`EXCEÇÕES (${list.length})`, `EXCEPTIONS (${list.length})`));
   pill.title = list.join("\n");
-  (pill as any)._items = list.map((x): MenuItem => ({ label: x.length > 110 ? `${x.slice(0, 108)}…` : x, run: () => {} }));
+  (pill as any)._items = list.map((x): MenuItem => ({ label: x.length > 110 ? `${x.slice(0, 108)}…` : x, run: () => openException(v, x) }));
 }
 
 /** A segmented control (kit .seg): one button per option, the current one filled. */
@@ -304,7 +320,7 @@ register({
     "Positions rebuilt from the LEDGER: quantity, weighted average cost (Brazilian tax view), realised P&L, income, last available price (with source and date) and MWR (XIRR). No price = excluded from market value.",
   ],
   async render(v) {
-    v.tool.replaceChildren(head(suiteTabs(v, "PORT")));
+    v.tool.replaceChildren(withBar(v, { title: t("Carteira", "Portfolio Analytics"), cmds: SUITE_CMDS("PORT") }, suiteTabs(v, "PORT")));
     // PORT has no parameters: the navigator shows the book and Apply & Reload reloads it.
     const st = staged({}, () => v.retail(v.ctx.tails));
     const sh = reportShell(v, navigator(t("Navegador de posições", "Positions Navigator"), st.apply,
@@ -429,7 +445,7 @@ register({
     const facts = el("div", { class: "pf-facts" });
     const list = el("div", { class: "pf-ledger" });
     const foot = el("div", { class: "pf-foot" });
-    v.tool.replaceChildren(head(el("div", { class: "toolbar pf-ltb" },
+    v.tool.replaceChildren(withBar(v, { title: t("Livro de operações", "Trade Ledger"), cmds: SUITE_CMDS("LEDGER") }, el("div", { class: "toolbar pf-ltb" },
       el("button", { class: "btn", onclick: () => v.run("PORT"), title: t("Posições (PORT)", "Positions (PORT)") }, t("‹ Carteira", "‹ Portfolio")),
       el("span", { class: "tb-sep" }),
       el("span", { class: "cap" }, t("Somente acréscimo · correções por estorno", "Append-only · corrections by reversal")))));

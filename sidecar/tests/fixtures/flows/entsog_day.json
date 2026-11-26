@@ -1,0 +1,235 @@
+{
+"operationalData": [
+{
+"operatorKey": "DE-TSO-0009",
+"pointKey": "ITP-00126",
+"directionKey": "entry",
+"periodFrom": "2026-11-22T06:00:00+01:00",
+"value": 746831035.2,
+"flowStatus": "Provisional",
+"lastUpdateDateTime": "2026-11-23T09:13:29+01:00",
+"pointLabel": "Dornum / NETRA (OGE)",
+"operatorLabel": "Open Grid Europe"
+},
+{
+"operatorKey": "DE-TSO-0009",
+"pointKey": "ITP-00126",
+"directionKey": "exit",
+"periodFrom": "2026-11-22T06:00:00+01:00",
+"value": 0,
+"flowStatus": "Provisional",
+"lastUpdateDateTime": "2026-11-23T09:13:29+01:00",
+"pointLabel": "Dornum / NETRA (OGE)",
+"operatorLabel": "Open Grid Europe"
+},
+{
+"operatorKey": "DE-TSO-0009",
+"pointKey": "UGS-00349",
+"directionKey": "entry",
+"periodFrom": "2026-11-22T06:00:00+01:00",
+"value": 72329453.2,
+"flowStatus": "Provisional",
+"lastUpdateDateTime": "2026-11-23T09:13:29+01:00",
+"pointLabel": "Etzel (DE) ESE / Friedeburg-Etzel, Bitzenlander Weg 3, UGS",
+"operatorLabel": "Open Grid Europe"
+},
+{
+"operatorKey": "DE-TSO-0009",
+"pointKey": "UGS-00349",
+"directionKey": "exit",
+"periodFrom": "2026-11-22T06:00:00+01:00",
+"value": 0,
+"flowStatus": "Provisional",
+"lastUpdateDateTime": "2026-11-23T09:13:29+01:00",
+"pointLabel": "Etzel (DE) ESE / Friedeburg-Etzel, Bitzenlander Weg 3, UGS",
+"operatorLabel": "Open Grid Europe"
+},
+{
+"operatorKey": "DE-TSO-0009",
+"pointKey": "ITP-00525",
+"directionKey": "entry",
+"periodFrom": "2026-11-22T06:00:00+01:00",
+"value": 746831035.2,
+"flowStatus": "Provisional",
+"lastUpdateDateTime": "2026-11-23T09:13:29+01:00",
+"pointLabel": "Dornum GASPOOL",
+"operatorLabel": "Open Grid Europe"
+},
+{
+"operatorKey": "DE-TSO-0009",
+"pointKey": "ITP-00525",
+"directionKey": "exit",
+"periodFrom": "2026-11-22T06:00:00+01:00",
+"value": 0,
+"flowStatus": "Provisional",
+"lastUpdateDateTime": "2026-11-23T09:13:29+01:00",
+"pointLabel": "Dornum GASPOOL",
+"operatorLabel": "Open Grid Europe"
+},
+{
+"operatorKey": "NL-TSO-0001",
+"pointKey": "UGS-00271",
+"directionKey": "entry",
+"periodFrom": "2026-11-22T06:00:00+01:00",
+"value": 4689306,
+"flowStatus": "Provisional",
+"lastUpdateDateTime": "2026-11-23T09:13:29+01:00",
+"pointLabel": "Epe (DE) (Eneco) / Enschede (NL)",
+"operatorLabel": "GTS"
+},
+{
+"operatorKey": "NL-TSO-0001",
+"pointKey": "UGS-00271",
+"directionKey": "exit",
+"periodFrom": "2026-11-22T06:00:00+01:00",
+"value": 7603611,
+"flowStatus": "Provisional",
+"lastUpdateDateTime": "2026-11-23T09:13:29+01:00",
+"pointLabel": "Epe (DE) (Eneco) / Enschede (NL)",
+"operatorLabel": "GTS"
+},
+{
+"operatorKey": "AT-TSO-0001",
+"pointKey": "ITP-00062",
+"directionKey": "entry",
+"periodFrom": "2026-11-22T06:00:00+01:00",
+"value": 74492079,
+"flowStatus": "Provisional",
+"lastUpdateDateTime": "2026-11-25T11:33:49+01:00",
+"pointLabel": "Baumgarten (Gas Connect Austria)",
+"operatorLabel": "Gas Connect Austria"
+},
+{
+"operatorKey": "IT-TSO-0001",
+"pointKey": "ITP-00093",
+"directionKey": "entry",
+"periodFrom": "2026-11-22T06:00:00+01:00",
+"value": 666715409,
+"flowStatus": "Provisional",
+"lastUpdateDateTime": "2026-11-23T11:06:09+01:00",
+"pointLabel": "Mazara del Vallo",
+"operatorLabel": "Snam Rete Gas"
+},
+{
+"operatorKey": "IT-TSO-0001",
+"pointKey": "ITP-00074",
+"directionKey": "entry",
+"periodFrom": "2026-11-22T06:00:00+01:00",
+"value": 49512729,
+"flowStatus": "Provisional",
+"lastUpdateDateTime": "2026-11-23T11:06:09+01:00",
+"pointLabel": "Gela",
+"operatorLabel": "Snam Rete Gas"
+},
+{
+"operatorKey": "IT-TSO-0001",
+"pointKey": "UGS-00008",
+"directionKey": "entry",
+"periodFrom": "2026-11-22T06:00:00+01:00",
+"value": 561927535,
+"flowStatus": "Provisional",
+"lastUpdateDateTime": "2026-11-23T11:06:09+01:00",
+"pointLabel": "UGS - IT - Snam Rete Gas/STOGIT",
+"operatorLabel": "Snam Rete Gas"
+},
+{
+"operatorKey": "IT-TSO-0001",
+"pointKey": "UGS-00008",
+"directionKey": "exit",
+"periodFrom": "2026-11-22T06:00:00+01:00",
+"value": 0,
+"flowStatus": "Provisional",
+"lastUpdateDateTime": "2026-11-23T11:06:09+01:00",
+"pointLabel": "UGS - IT - Snam Rete Gas/STOGIT",
+"operatorLabel": "Snam Rete Gas"
+},
+{
+"operatorKey": "IT-TSO-0001",
+"pointKey": "UGS-00475",
+"directionKey": "entry",
+"periodFrom": "2026-11-22T06:00:00+01:00",
+"value": 0,
+"flowStatus": "Provisional",
+"lastUpdateDateTime": "2026-11-23T11:06:09+01:00",
+"pointLabel": "Italgasstorage (IT)",
+"operatorLabel": "Snam Rete Gas"
+},
+{
+"operatorKey": "IT-TSO-0001",
+"pointKey": "UGS-00475",
+"directionKey": "exit",
+"periodFrom": "2026-11-22T06:00:00+01:00",
+"value": 68907223,
+"flowStatus": "Provisional",
+"lastUpdateDateTime": "2026-11-23T11:06:09+01:00",
+"pointLabel": "Italgasstorage (IT)",
+"operatorLabel": "Snam Rete Gas"
+},
+{
+"operatorKey": "DE-TSO-0005",
+"pointKey": "ITP-00188",
+"directionKey": "entry",
+"periodFrom": "2026-11-22T06:00:00+01:00",
+"value": 746839914,
+"flowStatus": "Provisional",
+"lastUpdateDateTime": "2026-11-24T17:01:29+01:00",
+"pointLabel": "Dornum / NETRA (GUD)",
+"operatorLabel": "Gasunie Deutschland "
+},
+{
+"operatorKey": "DE-TSO-0005",
+"pointKey": "UGS-00341",
+"directionKey": "entry",
+"periodFrom": "2026-11-22T06:00:00+01:00",
+"value": 72460892,
+"flowStatus": "Provisional",
+"lastUpdateDateTime": "2026-11-24T17:01:29+01:00",
+"pointLabel": "Etzel (DE) ESE (EGS) / UGS Etzel ESE (GUD)",
+"operatorLabel": "Gasunie Deutschland "
+},
+{
+"operatorKey": "DE-TSO-0005",
+"pointKey": "UGS-00341",
+"directionKey": "exit",
+"periodFrom": "2026-11-22T06:00:00+01:00",
+"value": 0,
+"flowStatus": "Provisional",
+"lastUpdateDateTime": "2026-11-24T17:01:29+01:00",
+"pointLabel": "Etzel (DE) ESE (EGS) / UGS Etzel ESE (GUD)",
+"operatorLabel": "Gasunie Deutschland "
+},
+{
+"operatorKey": "ES-TSO-0006",
+"pointKey": "ITP-00082",
+"directionKey": "entry",
+"periodFrom": "2026-11-22T06:00:00+01:00",
+"value": null,
+"flowStatus": "Confirmed",
+"lastUpdateDateTime": "2026-11-23T17:03:50+01:00",
+"pointLabel": "Tarifa",
+"operatorLabel": "Enagas"
+},
+{
+"operatorKey": "ES-TSO-0006",
+"pointKey": "ITP-00082",
+"directionKey": "exit",
+"periodFrom": "2026-11-22T06:00:00+01:00",
+"value": 31303270,
+"flowStatus": "Confirmed",
+"lastUpdateDateTime": "2026-11-23T17:03:50+01:00",
+"pointLabel": "Tarifa",
+"operatorLabel": "Enagas"
+},
+{
+"operatorKey": "DE-TSO-0005",
+"pointKey": "ITP-00188",
+"directionKey": "exit",
+"periodFrom": "2026-11-22T06:00:00+01:00",
+"value": "",
+"flowStatus": "",
+"lastUpdateDateTime": "2025-02-20T14:02:07+01:00",
+"pointLabel": "Dornum / NETRA (GUD)",
+"operatorLabel": "Gasunie Deutschland "
+}
+]
+}

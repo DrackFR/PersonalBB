@@ -1,7 +1,7 @@
-/* The shell around the panels (UI rewrite, 2026-11-11; docs/ui-design-system.md): window skeleton, the command row
-   (topbar.ts), market pills and avatar, the empty-workspace state, the status bar, notices (notify.ts), the update
+/* The shell around the panels (terminal chrome, 2026-11-24): window skeleton, the navigation row, the command line, the
+   Launchpad strip and the window controls (topbar.ts), the empty-workspace state, the status bar, notices (notify.ts), the update
    banner (update.ts) and the bundled fonts. Workspace tabs: wstabs.css; search dropdown: search.css; favourites:
-   favorites.css. Tokens only, written once for both themes. */
+   favorites.css; Launchpad bar: lpbar.css. Tokens only, written once for both themes. */
 
 /* ==== window skeleton ============================================================================================ */
 #app { display: flex; flex-direction: column; height: 100vh; min-height: 0; }
@@ -9,72 +9,92 @@
 #wstabs { flex: none; display: flex; }
 #wstabs:empty { display: none; }
 
-/* ==== command row (user reference 23): "> / TO OPEN SEARCH" at the left, ☆ + neutral shortcut buttons centred ======= */
-#topbar { flex: 0 0 28px; display: flex; align-items: stretch; min-width: 0; padding: 0 8px 0 8px; background: var(--bg-topbar); }
-.tb-root { flex: 1 1 auto; min-width: 0; display: grid; grid-template-columns: minmax(180px, 1fr) auto minmax(0, 1fr); align-items: center;
-  gap: 12px; font: var(--fs)/1 var(--mono); color: var(--text-primary); }
-.tb-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.tb-solo { flex: none; color: var(--text-muted); font-size: var(--fs-xs); letter-spacing: var(--ls-caps); text-transform: uppercase; white-space: nowrap; }
-.tb-root button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; padding: 0; }
-.tb-root button:focus-visible { outline: 1px solid var(--focus); outline-offset: -1px; }
+/* ==== navigation row: ‹ › | SECURITY ▾ | FN ▾ | Related Functions Menu ⇊ … ✉ Message  ⧉ ▾  ? ▾ ====================== */
+#topbar { flex: none; display: flex; flex-direction: column; min-width: 0; background: var(--bg-topbar); }
+#topbar > .note { flex: none; margin: 0; padding: 3px 8px; }
+.tb-root { flex: none; min-width: 0; display: flex; flex-direction: column; font: var(--fs)/1 var(--mono); color: var(--text-primary); }
+.tb-root button, .tb-right button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; padding: 0; }
+.tb-root button:focus-visible, .tb-right button:focus-visible { outline: 1px solid var(--focus); outline-offset: -1px; }
+.tb-nav { display: flex; align-items: stretch; gap: 10px; flex: none; height: calc(var(--h-topbar) * var(--fs-scale)); min-width: 0; padding: 0 0 0 4px;
+  background: var(--bg-topbar); color: var(--text-secondary); }
+.tb-solo { flex: none; align-self: center; color: var(--text-muted); font-size: var(--fs-xs); white-space: nowrap; }
+.tbn-panel { display: flex; align-items: stretch; flex: 0 1 auto; min-width: 0; overflow: hidden; }
+.tbn-panel[hidden], .tbn-popwrap[hidden] { display: none; }
+.tbn-ib { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 24px; }
+.tbn-ib .ico, .tbn-b .ico { display: inline-flex; flex: none; }
+.tb-root .tbn-ib:hover:not(:disabled), .tb-root .tbn-b:hover, .tb-root :is(.tbn-ib, .tbn-b).open { background: var(--bg-hover); color: var(--text-primary); }
+.tb-root .tbn-ib:disabled { color: var(--text-faint); cursor: default; }
+.tbn-go svg { stroke-width: 2; stroke-linecap: square; stroke-linejoin: miter; }
+.tbn-sep { flex: none; align-self: center; width: 1px; height: 14px; margin: 0 3px; background: var(--border-strong); }
+.tbn-b { display: inline-flex; align-items: center; gap: 6px; flex: 0 1 auto; min-width: 0; white-space: nowrap; }
+.tb-root .tbn-b { padding: 0 6px; font-size: var(--fs-md); }
+.tbn-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; line-height: 1.3; }
+.tbn-fn { flex: none; }
+.tbn-sec { min-width: 60px; }
+.tbn-rel { flex-shrink: 3; }
+/* the filled ▾ */
+.tbn-dd { flex: none; width: 0; height: 0; border: 4px solid transparent; border-top: 5px solid currentColor; border-bottom: 0; }
+.tbn-end { display: flex; align-items: stretch; flex: none; margin-left: auto; }
+.tbn-popwrap { display: flex; align-items: stretch; margin: 0 4px 0 14px; }
+.tbn-pop { width: 22px; }
+.tbn-popdd { width: 15px; }
+.tbn-pop .ic-go { stroke: var(--up); }
+.tbn-help { display: inline-flex; align-items: center; gap: 5px; flex: none; }
+.tb-root .tbn-help { padding: 0 8px; background: var(--bb-yellow); color: var(--bb-on-yellow); font-size: calc(var(--fs-md) + 1px); font-weight: 700; }
+.tb-root .tbn-help:hover, .tb-root .tbn-help.open { background: color-mix(in srgb, var(--bb-yellow) 82%, #fff); }
 
-/* the command line: ">" prompt and #cmd, no box while idle; typing or an open dropdown draws the field (search.ts adds
-   its spinner inside .tb-cmd) */
-.tb-cmd { position: relative; flex: 1 1 auto; min-width: 0; max-width: 560px; height: 22px; display: flex; align-items: center; gap: 6px;
-  padding: 0 6px 0 2px; border: 1px solid transparent; border-radius: var(--r-xs); cursor: text; }
-.tb-cmd:has(#cmd[aria-expanded="true"]), .tb-cmd:has(#cmd:focus:not(:placeholder-shown)) { padding-left: 6px; background: var(--field-bg); border-color: var(--focus); }
-.tb-prompt { flex: none; color: var(--text-muted); font: var(--fs-sm)/1 var(--stack-cmd); }
-.tb-cmd:focus-within .tb-prompt { color: var(--accent); }
-.tb-cmd #cmd { flex: 1 1 auto; min-width: 0; height: 20px; padding: 0; border: 0; outline: none; background: transparent; box-shadow: none;
-  color: var(--field-text); font: var(--fs-sm)/1 var(--stack-cmd); letter-spacing: .02em; text-transform: uppercase; }
-.tb-cmd #cmd::placeholder { color: var(--text-faint); letter-spacing: .02em; text-transform: none; }
-.tb-cmd:has(#cmd[aria-expanded="true"]) #cmd::placeholder { color: var(--field-ph); }
+/* ==== command line: black, steel-blue edge, solid blue ▶ prompt, blue block cursor (search.ts adds its spinner inside);
+   it takes the left part of a black row ========================================================================== */
+.tb-cmd-row { flex: none; display: flex; min-width: 0; background: var(--bg-base); }
+.tb-cmd { position: relative; flex: none; box-sizing: border-box; width: 58%; max-width: 720px; min-width: 0; height: calc(24px * var(--fs-scale)); display: flex;
+  align-items: center; gap: 5px; padding: 0 6px 0 0; border: 1px solid var(--bb-cmd-border); border-radius: 0; background: var(--bb-cmd-bg); cursor: text; }
+.tb-cmd:focus-within { border-color: var(--bb-cmd-focus); }
+.tb-prompt { flex: none; align-self: stretch; width: 9px; background: var(--bb-cmd-cursor); clip-path: polygon(0 0, 100% 50%, 0 100%); }
+.tb-cmd:focus-within .tb-prompt { background: var(--bb-cmd-focus); }
+.tb-cmd #cmd { flex: 1 1 auto; min-width: 0; height: 100%; padding: 0; border: 0; outline: none; background: transparent; box-shadow: none;
+  color: var(--text-primary); caret-color: transparent; font: 500 var(--fs-md)/1 var(--stack-cmd); letter-spacing: .02em; text-transform: uppercase; }
+.tb-cmd #cmd:placeholder-shown { text-indent: 18px; }
+.tb-cmd #cmd::placeholder { color: var(--text-faint); font-weight: 400; letter-spacing: .02em; text-transform: none; }
+.tb-cmd #cmd::selection { background: var(--bb-blue); color: var(--bb-on-blue); }
+.tb-mirror { position: absolute; left: 0; top: 0; visibility: hidden; pointer-events: none; white-space: pre; font: 500 var(--fs-md)/1 var(--stack-cmd);
+  letter-spacing: .02em; text-transform: uppercase; }
+.tb-caret { position: absolute; left: 14px; top: 2px; bottom: 2px; width: 9px; background: var(--bb-cmd-cursor); pointer-events: none; mix-blend-mode: normal; }
+.tb-cmd:focus-within .tb-caret { background: var(--bb-cmd-focus); }
+.tb-caret[hidden] { display: none; }
+@media (prefers-reduced-motion: no-preference) { .tb-cmd:focus-within .tb-caret { animation: tb-blink 1.1s steps(1) infinite; } }
+@keyframes tb-blink { 0%, 62% { opacity: 1; } 63%, 100% { opacity: .25; } }
 
-/* ==== the shell's controls (topbar.ts .tb-right): at the right end of the workspace tab strip (.wst), or at the right
-   of the command row in a popped-out window. Small 14 px line icons, square hover blocks. ========================= */
-.tb-right { display: flex; align-items: center; justify-content: flex-end; gap: 0; min-width: 0; color: var(--text-muted);
-  font: var(--fs-xs)/1 var(--mono); }
-.tb-right button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; padding: 0; }
-.tb-right button:focus-visible { outline: 1px solid var(--focus); outline-offset: -1px; }
-.tb-ib { position: relative; flex: none; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 22px;
-  border-radius: var(--r-xs); color: inherit; }
-.tb-right .tb-ib:hover, .tb-right .tb-ib.open { background: var(--bg-hover); color: var(--text-primary); }
-.tb-right .tb-ib:active { background: var(--bg-active); }
-.tb-ib .ico, .tb-avatar .ico { display: inline-flex; }
-.tb-sep { flex: none; width: 1px; height: 12px; margin: 0 6px; background: currentColor; opacity: .35; }
-.tb-sep[hidden] { display: none; }
-.tb-dot { position: absolute; top: 3px; right: 5px; width: 5px; height: 5px; border-radius: 50%; background: var(--down);
-  box-shadow: 0 0 0 1.5px var(--bg-topbar); }
+/* ==== "BLP <GO> to Open in Launchpad" … the Launchpad pop-out ====================================================== */
+.tb-blp-row { flex: none; display: flex; align-items: stretch; justify-content: space-between; min-width: 0; height: calc(21px * var(--fs-scale)); background: var(--bg-base); }
+.tb-blp-row[hidden] { display: none; }
+.tb-root .tb-blp { min-width: 0; padding: 0 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-md); line-height: 1.3;
+  color: var(--text-primary); text-align: left; }
+.tb-root .tb-blp:hover { text-decoration: underline; text-underline-offset: 2px; }
+.tb-blp-out { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 28px; }
+.tb-blp-out .ico { display: inline-flex; }
+.tb-blp-out svg { stroke-width: 1.7; stroke-linecap: butt; stroke-linejoin: miter; }
+.tb-root .tb-blp-out:hover { background: var(--bg-hover); }
+
+/* ==== the window controls (topbar.ts .tb-right): the Launcher button and ≡ Options, at the right end of the workspace tab
+   strip (.wst), or at the right of the navigation row in a popped-out window ======================================== */
+.tb-right { flex: none; display: flex; align-items: stretch; min-width: 0; color: var(--text-secondary); font: var(--fs-md)/1 var(--mono); }
+.tb-right .ico { display: inline-flex; flex: none; }
+.tb-ib { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 32px; }
+.tb-ib.tb-user { position: relative; }
+.tb-opts { position: relative; display: inline-flex; align-items: center; gap: 5px; flex: none; white-space: nowrap; }
+.tb-right .tb-opts { padding: 0 12px 0 8px; }
+.tb-opts svg { stroke-width: 1.2; }
+.tb-right :is(.tb-ib, .tb-opts):hover, .tb-right .tb-opts.open { background: var(--bg-hover); color: var(--text-primary); }
+.tb-dot { position: absolute; top: 5px; left: 18px; width: 5px; height: 5px; border-radius: 50%; background: var(--down); box-shadow: 0 0 0 1.5px var(--bg-topbar); }
+.tb-dot.warn { background: var(--warn); }
 .tb-dot[hidden] { display: none; }
-/* the clock (settings.tz) */
-.tb-clock { flex: none; padding: 0 6px; font-variant-numeric: tabular-nums; white-space: nowrap; cursor: default; }
+.wst > .tb-right { align-self: stretch; color: var(--tabstrip-text); }
+.wst > .tb-right :is(.tb-ib, .tb-opts):hover, .wst > .tb-right .tb-opts.open { background: var(--tabstrip-tab); color: var(--tabstrip-text); }
+.wst > .tb-right .tb-dot { box-shadow: 0 0 0 1.5px var(--tabstrip); }
 
-/* market pills: ● B3  ● NYSE (green open, faint closed; tooltip = state, reason, next open/close) */
-.tb-mkts { display: flex; gap: 8px; padding: 0 2px; }
-.tb-mkt { display: inline-flex; align-items: center; gap: 4px; letter-spacing: .02em; cursor: default; white-space: nowrap; }
-.tb-mkt i { width: 6px; height: 6px; border-radius: 50%; background: color-mix(in srgb, currentColor 40%, transparent); }
-.tb-mkt.open i { background: var(--up); }
-
-/* account avatar: initials on the accent, or a user icon */
-.tb-avatar { position: relative; flex: none; width: 16px; height: 16px; margin: 0 2px 0 5px; border-radius: 50%; display: inline-flex;
-  align-items: center; justify-content: center; font-size: 8.5px; font-weight: 700; letter-spacing: 0; }
-.tb-right .tb-avatar { background: var(--accent-fill); color: var(--on-accent); }
-.tb-right .tb-avatar:hover, .tb-right .tb-avatar.open { background: var(--accent-fill-hover); }
-.tb-right .tb-avatar.anon { background: none; color: inherit; box-shadow: inset 0 0 0 1.2px currentColor; }
-.tb-right .tb-avatar.anon:hover, .tb-right .tb-avatar.anon.open { background: color-mix(in srgb, currentColor 18%, transparent); }
-.tb-avatar.alert::after { content: ""; position: absolute; top: -2px; right: -2px; width: 6px; height: 6px; border-radius: 50%;
-  background: var(--warn); box-shadow: 0 0 0 1.5px var(--bg-topbar); }
-
-/* … on the light-grey tab strip: dark icons, full-height square hover blocks */
-.wst > .tb-right { flex: none; align-self: stretch; padding-right: 4px; color: var(--tabstrip-text); }
-.wst > .tb-right .tb-ib { height: 100%; border-radius: 0; }
-.wst > .tb-right .tb-ib:hover, .wst > .tb-right .tb-ib.open, .wst > .tb-right .tb-ib:active { background: var(--tabstrip-tab); color: var(--tabstrip-text); }
-.wst > .tb-right .tb-dot, .wst > .tb-right .tb-avatar.alert::after { box-shadow: 0 0 0 1.5px var(--tabstrip); }
-
-@media (max-width: 1100px) { .tb-mkts, .tb-mkts + .tb-sep { display: none; } }
-@media (max-width: 900px) { .wst > .tb-right .tb-clock { display: none; } }
-/* narrow windows (a popped-out panel can be 420 px wide): the favourites and the label go first */
-@media (max-width: 760px) { .tb-root { grid-template-columns: minmax(120px, 1fr) auto; } .tb-centre, .tb-solo { display: none; } }
+/* narrow windows (a popped-out panel can be 420 px wide): the labels go first, the command line takes the row */
+@media (max-width: 760px) { .tb-cmd { width: 100%; max-width: none; } .tb-solo, .tbn-mtx, .tbn-rel, .tbn-sep:has(+ .tbn-rel) { display: none; } }
+@media (max-width: 560px) { .tbn-msg, .tb-nav > .tb-right .tb-opts > span:not(.ico) { display: none; } }
 
 /* ==== empty workspace ============================================================================================ */
 .ws-empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; padding: 20px; }
@@ -95,9 +115,9 @@
   background: linear-gradient(135deg, transparent 0 55%, var(--text-faint) 55% 62%, transparent 62% 72%, var(--text-faint) 72% 79%, transparent 79%); }
 :where(.panel.floating) .fresize { display: block; }
 
-/* ==== status bar: one quiet 22 px line ============================================================================ */
-#app > #statusbar { flex: 0 0 22px; }
-#statusbar { display: flex; align-items: center; gap: 14px; min-width: 0; padding: 0 10px; overflow: hidden; white-space: nowrap;
+/* ==== status bar: one quiet 19 px line ============================================================================ */
+#app > #statusbar { flex: 0 0 19px; }
+#statusbar { display: flex; align-items: center; gap: 14px; min-width: 0; padding: 0 8px; overflow: hidden; white-space: nowrap;
   background: var(--bg-base); border-top: 1px solid var(--border); color: var(--text-muted); font: var(--fs-xs)/1 var(--sans); }
 #statusbar .sp { margin-left: auto; overflow: hidden; text-overflow: ellipsis; color: var(--text-faint); }
 #statusbar .dot { display: inline-block; width: 6px; height: 6px; margin-right: 6px; border-radius: 50%; vertical-align: 1px; }
@@ -106,6 +126,13 @@
 #statusbar .alrt-badge { padding: 2px 6px; border-radius: var(--r-xs); background: var(--down-soft); color: var(--down); font-weight: 600;
   letter-spacing: var(--ls-caps); cursor: pointer; }
 #statusbar .alrt-badge:hover { background: var(--down); color: var(--on-heat); }
+
+/* market status pills (● B3 ● NYSE) */
+#statusbar .sb-mkts { display: inline-flex; align-items: center; gap: 9px; flex: none; }
+#statusbar .sb-mkt { display: inline-flex; align-items: center; gap: 4px; color: var(--text-muted); letter-spacing: .02em; cursor: default; }
+#statusbar .sb-mkt i { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--text-faint); }
+#statusbar .sb-mkt.open { color: var(--text-secondary); }
+#statusbar .sb-mkt.open i { background: var(--up); }
 
 /* ==== notices (notify.ts): the in-app stack, bottom right above the status bar ==================================== */
 .ntf-stack { position: fixed; right: 12px; bottom: 30px; z-index: 110; display: flex; flex-direction: column-reverse; gap: 6px;
@@ -137,8 +164,8 @@ body.rbn-on .update-banner { bottom: 50px; }
 /* ==== bundled fonts ==============================================================================================
    Inter (variable, wght 100–900) and JetBrains Mono (400–700), both SIL OFL 1.1, from the npm packages
    @fontsource-variable/inter@5.2.8 and @fontsource/jetbrains-mono@5.2.8 (latin + latin-ext subsets; licences next to
-   the files in public/fonts), registered under their own family names: design/tokens.css (--sans, --mono, --fixed)
-   names "JetBrains Mono PBB"; "Inter PBB" stays available to the FONTS choices (fonts.ts). */
+   the files in public/fonts), registered under their own family names: design/tokens.css names "Inter PBB" in --sans /
+   --mono and "JetBrains Mono PBB" in --fixed; both stay available to the FONTS choices (fonts.ts). */
 @font-face { font-family: "Inter PBB"; font-style: normal; font-display: swap; font-weight: 100 900;
   src: url("/fonts/inter-latin-ext-wght-normal.woff2") format("woff2-variations"), url("/fonts/inter-latin-ext-wght-normal.woff2") format("woff2");
   unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }

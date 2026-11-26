@@ -1,71 +1,75 @@
-/* DESC (des.ts) — the company profile of reference 16 on the kit (.sect, .seg, .badge) and the screen kit (screen.css:
-   sections, label/value rows, mnemonic chips). The page reflows with the panel's width (container queries): hero,
-   description and price chart on the left, key metrics and the sections on the right; one column when narrow.
-   Tokens only; the chart's colours are the --chart-* tokens through the des-c* classes. */
-.des-wrap { min-height: 100%; background: var(--bg-panel); container-type: inline-size; }
-.des-tabs { padding: 6px var(--pad); }
-.des-page { padding: 8px var(--pad) var(--pad); color: var(--text-primary); font: var(--fs)/1.35 var(--sans); }
-.des-top { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
-@container (min-width: 900px) { .des-top { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 16px; } }
-.des-left, .des-right { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+/* DESC (des.ts) — the security description at the terminal's density: black ground, amber names, labels and links, white
+   figures, numbered section strips ("8) Price Chart | GP »") and the suggested-functions strip at the foot. The page
+   reflows with the panel's width (container queries). Tokens only; the chart's colours are the --chart-* tokens through
+   the des-c* classes. */
+.des-wrap { position: absolute; inset: 0; display: flex; flex-direction: column; min-height: 0; background: var(--bg-panel); container-type: inline-size; }
+.des-scroll { flex: 1; min-height: 0; overflow: auto; }
+.des-page { padding: 2px 4px 4px; color: var(--text-primary); font: var(--fs)/1.3 var(--sans); }
+.des-top { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
+@container (min-width: 760px) { .des-top { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 8px; } }
+.des-left, .des-right { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 
-/* ---- hero ------------------------------------------------------------------------------------------------------ */
-.des-hero { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 10px 20px; padding: 2px 2px 0; }
-.des-brand { display: flex; align-items: center; gap: 12px; flex: 1 1 300px; min-width: 0; }
+/* ---- company line ------------------------------------------------------------------------------------------------ */
+.des-hero { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 2px 14px; padding: 0 2px; }
+.des-brand { display: flex; align-items: center; gap: 8px; flex: 1 1 300px; min-width: 0; }
 .des-id { flex: 1 1 260px; min-width: 0; }
-.des-name { display: flex; align-items: center; gap: 10px; min-width: 0; }
-.des-nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-primary); font-size: var(--fs-lg); font-weight: 500; }
+.des-name { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.des-nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--bb-amber-text); font-size: var(--fs-lg); font-weight: 600; text-transform: uppercase; }
 .des-kind { flex: none; }
-.des-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; margin-top: 6px; color: var(--text-secondary); font-size: var(--fs-sm); }
-.des-cap { color: var(--text-muted); }
-.des-site, .des-sitev { display: inline-flex; align-items: center; gap: 5px; padding: 0; border: 0; background: none; color: var(--accent); font: inherit; cursor: pointer; }
-.des-site:hover, .des-sitev:hover { text-decoration: underline; }
+.des-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 0 14px; color: var(--text-primary); line-height: 18px; }
+.des-cap { color: var(--bb-amber-text); }
+.des-site, .des-sitev { display: inline-flex; align-items: center; gap: 5px; padding: 0; border: 0; background: none; color: var(--bb-amber-text); font: inherit; cursor: pointer; }
+.des-site:hover, .des-sitev:hover { color: var(--text-primary); text-decoration: underline; text-underline-offset: 2px; }
 .des-site:focus-visible, .des-sitev:focus-visible { outline: 1px solid var(--focus); outline-offset: 1px; }
 .des-li { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; }
 
 /* ---- description ----------------------------------------------------------------------------------------------- */
 .des-dw { padding: 0 2px; }
-.des-desc { display: -webkit-box; margin: 0; overflow: hidden; color: var(--text-secondary); line-height: 1.55; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
-.des-desc.des-open { display: block; padding: 8px; -webkit-line-clamp: unset; }
-.des-more { margin-top: 4px; padding: 0; border: 0; background: none; color: var(--accent); font: inherit; font-size: var(--fs-sm); cursor: pointer; }
-.des-more:hover { text-decoration: underline; }
+.des-desc { display: -webkit-box; margin: 0; overflow: hidden; color: var(--text-primary); line-height: 1.4; -webkit-line-clamp: 4; -webkit-box-orient: vertical; }
+.des-desc.des-open { display: block; padding: 4px; -webkit-line-clamp: unset; }
+.des-more { padding: 0; border: 0; background: none; color: var(--bb-amber-text); font: inherit; cursor: pointer; }
+.des-more::before { content: "… "; }
+.des-more:hover { color: var(--text-primary); }
 .des-more:focus-visible { outline: 1px solid var(--focus); outline-offset: 1px; }
 
 /* ---- price chart ----------------------------------------------------------------------------------------------- */
-.des-ch { gap: 10px; overflow: visible; }
-.des-ct0 { flex: none; }
-.des-per { display: inline-flex; text-transform: none; letter-spacing: normal; }
-.des-cw { height: 220px; margin-top: 4px; cursor: pointer; }
+.des-ch { gap: 6px; overflow: visible; }
+.des-per { display: inline-flex; }
+.des-per .seg > button { height: calc(16px * var(--fs-scale)); min-width: 26px; padding: 0 5px; }
+.des-cw { height: 190px; cursor: pointer; background: var(--chart-bg); }
 .des-cw:focus-visible { outline: 1px solid var(--focus); outline-offset: -1px; }
 svg.des-chart { display: block; }
 .des-cg { stroke: var(--chart-grid); stroke-width: 1; shape-rendering: crispEdges; }
 .des-ct { fill: var(--chart-axis); font: 10px var(--sans); }
-.des-cl { fill: none; stroke: var(--chart-line); stroke-width: 1.4; stroke-linejoin: round; }
-.des-cs0 { stop-color: var(--chart-line); stop-opacity: .22; }
-.des-cs1 { stop-color: var(--chart-line); stop-opacity: 0; }
+.des-cl { fill: none; stroke: var(--chart-line); stroke-width: 1.1; stroke-linejoin: round; }
+.des-cs0 { stop-color: var(--chart-area-top); }
+.des-cs1 { stop-color: var(--chart-area-bottom); }
 .des-clast { stroke: var(--chart-axis); stroke-width: 1; stroke-dasharray: 2 3; }
 .des-cbox { fill: var(--chart-line); }
 .des-cbt { fill: var(--chart-bg); font: 10px var(--sans); }
 
-/* ---- key metrics: grouped columns with muted captions ------------------------------------------------------------ */
-.des-groups { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 6px 18px; padding: 6px 0 2px; }
+/* ---- key metrics: grouped columns ---------------------------------------------------------------------------------- */
+.des-groups { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 0 14px; }
 .des-grp { display: flex; flex-direction: column; min-width: 0; }
-.des-gc { padding: 2px 8px 4px; color: var(--text-muted); font-size: var(--fs-sm); }
+.des-gc { padding: 0 4px; color: var(--text-muted); font-size: var(--fs-sm); line-height: 16px; }
 
 /* ---- sections ---------------------------------------------------------------------------------------------------- */
-.des-boxes { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 14px; align-items: start; }
-.des-b3 { grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); }
+.des-boxes { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 4px 10px; align-items: start; }
+.des-b3 { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
 .des-b2 { grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); }
-.des-page .scr-box > .sect + * { margin-top: 4px; }
-.des-full { margin-top: 14px; }
-.des-note { margin: 0 0 8px; color: var(--text-muted); font-size: var(--fs-sm); }
+.des-page .scr-bh { background: var(--bg-panel); border-bottom: 1px solid var(--border-strong); font-weight: 400; font-size: var(--fs-md); }
+.des-page .scr-bh .scr-bt { color: var(--text-primary); }
+.des-page .scr-bh .scr-n { color: var(--text-muted); opacity: 1; }
+.des-page .scr-kv { border-bottom: 1px dotted var(--border-faint); }
+.des-full { margin-top: 4px; }
+.des-note { margin: 0 0 4px; color: var(--text-muted); font-size: var(--fs-sm); }
 .des-rat.loading { opacity: .5; }
 
 /* ---- Revenue & EPS bars ----------------------------------------------------------------------------------------- */
-.des-bars { display: flex; align-items: stretch; gap: 8px; height: 160px; padding: 8px 8px 4px; }
-.des-bar { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 0; }
+.des-bars { display: flex; align-items: stretch; gap: 6px; height: 160px; padding: 4px 4px 2px; }
+.des-bar { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; }
 .des-bv { color: var(--text-primary); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .des-bt { flex: 1; display: flex; align-items: flex-end; width: 64%; }
-.des-bf { width: 100%; border-radius: var(--r-xs) var(--r-xs) 0 0; background: var(--accent); }
+.des-bf { width: 100%; background: var(--series-4); }
 .des-bf.neg { background: var(--down); }
-.des-bx { color: var(--text-muted); font-size: var(--fs-sm); }
+.des-bx { color: var(--bb-amber-text); font-size: var(--fs-sm); }

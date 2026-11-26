@@ -1,0 +1,35 @@
+/* CCRV — commodity curve analysis (ccrv.ts): the kit's crimson bar, grey keys and the amber Add Curve field, the curve over
+   the bars of the difference, and the Curves/Dates column at the right. Tokens only; one rule set for both themes. */
+.cr-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; padding: 1px 0; background: var(--bg-panel); }
+.cr-controls label { display: inline-flex; align-items: center; gap: 4px; margin: 0 4px; color: var(--bb-amber-text); white-space: nowrap; cursor: pointer; }
+.cr-controls label:has(:disabled) { color: var(--text-faint); cursor: default; }
+.cr-seg > button { min-width: 44px; }
+.cr-spacer { flex: 1 1 auto; }
+.cr-controls .fa-sec.cr-add { min-width: 15ch; max-width: 15ch; height: var(--h-ctl); margin: 0; }
+.cr-controls .cr-gear { display: inline-grid; place-items: center; width: 22px; }
+.cr-gear svg { width: 12px; height: 12px; }
+.cr { position: absolute; inset: 0; display: flex; flex-direction: column; background: var(--chart-bg); color: var(--text-primary); }
+.cr-main { position: relative; flex: 1; display: flex; min-height: 0; }
+.cr-plot-area { position: relative; flex: 1; min-width: 0; min-height: 0; }
+.cr-plot { position: absolute; inset: 0; }
+.cr-legend { position: absolute; top: 4px; left: 4px; z-index: 2; display: grid; padding: 1px 4px; background: var(--chart-bg); color: var(--text-primary); font-size: var(--fs-xs); line-height: 14px; pointer-events: none; }
+.cr-legend:empty { display: none; }
+.cr-legend i { display: inline-block; flex: none; width: 7px; height: 7px; margin-right: 4px; }
+.cr-legend:not(.cr-legend2) i { border-radius: 50%; }
+.cr-unit { position: absolute; top: 4px; right: 64px; z-index: 2; color: var(--chart-axis); font-size: var(--fs-xs); pointer-events: none; }
+.cr-table { flex: 1; min-width: 0; overflow: auto; background: var(--bg-panel); }
+.cr-table table { width: auto; min-width: min(620px, 100%); }
+.cr-options { flex: 0 0 min(40%, 250px); overflow: auto; border-left: 1px solid var(--border-strong); background: var(--bg-panel); color: var(--bb-amber-text); }
+.cr-options[hidden], .cr-plot-area[hidden], .cr-table[hidden] { display: none; }
+.cr-sec { height: var(--h-row); padding: 0 6px; background: var(--hdr); color: var(--text-primary); line-height: var(--h-row); }
+.cr-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: 22px; padding: 1px 6px; }
+.cr-line { display: flex; align-items: center; gap: 3px; min-height: 20px; padding: 0 6px; }
+.cr-line label { display: flex; align-items: center; gap: 4px; flex: 1; min-width: 0; cursor: pointer; }
+.cr-line label span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cr-line i { flex: none; width: 7px; height: 7px; }
+.cr-line button { width: 16px; padding: 0; border: 0; background: none; color: var(--text-muted); font: inherit; cursor: pointer; }
+.cr-line button:hover { color: var(--bb-amber-text); }
+.cr-row select { flex: 1; min-width: 0; }
+.cr-table tr.cr-go { cursor: pointer; }
+.cr-foot { padding: 3px 6px; color: var(--text-muted); font-size: var(--fs-xs); }
+.cr-note { flex: none; padding: 2px 6px; border-top: 1px solid var(--border); background: var(--bg-panel); color: var(--text-muted); font-size: var(--fs-sm); }

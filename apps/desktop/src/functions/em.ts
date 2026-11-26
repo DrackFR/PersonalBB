@@ -15,6 +15,7 @@ import { pickField } from "../screen";
 import type { ExportData } from "../types";
 import { el, fill, loading, showError, sourceBadge } from "../ui";
 import { fsConfigured, fsConsensus, fsNotice, fsSupported } from "./factsetkit";
+import { withBar } from "./actbar";
 
 type N = number | null;
 interface Cell { value: N; end: string; derived: boolean; available_at: string | null }
@@ -176,11 +177,11 @@ register({
       { label: t("A/A — contra o mesmo trimestre do ano anterior", "YoY — against the same quarter a year earlier"), checked: !qoq, run: () => set((x) => x === "YOY" || x === "QOQ", "YOY") },
       { label: t("T/T — contra o trimestre anterior", "QoQ — against the previous quarter"), checked: qoq, run: () => set((x) => x === "YOY" || x === "QOQ", "QOQ") },
     ], "em-pick");
-    v.tool.replaceChildren(el("div", { class: "toolbar em-tool" },
+    v.tool.replaceChildren(withBar(v, { sec: v.ctx.security, title: t("Matriz de resultados", "Earnings Matrix"), fns: [["EE", t("Resultados e estimativas", "Earnings & estimates")], ["EEG", t("Gráfico de estimativas", "Estimates graph")], ["FIN", t("Análise financeira", "Financial analysis")], ["EST", t("Suas estimativas", "Your estimates")]] }, el("div", { class: "toolbar em-tool" },
       figField, growField, el("span", { class: "tb-sep" }), back, fwd, el("span", { class: "tb-spacer" }),
       el("span", { class: "em-legend" },
         el("span", { class: "em-key filed" }), t("Arquivado", "Filed"),
-        el("span", { class: "em-key est" }), t("Estimado", "Estimated"))));
+        el("span", { class: "em-key est" }), t("Estimado", "Estimated")))));
 
     // ---- tables
     const valTbl = el("div", { class: "em-tblwrap" });

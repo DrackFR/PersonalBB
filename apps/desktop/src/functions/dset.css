@@ -1,0 +1,84 @@
+/* DSET — dataset library and dataset view (dset.ts): the pivot of the reference (tree rows, newest month first, amber figures on
+   black, white total), amber pickers, filter chips. Tokens only; both themes. */
+.dset-workspace { position: relative; display: flex; flex-direction: column; height: 100%; min-height: 0; min-width: 0; background: var(--bg-panel); }
+.dset-filter { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 3px 8px; background: var(--bg-panel); border-bottom: 1px solid var(--border); }
+.dset-filter input { min-width: 150px; flex: 1 1 210px; max-width: 420px; }
+.dset-grid { flex: 1 1 auto; min-height: 0; overflow: auto; }
+.dset-grid .grid { width: 100%; }
+.dset-grid .grid :is(td, th) { height: 20px; white-space: nowrap; }
+.dset-grid tbody tr { cursor: pointer; }
+.dset-grid td.dset-id { color: var(--bb-amber-text); font-weight: 600; }
+.dset-title { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 14px; padding: 1px 6px; background: var(--bg-base); }
+.dset-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.dset-owner { color: var(--bb-cyan); white-space: nowrap; text-decoration: none; }
+.dset-owner:hover { text-decoration: underline; }
+.dset-ctl { background: var(--bg-raised); font-size: var(--fs-sm); }
+.dset-row { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; min-height: calc(var(--h-ctl) + 1px); padding: 1px 8px; }
+.dset-row > .k { min-width: 64px; color: var(--bb-amber-text); }
+.dset-row.crumbs { margin: 1px 8px; padding: 0 4px; border: 1px solid var(--border); background: var(--bg-base); }
+.dset-cr { display: inline-flex; align-items: center; gap: 4px; padding: 0 6px; background: var(--bg-active); color: var(--text-primary); white-space: nowrap; }
+.dset-cr.auto { background: none; color: var(--text-muted); }
+.dset-cr button { padding: 0 2px; border: 0; background: none; color: var(--text-muted); font: inherit; cursor: pointer; }
+.dset-cr button:hover { color: var(--text-primary); }
+.dset-p { max-width: 260px; }
+.dset-p:disabled { opacity: .5; cursor: not-allowed; }
+.dset-date { width: 122px; }
+.dset-find { width: 150px; }
+.dset-gap { flex: 1 1 auto; }
+.dset-radio { display: inline-flex; align-items: center; gap: 4px; color: var(--bb-amber-text); cursor: pointer; }
+.dset-radio input { accent-color: var(--bb-blue); }
+.dset-stage { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 140px; min-width: 0; overflow: hidden; background: var(--bg-base); }
+.dset-stage.busy { opacity: .55; }
+.dset-scroll { flex: 1; min-height: 0; overflow: auto; outline: 0; }
+table.grid.dset-pivot { width: auto; min-width: 0; border-collapse: separate; border-spacing: 0; }
+table.grid.dset-pivot :is(th, td) { height: 20px; padding: 0 5px; white-space: nowrap; }
+table.grid.dset-pivot thead th { position: sticky; top: 0; z-index: 2; background: var(--hdr); color: var(--hdr-text); font-weight: 400; cursor: pointer; }
+table.grid.dset-pivot thead th.n { text-align: right; }
+table.grid.dset-pivot thead th.on, .dset-sort { color: var(--bb-amber-text); }
+table.grid.dset-pivot thead th.dset-h0 { left: 0; z-index: 3; min-width: 150px; text-align: left; }
+table.grid.dset-pivot tbody th { position: sticky; left: 0; z-index: 1; max-width: 250px; overflow: hidden; border-bottom: 0; background: var(--bg-base); font-weight: 400; text-align: left; text-overflow: ellipsis; }
+table.grid.dset-pivot td { min-width: 70px; border-bottom: 0; border-left: 1px solid var(--border); color: var(--bb-amber-text); text-align: right; font-variant-numeric: tabular-nums; }
+table.grid.dset-pivot tr.tot :is(td, th, .dset-rn), table.grid.dset-pivot tr.grp :is(td, .dset-rn) { color: var(--text-primary); }
+table.grid.dset-pivot td.fc { font-style: italic; }
+table.grid.dset-pivot td.sum { color: var(--text-secondary); }
+table.grid.dset-pivot tr.picked th { box-shadow: inset 3px 0 0 var(--bb-blue); }
+table.grid.dset-pivot tbody tr:hover :is(td, th) { background: var(--bg-hover); }
+.dset-ind { display: inline-block; }
+.dset-leaf { display: inline-block; width: 13px; margin-right: 4px; border-top: 1px solid var(--border-strong); vertical-align: middle; }
+.dset-pm { width: 13px; height: 13px; margin-right: 4px; padding: 0; border: 1px solid var(--border-strong); background: var(--bg-active); color: var(--text-primary); font: inherit; font-size: var(--fs-xs); line-height: 11px; cursor: pointer; }
+.dset-rn { max-width: 200px; padding: 0; overflow: hidden; border: 0; background: none; color: var(--bb-amber-text); font: inherit; text-overflow: ellipsis; vertical-align: middle; white-space: nowrap; cursor: pointer; }
+.dset-rn:is(:hover, :focus-visible) { text-decoration: underline; outline: 0; }
+.dset-foot { display: flex; flex: none; flex-wrap: wrap; gap: 1px 14px; max-height: 50px; padding: 2px 8px; overflow: auto; border-top: 1px solid var(--border); color: var(--text-muted); font-size: var(--fs-xs); }
+.dset-chart { flex: 1; min-height: 0; background: var(--chart-bg); }
+.dset-warn { margin: 2px 8px; }
+.dset-legend { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: 1px 12px; padding: 3px 8px; font-size: var(--fs-xs); }
+.dset-legend button { padding: 0; border: 0; background: none; color: var(--text-secondary); font: inherit; cursor: pointer; }
+.dset-legend button:hover { color: var(--text-primary); }
+.dset-legend i { display: inline-block; width: 12px; height: 3px; margin-right: 4px; vertical-align: middle; }
+.dset-bars { flex: 1; min-height: 0; padding: 4px 8px; overflow: auto; }
+.dset-bar { display: grid; grid-template-columns: 160px 1fr; align-items: center; gap: 8px; min-height: 20px; }
+.dset-bar .nm { overflow: hidden; color: var(--bb-amber-text); text-overflow: ellipsis; white-space: nowrap; }
+.dset-bar .b { height: 5px; margin: 1px 0; }
+.dset-audit { flex: 1; min-height: 0; overflow: auto; }
+.dset-audit p { margin: 2px 8px; }
+.dset-audit .grid :is(td, th) { height: 20px; white-space: nowrap; }
+.dset-kvs, .dset-dbody { padding: 4px 8px; }
+.dset-kv { display: grid; grid-template-columns: 150px 1fr; gap: 8px; min-height: 18px; }
+.dset-kv .k { color: var(--bb-amber-text); }
+.dset-kv > span:last-child { min-width: 0; overflow-wrap: anywhere; }
+.dset-layer { position: absolute; inset: 0; z-index: 5; display: flex; align-items: flex-start; justify-content: center; padding: 14px; overflow: auto; background: var(--overlay); }
+.dset-layer[hidden] { display: none; }
+.dset-dialog { display: flex; flex-direction: column; width: min(560px, 100%); max-height: 100%; border: 2px solid var(--bb-chrome); outline: 0; background: var(--bg-base); color: var(--text-primary); box-shadow: var(--shadow-pop); }
+.dset-dialog > header { flex: none; padding: 2px 8px; background: var(--bb-modal-bar); color: var(--bb-modal-text); font-size: var(--fs-sm); }
+.dset-dbody { flex: 1 1 auto; min-height: 0; overflow: auto; }
+.dset-dbody p { margin: 4px 0; overflow-wrap: anywhere; }
+.dset-dialog > footer { display: flex; flex: none; justify-content: flex-end; gap: 6px; padding: 6px 10px; }
+.dset-it { margin-bottom: 4px; color: var(--bb-cyan); font-size: var(--fs-md); }
+.dset-members { height: 260px; margin-top: 4px; overflow: auto; border: 1px solid var(--border); }
+.dset-m { display: flex; align-items: center; gap: 6px; min-height: 20px; padding: 0 6px; color: var(--bb-amber-text); cursor: pointer; }
+.dset-m.grp { color: var(--text-primary); }
+.dset-m:hover { background: var(--bg-hover); }
+.dset-save { display: flex; align-items: center; gap: 8px; }
+.dset-save input { flex: 1; }
+.dset-copy { width: 100%; }
+.dset-vrow { display: flex; align-items: center; justify-content: space-between; min-height: 24px; }

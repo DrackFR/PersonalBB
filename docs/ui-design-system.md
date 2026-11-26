@@ -1,192 +1,85 @@
-# PersonalBB UI design system (rewrite of 2026-11-11)
+# PersonalBB UI Design System — 1:1 Bloomberg Terminal Edition (2026-11-24)
 
-The whole interface is being rewritten to a cleaner, modern terminal look with two themes, **dark** (default) and
-**light**. No feature may be lost: every function, command, shortcut, menu entry, export and setting keeps working.
-The earlier Bloomberg-style design ("The Terminal" / "Alternative Terminal": amber fields, red action bars, numbered
-tabs, square grey buttons) is retired.
+PersonalBB implements a high-density, **1:1 Bloomberg Terminal** visual language with two complete themes driven by a single token contract (`apps/desktop/src/design/tokens.css`): **Dark** (default, pure-black `#000000` terminal canvas) and **Light** (`<html data-theme="light">`, clean paper/graphite equivalent with accessible contrast). Every function, shortcut, menu entry, export, and chart works identically across both themes without duplicating CSS rules.
 
-This file is the contract between the lead session and every sub-agent. Read it fully before editing.
+---
 
-## 1. Reference images
+## 1. Core Bloomberg Terminal Tokens (`src/design/tokens.css`)
 
-The user's references (replicate their layout and finish; never copy a product name or logo from them):
-`C:\Users\hypir\AppData\Local\Temp\claude\96ec76aae2e18f01\1f41319f-e337-4cda-9c21-55090108d12e\images\<file>` — open
-them with the Read tool.
+All component stylesheets read CSS custom properties from `design/tokens.css` (and canvas/SVG/chart code reads them via `design/theme.ts`: `cssVar()`, `tokens()`, `seriesColors()`, `chartTheme()`, `onThemeChange()`).
 
-| File | Shows | Applies to |
-|---|---|---|
-| 1.webp | Full desk: top bar, watchlist, sector table, chart, news, movers, economic calendar, earnings matrix | shell, W, MOST, NEWS, ECO, earnings |
-| 2.webp | Market depth ladder (size bars behind figures) | order book / depth tables |
-| 3.webp | Journal: left nav, KPI cards, radar, P&L charts, calendar, activity | JOURNAL, PERF-like dashboards, any KPI-card screen |
-| 4.webp | Portfolio administration: outlined toolbar buttons, editable grid with bordered cells | LEDGER / portfolio editing, any editable grid |
-| 5.webp | Portfolio & risk analytics: page tabs, left "navigator" form, grouped multi-level table | PORT, RISK, ATTR, report-definition screens |
-| 6.webp | Live TV | media panels |
-| 7.png | Keys: provider cards with status dot and switch | SOURCES, connectors, packs |
-| 8.webp | Settings: left nav + sections with label/description left and control right | settings dialog, FONTS, system |
-| 9.webp | Command search dropdown: `AAPL EQ DES` mnemonic, title, muted description, Enter key hint | top-bar search, function picker |
-| 10.webp / 11.webp | Market map pie and heatmap + gainers/losers | MMAP, GMM, heat maps |
-| 12.webp | Equity screener: filter rail left, results table, pager and export bottom | screeners (XSCR, TSCR, GEQS, SEAR) |
-| 13.webp | FX matrix: filled green/red cells | CROSS, correlation / matrix tables |
-| 14.webp | Grouped monitor with sparklines and collapsible groups | W groups, WEI, perps |
-| 15.webp | Chart grid 3×4 | chart grid |
-| 16.webp | Company profile: hero, price chart, key-metric columns, competitors, news, ratings | DES / company |
-| 17.webp / 18.png | Chart: toolbar on top, legend box, period row at the bottom | CHART and every time-series chart |
-| 19.webp | Financials: blue selected tab, statement table with hairlines, key-metrics grid | FIN and statement tables |
-| 20.webp | Ownership: tabs, register bar, three stat cards, holders table | ownership, insiders, 13F |
+### Surfaces & Chrome
+| Token | Dark (Default) | Light | Role |
+|---|---|---|---|
+| `--bg-base`, `--bg-panel`, `--bg-sunken` | `#000000` | `#e9e9e6` / `#ffffff` / `#f3f3f1` | Pure-black terminal canvas & panel interior |
+| `--bg-desk` | `#232d3b` | `#b9c4d2` | Steel-blue Launchpad desk behind floating panels |
+| `--bg-topbar` | `#141414` | `#e3e3df` | Navigation row, filter strips, audio bars |
+| `--bg-raised` / `--bg-hover` / `--bg-active` | `#1c1c1c` / `#252525` / `#2e2e2e` | `#f4f4f1` / `#ebebe7` / `#dcdcd7` | Menus, popovers, toolbar bars, hover & active states |
+| `--hdr` / `--hdr-text` | `#2b2b2b` / `#d0d0d0` | `#dededa` / `#3a3a38` | Table header rows, section strips, panel title bars |
+| `--bb-chrome` / `--bb-modal-bar` / `--bb-modal-text` | `#c4c4c4` / `#c8c8c8` / `#111111` | `#a9a9a4` / `#c8c8c4` / `#111111` | Classic grey window chrome (top tab strip, DOCV header) |
 
-A further reference (not on disk) shows the window: a **workspace tab strip** at the very top (`Main ×  EQR  +`), under
-it one row with the command line at the left (`> § TO OPEN SEARCH`) and a centred group of small filled shortcut
-buttons (favourite functions) with a star, then the desk of free-floating panels on a near-black background. Each
-panel is a bordered box with a one-line title (`● Chart  AAPL`, quote figures at the right for charts) and
-pop-out / menu / close icons.
+### Signature Terminal Accent Palette
+| Token | Dark (Default) | Light | Role |
+|---|---|---|---|
+| `--bb-amber` / `--bb-on-amber` | `#f29100` / `#000000` | `#ffb547` / `#000000` | Solid amber editable inputs, search fields, active security pill |
+| `--bb-amber-text` / `--mnemonic` | `#f59c24` | `#8a4b00` | Amber labels, news headlines, DS facet links, function mnemonics |
+| `--bb-redbar` / `--bb-redbar-hi` / `--bb-redbar-border` | `#8b121c` / `#a41a26` / `#4e080e` | `#8b121c` / `#a41a26` / `#5e0b13` | Crimson screen action bars (`Options ▾ \| Export ▾ \| Settings ▾`) |
+| `--bb-blue` / `--bb-blue-hi` / `--accent-fill` | `#0b57b5` / `#2b78e4` | `#1c5ccc` / `#164fb3` | Cobalt selection, checkboxes (`Scroll Down For:`, `Show Details`), active tabs |
+| `--bb-lime` | `#e0e868` | `#5d6400` | Top-ranked document titles (`DS`), breaking/top-ranked headlines (`TOP`, `NSE`) |
+| `--bb-cyan` | `#5cc8ff` | `#0a6a9c` | Clickable ticker tags, entity links (`FIRS`, `DS`, `DOCV`, `BI`) |
+| `--bb-yellow` / `--bb-on-yellow` | `#f5cc00` / `#000000` | `#f5cc00` / `#000000` | High-emphasis CTA (`Key Themes`), in-document `<mark>` highlights & scroll gutter ticks |
+| `--up` / `--down` | `#29c75a` / `#f03e3e` | `#0a7a3c` / `#c21f26` | Directional market moves (overridden cleanly by `[data-palette="cb"]`) |
 
-## 2. Design language
+### Geometry & Typography
+- **Zero rounded corners by default**: `--r-xs`, `--r-sm`, `--r-md`, `--r-lg` are all `0px` and `--r-on: 0`. (Users can still restore rounded corners via Settings → Corners without changing component CSS.)
+- **Dense terminal rhythm**: `--h-ctl: 21px`, `--row-h: 20px` (compact `18px`, comfortable `28px`), `--fs: 12px`, `--fs-sm: 11px`, `--fs-xs: 10px`, tabular figures (`font-variant-numeric: tabular-nums`) on all numeric/time columns.
+- **Readable editorial surfaces**: `.font-prose` (`--font-prose`) for headlines (`TOP`, `FIRS`), excerpts (`DS`), and white-paper transcripts (`DOCV`).
 
-- **Monospaced throughout** (bundled JetBrains Mono through `--sans` / `--mono`; the FONTS roles still override).
-  Body 12.5 px, tabular figures. No bold walls: weight 400 for values, 500–600 for names and headings.
-- **Flat, quiet surfaces.** Desk `--bg-base`, panels `--bg-panel` with a 1 px `--border` and `--r-md` corners. No
-  gradients, no inner bevels, shadows only on floating things (`--shadow-pop`, `--shadow-window`).
-- **Hierarchy by tone, not colour.** Values `--text-primary`; names/secondary `--text-secondary`; labels, column
-  headers and captions `--text-muted`, often UPPERCASE at `--fs-xs` with `--ls-caps`. Colour is reserved for meaning:
-  green/red for direction, **blue (`--accent*`) for selection, links, focus and the primary action**, `--warn` for
-  stale/attention, `--mnemonic` for function codes.
-- **Dense but breathing.** Table rows 22 px, controls 24 px, panel padding 8–10 px. A terminal, not a web page: do not
-  inflate. Cards (`--r-lg`) only for KPI tiles, provider rows and dashboards, as in references 3 and 7.
-- **Corners are the user's choice.** Settings → Corners → Square (`settings.corners`, `html[data-corners="square"]`)
-  sets the four radius tokens to 0 and `--r-on` to 0. Use a radius token; when a literal radius is unavoidable write
-  it `calc(Npx * var(--r-on, 1))`, never a bare `Npx`. Only shapes that are round on purpose (dots, spinners,
-  pills: `50%`, `999px`) keep a fixed radius.
-- **Both themes from one rule set.** Write each rule once with tokens. `[data-theme=…]` selectors are forbidden outside
-  `design/tokens.css`; so are literal colours (hex/rgb/named) in component CSS, inline styles and TS — the only
-  exceptions are `transparent`, `currentColor`, `inherit`, and data that *is* a colour (a user's drawing colour).
-  If a token is missing, ask the lead (do not invent a local hex).
-- Numbers that were decorations of the old look (`96) Ações`, `1)` tab prefixes) are no longer displayed; the number
-  keys that triggered them keep working (tooltip mentions the key). Row numbers in tables stay where they are used to
-  pick a row from the keyboard.
+---
 
-## 3. Tokens
+## 2. Signature Bloomberg Chrome Patterns
 
-`apps/desktop/src/design/tokens.css` (owned by the lead). System tokens: surfaces `--bg-base/-panel/-raised/-sunken/
--hover/-active`, `--hdr`; lines `--border/-strong/-faint`; text `--text-primary/-secondary/-muted/-faint`, `--hdr-text`;
-accent `--accent`, `--accent-fill(-hover)`, `--on-accent`, `--accent-soft`, `--focus`; meaning `--up/--down(-soft)`,
-`--heat-up/--heat-down`, `--on-heat`, `--warn(-soft)`, `--mnemonic`, `--fixture`; controls `--btn(-hover/-text)`,
-`--field-bg/-text/-border/-ph`, `--seg(-text)`, `--switch-off`; charts `--chart-*`, `--series-1…8`; groups `--g-a…f`;
-geometry `--r-xs/sm/md/lg`, `--h-ctl(-lg)`, `--h-row`, `--h-title`, `--h-topbar`, `--gap-desk`, `--pad`; type
-`--fs-xs/sm/(base)/md/lg/xl`, `--ls-caps`.
+### A. Slanted / Crisp Folder Workspace Tabs (`shell/wstabs.css`, `--tabstrip*`)
+- Light-grey top chrome bar (`--tabstrip: #c4c4c4`) carrying square-edged folder tabs sitting flush on the lower border.
+- Inactive tabs use `--tabstrip-tab` (`#9e9e9e`) with black text; the active workspace tab switches to `--tabstrip-on` (`#1b1b1b`) with light text, seamlessly joining the dark navigation row (`--bg-topbar`) below.
+- Speed-key favourite shortcuts (`shell/favorites.css`, `.fav-sc`) sit in the command row as 20px beveled grey keys with amber mnemonics (`TOP`, `FIRS`, `DS`, `BI`, `MOST`, `CGRID`, `XSCR`, `ASK`) and `Ctrl+Shift+1…9` hotkeys.
 
-The old token names (`--label`, `--bb-*`, `--c-*`, `--dk-*`, `--editable`, `--select`, `--stale`, `--chrome`,
-`--action-*` …) were removed on 2026-11-11 once every screen was converted: nothing may use them.
-Later additions: `--bg-desk`, `--bg-topbar`, `--tabstrip*`, `--shortcut*`, `--logo-plate`. Flags and logos: `design/marks.ts`.
+### B. Crimson Action Bars (`screen.ts` `redBar()`, `screen.css` `.fa-bar`)
+- Full-width `24px` crimson bar (`linear-gradient(180deg, var(--bb-redbar-hi), var(--bb-redbar))`, bottom border `--bb-redbar-border`) anchoring major terminal screens (`TOP`, `DS`, `BI`, `FIRS`, `DESC`, `FIN`, `NSE`).
+- Left side: the security on amber (`secBox()`, `shell/secbox.ts`, `.fa-sec`): a field. A click selects it, typing lists SECURITIES under the bar, Enter loads one in the panel (same function and options); until then it is a `[data-sec]` like any other (right-click, drag). A screen with a list of its own passes `box: secBox({ choices, pick })` (CCRV, ALLQ; W's blank row). Followed by crisp white menu buttons separated by dark `1px` vertical dividers (`Options ▾ | Export ▾ | Settings ▾`, `All Stories | Pages ▾ | Custom Searches | Translate ▾`).
+- Right side: screen title (and optional pop-out icon / page indicator). High-emphasis actions (e.g. `Key Themes` on `TOP`) use `--bb-yellow` with black bold text.
 
-TS that paints its own colours uses `design/theme.ts`: `cssVar()`, `tokens()`, `seriesColors()`, `chartTheme()`,
-`withAlpha()`, `isLight()`, `onThemeChange()`. Charts and canvases repaint on theme change.
+### C. Solid Amber Editable Inputs & Pickers (`kit.css` `.field`, `screen.css` `.fa-pick`)
+- Every editable text input, search bar, and dropdown selector uses solid amber fill (`--field-bg: #f29100`), sharp black text (`--field-text: #000000`), dark amber border (`--field-border: #7a4900`), and cobalt focus ring (`--focus: #3b78e7`).
+- Select pickers append a `16px` dark right cap (`--field-cap`) containing a crisp chevron arrow.
+- Examples: `DS` dual side-by-side amber bars (`Search` + `Securities/Lists`), `DOCV` in-document amber search bar with inline match counter (`1/6`) and amber `Automatic ▾` zoom picker, `TOP` `<Narrow>` pill filter bar.
 
-## 4. Shared component kit
+### D. Suggested Functions Bottom Strip (`ds.css` `.ds-sugbar`)
+- Docked `26px` strip at the bottom of research/search screens (`--bg-topbar`, top border `--border`) showing uppercase muted label `SUGGESTED FUNCTIONS:` followed by beveled grey shortcut buttons with bold amber mnemonics (`DOCV`, `NSE`, `CN`, `BI`, `FIRS`).
+- Clicking any chip navigates the active panel straight into the related workflow while preserving context.
 
-Built by the foundation wave in `src/design/` (`base.css`, `kit.css`, `panel.css`) and `src/screen.css`. Function
-files use these classes instead of private copies; a function stylesheet holds only what is specific to that screen.
+### E. Dual-Surface Document Viewer (`DOCV`)
+- Combines dark terminal chrome (grey `DOCV Document Viewer` title bar, multi-doc tab strip, solid amber search bar, beveled grey action toolbar, pure-black left `Search / Home / Annotations / Intelligence` sidebar) with a **crisp white paper reading stage** (`#ffffff` sheet on `#d8d8d8` frame, black editorial text, `#f29100` orange vertical left paragraph border, `#ffe966` yellow search highlights, top synced audio bar, and proportional yellow match tick-marks in the right scroll gutter).
 
-| Class | What |
+---
+
+## 3. Shared Component Kit & Chart Contract
+
+| Class / Helper | Purpose |
 |---|---|
-| `.btn`, `.btn.primary`, `.btn.ghost`, `.btn.danger`, `.btn.sm` | Button: 24 px, `--r-sm`, 1 px `--border-strong`, `--btn` fill; primary = `--accent-fill`; ghost = no border/fill |
-| `.ibtn` | Square icon button (24 px, ghost) |
-| `.chip`, `.chip.on` | Toggle button in toolbars (kept name): neutral like `.btn.sm`; `.on` = `--accent-fill` / `--on-accent` |
-| `.seg` > `button` (`.on`) | Segmented control / tab group as in references 19–20: joined `--seg` blocks, selected `--accent-fill` |
-| `.tabs` > `.tab` (`.on`) | Page tabs across a screen (reference 5): text tabs on a `--hdr` strip, selected filled blue |
-| `.field` (input, select, textarea), `.field.sm`, `.field.num` | Bordered input: `--field-bg`, 1 px `--field-border`, focus edge `--focus` |
-| `.switch` (`input[type=checkbox]`) | Toggle switch (references 7, 12) |
-| `.toolbar` (alias of `.ptool`), `.tb-gap`, `.tb-spacer`, `.tb-sep` | One-line control row at the top of a panel |
-| `.sect` | Section header strip: caps, muted, on `--hdr` (references 16: "KEY METRICS", "PRICE CHART") |
-| `.cap` | Uppercase muted caption text |
-| `table.grid` (+ `td.n`, `tr.sel`, `th.sortable`, `.heat-up/.heat-down`, `.up/.down`, `.missing`) | Data table: caps muted header on `--hdr`, 22 px rows, `--border-faint` row lines, hover `--bg-hover`, selected `--accent-soft` |
-| `table.grid.lined` | Adds vertical rules between columns (references 4, 12) |
-| `table.grid.stmt` | Statement table (reference 19): hairline under each block, indented detail rows muted |
-| `.kv` (`dt`/`dd`) and `.kvt` rows | Label left muted, value right primary (reference 16 key metrics) |
-| `.card`, `.card-h`, `.kpi` (`.kpi-l` label, `.kpi-v` value, `.kpi-f` foot), `.kpis` grid | Cards and KPI tiles (reference 3) |
-| `.badge` (`.fresh/.stale/.fixture/.manual/.error/.ok/.warn/.info`), `.pill`, `.dot` | Status marks |
-| `.mn` | Function mnemonic in `--mnemonic` |
-| `.empty`, `.err`, `.note`, `.skeleton` | States |
-| `.menu` (items, `.mhead`, `hr`, `.ck`, `.dis`) | Popup menus: `--bg-raised`, `--r-md`, `--shadow-pop`, 26 px items |
-| `.bar-fill` | Proportional bar behind a figure (reference 2) |
-| screen kit (`screen.ts`): `head()`, `redBar()`→ plain toolbar, `tabsRow()`, `subsRow()`, `pickField()`, `boxHead()`, `box()`, `kvRow()`, `kvStrip()`, `pageTabs()` | Same API as before, new look |
+| `.btn` (`.primary`, `.ghost`, `.danger`, `.sm`) | 21px square beveled grey key (`--btn-hi` / `--btn-lo`) |
+| `.chip` (`.on`), `.seg` > `button` | Toolbar toggles & segmented choices (active = cobalt `--accent-fill`) |
+| `.tabs` > `.tab`, `.bb-folder-tabs`, `tabsRow()`, `.seg[role="tablist"]`, `.ptab` | Folder tabs: charcoal `#464646`, 2 px apart, 5 px slant at the right, the open one `#a19fa1` with black text (`--tab-fill` / `--on-tab`), over a 1 px grey line; numbered when they answer a key. Never a blue tab |
+| `subsRow()` (`.fa-subs`) | Sub-tabs: a band in the open tab's grey, flush with it; the open one a square `--bb-blue` block. On their own (no tabs above): a dark row |
+| `fitRow()` (`charttools.ts`) | One-line rows: classes added step by step until the row fits; nothing wraps |
+| `.field`, `.fa-pick` | Solid amber editable inputs & dropdown pickers |
+| `table.grid` (`.lined`, `.stmt`) | Dense 20px tabular grid, `--hdr` headers, `--border-faint` rules, hover `--bg-hover` |
+| `.sect`, `.scr-bh`, `.scr-kv` | Section header strips & amber-label / white-value key-value rows |
+| `redBar()`, `pickField()`, `tabsRow()`, `numberKeys()` | `screen.ts` Bloomberg header & `<n> <GO>` keyboard helpers |
+| `wgrid.ts` + `monitor.css` (`W`) | Watch-list grid: columns as wide as their reference width or widest value (never stretched: the blank last column takes the rest), no leading zero, amber figures, dark text on filled %1D, centred bars on a robust scale, right-click menu on headers |
 
-## 5. Rules for every agent
-
-1. **Data safety** — `repo/CLAUDE.md` section 1 applies in full (rules 1–7): never touch `%LOCALAPPDATA%\PersonalBB`;
-   any Python importing `personalbb_worker` runs only through `python scripts/pbb_sandbox.py …`; never start a worker
-   or UI on 1420 / 18100 and never script the user's tab there; never print keys. This is UI work: you should not need
-   Python or a worker of your own at all. **Do not start servers.** The lead runs one shared test instance:
-   UI `http://127.0.0.1:1447`, worker `127.0.0.1:18147` (`PERSONALBB_PROFILE=test`, fixtures mode, state dir
-   `%LOCALAPPDATA%\PersonalBB-Dev\state\test-uirw`, data dir `…\data\test-uirw`). That is the only instance you use.
-2. **Dependencies** — add none (no npm package, font, icon set, CDN). If you believe one is needed, stop and report it
-   to the lead.
-3. **Files** — edit only the files your brief lists. Other agents are editing the rest of the tree at the same time.
-   If something outside your files must change, report the exact change to the lead instead of making it. Never edit
-   `design/tokens.css`, `BACKLOG.md`, or anything under `sidecar/`. Write files as UTF-8 with LF line endings.
-4. **Git** — do not commit, stage, stash, checkout or reset anything. To see how a file looked before the rewrite use
-   `git show HEAD:<path>` (read-only).
-5. **No behaviour changes** beyond what the brief asks: same commands, same data, same exports, same keyboard
-   shortcuts, same `t(pt, en)` texts in both languages (new text gets both languages too).
-6. **Checks before you report** (run in `apps/desktop`): `node node_modules/typescript/bin/tsc --noEmit` (errors in
-   files that are not yours are another agent's work in progress: list them, do not fix them) and `node --run test`.
-   Then look at your screens in both themes with the screenshot helper and read the PNGs:
-   `node tests/ui/shot.mjs --out <png> --theme dark|light --cmd "<command>" [--solo] [--click "<css>"] [--w 1600 --h 1000]`
-   (see the header of `apps/desktop/tests/ui/shot.mjs`). Save PNGs under
-   `C:\Users\hypir\AppData\Local\Temp\claude\96ec76aae2e18f01\1f41319f-e337-4cda-9c21-55090108d12e\scratchpad\shots\<your-agent-name>\`.
-   The fixtures worker has little data (ticker `DEMO3` has prices; many live sources are empty): check what renders,
-   and say plainly in your report which screens you could only see in their empty state.
-7. **Report** — files changed; what you could not verify; anything you need from the lead (missing token, kit class,
-   change in someone else's file); features you were unsure how to carry over. Keep it short and factual.
-
-## 6. Kit as built (wave 1) — read `src/design/kit.css` for the exact rules
-
-Additions and deviations from the table in section 4:
-- `.btn.lg`, `.btn.open`; `.btn.sm` is 20 px. `.ibtn.on/.open/.sm`. `.chip` also reads `aria-pressed="true"`; `.chips` = wrapping row.
-- `.seg` blocks sit 2 px apart; reads `aria-pressed` / `aria-selected`; `.seg.sm`. `.tabs/.tab` reads `aria-selected`.
-- `.field.lg`. Text inputs and selects inside `.form`, `.ptool`/`.toolbar`, and class-less ones in `.pbody`, already get
-  the field look. `select.dark-select` = field look (`.on` = accent edge).
-- `table.grid`: first column primary, `td.lbl` secondary, `td.rn` muted; `tr.sel` has a 2 px accent bar; `tr.alert` is a
-  soft red row; `td.up/.down` colour the cell text; `th.n` is right-aligned. `.stmt` rows: `.det` or `.d2–.d4` detail
-  (indented, muted), `.sec` block heading, `.tot` total.
-- `.kv` values left-aligned (`.kv.r` right); `.kvt` = flex row, first child label, last child value.
-- `.card-h` second child = right-hand note. `.kpis.sm/.kpi.sm`. `.pill.up/.down/.warn/.on`. `.dot.warn/.info`.
-- `.note` (thin warn edge), `.note.warn` (filled), `.note.info`.
-- `.bar-fill`: set `--fill` (0–100%) on the element; `--bar` overrides colour; `.l` grows from the left; `.up/.down`.
-- On `--hdr`, `--bg-raised` and `--bg-hover` use `--hdr-text` or `--text-secondary` for small text when contrast matters.
-- The end of kit.css has a "function leftovers" section (chart sub-bar, `.ct-*`, `.chart-*`, `.zoom-*`, `.draw-*`, W
-  monitor `.wtb/.wmon-*`, `table.grid.mx…`). The agent that owns the function **moves its block into the function's own
-  stylesheet** and reports the selectors moved; the lead deletes them from kit.css.
-- The retired layers `standard.css`, `compact.css`, `theme-*.css` restyled many function classes (KPI tiles
-  `.vol-kpi …`, boxes, buttons). They are gone: a function screen that relied on them must now get its look from the
-  kit classes or its own stylesheet. `git show HEAD:apps/desktop/src/standard.css` etc. shows what used to apply.
-- Shell classes available to functions: `.acct-btn`/`.acct-in` are legacy — use `.btn`/`.field`.
-
-## 7. Wave 2: converting a function screen (the common brief)
-
-Each wave-2 agent owns a list of `src/functions/*.ts` + `*.css` files. The foundation is done: look at the running
-desk first (`node tests/ui/shot.mjs --out … --cmd "DEMO3 FIN"` and `--cmd "DEMO3 DESC"` are the two finished model
-screens; read `functions/fin.ts`, `fin.css`, `des.ts` and `screen.ts` as the worked examples, and `design/kit.css`).
-
-For every file in your list:
-1. **Inventory first.** Run the function, read its code, and write down every control, tab, menu entry, column, key
-   and state it has. Nothing on that list may disappear or change behaviour.
-2. **Layout to the reference** that applies (table in section 1), using kit classes: toolbars `.ptool` with `.chip`,
-   `.seg`, `.field`, `.btn`; `table.grid` variants; `.sect`, `.kv/.kvt`, `.card/.kpi`; `.note/.empty/.err`. Replace
-   private copies of those things (own KPI tiles, own tab strips, own buttons, own boxes) with the kit; keep in the
-   function's stylesheet only what is specific to the screen. Old-look artefacts go: amber/orange fields, red bars,
-   numbered `N)` labels, slanted tabs, square bevel buttons, ALL-CAPS amber headings, `border-radius: 0`.
-3. **Tokens only.** No literal colours in CSS, inline styles or TS (canvas, SVG, chart options): use the system tokens
-   and `design/theme.ts` (`cssVar`, `tokens`, `seriesColors`, `chartTheme`, `withAlpha`, `onThemeChange` — charts and
-   canvases must repaint when the theme changes). No `[data-theme]` selectors, no checks of the theme name, no legacy
-   alias tokens (the grep in section 3 must return nothing for your files). Multi-series palettes use `--series-N`;
-   up/down use `--up/--down`; heat cells `--heat-up/--heat-down` with `--on-heat`.
-4. **Both themes.** Screenshot each screen in dark and light and read the PNGs: text contrast, borders visible, charts
-   legible on the light background, no dark boxes left in light or light boxes in dark.
-5. **Leftovers.** If the "function leftovers" section of `design/kit.css` has rules for your screens, move them into
-   your function stylesheet (do not edit kit.css) and list the selectors in your report.
-6. Shared files (`design/*`, `screen.ts/.css`, `ui.ts`, `panels.ts`, `main.ts`, `shell/*`, `functions/index.ts`,
-   another agent's function file) are not yours: report the exact change you need.
-
-The test instance can drop for a moment (a dozen agents save files; Vite reloads): retry a failed shot after ~20 s; if
-`http://127.0.0.1:1447` refuses connections for more than two minutes, message the lead. Do not start, build or kill
-anything (no `vite build`, no servers, no killing processes).
+### Chart & Canvas Rules (`design/theme.ts`)
+1. **`lightweight-charts` v5 colors MUST be plain `#rrggbb` or `rgba(...)`** resolved via `cssVar()` — never pass `color-mix()` to `lightweight-charts`.
+2. **Repaint on theme toggle**: every canvas, SVG built in TS, or `lightweight-charts` instance subscribes via `onThemeChange()` (or `rebuildOnTheme()`) and disposes its listener in `v.onDispose()`.
+3. **Static function metadata**: every `register({ name, aliases?, title, usage, help, render })` call in `src/functions/*.ts` must be top-level with string literals only, uppercase `/^[A-Z][A-Z0-9]{0,9}$/` name, and double-quoted `usage` containing the registered mnemonic.
+4. **Workspace templates (`src/wstemplates.ts`)**: `TEMPLATES` retains the 4 core task templates (`earnings`, `macro`, `portfolio`, `deep`), while `BLOOMBERG_PRESETS` (`ALL_TEMPLATES`) adds Bloomberg desk layouts (`launchpad`, `fxrates`, `commodities`, `research`) using only registered function codes.

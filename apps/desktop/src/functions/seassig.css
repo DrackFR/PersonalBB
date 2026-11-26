@@ -26,3 +26,43 @@ table.seas-sig-t { border-collapse: collapse; font-variant-numeric: tabular-nums
 .seas-sig-note { margin-top: 3px; font-size: 10.5px; color: var(--text-muted); line-height: 1.35; }
 /* Chart Content popover: the average line's swatch is dashed like its legend item (the rest of .seas-* is chartgrid.css). */
 .seas-pop .seas-sw.dash { width: 12px; height: 0; border-top: 2px dashed var(--chart-line); background: none; }
+/* SEAG: the head under the crimson bar — two lines of amber fields and the line of grey keys */
+.seas-strip { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 5px; min-height: calc(var(--h-ctl) + 2px); padding: 1px 0; background: var(--bg-panel); color: var(--bb-amber-text); font-size: var(--fs-md); }
+.seas-strip[hidden] { display: none; }
+.seas-strip label { display: inline-flex; align-items: center; gap: 4px; margin: 0 3px; white-space: nowrap; cursor: pointer; }
+.seas-field { box-sizing: border-box; height: var(--h-ctl); padding: 0 5px; border: 1px solid var(--field-border); border-radius: var(--r-sm); outline: 0; background-color: var(--field-bg); color: var(--field-text); font: inherit; }
+.ptool .seas-strip .seas-n { width: 5ch; padding: 0 3px; appearance: textfield; text-align: right; }
+.ptool .seas-strip .seas-field[type="number"] { width: 6ch; padding: 0 3px; appearance: textfield; text-align: right; }
+.ptool .seas-strip .seas-field[type="number"]::-webkit-inner-spin-button { appearance: none; margin: 0; }
+.ptool .seas-strip .seas-md { width: 8ch; text-align: center; }
+.ptool .seas-strip .seas-field.bad { border-color: var(--down); box-shadow: inset 0 0 0 1px var(--down); }
+/* a field that is off: grey instead of amber */
+.ptool .seas-strip .seas-field:disabled { border-color: var(--border-strong); background-color: color-mix(in srgb, var(--text-primary) 58%, var(--bg-panel)); color: var(--field-text); opacity: .72; }
+.ptool .seas-strip .seas-field:disabled::placeholder { color: inherit; opacity: 1; }
+.seas-step { display: inline-flex; align-items: stretch; height: var(--h-ctl); }
+.seas-pm { display: flex; flex-direction: column; width: 13px; }
+.seas-pm button { display: grid; place-items: center; flex: 1; min-height: 0; padding: 0; border: 0; border-radius: 0; background: var(--btn); color: var(--btn-text); font-size: 9px; line-height: 1; cursor: pointer; }
+.seas-pm button + button { border-top: 1px solid var(--bg-panel); }
+.seas-pm button:hover { background: var(--btn-hover); }
+/* Daily ▾: a grey key, not a field */
+.ptool select.seas-dark { width: auto; min-width: 110px; height: var(--h-ctl); border: 0; border-radius: var(--r-sm); background-color: var(--seg); color: var(--seg-text); font: inherit; font-size: var(--fs); text-align: center; text-align-last: center; cursor: pointer; }
+.ptool select.seas-dark option { background: var(--bg-raised); color: var(--text-primary); }
+.seas-strip .seg > .seas-cc { height: var(--h-ctl); border: 0; background: var(--seg); color: var(--seg-text); }
+.seas-strip .seg > .seas-cc.open { background: var(--bb-blue); color: var(--bb-on-blue); }
+.seas-strip :is(button, select, input):focus-visible { outline: 1px solid var(--focus); outline-offset: -1px; }
+/* legend: one line per year at the top left of the plot */
+.seas .seas-legend { top: 4px; bottom: auto; left: 4px; flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 0; max-width: none; padding: 1px 5px; border: 0; background: color-mix(in srgb, var(--chart-bg) 72%, transparent); font-size: var(--fs-xs); line-height: 14px; pointer-events: none; }
+.seas .seas-item .seas-sw { width: 7px; height: 7px; }
+.seas .seas-item .seas-sw.dash { width: 9px; height: 0; border-top: 1px dashed var(--chart-line); }
+.seas .seas-item .seas-val { margin-left: auto; padding-left: 10px; }
+/* heat map */
+.seas-heat { flex: 1; min-height: 0; padding: 4px 0; overflow: auto; }
+.seas-heat table { width: 100%; border-collapse: collapse; }
+.seas-heat caption { padding: 2px 4px 4px; color: var(--text-primary); text-align: left; }
+.seas-heat td, .seas-heat th { height: calc(var(--h-row) + 4px); padding: 0 6px; border: 1px solid var(--border); font-variant-numeric: tabular-nums; text-align: right; }
+.seas-heat tbody th { color: var(--bb-amber-text); font-weight: 400; }
+.seas-heat td.up { color: var(--text-primary); background: color-mix(in srgb, var(--up) var(--heat), var(--bg-panel)); }
+.seas-heat td.down { color: var(--text-primary); background: color-mix(in srgb, var(--down) var(--heat), var(--bg-panel)); }
+.ptool .seas-strip .seas-field.seas-base[type="number"] { width: 7ch; }
+.seas-pop .seas-field { width: calc(100% - 12px); margin: 2px 6px 4px; }
+.seas-pop label > .btn { margin-left: auto; }

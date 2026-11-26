@@ -4,34 +4,44 @@
 // Also: colour-linked groups (A–F), pin, back-stack, per-panel status line, export. The search/command line writes into the
 // active panel (or opens a panel when there is none); a security change is broadcast to other unpinned panels in the
 // same group.
-// Panel frame (UI rewrite 2026-11-11, design/panel.css): one title line (--h-title) — [link-group dot ▾ group menu]
-// [function title ▾ picker] [security ▾ related functions] [subtitle] [state pill] [inline command field, shown on
-// demand] … [quote, charts only] [on hover / focus only: number, ‹ ›, function gear, >_ command line, ? help,
-// □ maximise] [↗ pop out] [⋮ one menu: Actions · Output · Settings — "90/91/92 GO" open those sections] [× close]
-// (user reference 21: only pop out, ⋮ and × stay; the rest is also in ⋮ and on its keys); under it the quote strip,
-// the function's menu row, its tab strip (only with several or named tabs), the tool row, the body and the footer.
+// Panel frame (Launchpad look, 2026-11-24, design/panel.css): one dark title line (--h-title) — at the left [mnemonic]
+// [function title ▾ picker] [subtitle] [state pill] [on hover / focus only:
+// number, ‹ ›, function gear, >_ command line, ? help]; in the middle [⋮ drag handle] [security field] [▾ recent securities,
+// lists, related functions] [∞ link group];
+// at the right [quote, charts only] [≡ Options, yellow while the panel is active or under the pointer: Actions · Output ·
+// Settings — "90/91/92 GO" open those sections] [↗ pop out] [□ maximise] [× close]; under it the two quote rows, the
+// function's menu row, its tab strip (only with several or named tabs), the tool row, the body and the footer.
 import { showCommandError } from "./shell/cmderror";
 import { bindView, exportManifests, viewSettled } from "./api";
 import { quoteFor } from "./shell/quotecache";
-import { ctxToCommand, lookup, parse, registry, secLabel } from "./command";
+import { installSearch } from "./shell/search";
+import { ctxToCommand, lookup, parse, registry, retailCtx, secLabel, takesSecurity, usesSecurity, viewCtx } from "./command";
 import { openSettings, SETTINGS_FNS } from "./settingsdialog";
 import { big, curSym, date, dateTime, num, srcText, t } from "./format";
 import { closeMenu, menuOpen, openMenu, pickMenu, type MenuItem } from "./menus";
 import { svgIcon } from "./shell/topbar";
 import { setTheme, type Theme } from "./design/theme";
 import { secPill, subscribeMarkets } from "./shell/markets";
-import { load, pushHistory, save, settings, saveSettings, type Settings } from "./state";
+import { history, load, pushHistory, save, settings, saveSettings, type Settings } from "./state";
 import type { Ctx, ExportData, StatusInfo, View } from "./types";
-import { downloadCsv, el, emptyState, showError, sparkline, toast, toTsv } from "./ui";
+import { downloadCsv, el, emptyState, flashTick, showError, sparkline, toast, toTsv } from "./ui";
 import { nextSteps } from "./nextsteps";
 import { warmOnHover } from "./prefetch";
-import { openRelated } from "./relatedmenu";
+import { openRelated, type GalleryAsk } from "./relatedmenu";
+import { carry, relatedFor } from "./shell/relfns";
+import { subscribeQuote } from "./shell/quotestream";
+import { secBox } from "./shell/secbox";
+import { recentSecurities } from "./shell/recents";
+import { downloadXlsx, joined, metaLines, panelData, printPanel } from "./shell/panelexport";
+import "./shell/psec.css";
 import { pickFunction } from "./fnpicker";
 import type { SnapshotPayload } from "./functions/tools";
 import { canAskAbout, explainPanel, fxRedo, fxReopen, fxUndo } from "./panelfx";
 import { ClosedStack, LAYOUT_HISTORY_LIMIT, LayoutHistory, layoutSig, type LayoutSnap } from "./panelfx-core";
-import { WINDOW_ID, WINMODE_KEY, channel, closeThisWindow, openPanelWindow, post, raiseThisWindow, setMainWindowBar, windowRect, winModeOn,
-         type WinMsg, type WinRect } from "./windows";
+import { WINDOW_ID, WINMODE_KEY, channel, closeThisWindow, componentFrame, componentRect, lockThisWindow, minimizeThisWindow, moveThisWindow, openPanelWindow, post, raiseThisWindow,
+         setMainWindowBar, toggleMaxThisWindow, windowRect, winModeOn, type WinMsg, type WinNav, type WinRect } from "./windows";
+import { isLpToken, parseLp } from "./lpwin-core";
+import { ask, dropComponent, newComponent, openLpWindow, openTerminal, screenArea } from "./lpwindows";
 import { isTauri } from "./api";
 import { ribbonOn, setRibbon } from "./shell/ribbon";
 import { at, autoInsert, dropAt, ids, insert, isQuad, mapIds, preset, prune, rects, remove, replace, splits, tidy, transpose,
@@ -82,6 +92,9 @@ function applyPalette(p: Palette) {
   if (p === "cb") document.documentElement.dataset.palette = "cb";
   else delete document.documentElement.dataset.palette;
 }
+
+/** W's list while the user has stored none (launchpad.ts DEFAULT_WATCH). */
+const DEFAULT_WATCH = ["PETR4", "VALE3", "ITUB4", "MGLU3", "DEMO3"];
 
 export const GROUPS = ["A", "B", "C", "D", "E", "F"] as const;
 type Group = (typeof GROUPS)[number] | null;
@@ -179,6 +192,23 @@ export const VIEWS: Record<string, ViewDef> = {
   ...Object.fromEntries(RECIPES.map((r) => [r.key, recipeView(r)])),
 };
 
+/** The Launcher's default view (launcher.ts opens each panel as a window): first word, chart, description, market map, world
+ *  indices, worksheet library. Each slot names the function and what stands in for it while its module is not there. */
+export function launchpadView(): ViewDef {
+  const slot = (id: number, group: Group, names: string[], float: Box): PanelState => {
+    const fn = names.find((n) => registry.has(n)) ?? names[names.length - 1];
+    return { ...P(id, group, fn, registry.get(fn)?.needsSecurity ? "PETR4" : undefined), float, z: id };
+  };
+  return { layout: "auto", tree: null, panels: [
+    slot(1, "A", ["FIRS", "TOP", "NEWS"], { x: 0.005, y: 0.008, w: 0.325, h: 0.48 }),
+    slot(2, "A", ["GP", "CHART"], { x: 0.334, y: 0.098, w: 0.325, h: 0.39 }),
+    slot(3, "A", ["DESC"], { x: 0.663, y: 0.098, w: 0.332, h: 0.39 }),
+    slot(4, null, ["IMAP", "MMAP"], { x: 0.005, y: 0.496, w: 0.37, h: 0.496 }),
+    slot(5, null, ["WEI"], { x: 0.379, y: 0.496, w: 0.28, h: 0.496 }),
+    slot(6, null, ["WLIB", "WSL"], { x: 0.663, y: 0.496, w: 0.332, h: 0.496 }),
+  ] };
+}
+
 /** On-screen names of the built-in workspaces (the keys above are stored in pbb.view / pbb.views and never change). */
 export const VIEW_LABELS: Record<string, [pt: string, en: string]> = {
   Home: ["Início", "Home"], Main: ["Principal", "Main"], "Sec Analysis": ["Análise de ativo", "Security analysis"], Macro: ["Macro", "Macro"],
@@ -217,12 +247,21 @@ class Panel {
   headEl: HTMLElement;
   /** Compact quote in the title line (charts, reference 17). */
   tquoteEl: HTMLElement;
+  /** The security of the title line: its field (secbox.ts), its drop-down and the drag handle left of it. */
   secSel: HTMLElement;
-  /** The panel's own command line: a slim field in the title line, shown on demand (the >_ button, or ">" typed while
-   *  the panel has the focus) and hidden again on Escape or when it loses the focus empty. What is typed here runs in
-   *  this panel (the top bar's line runs in the active panel). */
+  private secCaret: HTMLElement;
+  private secGrip: HTMLElement;
+  /** The security the field shows (undefined: not drawn yet). */
+  private secDrawn: string | null | undefined = undefined;
+  /** Stop following the running quote of the strip. */
+  private quoteOff: (() => void) | null = null;
+  /** "Suggested Functions" strip above the footer (panels wide enough; hidden while the screen has one of its own). */
+  sugEl: HTMLElement;
+  /** The command field under the window header. */
   cmdEl: HTMLElement;
   cmdIn: HTMLInputElement;
+  private showSearch: () => void;
+  private cmdToggle: HTMLButtonElement;
   /** Commands left by "<" (back), for ">" (forward); a new command clears them. */
   fwd: Ctx[] = [];
   private goingFwd = false;
@@ -242,64 +281,74 @@ class Panel {
   constructor(public s: PanelState, private mgr: PanelManager) {
     this.gchip = el("button", { type: "button", class: "gchip",
                                 onclick: (e: Event) => { e.stopPropagation(); openMenu(e.currentTarget as HTMLElement, this.groupItems(), { plain: true }); } });
-    this.secSel = el("span", { class: "secsel", role: "button", tabindex: "0",
-                               onclick: (e: Event) => openMenu(e.currentTarget as HTMLElement, this.relatedItems()),
-                               onkeydown: (e: KeyboardEvent) => { if (e.key === "Enter") openMenu(e.currentTarget as HTMLElement, this.relatedItems()); } });
+    this.secCaret = el("button", { type: "button", class: "psec-dd", "aria-haspopup": "menu",
+                                   onclick: (e: Event) => { e.stopPropagation(); openMenu(this.secCaret, this.securityItems(), { plain: true }); } });
+    this.secSel = el("span", { class: "secsel psec", "data-tauri-drag-region": "false" });
+    this.secGrip = el("span", { class: "pgrip", "aria-hidden": "true", "data-tauri-drag-region": "false" }, "⁞");
     this.pill = el("span", { class: "spill", hidden: true });
     // Titles and aria-labels are set in paintChrome(), so a language switch (which re-shows panels) updates them.
     const iconBtn = (name: string, run: (b: HTMLElement) => void, cls = "") =>
       el("button", { type: "button", class: `pib ${cls}`,
                      onclick: (e: Event) => { e.stopPropagation(); run(e.currentTarget as HTMLElement); } }, pIcon(name));
-    this.maxBtn = mgr.solo ? null : iconBtn("max", () => this.mgr.toggleMax(this), "pmax");
-    this.optsBtn = iconBtn("more", (b) => openMenu(b, this.optionItems()), "opts");
+    this.maxBtn = mgr.solo && !mgr.lp ? null : iconBtn("max", () => (mgr.lp ? void (mgr.locked || toggleMaxThisWindow()) : this.mgr.toggleMax(this)), "pmax");
+    this.optsBtn = el("button", { type: "button", class: "pib opts",
+                                  onclick: (e: Event) => { e.stopPropagation(); openMenu(e.currentTarget as HTMLElement, this.optionItems()); } },
+      pIcon("menu", 12), el("span", { class: "opts-t" }));
     this.gearBtn = iconBtn("gear", (b) => this.gear?.fn(b), "pgear");
     this.gearBtn.hidden = true;
     const navBtn = (cls: string, icon: string, run: () => void) =>
       el("button", { type: "button", class: `pnav ${cls}`, onclick: (e: Event) => { e.stopPropagation(); run(); } }, pIcon(icon, 13));
     // Command line of this panel: what is typed here runs here (the top bar's line runs in the active panel).
     this.cmdIn = el("input", { class: "pcmd-in", type: "text", spellcheck: "false", autocomplete: "off" }) as HTMLInputElement;
-    this.cmdIn.addEventListener("keydown", (e) => {
-      if (e.key === "Enter") {
-        e.preventDefault();
-        e.stopPropagation();
-        const cmd = this.cmdIn.value.trim();
-        this.cmdIn.value = "";
-        if (cmd) this.mgr.run(cmd, this);
-      } else if (e.key === "Escape") {
-        e.stopPropagation();
-        this.cmdIn.value = "";
-        this.cmdIn.blur();
-        this.closeCmd();
-      }
-    });
-    this.cmdIn.addEventListener("blur", () => { if (!this.cmdIn.value.trim()) this.closeCmd(); });
-    this.cmdEl = el("span", { class: "pcmd", hidden: true }, el("span", { class: "pcmd-ar", "aria-hidden": "true" }, ">"), this.cmdIn);
+    this.cmdToggle = el("button", { type: "button", class: "pw-cmd-prompt",
+      onmousedown: (e: Event) => e.preventDefault(),
+      onclick: () => {
+        if (this.root.classList.contains("cmd-on") && document.activeElement === this.cmdIn) this.closeCmd();
+        else this.openCmd();
+      } }, "▶") as HTMLButtonElement;
+    const caret = el("i", { class: "pw-cmd-caret", "aria-hidden": "true" });
+    const mirror = el("span", { class: "pw-cmd-mirror", "aria-hidden": "true" });
+    this.cmdEl = el("div", { class: "pw-cmd", "data-tauri-drag-region": "false" }, this.cmdToggle, this.cmdIn, mirror, caret);
+    const placeCaret = () => {
+      const start = this.cmdIn.selectionStart ?? this.cmdIn.value.length;
+      const end = this.cmdIn.selectionEnd ?? start;
+      caret.hidden = start !== end;
+      mirror.textContent = this.cmdIn.value.slice(0, end);
+      const offset = Math.max(0, Math.min(mirror.offsetWidth - this.cmdIn.scrollLeft, this.cmdIn.clientWidth - 7));
+      caret.style.left = `${this.cmdIn.offsetLeft + offset}px`;
+    };
+    for (const ev of ["input", "keyup", "click", "focus", "select", "scroll"]) this.cmdIn.addEventListener(ev, placeCaret);
+    this.cmdIn.addEventListener("blur", () => this.root.classList.remove("cmd-on"));
     this.tquoteEl = el("span", { class: "ptq", hidden: true });
-    // Always shown at the right: pop out, ⋮, × (user reference 21). The rest of the tools (number, back / forward,
-    // function gear, >_, ?, maximise) show while the pointer is over the title line or the focus is in it, and are in ⋮.
+    // Left: what the panel shows. Middle: its security and link group. Right: Options, pop out, maximise, close. The rest
+    // of the tools (number, back / forward, function gear, >_, ?) show at the left while the pointer is over the title
+    // line or the focus is in it, and are in Options.
     this.titleEl = el("div", { class: "ptitle" },
-      this.gchip,
-      el("span", { class: "fn pick", role: "button", tabindex: "0",
-                   onclick: (e: Event) => { e.stopPropagation(); this.pickFn(e.currentTarget as HTMLElement); },
-                   onkeydown: (e: KeyboardEvent) => { if (e.key === "Enter") this.pickFn(e.currentTarget as HTMLElement); } }),
-      this.secSel,
-      el("span", { class: "sub" }),
-      this.pill,
-      this.cmdEl,
-      el("span", { class: "tsp" }),
-      this.tquoteEl,
-      el("span", { class: "tools" },
+      el("span", { class: "pleft" },
+        el("span", { class: "fnm", "aria-hidden": "true" }),
+        el("span", { class: "fn pick", role: "button", tabindex: "0",
+                     onclick: (e: Event) => { e.stopPropagation(); this.pickFn(e.currentTarget as HTMLElement); },
+                     onkeydown: (e: KeyboardEvent) => { if (e.key === "Enter") this.pickFn(e.currentTarget as HTMLElement); } }),
+        el("span", { class: "sub" }),
+        this.pill,
         el("span", { class: "phov" },
           el("span", { class: "pn" }, String(s.id)),
           navBtn("pback", "back", () => this.goBack()),
           navBtn("pfwd", "fwd", () => this.goForward()),
           this.gearBtn,
           iconBtn("prompt", () => this.openCmd(), "pcmdbtn"),
-          iconBtn("help", () => this.mgr.run(`HELP ${this.s.ctx?.fn ?? ""}`.trim(), this), "phelp"),
-          this.maxBtn),
-        mgr.solo ? null : iconBtn("popout", () => this.mgr.detach(this), "ppop"),
-        this.optsBtn,
-        iconBtn("close", () => (mgr.solo ? closeThisWindow() : this.mgr.closePanel(this)), "pclose")));
+          iconBtn("help", () => this.mgr.help(this), "phelp"))),
+      el("span", { class: "pmid" },
+        this.secGrip,
+        this.secSel,
+        this.gchip),
+      el("span", { class: "pright" },
+        this.tquoteEl,
+        el("span", { class: "tools" },
+          this.optsBtn,
+          mgr.solo && !mgr.lp ? null : iconBtn("popout", () => void (mgr.lp ? this.mgr.toTerminal() : this.mgr.detach(this)), "ppop"),
+          this.maxBtn,
+          iconBtn("close", () => (mgr.solo ? void this.mgr.closeWindow() : this.mgr.closePanel(this)), "pclose"))));
     this.quoteEl = el("div", { class: "pquote" });
     this.menuEl = el("div", { class: "pmenu" });
     this.tabsEl = el("div", { class: "ptabs", role: "tablist" });
@@ -309,14 +358,27 @@ class Panel {
     this.infoEl = el("span", { class: "pst" });
     this.nextEl = el("nav", { class: "pnext", hidden: true });
     this.statusEl = el("div", { class: "pstatus" }, this.infoEl, this.nextEl);
+    this.sugEl = el("nav", { class: "bb-suggested-bar psug", hidden: true });
     // Resize handles of a free window: four edges and four corners (hidden while snapped); the bottom-right corner is
     // also the visible grip.
     const grips = (["n", "s", "e", "w", "nw", "ne", "sw", "se"] as Dir[]).map((d) =>
       el("div", { class: `rz rz-${d}${d === "se" ? " fresize" : ""}`, onpointerdown: (e: PointerEvent) => this.mgr.resizeWindow(this, d, e) }));
     this.root = el("section", { class: "panel", "data-id": s.id, role: "region", "aria-label": t(`Painel ${s.id}`, `Panel ${s.id}`),
                                 onmousedown: () => this.mgr.activate(this) },
-      this.titleEl, this.quoteEl, this.menuEl, this.tabsEl, this.headEl, this.toolEl, this.bodyEl, this.statusEl, ...grips);
-    const control = (e: Event) => (e.target as HTMLElement).closest("button, .fn, .secsel, .opts, .gchip, .spill, .pcmd, .ptq, input, select");
+      this.titleEl, this.cmdEl, this.quoteEl, this.menuEl, this.tabsEl, this.headEl, this.toolEl, this.bodyEl, this.sugEl, this.statusEl, ...grips);
+    // a short panel keeps its room for the screen: the suggested functions stay in the footer
+    new ResizeObserver(() => this.root.classList.toggle("pshort", this.root.clientHeight < 360)).observe(this.root);
+    this.showSearch = installSearch(this.cmdIn, {
+      run: (cmd) => { placeCaret(); this.mgr.run(cmd, this); },
+      ask: () => { placeCaret(); this.mgr.run("ASK", this); },
+      openGallery: () => {
+        this.mgr.activate(this);
+        window.dispatchEvent(new CustomEvent("pbb:gallery"));
+      },
+      leave: () => this.closeCmd(),
+    }, { compact: true, clearOnRun: true });
+    this.root.addEventListener("focusin", () => this.mgr.activate(this));
+    const control = (e: Event) => (e.target as HTMLElement).closest("button, .fn, .secsel, .pgrip, .opts, .gchip, .spill, .ptq, input, select");
     // Double-click to fullscreen (Settings → Workspace, on by default).
     this.titleEl.addEventListener("dblclick", (e) => { if (!control(e) && !mgr.solo && settings.dblFull !== false) this.mgr.toggleMax(this); });
     this.titleEl.addEventListener("contextmenu", (e) => {
@@ -335,9 +397,11 @@ class Panel {
       if (e.ctrlKey && e.key.toLowerCase() === "c" && !window.getSelection()?.toString() && this.exporter) {
         navigator.clipboard?.writeText(toTsv(this.exporter())).then(() => toast(t("Tabela copiada (TSV)", "Table copied (TSV)")));
       }
-      // ">" typed while the panel has the focus (outside a field) opens its command line.
       const tgt = e.target as HTMLElement;
-      if (e.key === ">" && !e.ctrlKey && !e.altKey && !e.metaKey && !tgt.closest("input, textarea, select, [contenteditable]")) {
+      const ctrlG = e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey && e.key.toLowerCase() === "g";
+      const shortcut = !e.ctrlKey && !e.altKey && !e.metaKey && (e.key === "/" || e.key === ">") &&
+        !tgt.closest("input, textarea, select, [contenteditable]");
+      if (!e.defaultPrevented && (ctrlG || shortcut)) {
         e.preventDefault();
         e.stopPropagation();
         this.openCmd();
@@ -371,6 +435,10 @@ class Panel {
         this.mgr.dropSecurity(this, sec);
       }
     });
+    // A security typed in the title line or on the amber box of the screen's bar (secbox.ts).
+    this.root.addEventListener("pbb:load-security", (e) => this.mgr.dropSecurity(this, (e as CustomEvent<string>).detail));
+    // The pop-out mark of a screen's crimson bar (screen.ts): the panel's own window, or a copy of it in another one.
+    this.root.addEventListener("pbb:popout", () => void this.mgr.popOut(this));
     // The tab strip: a dragged tab drops between tabs (a bar marks the spot).
     this.tabsEl.addEventListener("dragover", (e) => {
       if (!this.mgr.dragTab) return;
@@ -389,18 +457,40 @@ class Panel {
     this.applyZoom();
   }
 
-  // ---- inline command line ----
-  /** Show the panel's command line in the title line and focus it. */
+  /** Focus the window's command line, or the terminal command line when the window chrome is tucked away. */
   openCmd() {
     this.mgr.activate(this);
-    this.cmdEl.hidden = false;
+    if (this.cmdEl.hidden) {
+      const cmd = document.getElementById("cmd");
+      cmd?.focus();
+      cmd?.click();
+      return;
+    }
     this.root.classList.add("cmd-on");
     this.cmdIn.focus();
+    if (this.cmdIn.getAttribute("aria-expanded") !== "true") this.showSearch();
   }
 
   closeCmd() {
-    this.cmdEl.hidden = true;
+    if (document.activeElement === this.cmdIn) this.bodyEl.focus();
     this.root.classList.remove("cmd-on");
+  }
+
+  chromeAnchor(anchor = this.optsBtn) {
+    return this.titleEl.hidden ? document.getElementById("cmd") ?? this.bodyEl : anchor;
+  }
+
+  /** PAGE FWD / PAGE BACK: the screen takes the key ("pbb:page", cancelable: screen.ts pageTabs), else its longest scrolled part
+   *  moves a page. False when nothing moved. */
+  page(dir: 1 | -1): boolean {
+    if (!this.bodyEl.dispatchEvent(new CustomEvent("pbb:page", { detail: dir, cancelable: true }))) return true;
+    const room = (n: HTMLElement) => (dir > 0 ? n.scrollHeight - n.clientHeight - n.scrollTop : n.scrollTop);
+    const scrolls = (n: HTMLElement) => n.scrollHeight > n.clientHeight + 2 && /auto|scroll/.test(getComputedStyle(n).overflowY);
+    const list = [this.bodyEl, ...this.bodyEl.querySelectorAll<HTMLElement>("div, section, main, article")].filter((n) => n.offsetParent && n.clientHeight > 60 && scrolls(n) && room(n) > 1);
+    const best = list.sort((a, b) => b.clientHeight * b.clientWidth - a.clientHeight * a.clientWidth)[0];
+    if (!best) return false;
+    best.scrollBy({ top: dir * Math.max(40, best.clientHeight - 40) });
+    return true;
   }
 
   // ---- zoom ----
@@ -436,8 +526,9 @@ class Panel {
 
   paintChrome() {
     const g = this.s.group;
-    // Link group: a dot in the group's colour (hollow without a group), a pin mark when pinned.
-    this.gchip.replaceChildren(el("span", { class: "gdot", style: g ? { background: `var(--g-${g.toLowerCase()})`, borderColor: `var(--g-${g.toLowerCase()})` } : {} }),
+    // Link group: the ∞ mark in the group's colour with its letter (grey without a group), a pin mark when pinned.
+    this.gchip.replaceChildren(el("span", { class: "ginf", "aria-hidden": "true", style: g ? { color: `var(--g-${g.toLowerCase()})` } : {} }, "∞"),
+      ...(g ? [el("span", { class: "gletter", style: { color: `var(--g-${g.toLowerCase()})` } }, g)] : []),
       ...(this.s.pinned ? [svgIcon("pin", 11)] : []));
     this.gchip.classList.toggle("on", !!g);
     this.gchip.classList.toggle("pinned", this.s.pinned);
@@ -446,22 +537,33 @@ class Panel {
     this.gchip.setAttribute("aria-label", this.gchip.title);
     const def = this.s.ctx && registry.get(this.s.ctx.fn);
     const sec = this.s.ctx?.security;
-    // The function's title ("Chart", "Financials"); its mnemonic opens the subtitle.
+    // "FIRS First Word": the mnemonic, then the function's title.
+    (this.titleEl.querySelector(".fnm") as HTMLElement).textContent = this.s.ctx?.fn ?? "";
     (this.titleEl.querySelector(".fn") as HTMLElement).textContent = !this.s.ctx ? t("Função", "Function") : def ? t(...def.title) : this.s.ctx.fn;
     this.paintSub();
-    this.secSel.textContent = sec ? shortLabel(sec) : t("sem ativo", "no security");
-    // The security in the header is a [data-sec] element: right-click for its functions, drag it onto another panel.
-    if (sec) this.secSel.dataset.sec = sec;
-    else delete this.secSel.dataset.sec;
-    this.secSel.title = `${sec ? `${secLabel(sec)} · ` : ""}${t("funções relacionadas", "related functions")}`;
+    // The security is a field (type another one: secbox.ts), also a [data-sec] element: right-click for its functions, drag
+    // it — or the handle left of it — onto another panel.
+    if (this.secDrawn !== (sec ?? null)) {
+      this.secDrawn = sec ?? null;
+      const box = secBox({ ...(sec ? { sec } : { label: "", placeholder: t("ativo", "security") }), cls: "ptitle-sec" });
+      this.secSel.replaceChildren(el("span", { class: "psec-t", hidden: true }, sec ? secLabel(sec) : ""), box, this.secCaret);
+    }
+    if (sec) this.secGrip.dataset.sec = sec;
+    else delete this.secGrip.dataset.sec;
+    this.secGrip.title = sec ? t("Arraste para carregar o ativo em outro painel", "Drag to load the security in another panel") : "";
+    this.secCaret.title = t("Ativos recentes, listas e funções relacionadas", "Recent securities, lists and related functions");
+    this.secCaret.setAttribute("aria-label", this.secCaret.title);
     // Functions that take no security (BOND, MACRO, NEWS…) show no security selector.
-    this.secSel.hidden = !!def && !def.needsSecurity;
+    this.secSel.hidden = !!def && !takesSecurity(def);
+    (this.optsBtn.querySelector(".opts-t") as HTMLElement).textContent = t("Opções", "Options");
     // Bare functions (FQ): the title bar floats over the body and shows only under the pointer (panel.css .panel.bare).
     this.root.classList.toggle("bare", !!def?.bare);
     (this.titleEl.querySelector(".pback") as HTMLButtonElement).disabled = !this.s.back.length;
     (this.titleEl.querySelector(".pfwd") as HTMLButtonElement).disabled = !this.fwd.length;
     this.cmdIn.setAttribute("aria-label", t(`Linha de comando do painel ${this.s.id}`, `Panel ${this.s.id} command line`));
-    this.cmdIn.placeholder = t("comando neste painel", "command in this panel");
+    this.cmdIn.placeholder = t("Buscar ou executar neste painel", "Search or run in this panel");
+    this.cmdToggle.title = t("Busca do painel (/ ou Ctrl+G)", "Panel search (/ or Ctrl+G)");
+    this.cmdToggle.setAttribute("aria-label", this.cmdToggle.title);
     this.gearBtn.hidden = !this.gear;
     this.paintTips();
     this.paintPill();
@@ -469,13 +571,12 @@ class Panel {
     this.paintTabs();
   }
 
-  /** Subtitle: the mnemonic (in the mnemonic colour), then what the function reported (View.subtitle) or the command's
-   *  tails ("CHART 3M VS VALE3"). */
+  /** Subtitle: what the function reported (View.subtitle) or the command's tails ("3M VS VALE3"). */
   paintSub() {
     const sub = this.titleEl.querySelector(".sub") as HTMLElement;
     const ctx = this.s.ctx;
     const rest = this.fnSub || (ctx?.tails.length ? ctx.tails.join(" ") : "");
-    sub.replaceChildren(...(ctx ? [el("span", { class: "sub-mn" }, ctx.fn)] : []), ...(rest ? [el("span", { class: "sub-t" }, rest)] : []));
+    sub.replaceChildren(...(rest ? [el("span", { class: "sub-t" }, rest)] : []));
     sub.title = ctx ? [ctxToCommand(ctx), this.fnSub].filter(Boolean).join(" — ") : "";
     if (this.fnSub) sub.dataset.fn = "1";
     else delete sub.dataset.fn;
@@ -634,9 +735,8 @@ class Panel {
         ...(b.classList.contains("on") || b.getAttribute("aria-pressed") === "true" ? { checked: true } : {}), run: () => b.click() }));
     }
     const sec = def.needsSecurity ? ctx.security : undefined;
-    const rel: MenuItem[] = sec ? ([["DESC", "Descrição", "Description"], ["CHART", "Gráfico", "Chart"], ["CN", "Notícias", "News"],
-      ["FIN", "Demonstrações", "Financials"]] as [string, string, string][]).filter(([fn]) => fn !== ctx.fn && registry.has(fn))
-      .map(([fn, pt, en], k) => ({ label: `${fn} — ${t(pt, en)}`, ...(k ? {} : { head: shortLabel(sec), sep: true }), run: () => this.mgr.run(`${sec} ${fn}`, this) })) : [];
+    const rel: MenuItem[] = sec ? relatedFor(sec).filter((x) => x.fn !== ctx.fn).slice(0, 5)
+      .map((x, k) => ({ label: `${x.fn} — ${x.title}`, ...(k ? {} : { head: shortLabel(sec), sep: true }), run: () => this.mgr.run(x.cmd, this) })) : [];
     const head = `${ctx.fn} · ${t(...def.title)}`;
     return [...own.map((it, k) => (k ? it : { ...it, head: it.head ?? head })), ...rel];
   }
@@ -700,12 +800,13 @@ class Panel {
       n.title = s;
       if (aria) n.setAttribute("aria-label", s);
     };
-    tip(q(".ptitle .opts"), t("Menu do painel — Ações (90), Saída (91), Configurações (92)", "Panel menu — Actions (90), Output (91), Settings (92)"));
+    tip(q(".ptitle .opts"), t("Opções do painel — Ações (90), Saída (91), Configurações (92)", "Panel options — Actions (90), Output (91), Settings (92)"));
     tip(q(".ptitle .pback"), t("Voltar (Alt+←)", "Back (Alt+←)"));
-    tip(q(".ptitle .pfwd"), t("Avançar", "Forward"));
+    tip(q(".ptitle .pfwd"), t("Avançar (Alt+→)", "Forward (Alt+→)"));
     tip(q(".ptitle .pcmdbtn"), t("Linha de comando deste painel (tecla >)", "This panel's command line (> key)"));
     tip(q(".ptitle .phelp"), t("Ajuda desta função (F1)", "Help on this function (F1)"));
-    tip(q(".ptitle .ppop"), t("Destacar em uma nova janela (este espaço fica com um painel vazio)", "Pop out into a new window (this slot becomes an empty panel)"));
+    tip(q(".ptitle .ppop"), this.mgr.lp ? t("Levar para o Terminal (esta janela fecha)", "Move into the Terminal (this window closes)")
+      : t("Destacar em uma nova janela (este espaço fica com um painel vazio)", "Pop out into a new window (this slot becomes an empty panel)"));
     tip(this.maxBtn, t("Maximizar / restaurar (duplo clique no cabeçalho)", "Maximise / restore (double-click the header)"));
     tip(q(".ptitle .pclose"), this.mgr.solo ? t("Fechar esta janela", "Close this window") : t("Fechar painel", "Close panel"));
     tip(q(".ptitle .fn"), t("Escolher a função deste painel", "Choose this panel's function"), false);
@@ -726,7 +827,7 @@ class Panel {
 
   paintMaxIcon() {
     if (!this.maxBtn) return;
-    const on = this.mgr.maxed === this;
+    const on = this.mgr.lp ? this.mgr.winMaxed : this.mgr.maxed === this;
     this.maxBtn.replaceChildren(pIcon(on ? "restore" : "max"));
     this.maxBtn.classList.toggle("on", on);
   }
@@ -736,9 +837,10 @@ class Panel {
   optionItems(): MenuItem[] {
     const part = (head: string, items: MenuItem[], first = false) => items.map((it, i) => (i ? it : { ...it, head, sep: !first }));
     return [
-      ...part(t("AÇÕES", "ACTIONS"), this.actionItems(), true),
+      ...part(t("AÇÕES", "ACTIONS"), this.actionItems(false), true),
       ...part(t("SAÍDA", "OUTPUT"), this.outputItems()),
       ...part(t("CONFIGURAÇÕES", "SETTINGS"), this.settingsItems()),
+      ...part(t("JANELA", "WINDOW"), this.windowItems()),
     ];
   }
 
@@ -752,16 +854,15 @@ class Panel {
     ];
   }
 
-  actionItems(): MenuItem[] {
+  actionItems(includeWindow = true): MenuItem[] {
     return [
       { label: t("Voltar", "Back"), disabled: !this.s.back.length, run: () => this.goBack() },
       { label: t("Avançar", "Forward"), disabled: !this.fwd.length, run: () => this.goForward() },
       { label: this.s.pinned ? t("Desafixar painel", "Unpin panel") : t("Fixar painel", "Pin panel"), run: () => this.togglePin() },
       { label: t("Trocar grupo de vínculo", "Change link group"), run: () => this.cycleGroup() },
-      { label: t("Maximizar / restaurar", "Maximise / restore"), run: () => this.mgr.toggleMax(this) },
-      { label: t("Escolher função…", "Choose function…"), run: () => this.pickFn(this.titleEl.querySelector(".fn") as HTMLElement) },
-      ...(this.s.ctx?.security ? [{ label: t("Funções relacionadas…", "Related functions…"), run: () => this.openRelatedMenu(this.secSel) }] : []),
-      { label: t("Linha de comando do painel (>)", "Panel command line (>)"), run: () => this.openCmd() },
+      { label: t("Escolher função…", "Choose function…"), run: () => this.pickFn(this.chromeAnchor(this.titleEl.querySelector<HTMLElement>(".fn") ?? this.optsBtn)) },
+      ...(this.relatedSecurity() || this.s.ctx ? [{ label: t("Funções relacionadas…", "Related functions…"), run: () => this.openRelatedMenu(this.chromeAnchor(this.secSel)) }] : []),
+      { label: t("Busca do painel (/ ou Ctrl+G)", "Panel search (/ or Ctrl+G)"), run: () => this.openCmd() },
       // AF-4 (aiscreen-ui): "Ask AI about this panel" — functions/ai.ts takes the panel's mark (data-ask-ref, stable while
       // panels are renumbered) and command; not on ASK, SEAR, RTN or a panel popped out / of a popped-out window.
       ...(this.s.ctx && !this.mgr.solo && !this.s.detached && !["ASK", "SEAR", "RTN", "ROUTINES", "ROTINAS"].includes(this.s.ctx.fn)
@@ -772,36 +873,56 @@ class Panel {
       // "Explain this panel": the panel's command goes to ASK as a question (panelfx.ts); the needs-key card shows without a key.
       ...(canAskAbout(this.s.ctx, !!this.mgr.solo, !!this.s.detached)
         ? [{ label: t("Explicar este painel (ASK)", "Explain this panel (ASK)"), run: () => void explainPanel(this) }] : []),
-      ...(this.gear ? [{ label: `${this.gear.title}…`, run: () => this.gear?.fn(this.gearBtn.hidden ? this.optsBtn : this.gearBtn) }] : []),
-      ...(this.mgr.solo ? (winModeOn() ? [] : [{ label: t("Anexar à janela principal", "Attach to the main window"), run: () => this.mgr.adoptIntoMain() }])
-        : [...(settings.snap ? [{ label: this.mgr.isSnapped(this) ? t("Desencaixar (janela livre)", "Unsnap (free window)") : t("Encaixar no layout", "Snap into the layout"),
-                                  run: () => this.mgr.toggleSnap(this) }] : []),
-           { label: t("Destacar em nova janela", "Pop out into a new window"), run: () => this.mgr.detach(this) },
-           { label: t("Fechar painel", "Close panel"), run: () => this.mgr.closePanel(this) }]),
+      ...(this.gear ? [{ label: `${this.gear.title}…`, run: () => this.gear?.fn(this.chromeAnchor(this.gearBtn.hidden ? this.optsBtn : this.gearBtn)) }] : []),
       { label: t("Recarregar", "Refresh"), run: () => this.s.ctx && this.show(this.s.ctx, false) },
-      { label: t("Ajuda desta função", "Help on this function"), run: () => this.mgr.run(`HELP ${this.s.ctx?.fn ?? ""}`, this) },
+      { label: t("Ajuda desta função (F1)", "Help on this function (F1)"), run: () => this.mgr.help(this) },
       { label: t("Limpar painel", "Clear panel"), run: () => this.showEmpty(), sep: true },
-      // Undo for the desk (panelfx.ts): the last closed panels and the layout history of this workspace.
-      ...(this.mgr.solo ? [] : [
+      ...(includeWindow ? this.windowItems() : []),
+    ];
+  }
+
+  windowItems(): MenuItem[] {
+    if (this.mgr.lp) return [
+      { label: t("Levar para o Terminal", "Move into the Terminal"), run: () => void this.mgr.toTerminal() },
+      { label: t("Maximizar / restaurar", "Maximise / restore"), run: () => void toggleMaxThisWindow() },
+      ...(isTauri ? [{ label: t("Minimizar", "Minimize"), run: () => void minimizeThisWindow() }] : []),
+      { label: t("Abrir o Launcher (LP)", "Open the Launcher (LP)"), run: () => this.mgr.run("LP") },
+      { label: t("Abrir uma cópia em outra janela", "Open a copy in another window"), disabled: !this.s.ctx, run: () => void this.mgr.popOut(this) },
+      { label: t("Fechar janela", "Close window"), disabled: this.mgr.locked, run: () => void this.mgr.closeWindow() },
+    ];
+    if (this.mgr.solo) return [
+      ...(winModeOn() ? [] : [{ label: t("Anexar à janela principal", "Attach to the main window"), run: () => void this.mgr.adoptIntoMain() }]),
+      { label: t("Abrir uma cópia em outra janela", "Open a copy in another window"), disabled: !this.s.ctx, run: () => void this.mgr.popOut(this) },
+      { label: t("Fechar janela", "Close window"), run: () => void this.mgr.closeWindow() },
+    ];
+    return [
+      { label: t("Maximizar / restaurar", "Maximise / restore"), run: () => this.mgr.toggleMax(this) },
+      ...(settings.snap ? [{
+        label: this.mgr.isSnapped(this) ? t("Desencaixar (janela livre)", "Unsnap (free window)") : t("Encaixar no layout", "Snap into the layout"),
+        run: () => this.mgr.toggleSnap(this),
+      }] : []),
+      { label: t("Destacar em nova janela", "Pop out into a new window"), run: () => this.mgr.detach(this) },
+      { label: t("Fechar painel", "Close panel"), run: () => this.mgr.closePanel(this) },
         { label: t("Reabrir último painel fechado (Ctrl+Shift+T)", "Reopen last closed panel (Ctrl+Shift+T)"), disabled: !this.mgr.closedCount, sep: true,
           run: () => fxReopen(this.mgr) },
         { label: t("Desfazer layout (Ctrl+Z)", "Undo layout (Ctrl+Z)"), disabled: !this.mgr.canUndoLayout, run: () => fxUndo(this.mgr) },
         { label: t("Refazer layout (Ctrl+Shift+Z)", "Redo layout (Ctrl+Shift+Z)"), disabled: !this.mgr.canRedoLayout, run: () => fxRedo(this.mgr) },
-      ]),
     ];
   }
 
   outputItems(): MenuItem[] {
     return [
-      { label: t("Excel / CSV", "Excel / CSV"), run: () => this.exportCsv() },
+      { label: "Excel (.xlsx)", run: () => this.exportXlsx() },
+      { label: "CSV (Ctrl+Shift+E)", run: () => this.exportCsv() },
       { label: t("Copiar tabela (TSV)", "Copy table (TSV)"), run: () => this.copyTsv() },
       { label: t("Copiar como imagem", "Copy as image"), run: () => void import("./panelimage").then((m) => m.copyPanelImage(this.root, this.s.ctx)) },
       { label: t("Salvar PNG", "Save PNG"), run: () => void import("./panelimage").then((m) => m.savePanelPng(this.root, this.s.ctx)) },
-      { label: t("Imprimir", "Print"), run: () => window.print() },
-      { label: t("Snapshot reproduzível (SNAP)", "Reproducible snapshot (SNAP)"), run: () => (this.exporter && this.s.ctx
-          ? snapshotPanel({ ctx: this.s.ctx }, { data: this.exporter(), status: this.lastStatus ?? undefined,
-              manifests: this.exportManifests })
-          : toast(t("Nada para salvar neste painel", "Nothing to snapshot in this panel"))) },
+      { label: t("Imprimir (Ctrl+P)", "Print (Ctrl+P)"), run: () => this.print() },
+      { label: t("Snapshot reproduzível (SNAP)", "Reproducible snapshot (SNAP)"), run: () => {
+          const data = joined(this.data());
+          if (!data || !this.s.ctx) return toast(t("Nada para salvar neste painel", "Nothing to snapshot in this panel"));
+          snapshotPanel({ ctx: this.s.ctx }, { data, status: this.lastStatus ?? undefined, manifests: this.exportManifests });
+        } },
     ];
   }
 
@@ -829,37 +950,73 @@ class Panel {
     ];
   }
 
-  /** "Related Functions Menu »": the terminal's security menu over the panel (a plain menu without a security). */
+  /** "Related Functions Menu »": the terminal's menu over the panel — of its security, or of its function when that takes none
+   *  (a plain menu in an empty panel). */
   openRelatedMenu(anchor: HTMLElement) {
-    const sec = this.s.ctx?.security;
-    if (this.related && this.root.querySelector(".rfm")) { this.related.close(); this.related = null; return; }
-    if (!sec) return openMenu(anchor, this.relatedItems());
+    const def = this.s.ctx ? registry.get(this.s.ctx.fn) : undefined;
+    const last = this.relatedSecurity() ?? null;
+    const sec = def && !def.needsSecurity && !(usesSecurity(def) && this.s.ctx?.security) ? null : last;
+    if (this.related && document.querySelector(".rfm")) { this.related.close(); this.related = null; return; }
+    if (!sec && !def) return openMenu(anchor, this.relatedItems());
     this.mgr.activate(this);
-    this.related = openRelated(this.root, this.quoteEl.classList.contains("on") ? this.quoteEl : this.titleEl, {
-      security: sec, current: this.s.ctx?.fn,
+    const below = this.quoteEl.classList.contains("on") ? this.quoteEl : this.cmdEl.hidden ? null : this.cmdEl;
+    this.related = openRelated(this.root, below, {
+      security: sec, current: this.s.ctx?.fn, last,
       run: (cmd) => this.mgr.run(cmd, this),
       // The arrow mark used to open a new tab here; tabs are no longer made by hand, so it opens a new panel.
       runInNewPanel: (cmd) => this.mgr.runInNewPanel(cmd),
-      gallery: () => window.dispatchEvent(new CustomEvent("pbb:gallery")),
+      gallery: (o) => window.dispatchEvent(new CustomEvent<GalleryAsk>("pbb:gallery", { detail: o })),
     });
   }
 
+  /** The functions of the panel's security, by its asset class (shell/relfns.ts). */
   relatedItems(): MenuItem[] {
-    const sec = this.s.ctx?.security;
-    if (!sec) return [{ label: t("Digite um ticker na linha de comando", "Type a ticker in the command line"), run: () => document.getElementById("cmd")?.focus() }];
-    const fns: [string, string, string][] = [
-      ["DESC", "Descrição", "Description"], ["FIN", "Demonstrações (anual)", "Financials (annual)"], ["FIN Q", "Demonstrações (trimestral)", "Financials (quarterly)"],
-      ["CHART", "Gráfico", "Chart"], ["CHART ADJ", "Gráfico ajustado", "Adjusted chart"], ["DIV", "Proventos", "Dividends"], ["DOCS", "Documentos CVM", "CVM filings"],
-    ];
-    return [...fns.map(([cmd, pt, en]) => ({ label: `${cmd.padEnd(10)} ${t(pt, en)}`, run: () => this.mgr.run(`${sec} ${cmd}`, this) })),
+    const sec = this.relatedSecurity();
+    if (!sec) return [{ label: t("Buscar um ativo", "Search for a security"), run: () => this.openCmd() }];
+    return [...relatedFor(sec).map((x) => ({ label: `${x.fn.padEnd(10)} ${x.title}`, run: () => this.mgr.run(x.cmd, this) })),
       // The full "Related Functions Menu" overlay (it had its own link in the old header).
-      { label: t("Todas as funções relacionadas… »", "All related functions… »"), sep: true, run: () => this.openRelatedMenu(this.secSel) }];
+      { label: t("Todas as funções relacionadas… »", "All related functions… »"), sep: true, run: () => this.openRelatedMenu(this.chromeAnchor(this.secSel)) }];
+  }
+
+  /** The ▾ beside the security (title line, navigation row): recent securities, the W lists, then its functions. `anchor` is
+   *  where a list opens. */
+  securityItems(anchor: HTMLElement = this.secCaret): MenuItem[] {
+    const cur = this.s.ctx?.security, def = this.s.ctx ? registry.get(this.s.ctx.fn) : undefined;
+    const load_ = (sec: string) => this.mgr.dropSecurity(this, sec);
+    const recent = recentSecurities(history, (c) => { const x = parse(c); return x.kind === "fn" && x.explicitSecurity ? x.ctx.security : undefined; })
+      .filter((s) => s !== cur).slice(0, 8);
+    const main = load<unknown>("pbb.watch", []), named = load<unknown>("pbb.lists", {});
+    const lists: [string, string[]][] = [[load<string>("pbb.watch.name", "") || "W", Array.isArray(main) ? main as string[] : []],
+      ...(named && typeof named === "object" ? Object.entries(named as Record<string, string[]>) : [])];
+    const back = () => setTimeout(() => openMenu(anchor, this.securityItems(anchor), { plain: true }), 0);
+    const listItems = (name: string, ids: string[]): MenuItem[] => [{ label: `◂ ${t("Listas", "Lists")}`, run: () => void back() },
+      ...ids.slice(0, 60).map((s, i): MenuItem => ({ label: secLabel(s), checked: s === cur, ...(i ? {} : { sep: true, head: name }), run: () => load_(s) })),
+      { label: t("Abrir a lista no W", "Open the list in W"), checked: false, sep: true, run: () => this.mgr.runInNewPanel(name === lists[0][0] ? "W" : `W @${name}`) }];
+    const open = lists.filter(([, ids]) => Array.isArray(ids) && ids.length);
+    return [
+      { label: t("Buscar ou digitar um ativo…", "Search or type a security…"), run: () => setTimeout(() => this.editSecurity(), 0) },
+      ...recent.map((s, i): MenuItem => ({ label: secLabel(s), ...(i ? {} : { sep: true, head: t("Ativos recentes", "Recent securities") }), run: () => load_(s) })),
+      ...open.slice(0, 8).map(([name, ids], i): MenuItem => ({ label: `${name} (${ids.length}) ▸`, ...(i ? {} : { sep: true, head: t("Listas", "Lists") }),
+        run: () => void setTimeout(() => openMenu(anchor, listItems(name, ids), { plain: true }), 0) })),
+      ...(cur && def && usesSecurity(def) ? [{ label: t("Tirar o filtro do ativo", "Clear the security filter"), sep: true, run: () => this.s.ctx && this.show({ fn: this.s.ctx.fn, tails: this.s.ctx.tails }) }] : []),
+      ...(this.relatedSecurity() ? this.relatedItems().map((it, i) => (i === 0 ? { ...it, sep: true, head: secLabel(this.relatedSecurity()!) } : it)) : []),
+    ];
+  }
+
+  /** Start typing in the title line's security field (the command line when the title is hidden). */
+  editSecurity() {
+    const box = this.secSel.hidden || !this.secSel.offsetParent ? null : this.secSel.querySelector<HTMLInputElement>("input");
+    if (box) { this.mgr.activate(this); box.focus(); } else this.openCmd();
+  }
+
+  private relatedSecurity() {
+    return this.s.ctx?.security ?? (this.mgr.active === this ? this.mgr.navInfo()?.security : null);
   }
 
   /** Pick the function by hand; security functions keep this panel's current security. */
   pickFn(anchor: HTMLElement) {
     pickFunction(anchor, this.s.ctx?.fn, (d) => {
-      const sec = this.s.ctx?.security;
+      const sec = this.relatedSecurity();
       this.mgr.run(d.needsSecurity && sec ? `${sec} ${d.name}` : d.name, this);
     });
   }
@@ -878,17 +1035,36 @@ class Panel {
         el("button", { class: "chip", onclick: () => this.mgr.reattach(this) }, t("Trazer de volta", "Bring back")))));
   }
 
-  copyTsv() {
-    if (!this.exporter) return toast(t("Nada para copiar", "Nothing to copy"));
-    navigator.clipboard?.writeText(toTsv(this.exporter())).then(() => toast(t("Tabela copiada (TSV)", "Table copied (TSV)")));
+  /** What the panel exports: the table its function declared, else what it shows (shell/panelexport.ts). */
+  data() {
+    return panelData(this.exporter, this.bodyEl, this.s.ctx);
   }
 
-  /** Quote for security functions: a compact strip under the title (ticker, last, change, %, sparkline, then muted
-   *  AT / VOL / O / H / L / VAL and the source); charts carry it in the title line instead (reference 17), the
-   *  secondary figures in its tooltip. */
+  copyTsv() {
+    const d = joined(this.data());
+    if (!d) return toast(t("Nada para copiar", "Nothing to copy"));
+    navigator.clipboard?.writeText(toTsv(d)).then(() => toast(t("Tabela copiada (TSV)", "Table copied (TSV)")),
+      () => toast(t("A área de transferência recusou a tabela", "The clipboard refused the table")));
+  }
+
+  exportXlsx() {
+    void downloadXlsx(this.data(), this.s.ctx, this.lastStatus);
+  }
+
+  /** Print this panel only. */
+  print() {
+    if (!this.s.ctx) return toast(t("Nada para imprimir neste painel", "Nothing to print in this panel"));
+    void printPanel(this.root, this.s.ctx, this.lastStatus);
+  }
+
+  /** Quote for security functions: two rows under the title (ticker, last, change, %, sparkline; then the state, At /
+   *  Vol / O / H / L / Val and the source); charts carry it in the title line instead, the secondary figures in its
+   *  tooltip. */
   async paintQuote(sec: string | undefined) {
     const seq = ++this.quoteSeq;
-    const inTitle = !!sec && TITLE_QUOTE.has(this.s.ctx?.fn ?? "");
+    this.quoteOff?.();
+    this.quoteOff = null;
+    const inTitle = !!sec && !this.titleEl.hidden && TITLE_QUOTE.has(this.s.ctx?.fn ?? "");
     this.tquoteEl.hidden = true;
     this.tquoteEl.replaceChildren();
     if (!sec) {
@@ -896,10 +1072,20 @@ class Panel {
       return;
     }
     this.quoteEl.classList.toggle("on", !inTitle);
-    this.quoteEl.replaceChildren(el("span", { class: "pq-1" }, el("span", { class: "tk" }, shortLabel(sec))));
-    try {
+    this.quoteEl.replaceChildren(el("span", { class: "pq-1" }, el("i", { class: "pq-tag", "aria-hidden": "true" }), el("span", { class: "tk" }, shortLabel(sec))));
+    let drawn: number | null = null;
+    // The running quote (quotestream.ts) repaints the strip in place, with the tick flash, and the LIVE pill.
+    this.quoteOff = subscribeQuote(sec, (tk, prev) => {
+      if (seq !== this.quoteSeq) return;
+      this.paintPill();
+      if (!prev || drawn === null || tk.last === null || tk.last === drawn) return;
+      const was = drawn, up = tk.last - was;
+      void draw().catch(() => {}).then(() => flashTick(this.root.querySelector(inTitle ? ".ptq .pq-px" : ".pquote .pq-px") ?? this.quoteEl, up));
+    }, () => this.root.offsetParent !== null);
+    const draw = async () => {
       const q = await quoteFor(sec);
       if (seq !== this.quoteSeq) return;
+      drawn = q.last;
       const chg = q.chg, pctv = q.pct;
       const cls = chg == null ? "" : chg > 0 ? "up" : chg < 0 ? "down" : "";
       const item = (l: string, v: string, tip = "") => el("span", { class: "pq-i", ...(tip ? { title: tip } : {}) }, el("span", { class: "l" }, l), el("span", { class: "v" }, v));
@@ -910,8 +1096,8 @@ class Panel {
         ...[1, 2, 3, 4, 5].map((i) => el("i", { style: { height: `${2 + i * 2}px` } })));
       const value = q.vol != null && q.last != null ? q.vol * q.last : null;
       const when = q.date ? (q.date.length > 10 ? q.date.slice(11, 16) : date(q.date)) : "—";
-      const arrow = chg != null && chg !== 0 ? el("span", { class: "pq-ar" }, chg > 0 ? "▲" : "▼") : null;
-      const px = () => el("span", { class: `pq-px ${cls}` }, arrow?.cloneNode(true) ?? "", el("span", { class: "pq-cur" }, curSym(q.currency)), num(q.last));
+      const arrow = chg != null && chg !== 0 ? el("span", { class: "pq-ar" }, chg > 0 ? "↑" : "↓") : null;
+      const px = () => el("span", { class: `pq-px ${cls}` }, el("span", { class: "pq-cur" }, curSym(q.currency)), arrow?.cloneNode(true) ?? "", num(q.last));
       const chgEl = () => el("span", { class: `pq-chg ${cls}` }, chg == null ? "—" : `${chg > 0 ? "+" : ""}${num(chg)}`);
       const pctEl = () => el("span", { class: `pq-pct ${cls}` }, pctv == null ? "" : `${pctv > 0 ? "+" : ""}${num(pctv)}%`);
       const valTip = t("Valor negociado ≈ volume × último preço", "Traded value ≈ volume × last price");
@@ -925,14 +1111,18 @@ class Panel {
       const spark = q.spark.length > 2 ? sparkline(q.spark, 64, 14, chg != null && chg < 0 ? "var(--down)" : "var(--up)") : null;
       if (spark) spark.classList.add("pq-spark");
       this.quoteEl.replaceChildren(
-        el("span", { class: "pq-1" }, el("span", { class: "tk", "data-sec": sec, title: secLabel(sec) }, shortLabel(sec)), px(), chgEl(), pctEl(), spark ?? ""),
+        el("span", { class: "pq-1" }, el("i", { class: "pq-tag", "aria-hidden": "true" }), el("span", { class: "tk", "data-sec": sec, title: secLabel(sec) }, shortLabel(sec)),
+          px(), chgEl(), pctEl(), spark ?? ""),
         el("span", { class: "pq-2" },
           bars,
-          item("At", when), el("span", { class: "pq-d", title: pill?.title ?? "" }, pill?.kind === "delayed" ? "d" : pill?.kind === "closed" ? "c" : ""),
+          item(t("Às", "At"), when), el("span", { class: "pq-d", title: pill?.title ?? "" }, pill?.kind === "delayed" ? "d" : pill?.kind === "closed" ? "c" : ""),
           item("Vol", q.vol != null ? big(q.vol) : "—"),
           item("O", num(q.open)), item("H", num(q.high)), item("L", num(q.low)),
-          item("Val", value != null ? big(value) : "—", valTip)),
-        ...(q.source ? [el("span", { class: "pq-src" }, q.source)] : []));
+          item("Val", value != null ? big(value) : "—", valTip),
+          ...(q.source ? [el("span", { class: "pq-src" }, q.source)] : [])));
+    };
+    try {
+      await draw();
     } catch {
       if (seq !== this.quoteSeq) return;
       if (inTitle) {
@@ -975,9 +1165,9 @@ class Panel {
   }
 
   exportCsv() {
-    if (!this.exporter) return toast(t("Nada para exportar neste painel", "Nothing to export in this panel"));
-    const c = this.s.ctx!;
-    downloadCsv(this.exporter(), [`PersonalBB ${ctxToCommand(c)}`, `exportado ${new Date().toISOString()}`]);
+    const p = this.data(), d = joined(p);
+    if (!d) return toast(t("Nada para exportar neste painel", "Nothing to export in this panel"));
+    downloadCsv(d, metaLines(this.s.ctx, this.lastStatus, p.own));
   }
 
   /** Clear the status line and offer the next steps for `ctx` (none for an empty or popped-out panel): small links
@@ -985,15 +1175,30 @@ class Panel {
   paintFooter(ctx: Ctx | null) {
     this.infoEl.replaceChildren();
     this.infoEl.removeAttribute("title");
-    const steps = nextSteps(ctx, (fn) => registry.get(fn));
+    const steps = nextSteps(ctx, (fn) => registry.get(fn), ctx ? (fn) => carry(ctx, fn) : undefined);
+    this.paintSuggested(ctx, steps);
     this.nextEl.hidden = !steps.length;
     this.nextEl.setAttribute("aria-label", t("Próximos passos", "Next steps"));
     this.nextEl.replaceChildren(...(steps.length ? [el("span", { class: "pnext-h", "aria-hidden": "true" }, t("Próximo:", "Next:"))] : []),
       ...steps.map(({ fn, cmd, warm }) => {
         const title = t(...registry.get(fn)!.title);
-        return el("button", { type: "button", class: "pnext-a", title: `${cmd} — ${title}`, "aria-label": `${fn}: ${title}`,
+        return el("button", { type: "button", class: "pnext-a", title: `${cmd} — ${title}`, "aria-label": `${fn}: ${title}`, "data-cmd": cmd,
                               onclick: () => this.mgr.run(cmd, this), ...warmOnHover(warm) }, fn);
       }));
+  }
+
+  /** The same steps as the terminal's "Suggested Functions" strip (psec.css hides it on narrow or short panels, which keep the
+   *  links of the footer, and on screens that draw their own). Not in a component window, nor on HOME. */
+  private paintSuggested(ctx: Ctx | null, steps: ReturnType<typeof nextSteps>) {
+    const def = ctx ? registry.get(ctx.fn) : undefined;
+    const on = steps.length > 0 && !this.mgr.lp && !!def && !def.bare && ctx!.fn !== "HOME";
+    this.sugEl.hidden = !on;
+    this.root.classList.toggle("has-psug", on);
+    if (!on) return this.sugEl.replaceChildren();
+    this.sugEl.setAttribute("aria-label", t("Funções sugeridas", "Suggested functions"));
+    this.sugEl.replaceChildren(el("span", { class: "lbl" }, t("Funções sugeridas", "Suggested Functions")),
+      ...steps.map(({ fn, cmd, warm }) => el("button", { type: "button", title: cmd, "data-cmd": cmd, onclick: () => this.mgr.run(cmd, this), ...warmOnHover(warm) },
+        el("b", {}, fn), el("span", {}, t(...registry.get(fn)!.title)))));
   }
 
   setStatus(s: StatusInfo) {
@@ -1028,6 +1233,8 @@ class Panel {
   }
 
   dispose() {
+    this.quoteOff?.();
+    this.quoteOff = null;
     this.fnSub = "";
     this.related?.close();
     this.related = null;
@@ -1046,6 +1253,12 @@ class Panel {
     this.root.classList.remove("has-sechead");
   }
 
+  destroy() {
+    this.cmdIn.blur();
+    this.dispose();
+    this.root.remove();
+  }
+
   show(ctx: Ctx, pushBack = true) {
     if (pushBack && !this.goingFwd) this.fwd = [];
     if (pushBack && this.s.ctx) {
@@ -1054,8 +1267,10 @@ class Panel {
     }
     this.dispose();
     this.s.ctx = ctx;
+    if (this === this.mgr.active) this.mgr.rememberSecurity(ctx.security);
     this.paintChrome();
     this.mgr.persist();
+    if (this.mgr.solo) this.mgr.postAlive(); // the bar's navigation row, the Launcher's list
     const def = registry.get(ctx.fn);
     // Tool row: the function's own tabs/inputs (the security is in the title line; the row hides while empty).
     const inner = el("span", { style: { display: "contents" } });
@@ -1076,14 +1291,14 @@ class Panel {
     this.reuseNext = 0;
     const view: View = {
       panelId: this.s.id,
-      ctx,
+      ctx: viewCtx(ctx),
       body: this.bodyEl,
       tool: inner,
       signal: this.abort.signal,
       status: (s) => this.setStatus(s),
       subtitle: (s) => { this.fnSub = s; this.paintSub(); },
       run: (cmd) => this.mgr.run(cmd, this),
-      retail: (tails) => this.show({ ...ctx, tails }, false),
+      retail: (tails) => this.show(retailCtx(ctx, tails), false),
       reload: () => { if (!signal.aborted) this.show(ctx, false); },
       linkGroup: () => (this.s.pinned || this.s.detached ? null : this.s.group),
       link: (security) => {
@@ -1120,6 +1335,13 @@ class Panel {
         if (miss.length) return packCard(miss[0]);
       }
       await def.render(view);
+      if (ctx.fn === "HELP" && ctx.tails.length && !lookup(ctx.tails[0]) && !signal.aborted) {
+        const search = this.bodyEl.querySelector<HTMLInputElement>(".hlp-search");
+        if (search) {
+          search.value = ctx.tails.join(" ");
+          search.dispatchEvent(new Event("input"));
+        }
+      }
       viewSettled(signal);
     };
     run().catch(async (e) => {
@@ -1176,10 +1398,19 @@ export class PanelManager {
   /** Drop preview while dragging with snapping on. */
   private previewEl: HTMLElement | null = null;
   private animTimer = 0;
+  /** This window is a Launchpad component (a window of its own opened by the Launcher). */
+  readonly lp: boolean;
+  /** A component window is maximised (its □ / restore mark). */
+  winMaxed = false;
+  private lastSecurity: string | null = null;
+  private securityKey: string;
 
   /** solo: token of a popped-out window, which holds just that one panel under its own storage key. */
   constructor(private gridEl: HTMLElement, private onChange: () => void, readonly solo: string | null = null) {
+    this.lp = isLpToken(solo);
     this.storeKey = solo ? `pbb.solo.${solo}` : "pbb.panels";
+    this.securityKey = this.securityStoreKey();
+    this.lastSecurity = load<string | null>(this.securityKey, null);
     applyPalette(palette());
     const saved = load<PanelState[] | null>(this.storeKey, null);
     // An empty saved list is an empty workspace (kept as such); nothing saved yet starts with the Main workspace.
@@ -1204,7 +1435,7 @@ export class PanelManager {
     // Windows report where they are (every 3 s and when asked); the main window keeps the list, so a workspace saves
     // and restores them, and the app reopens them at the next start (Tauri: the browser blocks unrequested pop-ups).
     if (solo) {
-      const alive = () => post({ type: "alive", token: solo, rect: windowRect() });
+      const alive = () => this.postAlive();
       alive();
       setInterval(alive, 3000);
       // The bar's command line writes into the window the user worked in last.
@@ -1214,6 +1445,7 @@ export class PanelManager {
       if (document.hasFocus()) focused();
     } else {
       post({ type: "ping" });
+      post({ type: "main-alive" });
       setTimeout(() => this.settleWindows(), 900);
       if (this.winMode) void this.enterBar();
     }
@@ -1250,6 +1482,67 @@ export class PanelManager {
   }
 
   // ---------------------------------------------------------------- separate windows
+  postAlive() {
+    if (this.solo && !this.lp) post({ type: "nav", token: this.solo, nav: this.navInfo() });
+    if (this.solo) post(this.lp ? { type: "alive", token: this.solo, rect: componentRect(), frame: componentFrame() } : { type: "alive", token: this.solo, rect: windowRect() });
+  }
+
+  /** This window's panel goes to the main window (opened first when it is closed) and the window closes once it is there: a
+   *  component's "Move into the Terminal", a popped-out panel's "Attach to the main window". */
+  async toTerminal() {
+    const token = this.solo, p = this.panels[0];
+    if (!token || !p) return;
+    if (this.locked) return toast(t("A view está bloqueada: desbloqueie no Launcher", "The view is locked: unlock it in the Launcher"));
+    const move = () => ask({ type: "adopt", token, state: { ...p.s, back: [], float: undefined } }, (m) => m.type === "adopted" && m.token === token, 900);
+    let done = await move();
+    if (!done) {
+      await openTerminal();
+      for (let i = 0; i < 15 && !done; i++) {
+        await new Promise((r) => setTimeout(r, 600));
+        done = await move();
+      }
+    }
+    if (!done) return toast(t("O Terminal não respondeu", "The Terminal did not answer"));
+    void openTerminal();
+    dropComponent(token); // (a popped-out panel's storage is the main window's to drop: it answered)
+    await closeThisWindow();
+  }
+
+  /** A component of a locked view (Launcher › Lock view): it stays where it is and open. */
+  locked = false;
+  private setLocked(on: boolean) {
+    if (on === this.locked) return;
+    this.locked = on;
+    document.body.classList.toggle("lp-locked", on);
+    const title = this.panels[0]?.titleEl;
+    if (title && isTauri) title.setAttribute("data-tauri-drag-region", on ? "false" : "deep");
+    void lockThisWindow(on);
+  }
+
+  /** Close this panel window (its × and menu). */
+  async closeWindow() {
+    if (this.locked) return toast(t("A view está bloqueada: desbloqueie no Launcher", "The view is locked: unlock it in the Launcher"));
+    await closeThisWindow();
+  }
+
+  /** The panel in a window of its own: the main window's panel moves there; a panel that already is a window opens a copy. */
+  async popOut(p: Panel) {
+    if (!this.solo) return this.detach(p);
+    if (!p.s.ctx) return;
+    if (!(await this.openCopy({ ...p.s.ctx, tails: [...p.s.ctx.tails] }, p.s.group))) toast(t("Não foi possível abrir a janela (pop-ups bloqueados?)", "Could not open the window (pop-ups blocked?)"));
+  }
+
+  /** `ctx` in another window, from a window: a component opens a component, a popped-out panel another panel window. */
+  private async openCopy(ctx: Ctx, group: Group = null): Promise<boolean> {
+    if (this.lp) return openLpWindow(newComponent(ctx, [componentRect()], screenArea(), { group }));
+    const token = `${Date.now().toString(36)}c${Math.random().toString(36).slice(2, 5)}`;
+    save(`pbb.solo.${token}`, [{ ...this.blank(), id: 1, group, ctx }]);
+    const r = windowRect();
+    const ok = await openPanelWindow(token, `${ctxToCommand(ctx)} — PersonalBB`, r.w, r.h, { x: r.x + 28, y: r.y + 28 });
+    if (!ok) try { localStorage.removeItem(`pbb.solo.${token}`); } catch { /* storage unavailable */ }
+    return ok;
+  }
+
   async detach(p: Panel) {
     if (this.solo || p.s.detached) return;
     const token = `${Date.now().toString(36)}${p.s.id}`;
@@ -1296,26 +1589,53 @@ export class PanelManager {
     } else if (m.type === "close" && this.solo === m.token) {
       closeThisWindow();
     } else if (m.type === "ping" && this.solo) {
-      post({ type: "alive", token: this.solo, rect: windowRect() });
+      this.postAlive();
+    } else if ("token" in m && isLpToken(m.token) && !this.solo && m.type !== "adopt") {
+      // the Launcher's windows are its own: never listed, restored or taken back here
+    } else if (m.type === "move" && this.lp && this.solo === m.token) {
+      void moveThisWindow(m.rect).then(() => this.postAlive());
+    } else if (m.type === "lock" && this.lp && this.solo === m.token) {
+      this.setLocked(m.on);
+    } else if (m.type === "act" && this.solo === m.token && !this.lp) {
+      this.act(m.act);
+    } else if (m.type === "nav" && !this.solo) {
+      this.winNav.set(m.token, m.nav);
+      if (this.winMode && m.token === this.focusToken()) this.onChange();
+    } else if (m.type === "minimize" && this.lp && this.solo === m.token) {
+      void minimizeThisWindow();
+    } else if (m.type === "main-ping" && !this.solo) {
+      post({ type: "main-alive" });
+    } else if (m.type === "main-raise" && !this.solo) {
+      void raiseThisWindow();
+    } else if (m.type === "main-run" && !this.solo) {
+      post({ type: "main-alive" });
+      this.run(m.cmd);
     } else if (m.type === "run" && this.solo === m.token) {
       this.run(m.cmd);
     } else if (m.type === "raise" && this.solo === m.token) {
       void raiseThisWindow();
-    } else if (m.type === "return" && this.solo) {
-      this.adoptIntoMain();
+    } else if (m.type === "return" && this.solo && !this.lp) {
+      void this.adoptIntoMain();
     } else if (m.type === "focus" && !this.solo) {
+      const was = this.focusWin;
       this.focusWin = m.token;
+      if (this.winMode && was !== m.token) this.onChange();
     } else if (m.type === "alive" && !this.solo) {
       this.liveWindows.set(m.token, { rect: m.rect, at: Date.now() });
       this.saveWindowLayout();
     } else if (m.type === "closed" && !this.solo) {
       this.liveWindows.delete(m.token);
+      this.winNav.delete(m.token);
+      if (this.winMode) this.onChange();
       this.saveWindowLayout();
       const p = this.panels.find((x) => x.s.detached === m.token);
       if (p) this.reattach(p, false);
       // A panel created directly in a window just goes away with it.
       else try { localStorage.removeItem(`pbb.solo.${m.token}`); } catch { /* storage unavailable */ }
     } else if (m.type === "adopt" && !this.solo) {
+      post({ type: "adopted", token: m.token });
+      if (this.adopted.has(m.token)) return; // asked again before the answer came
+      this.adopted.add(m.token);
       const p = this.panels.find((x) => x.s.detached === m.token);
       if (p) return this.reattach(p, false);
       const s = m.state as PanelState;
@@ -1324,6 +1644,9 @@ export class PanelManager {
       this.addPanel("grid", { ...s, id: this.nextId(), back: [], detached: undefined, float: undefined, z: undefined });
     }
   }
+
+  /** Windows whose panel came here (toTerminal). */
+  private adopted = new Set<string>();
 
   // ---------------------------------------------------------------- windows on the other monitors
   /** Open panel windows (token → last reported place), main window only. */
@@ -1350,7 +1673,7 @@ export class PanelManager {
   private settleWindows() {
     const live = new Set(this.liveWindows.keys());
     try {
-      for (const k of Object.keys(localStorage)) if (k.startsWith("pbb.solo.") && !live.has(k.slice(9))) localStorage.removeItem(k);
+      for (const k of Object.keys(localStorage)) if (k.startsWith("pbb.solo.") && !isLpToken(k.slice(9)) && !live.has(k.slice(9))) localStorage.removeItem(k);
     } catch { /* storage unavailable */ }
     if (live.size || !isTauri) return;
     void this.openWindows(load<SavedWindow[]>("pbb.winlayout", []));
@@ -1383,10 +1706,7 @@ export class PanelManager {
     if (on) {
       const list = this.panels.map((p) => ({ panel: this.windowState(p), rect: this.screenRectOf(p) }));
       save(WINMODE_KEY, true);
-      for (const p of this.panels) {
-        p.dispose();
-        p.root.remove();
-      }
+      for (const p of this.panels) p.destroy();
       this.panels = [];
       this.active = this.maxed = null;
       this.tree = null;
@@ -1420,7 +1740,7 @@ export class PanelManager {
 
   /** Where a panel is on the screens: its place in this window, plus room for the window's own command line. */
   private screenRectOf(p: Panel): WinRect {
-    const b = this.boxOf(p) ?? { x: 0.1, y: 0.1, w: 0.5, h: 0.6 };
+    const b = this.boxOf(p);
     const g = this.gridEl.getBoundingClientRect();
     const top = window.screenY + (window.outerHeight - window.innerHeight);
     return { x: window.screenX + g.left + b.x * g.width, y: top + g.top + b.y * g.height,
@@ -1435,10 +1755,39 @@ export class PanelManager {
     return { x: x0 + b.x * W, y: y0 + b.y * H, w: Math.max(420, b.w * W), h: Math.max(300, b.h * H) };
   }
 
+  /** What the navigation row shows for each window (nav messages). */
+  private winNav = new Map<string, WinNav | null>();
+  /** The window the bar acts on: the one used last. */
+  private focusToken(): string | undefined {
+    return this.focusWin && this.liveWindows.has(this.focusWin) ? this.focusWin : [...this.liveWindows.keys()].at(-1);
+  }
+
+  /** The navigation row's and the keys' actions on the active panel — in the bar, on the window used last. */
+  act(what: Extract<WinMsg, { type: "act" }>["act"]) {
+    if (this.winMode) {
+      const token = this.focusToken();
+      if (!token) return toast(t("Nenhuma janela de painel aberta", "No panel window open"));
+      post({ type: "act", token, act: what });
+      if (what !== "export" && what !== "back" && what !== "fwd") post({ type: "raise", token });
+      return;
+    }
+    const p = this.active;
+    if (!p) return toast(t("Nenhum painel aberto", "No panel open"));
+    if (what === "back") p.goBack();
+    else if (what === "fwd") p.goForward();
+    else if (what === "related") p.openRelatedMenu(p.chromeAnchor(p.secSel));
+    else if (what === "fn") p.pickFn(p.chromeAnchor(p.titleEl.querySelector<HTMLElement>(".fn") ?? p.optsBtn));
+    else if (what === "sec") { const a = p.chromeAnchor(p.secSel); openMenu(a, p.securityItems(a), { plain: true }); }
+    else if (what === "export") p.exportCsv();
+    else if (what === "print") p.print();
+    else if (what === "help") this.help(p);
+    else if (what === "popout") void this.popOut(p);
+  }
+
   /** A command typed in the bar: into the window used last (that window reads a bare ticker with its own function);
    *  with none, a new window. */
   private runInWindow(input: string, ctx: Ctx | null) {
-    const token = this.focusWin && this.liveWindows.has(this.focusWin) ? this.focusWin : [...this.liveWindows.keys()].at(-1);
+    const token = this.focusToken();
     if (token) return post({ type: "run", token, cmd: input });
     if (!ctx) return toast(t("Nenhuma janela de painel aberta", "No panel window open"));
     pushHistory(ctxToCommand(ctx));
@@ -1499,6 +1848,11 @@ export class PanelManager {
     if (this.repairFloats(layout)) save(this.storeKey, this.panels.map((p) => p.s));
     const legacy = this.panels.filter((p) => !p.s.float).map((p) => p.s.id);
     let t = prune(validTree(tree), this.panels.map((p) => p.s.id));
+    if (this.panels.length === 1 && legacy.length === 1) {
+      this.tree = null;
+      this.stack();
+      return;
+    }
     if (legacy.length) {
       if (!t) t = preset(layout === "1" ? "auto" : layout, legacy);
       else for (const id of legacy) if (!ids(t).includes(id)) t = insert(t, ids(t).at(-1) ?? id, id, "row");
@@ -1583,28 +1937,28 @@ export class PanelManager {
   }
 
   /** Where a panel is on the desktop (snapped: its tile; free: its rectangle). */
-  private boxOf(q: Panel): Box | null {
+  private boxOf(q: Panel): Box {
     const r = this.tree && rects(this.tree).get(q.s.id);
     const { W, H } = this.size();
-    return r ? tileBox(r, W, H) : q.s.float ?? null;
+    return r ? tileBox(r, W, H) : q.s.float ?? this.restoreSize();
   }
 
   /** The other visible windows in px (magnetic edges). */
   private pxOthers(p: Panel, W: number, H: number): Px[] {
     const r = this.tree ? rects(this.tree) : null;
-    return this.panels.filter((q) => q !== p && !q.root.hidden && (r?.has(q.s.id) || q.s.float)).map((q) => {
+    return this.panels.filter((q) => q !== p && !q.root.hidden).map((q) => {
       const tile = r?.get(q.s.id);
-      return tile ? tilePx(tile, W, H) : toPx(q.s.float!, W, H);
+      return tile ? tilePx(tile, W, H) : toPx(q.s.float ?? this.restoreSize(), W, H);
     });
   }
 
   /** Spot for a new window: where it covers the open windows least; when every spot covers a lot, a cascade step
    *  from the active window. */
-  private freePlace(): Box {
+  private freePlace(panel: Panel): Box {
     const { W, H } = this.size();
     const mx = GAP / W, my = GAP / H;
     const w = Math.min(1 - 2 * mx, Math.max(0.42, 520 / W)), h = Math.min(1 - 2 * my, Math.max(0.5, 340 / H));
-    const others = this.panels.map((q) => this.boxOf(q)).filter((b): b is Box => !!b);
+    const others = this.panels.filter((q) => q !== panel).map((q) => this.boxOf(q));
     const spot = freeSpot(w, h, others, mx, my);
     const a = this.active && this.boxOf(this.active);
     if (a && covered(spot, others) > 0.3 * w * h) {
@@ -1635,7 +1989,9 @@ export class PanelManager {
       return;
     }
     const p = this.createPanel(s);
-    if (!s.ctx) setTimeout(() => p.pickFn(p.titleEl.querySelector(".fn") as HTMLElement), 50);
+    if (!s.ctx) setTimeout(() => {
+      if (p.root.isConnected) p.pickFn(p.chromeAnchor(p.titleEl.querySelector(".fn") as HTMLElement));
+    }, 50);
   }
 
   private blank(): PanelState {
@@ -1659,7 +2015,7 @@ export class PanelManager {
       const tile = near ? rects(this.tree).get(near.s.id) : undefined;
       this.tree = autoInsert(this.tree, s.id, near?.s.id ?? null, W / H);
       s.float ??= this.restoreSize(tile);
-    } else s.float ??= this.freePlace();
+    } else if (free || this.panels.length > 1) s.float ??= this.freePlace(p);
     this.raise(p);
     this.animate();
     this.applyLayout();
@@ -1669,14 +2025,114 @@ export class PanelManager {
     return p;
   }
 
-  /** Run a command in a new panel (function gallery: Shift/Ctrl click or "+"). */
+  /** A command as a panel to open, with the security in use when the function needs one (null: not a function that opens in a
+   *  panel). */
+  private newCtx(cmd: string): Ctx | null {
+    const sec = this.active?.s.ctx?.security ?? this.navInfo()?.security ?? undefined;
+    const p = parse(cmd, sec ? { fn: "", security: sec, tails: [] } : undefined);
+    return p.kind === "fn" && !SETTINGS_FNS.has(p.ctx.fn) ? p.ctx : null;
+  }
+
+  /** Run a command in a new panel (function gallery: Shift/Ctrl click or "+"); a window opens another window. */
   runInNewPanel(cmd: string) {
-    if (this.solo) return this.run(cmd);
-    if (this.winMode) {
-      const p = parse(cmd);
-      return p.kind === "fn" ? void this.addPanel("window", { ...this.blank(), id: 1, ctx: p.ctx }) : this.run(cmd);
+    const ctx = this.newCtx(cmd);
+    if (!ctx || parseLp(cmd)) return this.run(cmd);
+    if (this.solo || this.winMode) {
+      void this.runInNewWindow(cmd).then((ok) => { if (!ok) toast(t("Não foi possível abrir a janela (pop-ups bloqueados?)", "Could not open the window (pop-ups blocked?)")); });
+      return;
     }
-    this.run(cmd, this.createPanel(this.blank()));
+    this.run(ctxToCommand(ctx), this.createPanel(this.blank()));
+  }
+
+  /** Run a command in a window of its own; false when it could not open. */
+  async runInNewWindow(cmd: string): Promise<boolean> {
+    const ctx = this.newCtx(cmd);
+    if (!ctx || parseLp(cmd)) { this.run(cmd); return true; }
+    pushHistory(ctxToCommand(ctx));
+    if (this.solo) return this.openCopy(ctx);
+    const token = `${Date.now().toString(36)}w${Math.random().toString(36).slice(2, 5)}`;
+    save(`pbb.solo.${token}`, [{ ...this.blank(), id: 1, ctx }]);
+    const ok = await openPanelWindow(token, `${ctxToCommand(ctx)} — PersonalBB`);
+    if (!ok) try { localStorage.removeItem(`pbb.solo.${token}`); } catch { /* storage unavailable */ }
+    return ok;
+  }
+
+  /** Help on a panel's function, beside it: an open HELP panel takes it, else a new one opens — at the right half when the panel is
+   *  alone on the desk —; from a window, in another window. The panel keeps its screen. */
+  help(p: Panel | null = this.active) {
+    const fn = p?.s.ctx?.fn;
+    const cmd = fn && fn !== "HELP" ? `HELP ${fn}` : "HELP";
+    if (fn === "HELP" || !p || !p.s.ctx) return this.run("HELP", p);
+    const open = this.panels.find((x) => x !== p && x.s.ctx?.fn === "HELP" && !x.s.detached);
+    if (open && !this.maxed) return this.run(cmd, open);
+    if (this.solo || this.winMode) return this.runInNewPanel(cmd);
+    if (this.maxed) this.toggleMax(this.maxed);
+    const alone = this.panels.length === 1;
+    const tree = this.tree;
+    const q = this.createPanel(this.blank(), alone);
+    if (alone) {
+      // side by side: snapped when windows snap, else two free windows in the same places
+      const side: Tile = { t: "split", dir: "row", r: 0.62, a: { t: "leaf", id: p.s.id }, b: { t: "leaf", id: q.s.id } };
+      if (settings.snap || tree) this.tree = side;
+      else {
+        const { W, H } = this.size();
+        for (const [id, r] of rects(side)) { const x = this.byId(id); if (x) x.s.float = tileBox(r, W, H); }
+      }
+      this.animate();
+      this.applyLayout();
+      this.persist();
+    }
+    this.run(cmd, q);
+  }
+
+  /** Click something and catch the first command it would run in a panel instead of running it (linkmenu.ts); null: none. */
+  capture(click: () => void): string | null {
+    this.caught = { cmd: null };
+    try { click(); } finally { const c = this.caught; this.caught = null; if (c) this.lastCaught = c.cmd; }
+    return this.lastCaught;
+  }
+  private caught: { cmd: string | null } | null = null;
+  private lastCaught: string | null = null;
+
+  /** The command of a Launchpad component: `cmd` ("FIRS", "PETR4 GP") or, without one, the active panel's, with the
+   *  security in use when it needs one. Null when it is not a function that opens in a panel. */
+  componentCtx(cmd: string | null): Ctx | null {
+    // in independent windows the active panel is the window used last (its panel is in its own storage key)
+    const inWindow = this.winMode ? load<PanelState[] | null>(`pbb.solo.${this.focusToken() ?? ""}`, null)?.[0]?.ctx ?? null : null;
+    const cur = this.active?.s.ctx ?? inWindow;
+    const p = cmd ? parse(cmd, cur ?? undefined) : null;
+    const ctx = p ? (p.kind === "fn" ? p.ctx : null) : cur;
+    if (!ctx || ctx.fn === "LP" || SETTINGS_FNS.has(ctx.fn)) return null;
+    const security = ctx.security ?? (registry.get(ctx.fn)?.needsSecurity ? this.lastSecurity ?? this.panels.find((q) => q.s.ctx?.security)?.s.ctx?.security : undefined);
+    return { ...ctx, tails: [...ctx.tails], ...(security ? { security } : {}) };
+  }
+
+  activePanelOptions(): MenuItem[] {
+    return this.active?.optionItems() ?? [];
+  }
+
+  private securityStoreKey() {
+    return this.solo ? `pbb.lastSecurity.solo.${this.solo}` : `pbb.lastSecurity.${load("pbb.view", "Main")}`;
+  }
+
+  rememberSecurity(security: string | undefined) {
+    if (!security) return;
+    // The workspace can be renamed without rebuilding its panels.
+    const key = this.securityStoreKey();
+    if (this.lastSecurity === security && key === this.securityKey) return;
+    this.securityKey = key;
+    this.lastSecurity = security;
+    save(key, security);
+  }
+
+  /** What the window's navigation row shows for the active panel (null: no panel). */
+  navInfo(): WinNav | null {
+    if (this.winMode) return this.winNav.get(this.focusToken() ?? "") ?? null;
+    const p = this.active;
+    if (!p) return null;
+    const def = p.s.ctx && registry.get(p.s.ctx.fn);
+    return { security: p.s.ctx?.security ?? this.lastSecurity, fn: p.s.ctx?.fn ?? null, title: def ? t(...def.title) : "", takesSecurity: !def || !!def.needsSecurity,
+             back: p.s.back.length > 0, fwd: p.fwd.length > 0 };
   }
 
   /** The panel an element sits in (null outside panels: top bar, ribbon). */
@@ -1747,9 +2203,38 @@ export class PanelManager {
   /** A security dropped on a panel: security functions show it (CHART stays CHART), others open its DESC there;
    *  W keeps its own drops (rows into groups). */
   dropSecurity(p: Panel, sec: string) {
-    if (p.s.ctx?.fn === "W") return toast(t("Para pôr no W, digite o ticker no campo <ADICIONAR TICKER>", "To add to W, type the ticker in <ADD TICKER>"));
     this.activate(p);
+    const ctx = p.s.ctx;
+    if (ctx?.fn === "W") return this.addToList(p, sec);
+    const def = ctx ? registry.get(ctx.fn) : undefined;
+    // a screen that filters by a security (FIRS, DS…) keeps its function and takes the security as its filter
+    if (ctx && def && usesSecurity(def)) {
+      const x = parse(sec);
+      const id = x.kind === "fn" && x.ctx.security ? x.ctx.security : sec;
+      pushHistory(ctxToCommand({ ...ctx, security: id }));
+      p.show({ ...ctx, security: id });
+      if (p.s.group) this.broadcast(p, id);
+      return this.onChange();
+    }
     this.run(sec, p);
+  }
+
+  /** A security dropped on W joins the list on screen: W takes it itself ("pbb:w-add"), else it goes to the stored list. */
+  private addToList(p: Panel, raw: string) {
+    const x = parse(raw);
+    const sec = x.kind === "fn" && x.ctx.security ? x.ctx.security : raw;
+    const ask = new CustomEvent("pbb:w-add", { detail: { sec }, cancelable: true });
+    if (!p.bodyEl.dispatchEvent(ask)) return;
+    const at = p.s.ctx?.tails.find((w) => w.startsWith("@"))?.slice(1);
+    const named = load<Record<string, string[]>>("pbb.lists", {});
+    const name = at ? Object.keys(named).find((k) => k.toUpperCase() === at.toUpperCase()) : undefined;
+    const list = name ? named[name] : load<string[] | null>("pbb.watch", null) ?? DEFAULT_WATCH;
+    if (list.includes(sec)) return toast(t(`${secLabel(sec)} já está na lista`, `${secLabel(sec)} is already in the list`));
+    if (name) save("pbb.lists", { ...named, [name]: [...list, sec] });
+    else save("pbb.watch", [...list, sec]);
+    window.dispatchEvent(new CustomEvent("pbb:lists"));
+    toast(t(`${secLabel(sec)} adicionado a ${name ?? "W"}`, `${secLabel(sec)} added to ${name ?? "W"}`));
+    if (p.s.ctx) p.show(p.s.ctx, false);
   }
 
   /** Close a panel (a snapped one's neighbours take its zone); panels renumber 1…n and the front-most window becomes
@@ -1761,8 +2246,7 @@ export class PanelManager {
       try { localStorage.removeItem(`pbb.solo.${p.s.detached}`); } catch { /* storage unavailable */ }
     }
     const snapped = this.isSnapped(p);
-    p.dispose();
-    p.root.remove();
+    p.destroy();
     this.panels.splice(this.panels.indexOf(p), 1);
     if (snapped) this.tree = tidy(remove(this.tree!, p.s.id));
     if (this.maxed === p) this.maxed = null;
@@ -1826,8 +2310,7 @@ export class PanelManager {
     const W = g.width, H = g.height;
     const x0 = e.clientX, y0 = e.clientY, pointerId = e.pointerId;
     const handle = e.currentTarget as HTMLElement;
-    p.s.float ??= this.restoreSize();
-    const before: Box = { ...p.s.float };
+    const before: Box = { ...p.s.float ?? this.restoreSize() };
     let started = false, shift = e.shiftKey, last = { x: x0, y: y0 }, wasSnapped = false;
     let size = { w: 0, h: 0 }, grab = { x: 0, y: 0 };
     let box: Px | null = null, target: Target | null = null, shown = "";
@@ -1843,7 +2326,7 @@ export class PanelManager {
         this.applyLayout();
       }
       this.closeAssist();
-      size = { w: p.s.float!.w * W, h: p.s.float!.h * H };
+      size = { w: before.w * W, h: before.h * H };
       // Coming out of a tile or a maximised view the window takes its free size; the pointer keeps its place across the
       // header (as in Windows).
       grab = resized ? { x: ((x0 - r0.left) / r0.width) * size.w, y: Math.min(y0 - r0.top, 14) } : { x: x0 - r0.left, y: y0 - r0.top };
@@ -1973,13 +2456,13 @@ export class PanelManager {
 
   /** Resize a free window from an edge or corner (with snapping on, the sides being dragged stick to nearby edges). */
   resizeWindow(p: Panel, dir: Dir, e: PointerEvent) {
-    if (e.button !== 0 || this.solo || this.single() || this.isSnapped(p) || !p.s.float) return;
+    if (e.button !== 0 || this.solo || this.single() || this.isSnapped(p)) return;
     e.preventDefault();
     e.stopPropagation();
     this.activate(p);
     const g = this.gridEl.getBoundingClientRect();
     const W = g.width, H = g.height;
-    const s = toPx(p.s.float, W, H);
+    const s = toPx(p.s.float ?? this.restoreSize(), W, H);
     const minW = Math.min(220, W), minH = Math.min(120, H);
     const others = settings.snap ? this.pxOthers(p, W, H) : [];
     const x0 = e.clientX, y0 = e.clientY;
@@ -2055,11 +2538,9 @@ export class PanelManager {
     this.offerAssist();
   }
 
-  /** In a panel window: hand the panel to the main window's desktop and close this window. */
-  adoptIntoMain() {
-    if (!this.solo) return;
-    post({ type: "adopt", token: this.solo, state: { ...this.panels[0].s, back: [], float: undefined } });
-    closeThisWindow();
+  /** In a panel window: hand the panel to the main window's desktop and close this window once it has it. */
+  async adoptIntoMain() {
+    if (this.solo) await this.toTerminal();
   }
 
   // ---------------------------------------------------------------- snapped layout
@@ -2086,7 +2567,7 @@ export class PanelManager {
   }
 
   private placeFloat(p: Panel) {
-    this.placeBox(p.root, p.s.float ?? (p.s.float = this.restoreSize()));
+    this.placeBox(p.root, p.s.float ?? this.restoreSize());
   }
 
   /** Live position in px while dragging or resizing. */
@@ -2103,7 +2584,14 @@ export class PanelManager {
 
   /** The panel shown alone (pop-out window, maximised panel, layout "1"), or null when the desktop shows all. */
   private single(): Panel | null {
-    return this.solo ? this.panels[0] ?? null : this.maxed ?? (settings.layout === "1" ? this.active ?? this.panels[0] ?? null : null);
+    if (this.solo) return this.panels[0] ?? null;
+    return this.maxed ?? this.terminalPanel() ?? (settings.layout === "1" ? this.active ?? this.panels[0] ?? null : null);
+  }
+
+  private terminalPanel(): Panel | null {
+    const p = this.panels[0];
+    const fullTile = this.tree?.t === "leaf" && this.tree.id === p?.s.id;
+    return !this.solo && this.panels.length === 1 && p && (fullTile || (!this.tree && !p.s.float)) ? p : null;
   }
 
   private placeAll() {
@@ -2227,6 +2715,8 @@ export class PanelManager {
    *  windows keep running there as independent windows. */
   applyView(view: ViewDef) {
     if (this.solo) return;
+    this.securityKey = this.securityStoreKey();
+    this.lastSecurity = load<string | null>(this.securityKey, null);
     if (this.winMode) {
       // Independent windows: the panels (placed as their layout would place them, under the bar) and the saved
       // windows all open as windows.
@@ -2239,10 +2729,7 @@ export class PanelManager {
       return this.replaceWindows([...placed, ...(view.windows ?? [])]);
     }
     this.maxed = null;
-    for (const p of this.panels) {
-      p.dispose();
-      p.root.remove();
-    }
+    for (const p of this.panels) p.destroy();
     this.panels = [];
     this.active = null;
     view.panels.forEach((s, i) => {
@@ -2342,8 +2829,7 @@ export class PanelManager {
         if (want.has(uid)) keep.set(uid, p);
         else if (p.s.detached) p.s.id = ++orphan;  // popped out since: its window lives on
         else {
-          p.dispose();
-          p.root.remove();
+          p.destroy();
           this.panels.splice(this.panels.indexOf(p), 1);
         }
       }
@@ -2413,6 +2899,7 @@ export class PanelManager {
 
   activate(p: Panel) {
     this.raise(p);
+    this.rememberSecurity(p.s.ctx?.security);
     if (this.active === p) return;
     this.active?.root.classList.remove("active");
     this.active = p;
@@ -2438,7 +2925,18 @@ export class PanelManager {
     this.gridEl.classList.toggle("l-1", !!single);
     this.gridEl.classList.toggle("desk", !single);
     this.placeAll();
+    const terminal = this.terminalPanel();
+    this.gridEl.classList.toggle("terminal-single", !!terminal);
     this.panels.forEach((p) => {
+      const hidden = p === terminal;
+      if (hidden || (single && p !== single)) p.cmdIn.blur();
+      if (p.titleEl.hidden !== hidden) {
+        p.titleEl.hidden = hidden;
+        p.cmdEl.hidden = hidden;
+        const ctx = p.s.ctx;
+        const def = ctx && registry.get(ctx.fn);
+        if (def?.needsSecurity && !def.bare) void p.paintQuote(ctx?.security);
+      }
       p.root.hidden = !!single && p !== single;
       // Full-screen function look only when a panel fills the screen.
       p.root.classList.toggle("full", p === single);
@@ -2453,7 +2951,8 @@ export class PanelManager {
   paintEmpty(rebuild = false) {
     const cur = this.gridEl.querySelector(":scope > .ws-empty:not(.ws-lost)");
     if (rebuild || this.panels.length || this.solo) cur?.remove();
-    if (!this.panels.length && !this.solo && this.emptyView && !this.gridEl.querySelector(":scope > .ws-empty:not(.ws-lost)")) this.gridEl.append(this.emptyView());
+    if (!this.panels.length && !this.solo && this.emptyView &&
+        !this.gridEl.querySelector(":scope > .ws-empty:not(.ws-lost)")) this.gridEl.append(this.emptyView());
     if (rebuild) {
       this.lostEl?.remove();
       this.lostEl = null;
@@ -2580,6 +3079,17 @@ export class PanelManager {
 
   /** Execute a command line in a panel (default: active; a function with no panel open creates one). */
   run(input: string, target: Panel | null = this.active) {
+    if (this.caught) { // a link being read, not followed (capture)
+      this.caught.cmd ??= input;
+      return;
+    }
+    // LP / BLP: the Launcher, a window of its own, and the components it opens (lpwindows.ts); any window can ask for them.
+    const lp = parseLp(input);
+    if (lp) {
+      closeMenu();
+      pushHistory(input.trim().toUpperCase());
+      return void window.dispatchEvent(new CustomEvent("pbb:launchpad", { detail: lp }));
+    }
     if (this.winMode) {
       // The bar: settings and shell commands run here; functions, tickers and "n <GO>" go to the window used last.
       const p = parse(input);
@@ -2591,7 +3101,9 @@ export class PanelManager {
     closeMenu();
     // FLOAT: take the panel out of the snapped layout / snap it in (shell-only command, handled before the parser)
     if (/^\s*(FLOAT|FLUTUAR)\s*$/i.test(input)) return target ? this.toggleSnap(target) : toast(t("Nenhum painel aberto", "No panel open"));
-    const p = parse(input, target?.s.ctx ?? undefined);
+    const ctx = target?.s.ctx;
+    const remembered = target === this.active ? this.lastSecurity : null;
+    const p = parse(input, remembered && !ctx?.security ? { fn: ctx?.fn ?? "", tails: ctx?.tails ?? [], security: remembered } : ctx ?? undefined);
     switch (p.kind) {
       case "error":
         if (p.message) showCommandError(p.message, p.suggest);
@@ -2602,9 +3114,9 @@ export class PanelManager {
         return this.shell(p.name, p.args, target);
       case "fn": {
         // Settings and technical functions open in the settings pop-up (settingsdialog.ts), not in a panel.
-        if (SETTINGS_FNS.has(p.ctx.fn) && !this.solo) {
+        if (SETTINGS_FNS.has(p.ctx.fn)) {
           pushHistory(ctxToCommand(p.ctx));
-          return openSettings(p.ctx, (cmd) => this.run(cmd));
+          return openSettings(p.ctx, (cmd) => void this.fromSettings(cmd));
         }
         if (!target) {
           if (this.solo) return;
@@ -2631,22 +3143,33 @@ export class PanelManager {
     }
   }
 
-  /** "<number> <GO>": 90/91/92 open the Actions / Output / Settings section of the panel's ⋮ menu; otherwise pick an
-   *  item of the open menu, a numbered row in the active panel, or a numbered news line (400+). */
+  /** A command the settings send back: a setting applies here (every window follows the stored one); a function opens in the main
+   *  window — in this one when that is closed. */
+  private async fromSettings(cmd: string) {
+    if (!this.solo || cmd.trim().startsWith(":")) return this.run(cmd);
+    if (!(await ask({ type: "main-run", cmd }, (m) => m.type === "main-alive"))) this.run(cmd);
+  }
+
+  /** "<number> <GO>": an item of the open menu, the Related Functions Menu, then the active screen. 90/91/92 open the
+   *  Actions / Output / Settings section of the panel's ⋮ menu only when the screen has no use of its own for them (FXIP
+   *  numbers its tabs 90-92); other numbers pick a numbered row or news line (400+) of the active panel. */
   pickNumber(n: number, target: Panel | null) {
     if (menuOpen() && pickMenu(n)) return;
     if (target?.related?.pick(n)) return;  // the Related Functions Menu takes "<n> <GO>" while open
     closeMenu();
     if (!target) return toast(t("Nenhum painel aberto", "No panel open"));
+    /** True when a screen handled the number (numberKeys listeners answer for the active panel only). */
+    const offered = () => !window.dispatchEvent(new CustomEvent("pbb:number", { detail: n, cancelable: true }));
     if (n >= 90 && n <= 92) {
+      if (offered()) return;
       const items = n === 90 ? target.actionItems() : n === 91 ? target.outputItems() : target.settingsItems();
       const head = n === 90 ? t("AÇÕES", "ACTIONS") : n === 91 ? t("SAÍDA", "OUTPUT") : t("CONFIGURAÇÕES", "SETTINGS");
-      return openMenu(target.optsBtn, items.map((it, i) => (i ? it : { ...it, head })));
+      return openMenu(target.chromeAnchor(), items.map((it, i) => (i ? it : { ...it, head })));
     }
     for (const tbl of target.bodyEl.querySelectorAll<HTMLTableElement>("table[data-numbered]")) {
       if ((tbl as any).pick?.(n)) return;
     }
-    if (window.dispatchEvent(new CustomEvent("pbb:number", { detail: n, cancelable: true }))) toast(`${n}) —`);
+    if (!offered()) toast(`${n}) —`);
   }
 
   /** Linked groups: other unpinned panels in the same group follow the new security. */
@@ -2659,7 +3182,7 @@ export class PanelManager {
     for (const q of this.panels) {
       if (q === from || q.s.group !== group || q.s.pinned || q.s.detached || !q.s.ctx) continue;
       const def = lookup(q.s.ctx.fn);
-      if (def?.needsSecurity && q.s.ctx.security !== security) q.show({ ...q.s.ctx, security });
+      if (def && takesSecurity(def) && q.s.ctx.security !== security) q.show({ ...q.s.ctx, security });
     }
   }
 
@@ -2692,10 +3215,9 @@ export class PanelManager {
     if (key === "snap" && (v === "on" || v === "off")) return this.setSnap(v === "on");
     if ((key === "windows" || key === "janelas") && (v === "on" || v === "off")) return void this.setWinMode(v === "on");
     if (key === "tabs" && TAB_STRIP[v]) {
-      // The old tab strip's grey/black background: kept and saved, but the new look has one tab strip only.
+      // The old tab strip's grey/black background: still accepted and kept, with nothing to show (the look has one tab strip only).
       settings.tabStrip = TAB_STRIP[v];
-      saveSettings();
-      return toast(t(`:tabs ${settings.tabStrip} — sem efeito no novo visual`, `:tabs ${settings.tabStrip} — no effect in the new look`));
+      return saveSettings();
     }
     if (key === "ribbon" && (v === "on" || v === "off")) {
       setRibbon(v === "on");
@@ -2704,6 +3226,13 @@ export class PanelManager {
     if (key === "lang" && (v === "pt" || v === "en")) settings.lang = v;
     else if (key === "tz") settings.tz = value === "market" || !value ? "America/Sao_Paulo" : value;
     else if (key === "alias") settings.aliases = v === "on";
+    else if (key === "keys" && (v === "app" || v === "bloomberg" || v === "terminal")) settings.yellowKeys = v === "app" ? "app" : "bloomberg";
+    else if (key === "favbar" && (v === "on" || v === "off")) {
+      settings.favBar = v === "on" ? undefined : false;
+      saveSettings();
+      window.dispatchEvent(new CustomEvent("pbb:favs")); // the bar of this window (favorites.ts FAVS_EVENT)
+      return toast(`:favbar ${v}`);
+    }
     else if (key === "palette" && PALETTE_WORDS[v]) {
       save(PALETTE_KEY, PALETTE_WORDS[v]);
       applyPalette(PALETTE_WORDS[v]);
@@ -2711,11 +3240,16 @@ export class PanelManager {
     else if (key === "theme" && THEME_WORDS[v]) {
       // Two themes: dark (default) and light. The words of the removed themes still answer (THEME_WORDS).
       setTheme(THEME_WORDS[v]);
-    } else return toast(t(":lang pt|en · :tz <IANA> · :alias on|off · :snap on|off · :windows on|off · :ribbon on|off · :theme dark|light (escuro | claro) · :palette default|cb",
-                          ":lang pt|en · :tz <IANA> · :alias on|off · :snap on|off · :windows on|off · :ribbon on|off · :theme dark|light · :palette default|cb"));
+    } else return toast(t(":lang pt|en · :tz <IANA> · :alias on|off · :snap on|off · :windows on|off · :ribbon on|off · :theme dark|light (escuro | claro) · :palette default|cb · :keys app|bloomberg · :favbar on|off",
+                          ":lang pt|en · :tz <IANA> · :alias on|off · :snap on|off · :windows on|off · :ribbon on|off · :theme dark|light · :palette default|cb · :keys app|bloomberg · :favbar on|off"));
     saveSettings();
     toast(`:${key} ${key === "theme" ? settings.theme : key === "palette" ? palette() : value}`);
-    for (const p of this.panels) (p.s.ctx ? p.show(p.s.ctx, false) : p.showEmpty());
+    this.redraw();
+  }
+
+  /** Draw every panel again (a setting changed here or in another window). */
+  redraw() {
+    for (const p of this.panels) (p.s.detached ? p.showDetached() : p.s.ctx ? p.show(p.s.ctx, false) : p.showEmpty());
     this.paintEmpty(true);
     this.onChange();
   }

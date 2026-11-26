@@ -69,6 +69,13 @@ SPECS: dict[str, dict] = {
 ALIASES = {a: sid for sid, s in SPECS.items() for a in (sid.split(".")[0], *s["aliases"])}
 
 
+def register_ext(sid: str, spec: dict, aliases: tuple = ()) -> None:
+    """A series another module owns (LINE gas flows: gasflows.py). spec["load"](start, errors, stale) returns the bars."""
+    SPECS[sid] = {**spec, "kind": "ext", "aliases": tuple(aliases)}
+    for a in (sid.split(".")[0], *aliases):
+        ALIASES.setdefault(a, sid)
+
+
 def lookup(raw: str) -> str | None:
     """Canonical id for a macro id/alias ("cdi", "BRENT CMDTY", "oil.cmd"); an unknown base with a macro
     suffix ("XYZ.FX") comes back as is so callers can refuse it cleanly; None = not a macro id."""
@@ -108,6 +115,8 @@ def _source_label(spec: dict) -> str:
         return f"BCB SGS {spec['sgs']}"
     if k == "ibov":
         return "brapi ^BVSP"
+    if k == "ext":
+        return spec["source"]
     return f"brapi {spec['brapi']}" + (f" / FRED {spec['fred']} (EIA spot)" if spec.get("fred") else "")
 
 
@@ -297,6 +306,8 @@ def prices(sid: str, years: int | None = None) -> dict:
         bars = [_bar(d, v, src, ing) for d, v in pts]
     elif k == "ibov":
         bars = _ibov(start, errors, stale)
+    elif k == "ext":
+        bars = spec["load"](start, errors, stale)
     else:
         bars = _cmd(spec, start, errors, stale)
     if not bars and not errors:
@@ -308,6 +319,8 @@ def prices(sid: str, years: int | None = None) -> dict:
 
 def notes(sid: str) -> list[str]:
     k = SPECS[sid]["kind"]
+    if k == "ext":
+        return list(SPECS[sid].get("notes") or [])
     if k == "acc":
         return ["Índice acumulado, base 100 no primeiro dia útil da janela; a taxa diária de cada dia útil rende até o "
                 "dia útil seguinte (SGS publica % a.d.)."]

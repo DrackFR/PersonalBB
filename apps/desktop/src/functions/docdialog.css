@@ -1,0 +1,17 @@
+/* DS / DOCV dialogs (docdialog.ts): content of the kit's modal window */
+.dd-modal { width: min(460px, 100%); }
+.dd-body { display: flex; flex-direction: column; gap: 8px; }
+.dd-field { display: grid; grid-template-columns: 128px minmax(0, 1fr); align-items: center; gap: 4px 8px; }
+.dd-lbl { color: var(--text-secondary); font-size: var(--fs-sm); }
+.dd-hint { grid-column: 2; color: var(--text-muted); font-size: var(--fs-xs); }
+.dd-in { width: 100%; box-sizing: border-box; }
+.dd-check { display: flex; align-items: center; gap: 6px; font-size: var(--fs); cursor: pointer; }
+.dd-err { padding: 0 16px 8px; font-size: var(--fs-sm); }
+.dd-sect { margin-top: 4px; color: var(--text-muted); font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: var(--ls-caps); }
+.dd-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.dd-list { display: flex; flex-direction: column; max-height: 220px; overflow-y: auto; border: 1px solid var(--border); }
+.dd-item { display: flex; align-items: baseline; gap: 8px; padding: 2px 6px; border: 0; background: none; color: var(--bb-amber-text); font: inherit; text-align: left; cursor: pointer; }
+.dd-item:hover { background: var(--bg-hover); }
+.dd-item > span:first-child { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dd-item > .dd-sub { flex: none; color: var(--text-muted); font-size: var(--fs-xs); }
+.dd-note { color: var(--text-muted); font-size: var(--fs-xs); line-height: 1.4; }

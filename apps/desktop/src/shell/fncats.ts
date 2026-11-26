@@ -1,0 +1,109 @@
+// The category and the pictogram of every function: the chips of the Function Menu (gallery.ts), the "Related Functions
+// Menu" of market-wide functions (relfns.ts) and the fallback of the suggested functions (nextsteps.ts). Pure data: the boot
+// chunk reads it without loading the gallery. tests/shellfns.test.ts fails when a registered function is missing here or a
+// name here is no longer registered.
+
+export type Cat = "market" | "charts" | "company" | "quant" | "risk" | "macro" | "news" | "tools";
+export const CATS: readonly [Cat, string, string][] = [
+  ["market", "Mercado", "Markets"],
+  ["charts", "Gráficos", "Charts"],
+  ["company", "Empresa", "Company"],
+  ["quant", "Quant", "Quant"],
+  ["risk", "Risco e Carteira", "Risk & Portfolio"],
+  ["macro", "Juros, Câmbio e Macro", "Rates, FX & Macro"],
+  ["news", "Notícias e IA", "News & AI"],
+  ["tools", "Ferramentas", "Tools"],
+];
+
+/** Pictogram kinds a Function Menu card can draw. */
+export type Pic = "line" | "area" | "candles" | "bars" | "table" | "heat" | "scatter" | "curve" | "big" | "donut" | "news"
+  | "chat" | "map" | "clock" | "calendar" | "grid" | "code" | "doc" | "tree" | "hist" | "matrix" | "gauge" | "list"
+  | "people" | "waterfall" | "bands" | "volhist" | "phase" | "regime" | "quotes" | "quadrant" | "cone" | "lanes";
+
+export const FN_CATS: Readonly<Record<string, readonly [Cat, Pic]>> = {
+  // Mercado: monitors, movers, listed instruments, commodities
+  W: ["market", "table"], WLIB: ["market", "list"], WSL: ["market", "list"], MKT: ["market", "grid"], GICS: ["market", "bars"],
+  MOST: ["market", "bars"], WEI: ["market", "table"], MMAP: ["market", "tree"], IMAP: ["market", "tree"], GMM: ["market", "heat"],
+  BRDTH: ["market", "area"], CRYPTO: ["market", "list"], PERP: ["market", "quotes"], DOM: ["market", "bars"], TAS: ["market", "list"],
+  PRED: ["market", "bars"], DEFI: ["market", "bars"], GLCO: ["market", "heat"], COMM: ["market", "list"], CT: ["market", "table"],
+  CCRV: ["market", "curve"], CFVL: ["market", "bands"], LINE: ["market", "map"], DSET: ["market", "table"], CFTC: ["market", "gauge"],
+  COTR: ["market", "bars"], FUT: ["market", "curve"], OPT: ["market", "table"], OPTA: ["market", "bars"], OPTUS: ["market", "table"],
+  OSTR: ["market", "line"], VXC: ["market", "curve"], FII: ["market", "big"], FIIS: ["market", "list"], FIIM: ["market", "table"],
+  FUND: ["market", "big"], FUNDS: ["market", "list"], FFLOW: ["market", "bars"], MEMB: ["market", "donut"], HP: ["market", "table"],
+  COT: ["market", "quotes"], CIX: ["market", "line"], HOME: ["market", "grid"],
+  // Gráficos
+  CHART: ["charts", "candles"], G: ["charts", "grid"], SERIES: ["charts", "line"], CGRID: ["charts", "grid"], GD: ["charts", "area"],
+  SEAS: ["charts", "bars"], TRA: ["charts", "line"], FQ: ["charts", "big"],
+  // Empresa: fundamentals, filings, holders, valuation
+  DESC: ["company", "doc"], FIN: ["company", "table"], DIV: ["company", "bars"], DOCS: ["company", "doc"], COMP: ["company", "table"],
+  EST: ["company", "bars"], EE: ["company", "bars"], EEG: ["company", "line"], EM: ["company", "matrix"], ANR: ["company", "bars"],
+  MODL: ["company", "table"], ERN: ["company", "calendar"], ERNM: ["company", "cone"], INS: ["company", "list"], HDS: ["company", "donut"],
+  HDSI: ["company", "donut"], FHLD: ["company", "list"], WACC: ["company", "big"], DCF: ["company", "waterfall"], DCFMC: ["company", "hist"],
+  FFLD: ["company", "bands"], SCORE: ["company", "gauge"], RELS: ["company", "tree"], SI: ["company", "area"], SCREEN: ["company", "table"],
+  GEQS: ["company", "table"], XSCR: ["company", "table"], DVDCAL: ["company", "calendar"], RATG: ["company", "list"], MNA: ["company", "list"],
+  TEAR: ["company", "doc"], CACS: ["company", "calendar"], MGMT: ["company", "people"], FH: ["company", "table"], SETOR: ["company", "bars"], TRNS: ["company", "doc"], THEMIS: ["company", "gauge"],
+  // Quant: statistics, factor research, back-tests
+  BETA: ["quant", "scatter"], CORR: ["quant", "matrix"], REG: ["quant", "scatter"], STAT: ["quant", "table"], SDIAG: ["quant", "volhist"],
+  HRH: ["quant", "hist"], FACT: ["quant", "line"], BENCH: ["quant", "bars"], NEFIN: ["quant", "line"], BTST: ["quant", "area"],
+  PORTOPT: ["quant", "scatter"], EVTS: ["quant", "bands"], OBT: ["quant", "hist"], HIVG: ["quant", "bands"], NB: ["quant", "code"],
+  ALGO: ["quant", "code"], FCST: ["quant", "cone"], TSCR: ["quant", "table"], GARCH: ["quant", "volhist"], VOLS: ["quant", "phase"],
+  REGM: ["quant", "regime"], VCON: ["quant", "cone"], RMAP: ["quant", "lanes"], RRG: ["quant", "quadrant"], CORM: ["quant", "matrix"],
+  ANOM: ["quant", "table"], DRAW: ["quant", "gauge"], PAIR: ["quant", "bands"], HYPO: ["quant", "hist"], RBT: ["quant", "area"],
+  IVS: ["quant", "heat"], FCTR: ["quant", "line"], REIA: ["quant", "bands"], PLUTO: ["quant", "list"],
+  // Risco e Carteira
+  PORT: ["risk", "donut"], LEDGER: ["risk", "list"], PERF: ["risk", "area"], RISK: ["risk", "gauge"], ATTR: ["risk", "waterfall"],
+  EXPO: ["risk", "bars"], SCEN: ["risk", "waterfall"], VTGT: ["risk", "bars"], TESE: ["risk", "doc"], DECI: ["risk", "list"],
+  PLAN: ["risk", "area"], ERA: ["risk", "donut"], ARGOS: ["risk", "gauge"],
+  // Juros, câmbio e macro
+  MACRO: ["macro", "line"], CURVE: ["macro", "curve"], YIELDS: ["macro", "bars"], FOCUS: ["macro", "line"], ECON: ["macro", "table"],
+  CAL: ["macro", "calendar"], CALC: ["macro", "code"], WIRP: ["macro", "bars"], SWAP: ["macro", "curve"], CENB: ["macro", "big"],
+  VINT: ["macro", "bands"], BOND: ["macro", "curve"], TD: ["macro", "curve"], DEB: ["macro", "table"], AUCT: ["macro", "table"],
+  CYCL: ["macro", "quadrant"], INFL: ["macro", "heat"], SURP: ["macro", "bars"], NOWC: ["macro", "line"], TERMP: ["macro", "curve"],
+  CRED: ["macro", "bars"], CRPR: ["macro", "list"], USD: ["macro", "line"], LIQ: ["macro", "area"], FLOW: ["macro", "bars"],
+  CROSS: ["macro", "matrix"], FXIP: ["macro", "grid"], FXFC: ["macro", "table"], FXFM: ["macro", "cone"], FRD: ["macro", "table"],
+  ALLQ: ["macro", "quotes"], FXCA: ["macro", "big"], WCR: ["macro", "table"], DMMV: ["macro", "bars"], OVML: ["macro", "line"],
+  SDRV: ["macro", "bars"], BNEF: ["macro", "bars"], ALT: ["macro", "line"], ATLAS: ["macro", "tree"],
+  // Notícias e IA (and alternative data)
+  NEWS: ["news", "news"], TOP: ["news", "news"], FIRS: ["news", "news"], CN: ["news", "news"], BI: ["news", "doc"], DS: ["news", "doc"],
+  DOCV: ["news", "doc"], NSE: ["news", "doc"], SEAR: ["news", "chat"], NSIG: ["news", "gauge"], TV: ["news", "big"], ALRT: ["news", "news"],
+  SALT: ["news", "gauge"], WATCH: ["news", "gauge"], IB: ["news", "chat"], ASK: ["news", "chat"], ASKV: ["news", "line"], AIP: ["news", "grid"],
+  RPT: ["news", "doc"], HERMES: ["news", "doc"], CLIO: ["news", "doc"], GAIA: ["news", "doc"], PHEME: ["news", "gauge"], MNEME: ["news", "bands"],
+  ATHENA: ["news", "chat"], DELPHI: ["news", "chat"], AIR: ["news", "map"], SHIP: ["news", "map"], KRNS: ["news", "map"],
+  // Ferramentas / Sistema
+  HELP: ["tools", "doc"], LAST: ["tools", "list"], FAV: ["tools", "list"], RTN: ["tools", "list"], LP: ["tools", "grid"],
+  IMPORT: ["tools", "code"], FONTS: ["tools", "doc"], STATUS: ["tools", "gauge"], SOURCES: ["tools", "list"], USERS: ["tools", "people"],
+  FLDS: ["tools", "table"], XL: ["tools", "grid"], QL: ["tools", "code"], SNAP: ["tools", "doc"], APIDOC: ["tools", "code"],
+  MCP: ["tools", "code"], CLOCK: ["tools", "clock"],
+};
+
+/** The category of a function ("tools" for one without a mapping). */
+export const catOf = (fn: string): Cat => FN_CATS[fn]?.[0] ?? "tools";
+export const picOf = (fn: string): Pic => FN_CATS[fn]?.[1] ?? "table";
+export const catLabel = (c: Cat): [string, string] => { const x = CATS.find(([k]) => k === c)!; return [x[1], x[2]]; };
+
+/** Screens of one family, closer to each other than the rest of their category. */
+export const FN_FAMILY: readonly (readonly string[])[] = [
+  ["FXIP", "FXFC", "FXFM", "FRD", "ALLQ", "FXCA", "WCR", "DMMV", "OVML", "CRPR", "CROSS", "USD", "SDRV"],
+  ["COMM", "CT", "CCRV", "CFVL", "LINE", "DSET", "GLCO", "CFTC", "COTR", "FUT", "BNEF"],
+  ["BI", "BNEF", "DS", "DOCV", "TOP", "FIRS", "NSE"], ["TOP", "FIRS", "NEWS", "BI", "NSIG", "DS", "TV"],
+  ["W", "WLIB", "WSL", "CGRID", "COT", "MOST"], ["WEI", "MOST", "IMAP", "MMAP", "GMM", "GICS", "MKT", "BRDTH"],
+  ["SDRV", "SWAP", "CURVE", "AUCT", "CRED", "DEB"], ["CAL", "ECON", "FOCUS", "SURP", "NOWC", "INFL"],
+  ["PORT", "PERF", "RISK", "ATTR", "EXPO", "SCEN", "LEDGER"], ["PERP", "DOM", "TAS", "CRYPTO", "DEFI", "PRED"],
+  ["OPTUS", "VXC", "OPT", "OPTA", "OSTR"], ["XSCR", "GEQS", "SCREEN", "TSCR", "DELPHI"],
+  ["CHART", "G", "CGRID", "SEAS", "HP", "GD"], ["EE", "EEG", "EM", "EST", "ANR", "MODL", "ERN"], ["IB", "ALRT", "SALT", "NEWS"],
+];
+
+/** The functions closest to `fn`: its family, then its category (the ones drawn like it first). */
+export function relatedCodes(fn: string): string[] {
+  const family = FN_FAMILY.find((x) => x.includes(fn)) ?? [];
+  return [...new Set([...family.filter((x) => x !== fn), ...sameCategory(fn)])];
+}
+
+/** The functions of `fn`'s category, the ones drawn like it first, without `fn` itself. */
+export function sameCategory(fn: string): string[] {
+  const cat = FN_CATS[fn]?.[0];
+  if (!cat) return [];
+  const pic = picOf(fn);
+  const list = Object.keys(FN_CATS).filter((k) => k !== fn && FN_CATS[k][0] === cat);
+  return [...list.filter((k) => FN_CATS[k][1] === pic), ...list.filter((k) => FN_CATS[k][1] !== pic)];
+}

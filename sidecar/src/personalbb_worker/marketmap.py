@@ -228,28 +228,42 @@ def by_sector(index: str = "IBOV", force: bool = False) -> dict:
             "indexes": [{"code": c, "name": n} for c, n in members.INDEXES.items()]}
 
 
-def by_region() -> dict:
+def by_region(weighting: str = "equal") -> dict:
+    """`weighting` "cap": each index by the market value of its members (wsboards, US$); "equal": one share each."""
     items = [(gid, pt, en, sym, lpt, len_, cur) for gid, pt, en, its in worldmarkets.GROUPS if gid in EQUITY_GROUPS
              for sym, lpt, len_, cur in its]
     if not config.BRAPI_TOKEN:
         items = [it for it in items if it[3] in worldmarkets.FREE]
     qs, errors = quotes([it[3] for it in items])
     w = 1 / len(items) if items else 0
+    caps: dict[str, float] = {}
+    if weighting == "cap":
+        from . import wsboards
+        caps = {sym: c for sym, c in wsboards.weights().items() if sym in {it[3] for it in items}}
+        if not caps:
+            errors = [*errors, "valor de mercado dos índices indisponível: pesos iguais / index market values unavailable: equal weights"]
+    cap_total = sum(caps.values())
     groups: dict[str, dict] = {}
     for gid, pt, en, sym, lpt, len_, cur in items:
         g = groups.setdefault(gid, {"id": gid, "name": pt, "name_en": en, "members": []})
         q = qs.get(sym.upper()) or {}
-        g["members"].append({"ticker": sym, "name": lpt, "name_en": len_, "weight": w, "ret": q.get("ret"),
-                             "last": q.get("last"), "time": q.get("time"), "stale": bool(q.get("stale")), "currency": cur, "sub": None})
+        g["members"].append({"ticker": sym, "name": lpt, "name_en": len_, "weight": (caps.get(sym, 0.0) / cap_total if cap_total else w), "ret": q.get("ret"),
+                             "last": q.get("last"), "time": q.get("time"), "stale": bool(q.get("stale")), "currency": cur, "sub": None,
+                             "mcap_usd": caps.get(sym)})
     out_groups, total = aggregate(list(groups.values()))
     missing = [m["ticker"] for g in out_groups for m in g["members"] if m["ret"] is None]
     stale, stale_since = _stale_info(qs, [it[3] for it in items])
     asof_min, asof = _asof(qs)
+    no_cap = [it[3] for it in items if it[3] not in caps] if cap_total else []
     notes = [
-        {"pt": "Pesos iguais por índice: não há fonte gratuita de valor de mercado dos índices.",
-         "en": "Equal weight per index: there is no free source for index market caps."},
-        {"pt": "Índices de ações do WEI; retorno do dia pela brapi (com atraso). Regiões = média simples.",
-         "en": "WEI equity indices; day's return from brapi (delayed). Regions = simple average."},
+        *([{"pt": "Modelo: peso = soma do valor de mercado (US$) das empresas membros de cada índice (TradingView), sem ajuste de free float; empresa em dois índices conta nos dois."
+                  + (f" Fora do mapa por falta da lista de membros: {', '.join(no_cap)}." if no_cap else ""),
+            "en": "Model: weight = sum of the market value (US$) of each index's member companies (TradingView), not float-adjusted; a company in two indices counts in both."
+                  + (f" Left out for lack of a member list: {', '.join(no_cap)}." if no_cap else "")}] if cap_total else
+          [{"pt": "Pesos iguais por índice: o valor de mercado dos índices é uma opção (Configurações → pesos).",
+            "en": "Equal weight per index: the indices' market value is an option (Settings → weights)."}]),
+        {"pt": "Índices de ações do WEI; retorno do dia pela brapi (com atraso). Regiões = média " + ("ponderada." if cap_total else "simples."),
+         "en": "WEI equity indices; day's return from brapi (delayed). Regions = " + ("weighted" if cap_total else "simple") + " average."},
         _TIME_NOTE,
     ]
     if missing:
@@ -260,7 +274,7 @@ def by_region() -> dict:
     if not config.BRAPI_TOKEN:
         notes.append({"pt": "Sem token brapi: só o Ibovespa. Configure em SOURCES.",
                       "en": "No brapi token: Ibovespa only. Set it in SOURCES."})
-    return {"mode": "region", "index": None, "index_name": "Global", "groups": out_groups, "total": total,
+    return {"mode": "region", "region_weights": "cap" if cap_total else "equal", "index": None, "index_name": "Global", "groups": out_groups, "total": total,
             "asof": asof, "asof_min": asof_min, "fetched_at": now_iso(), "portfolio_date": None, "stale": False,
             "stale_quotes": stale, "quotes_cached_at": stale_since,
             "source": "brapi (índices de ações do WEI, com atraso)", "notes": notes, "missing": missing,
@@ -279,7 +293,7 @@ def h_mmap(q):
     if mode in ("sector", "setor"):
         return by_sector(q.get("index") or "IBOV", force=q.get("refresh") == "1")
     if mode in ("region", "regiao", "região"):
-        return by_region()
+        return by_region("cap" if (q.get("weights") or "").lower() == "cap" else "equal")
     raise ValueError("mode deve ser sector ou region")
 
 

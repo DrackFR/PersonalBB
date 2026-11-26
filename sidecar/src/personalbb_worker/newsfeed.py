@@ -25,7 +25,7 @@ from . import config, store
 from .net import SourceError, get_bytes, get_json, now_iso
 from .news_filter import off_topic
 
-RULES_VERSION = "soar-030-1"  # bump after changing filter/topic/ticker rules: stored items are reclassified on start
+RULES_VERSION = "soar-030-3"  # bump after changing filter/topic/ticker rules: stored items are reclassified on start
 RETENTION_DAYS = 60
 SUMMARY_MAX = 300
 PRESS_MAX_AGE_DAYS = 10
@@ -255,24 +255,48 @@ def news_press(source: str, url: str, publisher: str) -> list[dict]:
 # ---------------------------------------------------------------- topics
 
 _OURO_EXCLUDE = re.compile(r"(bola|medalha|globo|luva|chuteira|bota|palma|leao|urso) de $")
+# Portuguese first, then the English words of the international stories (the worker's ids stay Portuguese).
 NEWS_TOPICS = [
     # 'mercados' also matches "ouro" unless it is a prize ("Bola de Ouro"…): checked in topics_of (Python lookbehinds are fixed-width).
     ("mercados", re.compile(r"\b(ibovespa|bolsas?(?! familia)|acoes|wall street|nasdaq|dow jones|s&p 500|petroleo|minerio de ferro|commodities|"
-                            r"bitcoin|criptomoedas?|juros futuros|di futuro)\b")),
+                            r"bitcoin|criptomoedas?|juros futuros|di futuro|"
+                            r"stocks?|equities|shares (?:rise|fall|jump|drop|slide|sink|surge|soar|tumble|climb|rally)|stock market|bond yields?|treasur(?:y|ies) yields?|treasuries|"
+                            r"sell-?off|bull market|bear market|futures|gold prices?|copper|crude|brent|cryptocurrenc(?:y|ies)|crypto|ethereum|hedge funds?|investors)\b")),
     ("empresas", re.compile(r"\b(lucro|prejuizo|balanco|dividendos|jcp|proventos|recompra|ipo|follow-on|fusao|aquisicao|debentures|guidance|ebitda|"
-                            r"receita liquida|recuperacao judicial)\b")),
-    ("inflacao", re.compile(r"\b(ipca|ipca-15|inpc|igp-?m|igp-?di|inflacao|deflacao|precos ao consumidor|indice de precos|custo da construcao|sinapi)\b")),
-    ("juros", re.compile(r"\b(selic|copom|juros|politica monetaria|taxa basica)\b")),
-    ("cambio", re.compile(r"\b(cambio|cambial|dolar|ptax|setor externo|reservas internacionais|balanco de pagamentos|transacoes correntes)\b")),
-    ("pib", re.compile(r"\b(pib|produto interno bruto|contas nacionais|ibc-br|atividade economica)\b")),
-    ("emprego", re.compile(r"\b(desemprego|desocupacao|emprego|pnad|mercado de trabalho|caged|rendimento medio|reajustes salariais|ocupados)\b")),
-    ("fiscal", re.compile(r"\b(fiscal|divida publica|resultado primario|arrecadacao|tesouro nacional|orcamento|deficit|superavit)\b")),
-    ("atividade", re.compile(r"\b(industria|industrial|varejo|varejista|comercio|servicos|safra|producao agricola|construcao civil)\b")),
-    ("credito", re.compile(r"\b(credito|inadimplencia|endividamento|open finance|pix|cooperativas de credito)\b")),
-    ("regulacao", re.compile(r"\b(resolucao|resolucoes|consulta publica|regulamentacao|regras|norma|normas|termo de compromisso|julgamento|colegiado|cmn)\b")),
+                            r"receita liquida|recuperacao judicial|"
+                            r"earnings|quarterly results|profits?|revenue|buybacks?|dividends?|chief executive|ceo|layoffs|bankruptcy|"
+                            r"results beat|outlook (?:cut|raised)|job cuts)\b")),
+    ("inflacao", re.compile(r"\b(ipca|ipca-15|inpc|igp-?m|igp-?di|inflacao|deflacao|precos ao consumidor|indice de precos|custo da construcao|sinapi|"
+                            r"inflation|deflation|consumer prices?|cpi|pce|producer prices?)\b")),
+    ("juros", re.compile(r"\b(selic|copom|juros|politica monetaria|taxa basica|"
+                         r"interest rates?|rate (?:cuts?|hikes?)|monetary policy|fomc|federal reserve|fed(?:'s)?|ecb|bank of england|boj|bank of japan|central banks?|basis points)\b")),
+    ("cambio", re.compile(r"\b(cambio|cambial|dolar|ptax|setor externo|reservas internacionais|balanco de pagamentos|transacoes correntes|"
+                          r"currenc(?:y|ies)|dollar (?:rises|falls|gains|slips|index|strength|weakness|rallies)|the dollar|yen|euro (?:rises|falls|gains|slips)|sterling|yuan|renminbi|forex|foreign exchange)\b")),
+    ("pib", re.compile(r"\b(pib|produto interno bruto|contas nacionais|ibc-br|atividade economica|gdp|gross domestic product|economic growth|recession)\b")),
+    ("emprego", re.compile(r"\b(desemprego|desocupacao|emprego|pnad|mercado de trabalho|caged|rendimento medio|reajustes salariais|ocupados|"
+                           r"unemployment|jobless|payrolls?|job openings|labou?r market|jobs report|wage growth|hiring)\b")),
+    ("fiscal", re.compile(r"\b(fiscal|divida publica|resultado primario|arrecadacao|tesouro nacional|orcamento|deficit|superavit|"
+                          r"budget|government debt|public debt|tariffs?|tax (?:cuts?|hikes?|bill|plan)|spending bill|government shutdown)\b")),
+    ("atividade", re.compile(r"\b(industria|industrial|varejo|varejista|comercio|servicos|safra|producao agricola|construcao civil|"
+                             r"retail sales|manufacturing|factory (?:orders|output|activity)|industrial production|pmi|home sales|housing starts|consumer (?:spending|confidence|sentiment)|exports?|imports?)\b")),
+    ("credito", re.compile(r"\b(credito|inadimplencia|endividamento|open finance|pix|cooperativas de credito|"
+                           r"loans?|lending|credit markets?|private credit|defaults?|delinquenc(?:y|ies)|junk bonds?|high-yield)\b")),
+    ("regulacao", re.compile(r"\b(resolucao|resolucoes|consulta publica|regulamentacao|regras|norma|normas|termo de compromisso|julgamento|colegiado|cmn|"
+                             r"regulators?|regulations?|antitrust|lawsuits?|sues|sued|probe|court|fined?|settlement|sanctions?|securities and exchange commission|ftc|doj|compliance)\b")),
+    ("negocios", re.compile(r"\b(fus(?:ao|oes)|aquisic(?:ao|oes)|adquire|opa|joint venture|oferta publica|ipo|follow-on|"
+                            r"m&a|mergers?|acquisitions?|acquires?|to acquire|to buy|takeovers?|buyouts?|private equity|stake|deal to|bid for|spin-?off|raises \$|ipos|going public|go public|divest\w*)\b")),
+    ("financeiro", re.compile(r"\b(bancos?(?! central)|bradesco|itau|santander|fintechs?|seguradoras?|gestoras?|fundos? de investimento|"
+                              r"banks?|banking|lenders?|wall street banks?|jpmorgan|goldman sachs|morgan stanley|citigroup|insurers?|insurance|asset managers?|blackrock|blackstone|kkr|hedge funds?|fintech)\b")),
+    ("tecnologia", re.compile(r"\b(tecnologia|inteligencia artificial|semicondutores|data centers?|startups?|software|"
+                              r"artificial intelligence|ai|chipmakers?|chips?|semiconductors?|nvidia|openai|anthropic|microsoft|google|alphabet|apple|meta platforms|amazon web services|tech(?:nology)? (?:stocks|giants?|companies|shares)|cyber\w*|cloud computing)\b")),
+    ("energia", re.compile(r"\b(petroleo|gas natural|energia|petrobras|opep|combustive(?:l|is)|usinas?|eletric[ao]s?|"
+                           r"oil (?:prices?|output|producers?|companies)|crude|brent|opec\+?|natural gas|lng|refiner(?:y|ies)|pipelines?|electricity|power grid|nuclear|energy)\b")),
+    ("esg", re.compile(r"\b(esg|sustentabilidade|mudancas climaticas|creditos? de carbono|descarbonizacao|transicao energetica|energia (?:solar|eolica|renovavel)|desmatamento|"
+                       r"climate|carbon|emissions|net[- ]zero|renewables?|solar (?:power|panels?|farms?|energy|projects?|ppas?|capacity|plants?|modules?)|wind (?:farm|power|energy)|sustainab\w+|clean energy|green bonds?|deforestation|biodiversity)\b")),
 ]
 TOPIC_LABEL = {"mercados": "Mercados", "empresas": "Empresas", "inflacao": "Inflação", "juros": "Juros", "cambio": "Câmbio", "pib": "PIB",
-               "emprego": "Emprego", "fiscal": "Fiscal", "atividade": "Atividade", "credito": "Crédito", "regulacao": "Regulação"}
+               "emprego": "Emprego", "fiscal": "Fiscal", "atividade": "Atividade", "credito": "Crédito", "regulacao": "Regulação",
+               "negocios": "Negócios", "financeiro": "Financeiro", "tecnologia": "Tecnologia", "energia": "Energia", "esg": "ESG"}
 
 
 def _gold(t: str) -> bool:
@@ -282,6 +306,17 @@ def _gold(t: str) -> bool:
 def topics_of(text: str) -> list[str]:
     t = strip_accents(text).lower()
     return [k for k, rx in NEWS_TOPICS if rx.search(t) or (k == "mercados" and _gold(t))]
+
+
+def topic_scores(title: str, summary: str | None = None) -> dict[str, int]:
+    """{topic: 3 × distinct words of it in the title + those of the lead}: the strongest is the story's main topic."""
+    a, b = strip_accents(title or "").lower(), strip_accents(summary or "").lower()
+    out = {}
+    for k, rx in NEWS_TOPICS:
+        n = 3 * (len({m.group(0) for m in rx.finditer(a)}) + (1 if k == "mercados" and _gold(a) else 0)) + len({m.group(0) for m in rx.finditer(b)})
+        if n:
+            out[k] = n
+    return out
 
 
 # ---------------------------------------------------------------- ticker tagging (dictionary, no AI)

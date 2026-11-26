@@ -23,10 +23,10 @@ const visible = () => [...registry.values()].filter((d) => !d.name.includes(".")
 /** The full written guide (opened in the browser). */
 const GUIDE_URL = "https://github.com/DrackFR/PersonalBB#readme";
 
-type HelpPage = "quick" | "syntax" | "assets" | "keys" | "commands" | "functions";
+type HelpPage = "quick" | "syntax" | "assets" | "keys" | "commands" | "functions" | "credits";
 const NAV: { group: [string, string]; pages: [HelpPage, string, string][] }[] = [
   { group: ["Guia", "Guide"], pages: [["quick", "Início rápido", "Quick Start"], ["syntax", "Sintaxe dos comandos", "Command Syntax"], ["assets", "Classes de ativos", "Asset Classes"]] },
-  { group: ["Referência", "Reference"], pages: [["keys", "Teclado", "Keyboard"], ["commands", "Comandos", "Commands"], ["functions", "Funções", "Functions"]] },
+  { group: ["Referência", "Reference"], pages: [["keys", "Teclado", "Keyboard"], ["commands", "Comandos", "Commands"], ["functions", "Funções", "Functions"], ["credits", "Créditos", "Credits"]] },
 ];
 const pageTitle = (p: HelpPage) => { for (const g of NAV) for (const [id, pt, en] of g.pages) if (id === p) return t(pt, en); return ""; };
 /** The page open last, kept across re-renders (language switch, panel refresh). */
@@ -120,6 +120,19 @@ function assetClasses(): Node[] {
   ];
 }
 
+/** Attribution the licences ask for. The charts' own TradingView logo is off (charts.ts): this page and the status bar's
+ *  "Charts by TradingView" link carry the notice and the link to tradingview.com instead, as the library's licence allows. */
+function credits(): Node[] {
+  const link = (href: string, text: string) => el("a", { href, target: "_blank", rel: "noopener" }, text);
+  return [sec("TradingView Lightweight Charts™",
+    para(t("Os gráficos do PersonalBB são desenhados com a biblioteca TradingView Lightweight Charts™ (licença Apache 2.0).",
+           "PersonalBB's charts are drawn with the TradingView Lightweight Charts™ library (Apache License 2.0).")),
+    para("TradingView Lightweight Charts™ — Copyright © TradingView, Inc. ", link("https://www.tradingview.com/", "https://www.tradingview.com/")),
+    para(t("Produto criado pela TradingView: ", "Product created by TradingView: "), link("https://www.tradingview.com/lightweight-charts/", "tradingview.com/lightweight-charts")),
+    para(t("Inclui partes do tslib (© Microsoft Corporation, licença BSD Zero Clause).", "Includes parts of tslib (© Microsoft Corporation, BSD Zero Clause License)."))),
+  ];
+}
+
 function keyboard(): Node[] {
   return [
     sec(t("Linha de comando", "Command line"),
@@ -130,6 +143,8 @@ function keyboard(): Node[] {
         [kbd("Enter"), t("Executar", "Run")],
         [kbd("Esc"), t("Limpar / voltar ao painel", "Clear / back to the panel")],
         [kbd("F8", "F9", "F10", "F11", "F12"), t("Teclas de setor: Equity, Govt, Index, Curncy, Comdty", "Sector keys: Equity, Govt, Index, Curncy, Comdty")],
+        [code(":keys app|bloomberg"), t("Teclas amarelas (Configurações › Geral): do app (F2 busca, F9 Govt, F12 Comdty) ou do terminal (F2 Govt, F3 Corp, F5 M-Mkt, F9 Cmdty, F12 Port)",
+                                       "Yellow keys (Settings › General): the app's (F2 search, F9 Govt, F12 Comdty) or the terminal's (F2 Govt, F3 Corp, F5 M-Mkt, F9 Cmdty, F12 Port)")],
         [kbd("Ctrl+Shift+1–9"), t("Comandos favoritos", "Favourite commands")],
       ])),
     sec(t("Painéis e workspaces", "Panels and workspaces"),
@@ -171,7 +186,7 @@ function commands(): Node[] {
       rows([
         [code(":lang pt|en"), t("Idioma", "Language")],
         [code(":tz <IANA>|market"), t("Fuso horário", "Time zone")],
-        [code(":theme dark|light"), t("Tema (o botão da lua alterna)", "Theme (the moon button toggles)")],
+        [code(":theme dark|light"), t("Tema (também em Opções › Tema)", "Theme (also in Options › Theme)")],
         [code(":palette default|cb"), t("Paleta (cb: daltônicos)", "Palette (cb: colour-blind)")],
         [code(":alias on|off"), t("Códigos alternativos das funções", "Functions' alternative codes")],
         [code(":snap on|off"), t("Encaixe das janelas", "Window snapping")],
@@ -204,6 +219,8 @@ register({
     const main = el("div", { class: "hlp-main" });
     const navItems = new Map<HelpPage, HTMLButtonElement>();
     const search = el("input", { type: "search", class: "field hlp-search", placeholder: t("Buscar", "Search"), "aria-label": t("Buscar na ajuda", "Search help"), spellcheck: "false" }) as HTMLInputElement;
+    // HELP <text> that is not a function (the command search's Help Search row): open with the search filled in
+    if (v.ctx.tails.length && !first) search.value = v.ctx.tails.join(" ").toLowerCase();
     const nav = el("nav", { class: "hlp-nav", "aria-label": t("Ajuda", "Help") }, ...NAV.map((g) => [
       el("div", { class: "hlp-group" }, t(...g.group)),
       ...g.pages.map(([id, pt, en]) => {
@@ -220,7 +237,7 @@ register({
     const openFn = (name: string) => { search.value = ""; detail = lookup(name); v.subtitle(name); go("functions"); };
     const head = (title: string, lead?: Kid) => [el("h2", { class: "hlp-title" }, title), lead ? el("p", { class: "hlp-lead" }, lead) : null];
     const build = (p: HelpPage): Node[] => p === "quick" ? quickStart() : p === "syntax" ? syntax() : p === "assets" ? assetClasses() : p === "keys" ? keyboard() : p === "commands" ? commands()
-      : [sec(null, fnRows(visible(), openFn))];
+      : p === "credits" ? credits() : [sec(null, fnRows(visible(), openFn))];
     const leads: Record<HelpPage, () => string> = {
       quick: () => t("O PersonalBB é um terminal financeiro de painéis. Use a linha de comando para digitar comandos, buscar ativos e abrir funções.",
                      "PersonalBB is a panel-first financial terminal. Use the command line to enter commands, search securities and open functions."),
@@ -229,6 +246,7 @@ register({
       keys: () => t("Atalhos de teclado do terminal.", "The terminal's keyboard shortcuts."),
       commands: () => t("Comandos do shell, que agem sobre os painéis, e ajustes que começam com dois-pontos.", "Shell commands, which act on the panels, and settings that start with a colon."),
       functions: () => t(`${visible().length} funções. Clique em uma para a ajuda detalhada.`, `${visible().length} functions. Click one for its detailed help.`),
+      credits: () => t("Software de terceiros cujas licenças pedem atribuição.", "Third-party software whose licences ask for attribution."),
     };
 
     function paintDetail(d: FnDef) {
@@ -348,8 +366,8 @@ register({
   title: ["Fontes e tema", "Fonts and theme"],
   usage: "FONTS",
   help: [
-    "Uma fonte por tipo de texto: texto padrão (corpo, tabelas, notícias, rótulos), cabeçalhos (barras de título, cabeçalhos de tabela, menus, seções), números (células numéricas, preços, blocos do GD, GMM, horas do CLOCK), linha de comando e campos, e monoespaçada (SQL do QL, códigos, chaves). Para cada um, use uma fonte instalada no Windows (nome + Usar) ou carregue um arquivo (.ttf/.otf/.woff/.woff2); Padrão volta à fonte do tema — os outros tipos seguem o texto padrão enquanto estiverem em Padrão (Aplicar a todos faz isso de uma vez). As fontes proprietárias de terminais comerciais não são distribuídas com o app; se você tiver licença e a fonte instalada, informe o nome. Os arquivos ficam apenas neste computador. Tema: :theme dark | light (escuro, claro); o botão da lua na barra de cima alterna escuro ↔ claro.",
-    "One font per kind of text: default text (body, tables, news, labels), headers (title bars, table headers, menus, sections), numbers (numeric cells, prices, GD tiles, GMM, CLOCK times), command line & fields, and fixed (QL SQL, code, keys). For each, use a font installed on Windows (name + Use) or load a file (.ttf/.otf/.woff/.woff2); Default goes back to the theme font — the other kinds follow default text while on Default (Apply to all does that in one go). Commercial terminals' proprietary fonts are not shipped with the app; if you are licensed and have it installed, enter its name. Files stay on this computer only. Theme: :theme dark | light; the moon button in the top bar toggles dark ↔ light.",
+    "Uma fonte por tipo de texto: texto padrão (corpo, tabelas, notícias, rótulos), cabeçalhos (barras de título, cabeçalhos de tabela, menus, seções), números (células numéricas, preços, blocos do GD, GMM, horas do CLOCK), linha de comando e campos, e monoespaçada (SQL do QL, códigos, chaves). Para cada um, use uma fonte instalada no Windows (nome + Usar) ou carregue um arquivo (.ttf/.otf/.woff/.woff2); Padrão volta à fonte do tema — os outros tipos seguem o texto padrão enquanto estiverem em Padrão (Aplicar a todos faz isso de uma vez). As fontes proprietárias de terminais comerciais não são distribuídas com o app; se você tiver licença e a fonte instalada, informe o nome. Os arquivos ficam apenas neste computador. Tema: :theme dark | light (escuro, claro); Opções › Tema alterna escuro ↔ claro.",
+    "One font per kind of text: default text (body, tables, news, labels), headers (title bars, table headers, menus, sections), numbers (numeric cells, prices, GD tiles, GMM, CLOCK times), command line & fields, and fixed (QL SQL, code, keys). For each, use a font installed on Windows (name + Use) or load a file (.ttf/.otf/.woff/.woff2); Default goes back to the theme font — the other kinds follow default text while on Default (Apply to all does that in one go). Commercial terminals' proprietary fonts are not shipped with the app; if you are licensed and have it installed, enter its name. Files stay on this computer only. Theme: :theme dark | light; Options › Theme toggles dark ↔ light.",
   ],
   render(v) {
     // Every font change re-renders this screen (and the chart panels) through the FONTS_CHANGED event (main.ts).
@@ -408,7 +426,7 @@ register({
     v.body.replaceChildren(el("div", { class: "sys-page" },
       el("h3", { class: "sys-h" }, t("Tema", "Theme")),
       el("div", { class: "sys-row" },
-        el("div", { class: "sys-l" }, el("b", {}, t("Tema", "Theme")), el("span", {}, t("Escuro ou claro; o botão da lua na barra de cima também alterna.", "Dark or light; the moon button in the top bar toggles it too."))),
+        el("div", { class: "sys-l" }, el("b", {}, t("Tema", "Theme")), el("span", {}, t("Escuro ou claro; Opções › Tema também alterna.", "Dark or light; Options › Theme toggles it too."))),
         el("div", { class: "sys-c" }, el("div", { class: "seg", role: "group", "aria-label": t("Tema", "Theme") },
           ...(["dark", "light"] as const).map((th) => el("button", { type: "button", "aria-pressed": String(settings.theme === th), class: settings.theme === th ? "on" : "",
                                                                       onclick: () => v.run(`:theme ${th}`) }, themeName(th)))))),

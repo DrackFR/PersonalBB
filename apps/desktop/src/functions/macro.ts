@@ -16,6 +16,7 @@ import "./macro.css";
 import { seg, svgBox, swatch, tbGap, themeChart, tok } from "./macrokit";
 import { yieldSpreads } from "./ratesplus";
 import { flag, flagged } from "../design/marks";
+import { withBar } from "./actbar";
 
 const signed = (x: number | null | undefined, d = 2, suffix = "") => (x == null ? "—" : `${x > 0 ? "+" : ""}${num(x, d)}${suffix}`);
 const gap = tbGap;
@@ -72,14 +73,14 @@ register({
     });
     const dateIn = el("input", { type: "date", class: "date-in", value: day ?? "", title: t("Fixing de uma data passada", "Fixing of a past date") }) as HTMLInputElement;
     dateIn.addEventListener("change", () => swap(v, day ? [day] : [], dateIn.value ? [dateIn.value] : []));
-    v.tool.replaceChildren(
+    v.tool.replaceChildren(withBar(v, { title: t("Taxas cruzadas", "Cross Rates"), cmds: [["FXIP", t("Painel de câmbio", "FX Information Portal")], ["WCR", t("Moedas do mundo", "World currencies")], ["CURVE", t("Curvas de juros", "Yield curves")]] },
       seg([{ label: "PTAX", on: src === "PTAX", run: () => swap(v, ["ECB", "BCE", "PTAX"], ["PTAX"]), title: t("BCB, fechamento ≈13h10", "BCB, closing ≈13:10 BRT") },
            { label: t("BCE", "ECB"), on: src === "ECB", run: () => swap(v, ["ECB", "BCE", "PTAX"], ["ECB"]), title: t("Referência do BCE ≈14h10 CET", "ECB reference ≈14:10 CET") }]),
       ...(src === "PTAX" ? [gap(), seg([["ASK", t("Venda", "Ask")], ["BID", t("Compra", "Bid")], ["MID", t("Média", "Mid")]].map(([k, l]) =>
         ({ label: l, on: side === SIDE_TAILS[k], run: () => swap(v, Object.keys(SIDE_TAILS), [k]) })))] : []),
       gap(),
       seg([{ label: t("Nível", "Level"), on: !varMode, run: () => swap(v, ["VAR"], []) }, { label: "Var %", on: varMode, run: () => swap(v, ["VAR"], ["VAR"]) }]),
-      gap(), input, dateIn);
+      gap(), input, dateIn));
     loading(v, src === "PTAX" ? "BCB PTAX" : "ECB");
     try {
       const d = await api(`/api/fx/cross?${qs({ source: src, ccys: ccys.join(","), side, date: day })}`, { signal: v.signal });
@@ -199,7 +200,7 @@ register({
       const view = tails.includes("COPOM") ? "COPOM" : tails.includes("MENSAL") ? "MENSAL" : key ? "HIST" : "REPORT";
       const allKeys = [...keys.keys()];
       const viewGroup = [...FOCUS_VIEWS, ...allKeys, "TODOS"].concat(tails.filter((x) => /^\d{4}$/.test(x)));
-      v.tool.replaceChildren(
+      v.tool.replaceChildren(withBar(v, { title: t("Pesquisa Focus", "Focus Survey"), cmds: [["WIRP", t("Juros implícitos", "Implied rates")], ["CURVE", t("Curva de juros", "Yield curve")], ["CAL", t("Calendário econômico", "Economic calendar")]] },
         seg([{ label: t("Relatório", "Report"), on: view === "REPORT", run: () => swap(v, viewGroup, []) },
              { label: "Copom", on: view === "COPOM", run: () => swap(v, viewGroup, ["COPOM"]) },
              { label: t("Mensal", "Monthly"), on: view === "MENSAL", run: () => swap(v, viewGroup, ["MENSAL"]) }]),
@@ -209,7 +210,7 @@ register({
           ...inds.map((i: any) => el("option", { value: i.key, selected: view === "HIST" && i.key === key }, t(i.label[0], i.label[1])))),
         gap(),
         seg([{ label: t("30 dias", "30 days"), on: !base, run: () => swap(v, ["5D"], []), title: baseText(0) },
-             { label: t("5 dias úteis", "5 business days"), on: !!base, run: () => swap(v, ["5D"], ["5D"]), title: baseText(1) }]));
+             { label: t("5 dias úteis", "5 business days"), on: !!base, run: () => swap(v, ["5D"], ["5D"]), title: baseText(1) }])));
       if (view === "COPOM") return await renderCopom(v, base);
       if (view === "MENSAL") return await renderMonthly(v, base, key ?? "IPCA", inds);
       if (view === "HIST") return await renderHistory(v, base, keys.get(key!), tails.find((x) => /^\d{4}$/.test(x)));
@@ -326,7 +327,7 @@ async function renderMonthly(v: View, base: number, key: string, inds: any[]) {
   const monthly = inds.filter((i) => i.monthly);
   if (!monthly.some((i) => i.key === key)) key = "IPCA";
   const d = await api(`/api/focus/monthly?${qs({ ind: key, base })}`, { signal: v.signal });
-  v.tool.append(gap(), seg(monthly.map((i) => ({ label: i.key, on: i.key === key, run: () => swap(v, monthly.map((m) => m.key), [i.key]), title: t(i.label[0], i.label[1]) }))));
+  (v.tool.querySelector(".toolbar") ?? v.tool).append(gap(), seg(monthly.map((i) => ({ label: i.key, on: i.key === key, run: () => swap(v, monthly.map((m) => m.key), [i.key]), title: t(i.label[0], i.label[1]) }))));
   const fmt = (x: number | null) => num(x);
   const cols: Col<any>[] = [
     { key: "month", label: t("Mês", "Month") },
@@ -354,7 +355,7 @@ async function renderHistory(v: View, base: number, ind: any, yearTail?: string)
   const y0 = new Date().getFullYear();
   const ref = yearTail ?? String(y0);
   const years = [y0 - 1, y0, y0 + 1, y0 + 2, y0 + 3].map(String);
-  v.tool.append(gap(), seg(years.map((y) => ({ label: y, on: y === ref, run: () => swap(v, v.ctx.tails.filter((x) => /^\d{4}$/.test(x)), [y]) }))));
+  (v.tool.querySelector(".toolbar") ?? v.tool).append(gap(), seg(years.map((y) => ({ label: y, on: y === ref, run: () => swap(v, v.ctx.tails.filter((x) => /^\d{4}$/.test(x)), [y]) }))));
   const d = await api(`/api/focus/history/${ind.key}?${qs({ ref, base })}`, { signal: v.signal });
   const obs = d.obs;
   const last = obs[obs.length - 1];
@@ -412,7 +413,8 @@ register({
     input.addEventListener("keydown", (e) => {
       if (e.key === "Enter") v.retail(input.value.trim().toUpperCase().split(/\s+/).filter(Boolean));
     });
-    v.tool.replaceChildren(seg(PRESETS.map(([tl, pt, en]) => ({ label: t(pt, en), on: q === tl || (!q && tl === "BR"), run: () => v.retail([tl]) }))), gap(), input);
+    v.tool.replaceChildren(withBar(v, { title: t("Estatísticas econômicas", "Economic Statistics"), cmds: [["CAL", t("Calendário econômico", "Economic calendar")], ["MACRO", t("Painel macro", "Macro board")], ["CALC", t("Fórmulas", "Formulas")]] },
+      seg(PRESETS.map(([tl, pt, en]) => ({ label: t(pt, en), on: q === tl || (!q && tl === "BR"), run: () => v.retail([tl]) }))), gap(), input));
     loading(v, t("BCB SGS / FRED / FMI / Ipeadata", "BCB SGS / FRED / IMF / Ipeadata"));
     try {
       const d = await api(`/api/econ?${qs({ q })}`, { signal: v.signal });
@@ -567,7 +569,7 @@ function tzShort(tz: string): string {
 register({
   name: "CAL",
   title: ["Calendário econômico", "Economic calendar"],
-  aliases: ["WECO"],
+  aliases: ["WECO", "ECO"],
   usage: "CAL [BR|US|GLOBAL|EU|UK|JP|CN|CA|AU|MX|…] [SEMANA|2SEM|MES|PASSADO] [@AAAA-MM-DD] [ALTA|MEDIA|TODOS] [OFICIAL]",
   examples: ["CAL GLOBAL", "CAL EU SEMANA", "CAL ALTA", "CAL US OFICIAL"],
   help: [
@@ -631,14 +633,13 @@ register({
     const rangeSel = el("select", { class: "field", title: t("Período da lista", "List period"),
         onchange: (e: Event) => { const k = (e.target as HTMLSelectElement).value; swap(v, [...CAL_RANGES.map((x) => x[0]), ...tails.filter((x) => x.startsWith("@"))], k === "SEMANA" ? [] : [k]); } },
       ...CAL_RANGES.map((r) => el("option", { value: r[0], selected: (range?.[0] ?? "SEMANA") === r[0] }, t(r[1], r[2]))));
-    v.tool.replaceChildren(
+    v.tool.replaceChildren(withBar(v, { title: t("Calendário econômico", "Economic Calendar"), cmds: [["ECON", t("Estatísticas", "Statistics")], ["SURP", t("Surpresas macro", "Macro surprises")], ["CENB", t("Bancos centrais", "Central banks")]] }, el("div", { class: "toolbar cal-tool" },
       el("div", { class: "cal-row" }, pager, el("span", { class: "tb-sep" }), daysBox, el("span", { class: "tb-spacer" }), tz, viewBox),
       el("div", { class: "cal-row" }, ctyBtn, ...impBtns, search, rangeSel, el("span", { class: "tb-spacer" }),
         ...(region === "GLOBAL" ? [] : [chip(t("Só oficiais", "Official only"), official, () => swap(v, ["OFICIAL"], official ? [] : ["OFICIAL"]),
           t("sem TradingView/ForexFactory: só IBGE, BCB, FRED e Fed", "without TradingView/ForexFactory: IBGE, BCB, FRED and Fed only"))]),
         chip("SURP", false, () => v.run("SURP"), t("surpresas macro: consenso capturado antes da divulgação, histórico e reação dos ativos",
-          "macro surprises: consensus captured before the release, history and asset reaction"))));
-    v.tool.classList.add("cal-tool");
+          "macro surprises: consensus captured before the release, history and asset reaction"))))));
     loading(v, region === "GLOBAL" && picked.length && !countries.some((c) => c === "BR" || c === "US") ? "TradingView / ForexFactory"
       : official ? "IBGE / BCB / FRED / Fed" : "IBGE / BCB / FRED / Fed / TradingView / ForexFactory");
     try {
@@ -796,9 +797,10 @@ register({
     const region = tails.includes("US") ? "US" : tails.includes("EU") ? "EU" : "BR";
     const all = tails.includes("ALL");
     const regions: [string, string, string][] = [["BR", "Brasil", "Brazil"], ["US", "EUA", "US"], ["EU", "Zona do euro", "Euro area"]];
-    v.tool.replaceChildren(seg(regions.map(([k, pt, en]) => ({ label: t(pt, en), on: region === k, run: () => v.retail([k]) }))),
+    v.tool.replaceChildren(withBar(v, { title: t("Curvas de juros", "Yield Curves"), cmds: [["YIELDS", t("2 e 10 anos por país", "2- and 10-year by country")], ["WIRP", t("Juros implícitos", "Implied rates")], ["SWAP", "Swaps"], ["BOND", t("Títulos", "Bonds")]] },
+      seg(regions.map(([k, pt, en]) => ({ label: t(pt, en), on: region === k, run: () => v.retail([k]) }))),
       ...(region === "EU" ? [gap(), seg([{ label: "AAA", on: !all, run: () => v.retail(["EU"]) }, { label: t("Todos os governos", "All governments"), on: all, run: () => v.retail(["EU", "ALL"]) }])] : []),
-      gap(), chip("YIELDS", false, () => v.run("YIELDS"), t("2 e 10 anos por país", "2- and 10-year by country")));
+      gap(), chip("YIELDS", false, () => v.run("YIELDS"), t("2 e 10 anos por país", "2- and 10-year by country"))));
     loading(v, region === "BR" ? "brapi Pro (DI1, Tesouro Direto)" : region === "US" ? "US Treasury" : "ECB");
     try {
       const d = await api(`/api/curve/${region}${region === "EU" && all ? "?issuers=C" : ""}`, { signal: v.signal });
@@ -1162,6 +1164,7 @@ register({
     "2- and 10-year yields by country from official daily files: US (Treasury, par), euro area (ECB, AAA and all-government spot), Japan (MoF, par), UK (BoE, zero-coupon; the short point is 5 years) and Brazil (DI1 interpolated at 504 and 2,520 business days). 2s10s slope and changes in basis points; the Type column says what each number is — par, spot or DI future. Click for the full curve. Below: US 2s10s and 3m10y slopes (FRED) and Brazil DI 5Y−1Y / 10Y−2Y (local history of DI1 settlements), TIPS 5Y/10Y real yields and 5Y/10Y/5Y5Y breakevens, with history, percentile and z-score over the window (5, 10 or 20 years).",
   ],
   async render(v) {
+    v.tool.replaceChildren(withBar(v, { title: t("Juros por país", "Yields by Country"), cmds: [["CURVE", t("Curvas de juros", "Yield curves")], ["CENB", t("Bancos centrais", "Central banks")], ["CRPR", t("Ratings soberanos", "Sovereign ratings")]] }));
     loading(v, "Treasury / ECB / MoF / BoE / B3");
     try {
       const d = await api("/api/yields", { signal: v.signal });
@@ -1224,7 +1227,8 @@ register({
     input.addEventListener("keydown", (e) => {
       if (e.key === "Enter") v.retail([...input.value.trim().toUpperCase().split(/\s+/).filter(Boolean), period]);
     });
-    v.tool.replaceChildren(input, gap(), seg(CALC_PERIODS.map((p) => ({ label: p, on: p === period, run: () => v.retail([...(expr ? expr.split(/\s+/) : []), p]) }))));
+    v.tool.replaceChildren(withBar(v, { title: t("Bancada macro", "Macro Workbench"), cmds: [["ECON", t("Estatísticas", "Statistics")], ["MACRO", t("Painel macro", "Macro board")]] },
+      input, gap(), seg(CALC_PERIODS.map((p) => ({ label: p, on: p === period, run: () => v.retail([...(expr ? expr.split(/\s+/) : []), p]) })))));
     if (!expr) {
       fill(v.body, el("div", { class: "help" },
         el("h3", {}, t("Fórmulas prontas", "Ready-made formulas")),

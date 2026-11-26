@@ -169,6 +169,42 @@ class BoardTest(unittest.TestCase):
         self.assertEqual(sp[-1], 99.0)                  # the mark closes the line
         self.assertEqual(len(sp), 50)
         self.assertEqual(perps.spark_stats([], 1.0, self.now), (None, None))
+        # old candles (the app was closed for days): no straight line from an old price to the mark, no false 2D change
+        old = [[t - 5 * 86400_000, c] for t, c in bars]
+        self.assertEqual(perps.spark_stats(old, 99.0, self.now), (None, None))
+        late = [[self.now - h * 3600_000, 10.0 + h] for h in (20, 10, 5, 2)]   # listed 20 h ago
+        sp, px2d = perps.spark_stats(late, 9.0, self.now)
+        self.assertIsNone(px2d)
+        self.assertEqual(sp, [30.0, 20.0, 15.0, 12.0, 9.0])
+
+    def test_old_candles_are_refetched_not_drawn(self):
+        hour = 3600_000
+        old = {"bars": [[self.now - (200 - i) * hour, 50.0] for i in range(50)], "stale": True}
+        iso = lambda h: perps.datetime.fromtimestamp(self.now / 1000 - h * 3600, perps.timezone.utc).isoformat()  # noqa: E731
+        fresh = {"bars": [[self.now - (50 - i) * hour, 100.0 + i] for i in range(50)], "ingested_at": "x", "stale": False}
+        asked = []
+
+        def candles(coin, interval, fetch=True, span=None):
+            if fetch:
+                asked.append(coin)
+                return None if coin == "xyz:GOLD" else fresh   # Gold: the budget is spent
+            return {**old, "ingested_at": iso(150)}
+        perps._tried.clear()
+        with mock.patch.object(hl, "candles", side_effect=candles):
+            d = perps.board(group="commodity")
+            brent, gold = d["groups"][0]["rows"]
+            self.assertEqual(asked, ["xyz:BRENTOIL", "xyz:GOLD"])
+            self.assertEqual(len(brent["spark"]), 50)
+            self.assertEqual((gold["spark"], gold["px2d"]), (None, None))
+            self.assertEqual(d["pending"], 1)
+        # an hour old: still drawn, and refreshed after what is missing
+        asked.clear()
+        recent = {**fresh, "stale": True, "ingested_at": iso(1)}
+        with mock.patch.object(hl, "candles", side_effect=lambda coin, interval, fetch=True, span=None: (asked.append(coin), fresh)[1] if fetch else recent):
+            d = perps.board(group="commodity")
+        self.assertEqual(sorted(asked), ["xyz:BRENTOIL", "xyz:GOLD"])
+        self.assertEqual(d["pending"], 0)
+        perps._tried.clear()
 
     def test_groups_order_and_references(self):
         d = perps.board()

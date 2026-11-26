@@ -1,17 +1,17 @@
-// DESC (DES) — security description (reference: the "Company Profile" screen): the screen toolbar (Report · Contact IR,
-// keys 98–99, "Page 1/4 · Security Description: Equity" at the right), the Profile / Issue Info / Ratios / Revenue & EPS
-// tabs (Page Up / Page Down), and on the profile the hero (name, class, site, identifier, price and change), a
-// description built from the registry, the price chart with its period control, the key metrics in grouped columns,
-// and the sections (multiples, dividends, corporate info, analysts, trading) with their function chips. Only facts from
-// the sources are shown: a missing one reads "—".
+// DESC (DES) — security description in the terminal's layout: the crimson bar (98 Report · 99 Contact IR, "Page 1/4 ·
+// Security Description: Equity" at the right), the Profile / Issue Info / Ratios / Revenue & EPS tabs (Page Up / Page
+// Down), and on the profile the amber company line with its identifiers, a description built from the registry, the
+// numbered sections ("8) Price Chart | GP »", "6) …", multiples, dividends, corporate info, analysts, trading) and the
+// suggested functions at the foot. Only facts from the sources are shown: a missing one reads "—".
 import { api, qs } from "../api";
 import type { PricesV1 } from "../contracts.gen";
 import { register, secLabel } from "../command";
 import { big, curSym, date, num, srcText, t } from "../format";
 import type { MenuItem } from "../menus";
 import type { View } from "../types";
-import { actBtn, box, boxHead, fnLink, head, kvRow, menuAct, mnChip, numberKeys, redBar, tabsRow } from "../screen";
+import { actBtn, box, boxHead, fnLink, head, kvRow, menuAct, numberKeys, redBar, tabsRow } from "../screen";
 import { el, loading, showError, sourceBadge } from "../ui";
+import { suggestedStrip } from "./actbar";
 import "./des.css";
 import { logo } from "../design/marks";
 import { securityHeader } from "../shell/sechead";
@@ -156,7 +156,7 @@ function drawChart(host: HTMLElement, bars: Bar[]) {
   // the last price: a dotted line across and its figure on the scale
   const ly = y(v[v.length - 1]);
   svg.append(svgEl("line", { x1: 0, x2: W - padR, y1: ly.toFixed(1), y2: ly.toFixed(1), class: "des-clast" }),
-    svgEl("rect", { x: W - padR + 2, y: (ly - 8).toFixed(1), width: padR - 4, height: 16, rx: 2, class: "des-cbox" }));
+    svgEl("rect", { x: W - padR + 2, y: (ly - 8).toFixed(1), width: padR - 4, height: 16, class: "des-cbox" }));
   const lt = svgEl("text", { x: W - padR + 6, y: (ly + 3.5).toFixed(1), class: "des-cbt" });
   lt.textContent = num(v[v.length - 1], dp);
   svg.append(lt);
@@ -275,7 +275,11 @@ register({
     const ir = (): MenuItem[] => [
       { label: t("Site da empresa", "Company website"), disabled: !site, run: () => site && window.open(site.startsWith("http") ? site : `https://${site}`, "_blank") },
       { label: t("Documentos arquivados (DOCS)", "Filed documents (DOCS)"), run: run("DOCS") },
-      { label: t("Eventos corporativos (EVTS)", "Corporate events (EVTS)"), run: run("EVTS") },
+      { label: t("Administração (MGMT)", "Management (MGMT)"), run: run("MGMT"), sep: true },
+      { label: t("Eventos da empresa (CACS)", "Company events (CACS)"), run: run("CACS") },
+      { label: t("Datas de resultado (ERN)", "Earnings dates (ERN)"), run: run("ERN") },
+      { label: t("Calendário de proventos (DVDCAL)", "Dividend calendar (DVDCAL)"), run: () => v.run(`DVDCAL ${sec}`) },
+      { label: t("Estudo de evento (EVTS)", "Event study (EVTS)"), run: run("EVTS"), sep: true },
     ];
     // The kind from the terminal label ("CDI Index", "BRENT Comdty", "USDBRL Curncy", "BTC-USD Crypto"): macro ids
     // such as CDI carry no suffix of their own.
@@ -284,7 +288,7 @@ register({
       : lbl.endsWith(" Comdty") ? t("Commodity", "Commodity") : lbl.endsWith(" Curncy") ? t("Moeda", "Currency") : t("Ação", "Equity");
     const pgTip = t("Page Up / Page Down", "Page Up / Page Down");
     v.tool.replaceChildren(head(
-      redBar({ acts: [actBtn(98, t("Relatório", "Report"), run("TEAR")), menuAct(99, t("Contato RI", "Contact IR"), ir)],
+      redBar({ sec, acts: [actBtn(98, t("Relatório", "Report"), run("TEAR")), menuAct(99, t("Contato RI", "Contact IR"), ir)],
                right: [el("span", { class: "des-pg" }, `${t("Página", "Page")} ${page + 1}/${PAGES.length}`), `${t("Descrição do ativo", "Security Description")}: ${kind}`] }),
       el("div", { class: "des-tabs", title: pgTip }, tabsRow(PAGES.map(([, pt, en], i) => ({ label: t(pt, en), on: i === page, run: () => goPage(i) }))))));
     const openSite = () => { if (site) window.open(site.startsWith("http") ? site : `https://${site}`, "_blank"); };
@@ -314,8 +318,12 @@ register({
       const ps = px?.bars ? priceStats(px.bars) : null;
       const cur = s.currency ?? (s.market === "US" ? "USD" : "BRL");
       const sym = curSym(cur);
+      // open / high / low of the last bar when it carries a real range (single-value series have open = high = low = close)
+      const lb = px?.bars?.length ? px.bars[px.bars.length - 1] : null;
+      const ranged = !!lb && lb.high != null && lb.low != null && lb.high > 0 && lb.low > 0 && !(lb.high === lb.low && lb.open === lb.close);
       hd.update(ps ? { last: ps.last, chg: ps.chg, pct: ps.pct, currency: cur, date: ps.date ?? (q.time ? String(q.time) : null), source: q.source ?? s.source,
-                       ingested: q.ingested_at ?? s.ingested_at, stale: !!q.stale, volume: ps.volume }
+                       ingested: q.ingested_at ?? s.ingested_at, stale: !!q.stale, volume: ps.volume,
+                       ...(ranged && lb ? { open: lb.open ?? null, high: lb.high ?? null, low: lb.low ?? null } : {}), spark: ps.all.slice(-30).map((x) => x.close!) }
         : q.price != null ? { last: q.price, chg: null, pct: null, currency: cur, date: q.time ? String(q.time) : null, source: q.source ?? s.source,
                               ingested: q.ingested_at ?? s.ingested_at, stale: !!q.stale, volume: q.volume ?? null } : null);
       const mcap = q.market_cap ?? d.market_cap ?? d.coin?.mcap ?? null;
@@ -379,13 +387,12 @@ register({
         const segHost = el("span", { class: "des-per" });
         const paint = () => { if (ps && chartHost.isConnected) drawChart(chartHost, periodBars(ps.all, PERIODS.find((p) => p[0] === per)![3])); };
         const paintSeg = () => {
-          const seg = tabsRow(PERIODS.map(([k, pt, en]) => ({ label: t(pt, en), on: k === per, run: () => {
-            per = k;
-            try { localStorage.setItem(PERIOD_KEY, k); } catch { /* storage off */ }
-            paintSeg(); paint();
-          } })));
-          seg.classList.add("sm");
-          segHost.replaceChildren(seg);
+          segHost.replaceChildren(el("div", { class: "seg sm", role: "group", "aria-label": t("Período", "Period") }, ...PERIODS.map(([k, pt, en]) =>
+            el("button", { type: "button", class: k === per ? "on" : "", "aria-pressed": String(k === per), onclick: () => {
+              per = k;
+              try { localStorage.setItem(PERIOD_KEY, k); } catch { /* storage off */ }
+              paintSeg(); paint();
+            } }, t(pt, en)))));
         };
         paintSeg();
         if (ps) {
@@ -393,15 +400,19 @@ register({
           ro.observe(chartHost);
           v.onDispose(() => ro.disconnect());
         }
+        const chartHead = (seg: HTMLElement | null) => {
+          const h = boxHead(8, t("Gráfico de preços", "Price Chart"), { label: "GP", run: run("CHART") });
+          h.classList.add("des-ch");
+          if (seg) h.append(el("span", { class: "fa-gap" }), seg);
+          return h;
+        };
         const chart = el("section", { class: "scr-box des-chartbox" },
-          el("div", { class: "sect scr-bh des-ch" }, el("span", { class: "des-ct0" }, t("Gráfico de preços", "Price Chart")), ps ? segHost : null, el("span", { class: "fa-gap" }),
-            mnChip("CHART", run("CHART"), t("Gráfico de preços", "Price Chart"), 8)),
+          chartHead(ps ? segHost : null),
           ps ? chartHost : el("div", { class: "scr-kv" }, el("span", { class: "scr-k" }, t("Sem histórico de preços", "No price history"))));
 
         // ---- key metrics: grouped columns
         const keyMetrics = el("section", { class: "scr-box des-km" },
-          el("div", { class: "sect scr-bh" }, el("span", { class: "scr-bt" }, t("Indicadores-chave", "Key metrics")),
-            perp ? mnChip("PERP", run("PERP"), t("Todos os perpétuos", "All perpetuals"), 6) : mnChip("FIN", run("FIN"), t("Demonstrações financeiras", "Financial statements"), 6)),
+          perp ? boxHead(6, t("Indicadores-chave", "Key metrics"), { label: "PERP", run: run("PERP") }) : boxHead(6, t("Indicadores-chave", "Key metrics"), { label: "FA", run: run("FIN") }),
           el("div", { class: "des-groups" },
             group(t("Preço", "Price"),
               kvRow(t("Px/Var 1D", "Px/Chg 1D"), ps ? `${num(ps.last, ps.last < 1 ? 4 : 2)}/${ps.pct != null ? `${ps.pct >= 0 ? "+" : ""}${num(ps.pct, 2)}%` : "—"}` : q.price != null ? num(q.price, 2) : null, `(${cur})`),
@@ -472,7 +483,10 @@ register({
             kvRow(t("Cadastro", "Registry"), s.source ?? c.source), kvRow(t("Cotação", "Quote"), q.source), kvRow(t("Ingerido", "Ingested"), q.ingested_at ? date(q.ingested_at) : null))),
         describe(d) ? el("section", { class: "scr-box des-full" }, el("div", { class: "sect" }, t("Descrição", "Description")), el("p", { class: "des-desc des-open" }, describe(d))) : null);
       const body = el("div", { class: "des-center" }, page === 0 ? page0() : page === 1 ? page1() : el("div", { class: "des-page" }, el("div", { class: "skeleton" }, el("div"), el("div"))));
-      v.body.replaceChildren(el("div", { class: "des-wrap" }, body));
+      const plain = /\.(CRYPTO|PERP|IDX|CMD|FX|YF)$/.test(sec) || sec.startsWith("^");
+      const foot = suggestedStrip(plain ? [["GP", t("Gráfico de preços", "Price chart"), run("CHART")], ["HP", t("Preços históricos", "Historical prices"), run("HP")], ["SEAR", t("Pesquisar no terminal", "Search the terminal"), () => v.run("SEAR")]]
+        : [["FA", t("Demonstrações financeiras", "Financial analysis"), run("FIN")], ["GP", t("Gráfico de preços", "Price chart"), run("CHART")], ["ANR", t("Recomendações de analistas", "Analyst recommendations"), run("ANR")], ["DVD", t("Dividendos e proventos", "Dividends and splits"), run("DIV")]]);
+      v.body.replaceChildren(el("div", { class: "des-wrap" }, el("div", { class: "des-scroll" }, body), foot));
       v.status({ source: srcText([s.source, q.source, d.metrics ? "Finnhub" : null].filter(Boolean).join(" + ")), ingested: q.ingested_at ?? s.ingested_at,
                  ...sourceBadge(q.source ?? s.source, q.ingested_at, 30, q.stale) });
       if (page >= 2) body.replaceChildren(await statsPage(v, sec, page, cur));

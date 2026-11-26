@@ -77,7 +77,7 @@ register({
           }
           chart = createChart(chartBox, {
             autoSize: true,
-            layout: { background: { color: cssVar("--bg-panel") }, textColor: cssVar("--text-secondary"), fontFamily: cssVar("--stack-num"), attributionLogo: true },
+            layout: { background: { color: cssVar("--bg-panel") }, textColor: cssVar("--text-secondary"), fontFamily: cssVar("--stack-num"), attributionLogo: false }, // attribution: status bar + HELP → Credits
             grid: { vertLines: { color: cssVar("--chart-grid") }, horzLines: { color: cssVar("--chart-grid") } },
             rightPriceScale: { borderColor: cssVar("--border") },
             timeScale: { borderColor: cssVar("--border") },

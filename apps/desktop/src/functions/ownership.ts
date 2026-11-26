@@ -23,6 +23,7 @@ register({
   // Tails only keep the parser from reading a tail as a ticker, which a year never is: listing YEARS here would tie
   // the metadata to the build date (scripts/fn-meta.mjs then loads the module at boot).
   tails: ["ALL"],
+  aliases: ["OWN"],
   usage: "<TICKER> HDS [ALL] [ano]",
   help: [
     "Brasil: estrutura acionária do Formulário de Referência (FRE, item 15) nos dados abertos da CVM — controladores e titulares de 5% ou mais de uma espécie, com quantidade e % de ON, PN e total, marcação de controlador e de acordo de acionistas, data da última alteração de cada acionista; ALL mostra a cadeia completa (acionistas dos acionistas). Mostra também ações em circulação (free float) por espécie, número de acionistas PF/PJ/institucionais e capital integralizado. Ponto no tempo: ano de referência, versão do FRE e data de recebimento pela CVM; um ano na linha (ex.: 2024) mostra o FRE daquele ano. Os dados abertos trazem só a versão mais recente de cada ano. EUA (ex.: AAPL US): beneficiários com mais de 5% pelos Schedule 13D/13G estruturados da SEC (desde dez/2024), último documento de cada declarante nos últimos 3 anos; a lista completa de institucionais (13F) está em HDSI.",

@@ -1,8 +1,8 @@
 // Function gallery ("Menu de Funções"): a full-window sheet with a thumbnail card for every registered function,
 // grouped by category chips and filtered as you type. Click runs in the active panel, Shift/Ctrl/middle click or the
-// "+" corner button opens a new panel. Thumbnails are inline SVG pictograms of the function's output, generated
-// deterministically from the function name (no images, no randomness), painted with the design tokens (var(--…) in
-// the SVG attributes), so they follow the theme without being redrawn.
+// "+" corner button opens a new panel. Thumbnails are inline SVG pictograms of the KIND of output (one fixed drawing per kind,
+// the same for every function of that kind: an illustration, not data; neutral colours, no up/down), painted with the design
+// tokens (var(--…) in the SVG attributes), so they follow the theme without being redrawn.
 // Recipes (panels.ts RECIPES: ready workspaces of linked panels for a common task) lead the browsing view when the host
 // can open workspaces, and follow the function matches when filtering.
 import { hasFullHelp, loadHelp, registry } from "../command";
@@ -10,7 +10,8 @@ import { t } from "../format";
 import { RECIPES, type Recipe } from "../panels";
 import type { FnDef } from "../types";
 import { el } from "../ui";
-import { TEMPLATES, templateFns, type Template } from "../wstemplates";
+import { ALL_TEMPLATES, BLOOMBERG_PRESETS, templateFns, type Template } from "../wstemplates";
+import { CATS, FN_CATS, catOf as catOfName, picOf as picOfName, type Cat, type Pic } from "./fncats";
 import { isInternal } from "./internalfn";
 import "./gallery.css";
 
@@ -21,71 +22,15 @@ export interface GalleryHost {
   openWorkspace?(name: string): void;
   /** Open a workspace template by key (wstemplates.ts; the "by task" cards): it builds a new workspace, asking for a ticker when it needs one. */
   openTemplate?(key: string): void;
+  /** Where a card opens ("in panel 2 (PETR4 DESC)"), shown in the footer. */
+  target?(): string;
 }
 
+/** How the gallery opens: on a category, only the functions that take a security (the Related Functions Menu's "More"). */
+export interface GalleryOpts { cat?: Cat | "all"; needsSec?: boolean }
+
 // ---------------------------------------------------------------- categories
-
-type Cat = "market" | "charts" | "company" | "quant" | "risk" | "macro" | "news" | "tools";
-const CATS: [Cat, string, string][] = [
-  ["market", "Mercado", "Markets"],
-  ["charts", "Gráficos", "Charts"],
-  ["company", "Empresa", "Company"],
-  ["quant", "Quant", "Quant"],
-  ["risk", "Risco e Carteira", "Risk & Portfolio"],
-  ["macro", "Juros e Macro", "Rates & Macro"],
-  ["news", "Notícias e IA", "News & AI"],
-  ["tools", "Ferramentas", "Tools"],
-];
-
-/** Pictogram kinds a thumbnail can draw. */
-type Pic = "line" | "area" | "candles" | "bars" | "table" | "heat" | "scatter" | "curve" | "big" | "donut" | "news"
-  | "chat" | "map" | "clock" | "calendar" | "grid" | "code" | "doc" | "tree" | "hist" | "matrix" | "gauge" | "list"
-  | "people" | "waterfall" | "bands" | "volhist" | "phase" | "regime" | "quotes" | "quadrant" | "cone" | "lanes";
-
-/** name -> [category, pictogram]. Anything registered but missing here falls into Ferramentas with a table thumbnail
- *  (unmappedFunctions() lists those, so a new function shows up as a gap rather than silently). */
-const MAP: Record<string, [Cat, Pic]> = {
-  // Mercado: monitors, movers, listed instruments
-  W: ["market", "table"], MOST: ["market", "bars"], WEI: ["market", "table"], MMAP: ["market", "tree"],
-  GMM: ["market", "heat"], CRYPTO: ["market", "list"], CROSS: ["market", "matrix"], GLCO: ["market", "heat"],
-  FUT: ["market", "curve"], OPT: ["market", "table"], FII: ["market", "big"], FIIS: ["market", "list"],
-  FUND: ["market", "big"], FUNDS: ["market", "list"], MEMB: ["market", "donut"], HP: ["market", "table"],
-  COT: ["market", "quotes"],
-  // Gráficos
-  CHART: ["charts", "candles"], SERIES: ["charts", "line"], CGRID: ["charts", "grid"], GD: ["charts", "area"],
-  SEAS: ["charts", "bars"], TRA: ["charts", "line"],
-  // Empresa: fundamentals, filings, holders, valuation
-  DESC: ["company", "doc"], FIN: ["company", "table"], DIV: ["company", "bars"], DOCS: ["company", "doc"],
-  COMP: ["company", "table"], EST: ["company", "bars"], ERN: ["company", "calendar"], INS: ["company", "list"],
-  HDS: ["company", "donut"], WACC: ["company", "big"], DCF: ["company", "waterfall"], RELS: ["company", "tree"],
-  SI: ["company", "area"], SCREEN: ["company", "table"], DVDCAL: ["company", "calendar"], RATG: ["company", "list"],
-  // Quant: statistics, factor research, back-tests
-  BETA: ["quant", "scatter"], CORR: ["quant", "matrix"], FACT: ["quant", "line"], BTST: ["quant", "area"],
-  PORTOPT: ["quant", "scatter"], EVTS: ["quant", "bands"], OBT: ["quant", "hist"], HIVG: ["quant", "bands"],
-  NB: ["quant", "code"], GARCH: ["quant", "volhist"], VOLS: ["quant", "phase"], REGM: ["quant", "regime"],
-  VCON: ["quant", "cone"], RMAP: ["quant", "lanes"], RRG: ["quant", "quadrant"], CORM: ["quant", "matrix"],
-  ANOM: ["quant", "table"], DRAW: ["quant", "gauge"],
-  PAIR: ["quant", "bands"], HYPO: ["quant", "hist"], RBT: ["quant", "area"], IVS: ["quant", "heat"],
-  FCTR: ["quant", "line"],
-  // Risco e Carteira
-  PORT: ["risk", "donut"], LEDGER: ["risk", "list"], PERF: ["risk", "area"], RISK: ["risk", "gauge"],
-  ATTR: ["risk", "waterfall"], EXPO: ["risk", "bars"], SCEN: ["risk", "waterfall"],
-  VTGT: ["risk", "bars"], TESE: ["risk", "doc"], DECI: ["risk", "list"],
-  // Juros e Macro
-  MACRO: ["macro", "line"], CURVE: ["macro", "curve"], YIELDS: ["macro", "bars"], FOCUS: ["macro", "line"],
-  ECON: ["macro", "table"], CAL: ["macro", "calendar"], CALC: ["macro", "code"], WIRP: ["macro", "bars"],
-  SWAP: ["macro", "curve"], CENB: ["macro", "big"], VINT: ["macro", "bands"], BOND: ["macro", "curve"],
-  TD: ["macro", "curve"], DEB: ["macro", "table"], CYCL: ["macro", "quadrant"], INFL: ["macro", "heat"],
-  CRED: ["macro", "bars"], USD: ["macro", "line"], LIQ: ["macro", "area"], FLOW: ["macro", "bars"],
-  // Notícias e IA (and alternative data)
-  NEWS: ["news", "news"], CN: ["news", "news"], ASK: ["news", "chat"], ALRT: ["news", "news"], SALT: ["news", "gauge"],
-  NSE: ["news", "doc"], TRNS: ["news", "doc"], AIR: ["news", "map"], SHIP: ["news", "map"], KRNS: ["news", "map"], REIA: ["quant", "bands"], ERA: ["risk", "donut"],
-  // Ferramentas / Sistema
-  HELP: ["tools", "doc"], LAST: ["tools", "list"], IMPORT: ["tools", "code"], FONTS: ["tools", "doc"],
-  STATUS: ["tools", "gauge"], SOURCES: ["tools", "list"], USERS: ["tools", "people"], FLDS: ["tools", "table"],
-  XL: ["tools", "grid"], QL: ["tools", "code"], SNAP: ["tools", "doc"], APIDOC: ["tools", "code"],
-  CLOCK: ["tools", "clock"],
-};
+// The category and pictogram of every function live in fncats.ts (the boot chunk reads them without this one).
 
 export { isInternal }; // defined in internalfn.ts (the command search imports it without loading this chunk)
 
@@ -96,39 +41,30 @@ function functions(): FnDef[] {
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
-/** Registered user-facing functions with no category mapping (they land in Ferramentas). */
+/** Registered user-facing functions with no category mapping (they land in Ferramentas; tests/shellfns.test.ts keeps it empty). */
 export function unmappedFunctions(): string[] {
-  return functions().filter((d) => !MAP[d.name]).map((d) => d.name);
+  return functions().filter((d) => !FN_CATS[d.name]).map((d) => d.name);
 }
 
-const catOf = (d: FnDef): Cat => MAP[d.name]?.[0] ?? "tools";
-const picOf = (d: FnDef): Pic => MAP[d.name]?.[1] ?? "table";
+const catOf = (d: FnDef): Cat => catOfName(d.name);
+const picOf = (d: FnDef): Pic => picOfName(d.name);
 
 // ---------------------------------------------------------------- thumbnails
 
 const W = 150, H = 80;
-const C = { up: "var(--up)", down: "var(--down)", acc: "var(--series-2)", vio: "var(--series-4)", blue: "var(--series-1)", amber: "var(--series-7)",
+// neutral series colours: a pictogram never looks like a rise or a fall
+const C = { up: "var(--series-1)", down: "var(--series-5)", acc: "var(--series-2)", vio: "var(--series-4)", blue: "var(--series-1)", amber: "var(--series-7)",
   grid: "var(--chart-grid)", ink: "var(--border-strong)", text: "var(--text-faint)", hi: "var(--text-secondary)",
   well: "var(--bg-active)", tint: "var(--warn-soft)", box: "var(--bg-panel)", vol: "var(--chart-volume)", mark: "color-mix(in srgb, var(--on-heat) 60%, transparent)" };
 
-/** FNV-1a hash of the name, so each thumbnail differs but is the same on every open. */
-function hash(s: string): number {
-  let h = 2166136261;
-  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
-  return h >>> 0;
-}
-/** Deterministic PRNG (mulberry32) seeded by the name hash. */
-function rng(seed: number) {
-  let a = seed || 1;
-  return () => {
-    a = (a + 0x6d2b79f5) | 0;
-    let r = Math.imul(a ^ (a >>> 15), 1 | a);
-    r = (r + Math.imul(r ^ (r >>> 7), 61 | r)) ^ r;
-    return ((r ^ (r >>> 14)) >>> 0) / 4294967296;
-  };
+/** The fixed "random" numbers of the drawings: every function of a kind gets the same picture (an illustration of the kind). */
+const FIXED = [0.62, 0.31, 0.78, 0.45, 0.12, 0.9, 0.55, 0.27, 0.7, 0.38, 0.84, 0.2, 0.66, 0.5, 0.41, 0.73, 0.18, 0.59];
+function fixedSeq() {
+  let i = 0;
+  return () => FIXED[i++ % FIXED.length];
 }
 const f1 = (n: number) => (Math.round(n * 10) / 10).toString();
-/** Random walk of n points scaled into [top, bottom]. */
+/** A wavy line of n points (from the fixed numbers) scaled into [top, bottom]. */
 function walk(r: () => number, n: number, top: number, bottom: number, drift = 0): number[] {
   const v: number[] = [0];
   for (let i = 1; i < n; i++) v.push(v[i - 1] + (r() - 0.5 + drift));
@@ -300,8 +236,8 @@ function draw(pic: Pic, r: () => number): string {
     }
     case "map": {
       // Coastline-ish blobs plus a route of dots.
-      let s = `<path d="M10,${30 + r() * 10} Q40,${10 + r() * 10} 70,${24 + r() * 8} T${W - 10},${18 + r() * 10} L${W - 10},${H - 6} L10,${H - 6} Z" fill="color-mix(in srgb, var(--up) 14%, transparent)"/>`;
-      s += `<path d="M10,${30} Q40,${14} 70,${26} T${W - 10},${22}" fill="none" stroke="color-mix(in srgb, var(--up) 35%, transparent)" stroke-width="1"/>`;
+      let s = `<path d="M10,${30 + r() * 10} Q40,${10 + r() * 10} 70,${24 + r() * 8} T${W - 10},${18 + r() * 10} L${W - 10},${H - 6} L10,${H - 6} Z" fill="color-mix(in srgb, var(--series-1) 14%, transparent)"/>`;
+      s += `<path d="M10,${30} Q40,${14} 70,${26} T${W - 10},${22}" fill="none" stroke="color-mix(in srgb, var(--series-1) 35%, transparent)" stroke-width="1"/>`;
       for (let i = 0; i < 14; i++) s += `<circle cx="${f1(14 + r() * (W - 28))}" cy="${f1(8 + r() * (H - 16))}" r="1.6" fill="${C.amber}"/>`;
       const ys = walk(r, 10, 14, H - 14);
       return s + `<polyline points="${pts(ys, 16, W - 16)}" fill="none" stroke="${C.acc}" stroke-width="1" stroke-dasharray="3 2"/>`;
@@ -485,15 +421,16 @@ function draw(pic: Pic, r: () => number): string {
   }
 }
 
-const cache = new Map<string, string>();
-/** Inline SVG markup for a function's thumbnail (cached; same output for the same name). */
+const cache = new Map<Pic, string>();
+/** Inline SVG markup for a function's thumbnail: the fixed pictogram of its kind (cached per kind). */
 export function thumbnail(d: FnDef): string {
-  let s = cache.get(d.name);
+  const pic = picOf(d);
+  let s = cache.get(pic);
   if (!s) {
-    const body = draw(picOf(d), rng(hash(d.name)));
+    const body = draw(pic, fixedSeq());
     s = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet" aria-hidden="true" shape-rendering="geometricPrecision">`
       + `<rect width="${W}" height="${H}" fill="var(--bg-sunken)"/>${body}</svg>`;
-    cache.set(d.name, s);
+    cache.set(pic, s);
   }
   return s;
 }
@@ -516,11 +453,12 @@ export function closeGallery(restoreFocus = false) {
   if (restoreFocus && restore instanceof HTMLElement) restore.focus();
 }
 
-export function openGallery(host: GalleryHost): void {
+export function openGallery(host: GalleryHost, opts: GalleryOpts = {}): void {
   if (open) { closeGallery(); }
-  const defs = functions();
+  const defs = functions().filter((d) => !opts.needsSec || d.needsSecurity);
   const sec = host.activeSecurity();
-  let cat: Cat | "all" = lastCat;
+  let cat: Cat | "all" = opts.cat ?? lastCat;
+  if (opts.cat) lastCat = opts.cat;
 
   const input = el("input", {
     class: "gal-filter field", type: "search", spellcheck: "false", autocomplete: "off",
@@ -540,8 +478,9 @@ export function openGallery(host: GalleryHost): void {
     body,
     el("div", { class: "gal-foot" },
       sec ? el("span", {}, t("Ativo do painel: ", "Panel security: "), el("b", {}, sec)) : el("span", {}, t("Nenhum ativo no painel ativo", "No security in the active panel")),
+      opts.needsSec ? el("span", { class: "gal-only" }, t(" · só funções de um ativo", " · security functions only")) : null,
       el("span", { class: "gal-keys" },
-        el("kbd", {}, "Enter"), t(" abre no painel  ", " opens in panel  "),
+        el("kbd", {}, "Enter"), host.target ? ` ${t("abre", "opens")} ${host.target()}  ` : t(" abre no painel  ", " opens in panel  "),
         el("kbd", {}, "Shift"), t("+clique novo painel  ", "+click new panel  "),
         el("kbd", {}, "←↑→↓"), t(" navega  ", " move  "),
         el("kbd", {}, "Esc"), t(" fecha", " close"))));
@@ -602,12 +541,16 @@ ${t(...tp.blurb)}`,
     }, el("span", { class: "gal-rname" }, t(...tp.label)), el("span", { class: "gal-rfns" }, templateFns(tp).join(" · ")),
       el("span", { class: "gal-name" }, t(...tp.blurb)));
   };
-  const templateBlock = (list: Template[]) => (host.openTemplate && list.length
-    ? el("section", { class: "gal-sec-block" },
-        el("h3", {}, t("Modelos por tarefa — novo workspace", "Templates by task — new workspace"), el("span", {}, String(list.length))),
-        el("div", { class: "gal-grid gal-rgrid" }, list.map(templateCard)))
-    : null);
-  const templateHits = (q: string) => TEMPLATES.filter((tp) => fold(`${tp.label.join(" ")} ${tp.blurb.join(" ")} ${tp.key} ${tp.aliases.join(" ")} ${templateFns(tp).join(" ")}`).includes(q));
+  const templateBlock = (list: Template[]) => {
+    if (!host.openTemplate || !list.length) return null;
+    const tasks = list.filter((tp) => !BLOOMBERG_PRESETS.includes(tp)), desks = list.filter((tp) => BLOOMBERG_PRESETS.includes(tp));
+    return el("section", { class: "gal-sec-block" },
+      ...(tasks.length ? [el("h3", {}, t("Modelos por tarefa — novo workspace", "Templates by task — new workspace"), el("span", {}, String(tasks.length))),
+        el("div", { class: "gal-grid gal-rgrid" }, tasks.map(templateCard))] : []),
+      ...(desks.length ? [el("h3", {}, t("Mesas prontas — novo workspace", "Desk presets — new workspace"), el("span", {}, String(desks.length))),
+        el("div", { class: "gal-grid gal-rgrid" }, desks.map(templateCard))] : []));
+  };
+  const templateHits = (q: string) => ALL_TEMPLATES.filter((tp) => fold(`${tp.label.join(" ")} ${tp.blurb.join(" ")} ${tp.key} ${tp.aliases.join(" ")} ${templateFns(tp).join(" ")}`).includes(q));
   const recipeHits = (q: string) => RECIPES.filter((r) => fold(`${r.label.join(" ")} ${r.blurb.join(" ")} ${r.panels.map(([fn]) => fn).join(" ")}`).includes(q));
 
   const matches = (d: FnDef, q: string) =>
@@ -628,7 +571,7 @@ ${t(...tp.blurb)}`,
     }));
     const shown = hits.filter((d) => cat === "all" || catOf(d) === cat);
     count.textContent = t(`${shown.length} funções`, `${shown.length} functions`);
-    const blocks = [templateBlock(q ? templateHits(q) : cat === "all" ? TEMPLATES : []), recipeBlock(q ? recipeHits(q) : cat === "all" ? RECIPES : [])].filter((x): x is HTMLElement => !!x);
+    const blocks = [templateBlock(q ? templateHits(q) : cat === "all" && !opts.needsSec ? ALL_TEMPLATES : []), recipeBlock(q ? recipeHits(q) : cat === "all" && !opts.needsSec ? RECIPES : [])].filter((x): x is HTMLElement => !!x);
     const recipes = blocks.length ? el("div", { style: { display: "contents" } }, ...blocks) : null;
     if (!shown.length) {
       body.replaceChildren(el("div", { class: "gal-none" }, t("Nenhuma função encontrada.", "No function found.")), ...(recipes ? [recipes] : []));

@@ -1,9 +1,11 @@
 """GLCO: commodities monitor — energy, metals, grains, softs and livestock futures, B3 agricultural futures
 and EIA weekly petroleum stocks.
 
-International: brapi quotes Yahoo-style continuous futures (CL=F, GC=F …; paid token, delayed minutes).
-The contract month is shown only when brapi's name states it ("Crude Oil Dec 26"): the =F series rolls on
-Yahoo's own schedule and brapi gives no expiry. %1M / %YTD / %1Y and the 60-session sparkline come from
+International: brapi quotes Yahoo-style continuous futures (CL=F, GC=F …; paid token, delayed minutes). Without a token,
+and for the symbols brapi does not answer, Yahoo's own quotes of the same symbols (yahoofut, no key, unofficial) fill the
+rows; a symbol whose last trade is older than FRESH_DAYS is left out (TIO=F still answers its 2021 price).
+The contract month is shown only when the name states it ("Crude Oil Dec 26"): the =F series rolls on
+Yahoo's own schedule and neither source gives an expiry here. %1M / %YTD / %1Y and the 60-session sparkline come from
 that continuous series (worldmarkets.history, cache shared with WEI) — not back-adjusted at rolls, so a
 return across a roll mixes two contracts. Units are each exchange's quote units (brapi "USX" = US cents).
 B3: per root the nearest contract that traded in the last session (else the nearest listed), end-of-day
@@ -19,12 +21,12 @@ import re
 import time
 import urllib.parse
 from concurrent.futures import ThreadPoolExecutor
-from datetime import date
+from datetime import date, timedelta
 
 from . import config, store, worldmarkets
 from .kvcache import cached
 from .net import SourceError, get_bytes, get_json, now_iso
-from .sources import brapi_futures
+from .sources import brapi_futures, yahoofut
 
 # (group id, pt, en, [(symbol, pt, en, unit)])
 GROUPS: list[tuple[str, str, str, list[tuple[str, str, str, str]]]] = [
@@ -59,6 +61,13 @@ GROUPS: list[tuple[str, str, str, list[tuple[str, str, str, str]]]] = [
         ("GF=F", "Bezerro / feeder cattle (CME)", "Feeder cattle (CME)", "US¢/lb"),
         ("HE=F", "Suíno magro (CME)", "Lean hogs (CME)", "US¢/lb")]),
 ]
+# Rows quoted by Yahoo only (GROUPS is also the symbol set GMM asks brapi for): group id -> items
+YAHOO_ONLY: dict[str, list[tuple[str, str, str, str]]] = {
+    "energy": [("TTF=F", "Gás natural TTF (Países Baixos)", "Dutch TTF natural gas", "EUR/MWh")],
+    "metals": [("HRC=F", "Bobina de aço a quente (EUA)", "Hot-rolled coil steel (US)", "US$/short ton")],
+    "grains": [("ZO=F", "Aveia (CBOT)", "Oats (CBOT)", "US¢/bu"), ("ZR=F", "Arroz (CBOT)", "Rough rice (CBOT)", "US$/cwt")],
+    "softs": [("LBR=F", "Madeira (CME)", "Lumber (CME)", "US$/mbf")],
+}
 # B3 roots (brapi Pro futures): root, pt, en, unit, unit en
 B3_ROOTS = [
     ("BGI", "Boi gordo", "Live cattle", "R$/@", "R$/arroba (15 kg)"),
@@ -70,6 +79,8 @@ B3_ROOTS = [
     ("ETH", "Etanol hidratado", "Hydrous ethanol", "R$/m³", "R$/m³"),
 ]
 QUOTE_TTL = 60
+HIST_TTL = 6 * 3600
+FRESH_DAYS = 10
 EIA_TTL = 6 * 3600
 EIA_URL = "https://ir.eia.gov/wpsr/table4.csv"
 EIA_PAGE = "https://www.eia.gov/petroleum/supply/weekly/"
@@ -86,13 +97,13 @@ EIA_ROWS = [
     ("Total Stocks (Excluding SPR)", "Total de estoques (exclui SPR)", "Total stocks (excl. SPR)"),
 ]
 _MONTHS = {m: i + 1 for i, m in enumerate(("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"))}
-_CONTRACT = re.compile(r"\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) (\d{2})\b")
+_CONTRACT = re.compile(r"\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)(?: |-20)(\d{2})\b")
 
 
 # ------------------------------------------------------------------ pure helpers
 
 def contract_month(name: str | None) -> str | None:
-    """'Crude Oil Dec 26' → '2026-12'; None when brapi's name carries no month (ZC=F, CT=F …)."""
+    """'Crude Oil Dec 26' → '2026-12', 'Corn Futures,Mar-2027' → '2027-03'; None when the name carries no month."""
     m = _CONTRACT.search(name or "")
     return f"20{m.group(2)}-{_MONTHS[m.group(1)]:02d}" if m else None
 
@@ -186,6 +197,33 @@ def quotes(symbols: list[str]) -> dict[str, dict]:
     return out
 
 
+def yahoo_quote(x: dict) -> dict:
+    """A yahoofut quote in the shape of parse_quote."""
+    last, prev = x["last"], x.get("prev")
+    return {"last": last, "chg": last - prev if prev is not None else None, "pct": last / prev - 1 if prev else None, "prev": prev,
+            "currency": x.get("currency"), "contract": contract_month(x.get("name")), "time": x.get("epoch"), "date": x.get("date"),
+            "open": x.get("open"), "high": x.get("high"), "low": x.get("low"), "volume": x.get("volume"), "oi": x.get("oi"),
+            "source": yahoofut.LABEL}
+
+
+def yahoo_quotes(symbols: list[str], today: date) -> dict[str, dict]:
+    """Yahoo quotes of the symbols that traded in the last FRESH_DAYS, cached QUOTE_TTL."""
+    if not symbols:
+        return {}
+    q, _, _ = cached("glco:yahoo:q:" + ",".join(sorted(symbols)), QUOTE_TTL, lambda: yahoofut.quotes(symbols))
+    floor = (today - timedelta(days=FRESH_DAYS)).isoformat()
+    return {s: yahoo_quote(x) for s, x in q.items() if (x.get("date") or "") >= floor}
+
+
+def yahoo_history(symbols: list[str]) -> dict[str, list[tuple[str, float]]]:
+    """Two years of closes of the continuous futures, for the returns and the sparkline (one call per 20 symbols)."""
+    if not symbols:
+        return {}
+    h, _, _ = cached("glco:yahoo:h:" + ",".join(sorted(symbols)), HIST_TTL,
+                     lambda: {s: x["bars"] for s, x in yahoofut.spark(symbols, "2y", "1d").items()})
+    return {s: [tuple(b) for b in bars] for s, bars in h.items()}
+
+
 def _b3(spec: tuple, today: date) -> dict | None:
     ts = brapi_futures.term_structure(spec[0])
     c = front(ts["contracts"])
@@ -204,31 +242,41 @@ def h_glco(q):
     errors: dict[str, str] = {}
     groups = []
     syms = [s for _, _, _, items in GROUPS for s, *_ in items]
+    qs: dict[str, dict] = {}
+    hist: dict[str, list] = {}
+    b3: list = []
     if config.BRAPI_TOKEN:
         try:
-            qs = quotes(syms)
+            qs = {s: {**x, "source": "brapi"} for s, x in quotes(syms).items() if x.get("last") is not None}
         except SourceError as e:
-            qs, errors["brapi"] = {}, str(e)
+            errors["brapi"] = str(e)
         with ThreadPoolExecutor(max_workers=4) as pool:
-            hist = dict(zip(syms, pool.map(lambda s: _safe(worldmarkets.history, s), syms)))
+            hist = dict(zip(qs, pool.map(lambda s: _safe(worldmarkets.history, s), qs)))
             b3 = list(pool.map(lambda spec: _try(errors, f"B3 {spec[0]}", _b3, spec, today), B3_ROOTS))
-        for gid, pt, en, items in GROUPS:
-            rows = []
-            for sym, lpt, len_, unit in items:
-                qq, h = qs.get(sym), hist.get(sym) or []
-                if not qq:
-                    continue
-                rows.append({"symbol": sym, "name": lpt, "name_en": len_, "unit": unit, **qq,
-                             **worldmarkets.returns(h, qq.get("last"), today), "spark": [c for _, c in h[-60:]]})
-            if rows:
-                groups.append({"id": gid, "name": pt, "name_en": en, "rows": rows})
-        b3_rows = [r for r in b3 if r]
-        if b3_rows:
-            groups.append({"id": "b3", "name": "B3 — agropecuária (ajuste, fim do dia)", "name_en": "B3 — agriculture (settlement, end of day)",
-                           "rows": b3_rows, "b3": True})
+    syms += [s for items in YAHOO_ONLY.values() for s, *_ in items]
+    yq = _try(errors, "Yahoo", yahoo_quotes, [s for s in syms if s not in qs], today) or {}
+    qs.update(yq)
+    # Yahoo's closes also stand in when brapi quoted a symbol but gave no history
+    hist = {**hist, **(_try(errors, "Yahoo", yahoo_history, [s for s in syms if s in qs and not hist.get(s)]) or {})}
+    for gid, pt, en, items in GROUPS:
+        rows = []
+        for sym, lpt, len_, unit in [*items, *YAHOO_ONLY.get(gid, [])]:
+            qq, h = qs.get(sym), hist.get(sym) or []
+            if not qq:
+                continue
+            rows.append({"symbol": sym, "name": lpt, "name_en": len_, "unit": unit, **qq,
+                         **worldmarkets.returns(h, qq.get("last"), today), "spark": [c for _, c in h[-60:]]})
+        if rows:
+            groups.append({"id": gid, "name": pt, "name_en": en, "rows": rows})
+    b3_rows = [r for r in b3 if r]
+    if b3_rows:
+        groups.append({"id": "b3", "name": "B3 — agropecuária (ajuste, fim do dia)", "name_en": "B3 — agriculture (settlement, end of day)",
+                       "rows": b3_rows, "b3": True})
     stocks = _try(errors, "EIA", eia)
-    return {"groups": groups, "eia": stocks, "errors": errors, "limited": not config.BRAPI_TOKEN, "fetched_at": now_iso(),
-            "source": "brapi (CME/ICE com atraso; B3 ajuste EOD) · EIA"}
+    return {"groups": groups, "eia": stocks, "errors": errors, "limited": not groups, "keyless": not config.BRAPI_TOKEN,
+            "fetched_at": now_iso(),
+            "source": " · ".join([*(["brapi (CME/ICE com atraso; B3 ajuste EOD)"] if config.BRAPI_TOKEN else []),
+                                  *([yahoofut.LABEL] if yq else []), "EIA"])}
 
 
 def _safe(fn, *a):

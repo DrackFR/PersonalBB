@@ -1,0 +1,221 @@
+{
+ "took": 48,
+ "timed_out": false,
+ "hits": {
+  "total": {
+   "value": 10,
+   "relation": "eq"
+  },
+  "max_score": 19.215511,
+  "hits": [
+   {
+    "_index": "edgar_file",
+    "_id": "0000854775-26-000029:dgii_q4xfy26xearningsxcall.htm",
+    "_score": 19.215511,
+    "_source": {
+     "ciks": [
+      "0000854775"
+     ],
+     "period_ending": "2026-11-11",
+     "file_num": [
+      "001-34033"
+     ],
+     "display_names": [
+      "DIGI INTERNATIONAL INC  (DGII)  (CIK 0000854775)"
+     ],
+     "xsl": null,
+     "sequence": "4",
+     "root_forms": [
+      "8-K"
+     ],
+     "file_date": "2026-11-12",
+     "biz_states": [
+      "MN"
+     ],
+     "sics": [
+      "3576"
+     ],
+     "form": "8-K",
+     "adsh": "0000854775-26-000029",
+     "film_num": [
+      "261544071"
+     ],
+     "biz_locations": [
+      "Hopkins, MN"
+     ],
+     "file_type": "EX-99.3",
+     "ma_i_individual": null,
+     "file_description": "EX-99.3",
+     "inc_states": [
+      "DE"
+     ],
+     "items": [
+      "2.02",
+      "9.01"
+     ]
+    }
+   },
+   {
+    "_index": "edgar_file",
+    "_id": "0001193125-26-460685:d733112d8k.htm",
+    "_score": 18.691137,
+    "_source": {
+     "ciks": [
+      "0002096300"
+     ],
+     "period_ending": "2026-11-11",
+     "file_num": [
+      "001-43238"
+     ],
+     "display_names": [
+      "AEVEX Corp.  (AVEX)  (CIK 0002096300)"
+     ],
+     "xsl": null,
+     "sequence": 1,
+     "root_forms": [
+      "8-K"
+     ],
+     "file_date": "2026-11-13",
+     "biz_states": [
+      "CA"
+     ],
+     "sics": [
+      "3721"
+     ],
+     "form": "8-K",
+     "adsh": "0001193125-26-460685",
+     "film_num": [
+      "261552710"
+     ],
+     "biz_locations": [
+      "Solana Beach, CA"
+     ],
+     "file_type": "8-K",
+     "ma_i_individual": null,
+     "file_description": "8-K",
+     "inc_states": [
+      "DE"
+     ],
+     "items": [
+      "2.02",
+      "9.01"
+     ]
+    }
+   },
+   {
+    "_index": "edgar_file",
+    "_id": "0001437749-26-031604:trak20260930_8k.htm",
+    "_score": 17.798958,
+    "_source": {
+     "ciks": [
+      "0000050471"
+     ],
+     "period_ending": "2026-09-28",
+     "file_num": [
+      "001-34941"
+     ],
+     "display_names": [
+      "ReposiTrak, Inc.  (TRAK)  (CIK 0000050471)"
+     ],
+     "xsl": null,
+     "sequence": 1,
+     "root_forms": [
+      "8-K"
+     ],
+     "file_date": "2026-09-30",
+     "biz_states": [
+      "UT"
+     ],
+     "sics": [
+      "7374"
+     ],
+     "form": "8-K",
+     "adsh": "0001437749-26-031604",
+     "film_num": [
+      "261427379"
+     ],
+     "biz_locations": [
+      "Murray, UT"
+     ],
+     "file_type": "8-K",
+     "ma_i_individual": null,
+     "file_description": "FORM 8-K",
+     "inc_states": [
+      "NV"
+     ],
+     "items": [
+      "2.02",
+      "7.01",
+      "9.01"
+     ]
+    }
+   }
+  ]
+ },
+ "aggregations": {
+  "entity_filter": {
+   "doc_count_error_upper_bound": 0,
+   "sum_other_doc_count": 0,
+   "buckets": [
+    {
+     "key": "Global Crossing Airlines Group Inc.  (JETBF, JETMF)  (CIK 0001846084)",
+     "doc_count": 2
+    },
+    {
+     "key": "ReposiTrak, Inc.  (TRAK)  (CIK 0000050471)",
+     "doc_count": 2
+    },
+    {
+     "key": "AEVEX Corp.  (AVEX)  (CIK 0002096300)",
+     "doc_count": 1
+    }
+   ]
+  },
+  "sic_filter": {
+   "doc_count_error_upper_bound": 0,
+   "sum_other_doc_count": 0,
+   "buckets": [
+    {
+     "key": "4512",
+     "doc_count": 2
+    },
+    {
+     "key": "7374",
+     "doc_count": 2
+    },
+    {
+     "key": "1389",
+     "doc_count": 1
+    }
+   ]
+  },
+  "biz_states_filter": {
+   "doc_count_error_upper_bound": 0,
+   "sum_other_doc_count": 0,
+   "buckets": [
+    {
+     "key": "FL",
+     "doc_count": 2
+    },
+    {
+     "key": "UT",
+     "doc_count": 2
+    },
+    {
+     "key": "CA",
+     "doc_count": 1
+    }
+   ]
+  },
+  "form_filter": {
+   "doc_count_error_upper_bound": 0,
+   "sum_other_doc_count": 0,
+   "buckets": [
+    {
+     "key": "8-K",
+     "doc_count": 10
+    }
+   ]
+  }
+ }
+}

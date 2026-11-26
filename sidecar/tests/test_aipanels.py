@@ -36,7 +36,7 @@ def fake_ledger(q):
     return {"entries": [], "positions": [{"ticker": "PETR4", "qty": 100, "value": 3800.0}]}
 
 
-FAKES = {r"^/api/garch/([A-Za-z0-9.\-^]+)$": fake_garch, r"^/api/div/([A-Za-z0-9._^=\-]+)$": fake_div,
+FAKES = {r"^/api/garch/([A-Za-z0-9._^=\-]+)$": fake_garch, r"^/api/div/([A-Za-z0-9._^=\-]+)$": fake_div,
          r"^/api/ledger$": fake_ledger}
 
 
@@ -392,7 +392,7 @@ class StorageTest(unittest.TestCase):
 
 # ------------------------------------------------------------------ PBB-11 / PBB-12
 
-GARCH_PATTERN = r"^/api/garch/([A-Za-z0-9.\-^]+)$"
+GARCH_PATTERN = r"^/api/garch/([A-Za-z0-9._^=\-]+)$"
 QUALITY_META = {"currency": "BRL", "unit": "%", "asof": "2026-11-12", "stale": True, "stale_reason": "cache servido após falha",
                 "partial": True, "partial_reason": "faltam 2 datas", "missing_values": 2, "missing_reason": "sem fechamento",
                 "sources": ["brapi"], "frequency": "D"}

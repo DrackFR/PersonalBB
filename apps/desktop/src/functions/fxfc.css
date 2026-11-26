@@ -1,0 +1,88 @@
+/* FXFC — FX Forecasts (references #49-#51): overview matrix, page of a pair, ranking with the forecast history chart. */
+.fxfc-controls, .fxfc-workspace { width: 100%; min-width: 0; }
+.fxfc-workspace { display: flex; flex-direction: column; min-height: 100%; background: var(--bg-panel); container-type: inline-size; }
+.fxfc-content { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+.fxfc-filters, .fxfc-rank-nav, .fxfc-key { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 3px 8px; }
+.fxfc-filters { background: var(--bg-panel); border-bottom: 1px solid var(--border); }
+/* the second level: a band in the open tab's grey, the open item a blue block */
+.fxfc-controls .bb-folder-tabs { border-bottom-color: var(--bb-folder-on); }
+.fxfc-rank-nav { background: var(--bb-folder-on); padding: 0; }
+.fxfc-subtabs { display: inline-flex; align-items: stretch; gap: 2px; }
+.fxfc-subtab {
+  height: 20px; padding: 0 12px; border: 0; border-radius: 0;
+  background: transparent; color: var(--bb-folder-on-text); font: 400 var(--fs)/20px var(--sans); cursor: pointer;
+}
+.fxfc-subtab:hover { background: color-mix(in srgb, var(--bb-folder-on-text) 18%, transparent); }
+.fxfc-subtab.on { background: var(--bb-blue); color: var(--bb-on-blue); }
+.fxfc-f { display: inline-flex; align-items: center; gap: 5px; }
+.fxfc-l { color: var(--bb-amber-text); white-space: nowrap; }
+.fxfc-con > .fa-fld { min-width: 150px; max-width: 300px; overflow: hidden; text-overflow: ellipsis; }
+.fxfc-reg > .fa-fld, .fxfc-per > .fa-fld { min-width: 62px; }
+.fxfc-date { width: 118px; }
+.fxfc-sec { min-width: 136px; }
+.fxfc-err { padding: 3px 8px; color: var(--down); font-size: var(--fs-xs); white-space: normal; }
+.fxfc-note { padding: 4px 8px; color: var(--text-muted); font-size: var(--fs-sm); }
+.fxfc-n { margin-right: 5px; color: var(--text-muted); font-size: .88em; font-variant-numeric: tabular-nums; }
+.fxfc-grid { overflow: auto; }
+.fxfc-grid .grid { width: 100%; }
+.fxfc-grid .grid :is(th, td) { height: 20px; white-space: nowrap; }
+/* overview: three lines per pair, as in the reference */
+.fxfc-content > .fxfc-grid { flex: 1 1 auto; min-height: 0; }
+.fxfc-overview tbody th { background: var(--bg-panel); color: var(--bb-amber-text); font-weight: 400; text-align: left; }
+.fxfc-overview tbody th.fxfc-sub { padding-left: 26px; }
+.fxfc-overview .fxfc-pair > * { border-top: 1px solid var(--border-strong); }
+.fxfc-overview td.fxfc-code { color: var(--text-primary); text-align: left; }
+.fxfc-overview td.fxfc-v, .fxfc-det td.fxfc-v, .fxfc-sum td.fxfc-v, .fxfc-top10 td.fxfc-v { color: var(--bb-amber-text); }
+.fxfc-open { padding: 0; border: 0; background: none; color: var(--text-primary); font: inherit; text-align: left; cursor: pointer; }
+.fxfc-open:hover { color: var(--bb-amber-text); }
+.fxfc-overview td.fxfc-ics { white-space: nowrap; text-align: right; }
+.fxfc-ics input { width: 12px; height: 12px; margin: 0 3px 0 0; vertical-align: middle; }
+.fxfc-ic { padding: 0 2px; border: 0; background: none; line-height: 0; vertical-align: middle; cursor: pointer; }
+.fxfc-ic.am { color: var(--bb-amber-text); }
+.fxfc-ic.bl { color: var(--bb-cyan); }
+:is(.fxfc-ic, .fxfc-open):focus-visible { outline: 1px solid var(--focus); }
+/* page of a pair */
+.fxfc-content > .fxfc-top { flex: none; border-bottom: 1px solid var(--border-strong); }
+.fxfc-fill { flex: 1; min-height: 120px; }
+.fxfc-fl { display: flex; align-items: center; gap: 8px; color: var(--bb-cyan); }
+.fxfc-flag { width: 22px; height: 14px; object-fit: cover; }
+table.grid.fxfc-sum td.fxfc-l { color: var(--bb-amber-text); }
+table.grid.fxfc-sum td.fxfc-box { background: var(--hdr); color: var(--text-primary); text-align: center; }
+table.grid.fxfc-sum td.fxfc-box.n { text-align: right; }
+table.grid.fxfc-det td.stale { color: var(--text-muted); }
+table.grid.fxfc-det tr.fxfc-go, table.grid th.fxfc-go { cursor: pointer; }
+.fxfc-name { display: inline-block; max-width: 230px; overflow: hidden; color: var(--bb-amber-text); text-overflow: ellipsis; vertical-align: bottom; }
+.fxfc-doc { margin-left: 6px; color: var(--text-secondary); }
+.fxfc-k { font-size: var(--fs-xs); color: var(--text-muted); }
+span.fxfc-k { margin-left: 6px; }
+.fxfc-k.model { color: var(--fixture); }
+.fxfc-k.official { color: var(--bb-cyan); }
+/* ranking */
+.fxfc-tk { width: 20px; }
+.fxfc-rk { flex: 1; min-height: 0; }
+table.grid.fxfc-top10 tr.fxfc-gap > td { height: 8px; border: 0; }
+table.grid.fxfc-top10 tr.fxfc-hd > td { background: var(--hdr); color: var(--text-primary); }
+table.grid.fxfc-top10 td.fxfc-l { color: var(--bb-amber-text); }
+.fxfc-tvw { position: relative; flex: 1; min-height: 220px; display: flex; flex-direction: column; background: var(--chart-bg); }
+.fxfc-tv { flex: 1; min-height: 180px; }
+.fxfc-tvb { position: absolute; left: 50%; top: 2px; z-index: 3; display: flex; gap: 1px; transform: translateX(-50%); }
+.fxfc-cb { height: 14px; padding: 0 6px; border: 0; background: var(--bg-raised); color: var(--hdr-text); font: inherit; font-size: var(--fs-xs); line-height: 1; cursor: pointer; }
+.fxfc-cb[aria-pressed="true"] { background: var(--bb-blue); color: var(--bb-on-blue); }
+.fxfc-tvk { font-size: var(--fs-xs); background: var(--chart-bg); }
+.fxfc-legend { max-height: 60vh; overflow: auto; padding: 6px 12px; line-height: 1.4; }
+.fxfc-legend strong { color: var(--bb-amber-text); }
+.fxfc-legend p { margin: 2px 0 8px; }
+.fxfc-ranking { display: grid; grid-template-columns: minmax(0, 1fr); flex: 1; }
+.fxfc-ranking section { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--bg-panel); }
+.fxfc-chart { width: 100%; max-height: 350px; display: block; font: 11px var(--mono); background: var(--chart-bg); }
+.fxfc-key { justify-content: center; background: var(--bg-panel); }
+.fxfc-key span::before { content: ""; display: inline-block; width: 12px; height: 2px; background: currentColor; margin: 0 5px 3px 0; }
+.fxfc-dialog { width: min(700px, calc(100% - 28px)); padding: 0 0 10px; border-radius: 0; color: var(--text-primary); background: var(--bg-raised); border: 2px solid var(--bb-chrome); box-shadow: var(--shadow-pop); }
+.fxfc-dialog::backdrop { background: var(--overlay); }
+.fxfc-dialog header { display: flex; justify-content: space-between; align-items: center; padding: 4px 10px; background: var(--bb-chrome); color: var(--bb-modal-text); }
+.fxfc-dialog header .btn { color: var(--bb-modal-text); }
+.fxfc-dialog p { margin: 10px 12px; }
+@container (min-width: 1000px) {
+  .fxfc-ranking { grid-template-columns: minmax(380px, 42%) minmax(0, 1fr); }
+  .fxfc-ranking > section + section { border-left: 1px solid var(--border-strong); }
+}

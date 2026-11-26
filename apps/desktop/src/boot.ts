@@ -26,9 +26,9 @@ const FADE_MS = 200;  // its fade-out (the transition in boot.css)
 const hasShell = "__TAURI_INTERNALS__" in window;
 // Inside the app the shell is starting the worker: wait. In a plain browser nobody will start it: offer to continue soon.
 const PATIENCE_MS = hasShell ? 60_000 : 3_000;
-// Popped-out panels and the settings window open this same app (main.ts); the main window is the one with neither.
+// Popped-out panels, the Launcher and the settings window open this same app (main.ts); the main window is the one with none.
 const query = new URLSearchParams(location.search);
-const mainWindow = !query.get("solo") && !query.get("settings");
+const mainWindow = !query.get("solo") && !query.get("settings") && !query.has("launcher");
 const rawFetch: typeof fetch = window.fetch.bind(window);
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 

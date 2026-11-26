@@ -25,6 +25,7 @@ export const SYNC_KEYS: readonly string[] = [
   "pbb.views",                                         // saved workspaces
   "pbb.watch", "pbb.watch.name", "pbb.lists", "pbb.lists.renamed",            // W lists and their names
   "pbb.watch.cols", "pbb.watch.group", "pbb.watch.collapsed", "pbb.watch.noflag", "pbb.watch.every", "pbb.watch.cgroups", // per list
+  "pbb.watch.w", "pbb.watch.sort", "pbb.watch.ribbon", "pbb.watch.d2",  // W: column widths and sorted header per list, the open button tab
   "pbb.colorder", "pbb.colw", "pbb.colhide", "pbb.colfrz", "pbb.tkviews",  // table layouts (+ hidden columns, frozen column, saved views: tablekit.ts)
   "pbb.chart.tools", "pbb.cgrid", "pbb.vsmode", "pbb.cot.sections", "pbb.xl", "pbb.news.prefs", "pbb.ribbon",  // display preferences
   "pbb.favs",                                          // favourite commands (★ FAV, Ctrl+Shift+1…9)
@@ -32,6 +33,15 @@ export const SYNC_KEYS: readonly string[] = [
   "pbb.onboarding",                                    // the welcome tour was done or dismissed
   "pbb.askwf",                                         // ASK workflows (mirror of the worker's ai_workflow table; ai.ts loadWorkflows merges it back)
   "pbb.tv.channels",                                   // TV: the user's Live TV channels (names and links)
+  "pbb.graphs", "pbb.graphs.v2", "pbb.graph.tags", "pbb.chart.defaults", "pbb.chart.theme", "pbb.chart.themes", "pbb.chart.studies",
+  "pbb.chart.editor", "pbb.chart.editor.closed",       // CHART: saved graphs, tags, defaults, themes, studies, editor layout
+  "pbb.comm", "pbb.comm.stars", "pbb.comm.searches", "pbb.cfvl", "pbb.ccrv",  // commodity screens: columns, stars, saved searches
+  "pbb.ds.saved", "pbb.ds.settings", "pbb.docv.bookmarks", "pbb.docv.ann.v2", "pbb.docv.settings",  // DS saved searches and settings; DOCV bookmarks, annotations, settings
+  "pbb.dset.views",                                    // DSET: saved views
+  "pbb.frd", "pbb.allq", "pbb.fxfc", "pbb.fxfm", "pbb.fxfm.rows", "pbb.fxca", "pbb.ovml", "pbb.fxip.base", "pbb.fxip.opts", "pbb.fxip.bells",  // FX screens: sources picked, saved scenarios, option legs, armed events
+  "pbb.news.searches", "pbb.news.notes", "pbb.firs.flags", "pbb.firs.prefs", "pbb.top.sections.v3", "pbb.top.sources", "pbb.top.spot", "pbb.nse.fb",  // TOP / FIRS / NSE: saved searches, notes, flags, layout, relevance marks
+  "pbb.watch.versions", "pbb.wlib.meta", "pbb.wlib.favs", "pbb.wlib.trash", "pbb.wlib.templates",  // W versions and the WLIB library (numbers, dates, trash, templates)
+  "pbb.gmm.opts", "pbb.gics.index", "pbb.mmap.weights", "pbb.comp.hidden",  // display preferences (GMM, GICS, MMAP, COMP columns)
 ];
 
 const SYNC_META = "pbb.sync";

@@ -7,6 +7,7 @@ import { el, emptyState, fill, loading, showError, sourceBadge, table, tableExpo
 import { barChart, fmtKind, lineChart } from "./fii";
 import { kpiTile, ownCard, ownCards, ownHead } from "./ownkit";
 import "./ownership.css";
+import { fundStart, looksLikeFund } from "./fundpick";
 
 const TYPES: [string, string, string][] = [["fiinfra", "FI-Infra", "FI-Infra"], ["fiagro", "FIAGRO", "FIAGRO"], ["fidc", "FIDC", "FIDC"], ["fip", "FIP", "FIP"]];
 const typeName = (k?: string | null) => TYPES.find(([x]) => x === k)?.[1] ?? k ?? "—";
@@ -231,6 +232,7 @@ const fundDef: FnDef = {
     "Sheet for a listed non-FII fund on brapi Pro (needs BRAPI_TOKEN): registry (type, CVM/ANBIMA/B3 classifications, administrator, manager, fees), indicators (price, NAV/unit, P/NAV, net assets, unitholders, monthly return and yield), NAV/unit history, distributions and whatever the type-specific endpoints return — FIAGRO: monthly reports and portfolio by class (CRA, CRI, FIDC…); FIDC: reports and portfolio (sectors, maturities, delinquency); FIP: reports (committed/paid-in capital, investor mix); FI-Infra and other FI/FIF: CDA portfolio and monthly profile. Computed in-house (italics): 12m yield (12 complete months of distributions ÷ price), P/NAV, months paid, NAV/unit change and drawdown. Percentages brapi gives in points (1.04 = 1.04%) are converted. Missing is blank, never zero. FUND is also a qualifier, so type FUND <ticker> (or <ticker> FUNDO).",
   ],
   async render(v) {
+    if (!looksLikeFund(v.ctx.security)) return fundStart(v, { fn: "FUNDO", what: ["um fundo listado (FI-Infra, FIAGRO, FIDC, FIP)", "a listed fund (FI-Infra, FIAGRO, FIDC, FIP)"], list: "FUNDS", listLabel: ["Lista de fundos", "Fund list"], examples: ["ISNT11", "KNCA11", "AZIN11"] });
     const load = async (refresh = false) => {
       loading(v, "brapi Pro");
       try {

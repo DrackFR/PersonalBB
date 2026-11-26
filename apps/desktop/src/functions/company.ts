@@ -4,6 +4,7 @@ import { register } from "../command";
 import { curSym, date, num, t } from "../format";
 import { el, emptyState, loading, showError, sourceBadge, table, tableExport, type Col } from "../ui";
 import { canView, openDoc } from "./docview";
+import { withBar } from "./actbar";
 
 // DESC lives in des.ts (security description in the terminal's DES layout).
 // FIN lives in fin.ts (financial analysis in the terminal's FA layout).
@@ -20,6 +21,7 @@ register({
     "Cash dividends and JCP with last-cum date, payment and approval dates, plus stock events: splits, reverse splits and bonus shares with their factor. Sources: brapi (B3) and Tiingo (US). JCP shown gross.",
   ],
   async render(v) {
+    v.tool.replaceChildren(withBar(v, { sec: v.ctx.security, title: t("Proventos", "Dividend / Split Summary"), fns: [["GD", t("Gráfico de proventos", "Dividend graph")], ["DVDCAL", t("Calendário de proventos", "Dividend calendar")], ["CACS", t("Eventos da empresa", "Company events")], ["FIN", t("Análise financeira", "Financial analysis")]] }));
     loading(v, "brapi");
     try {
       const [d, ev] = await Promise.all([
@@ -109,7 +111,11 @@ register({
         holder.replaceChildren(tbl);
       };
       filter.addEventListener("input", paint);
-      v.tool.replaceChildren(filter, el("span", { class: "pill" }, `${d.items.length} docs · ${d.year ?? ""}`));
+      const thisYear = new Date().getFullYear();
+      const yearSel = el("select", { class: "field sm", title: t("Ano dos documentos", "Year of the filings"), onchange: (e: Event) => v.retail([(e.target as HTMLSelectElement).value]) },
+        ...Array.from({ length: 8 }, (_, i) => String(thisYear - i)).map((y) => el("option", { value: y, selected: y === String(d.year ?? year ?? thisYear) }, y)));
+      v.tool.replaceChildren(withBar(v, { sec: v.ctx.security, title: t("Documentos arquivados", "Company Filings"), fns: [["CN", t("Notícias da empresa", "Company news")], ["CACS", t("Eventos da empresa", "Company events")], ["FIN", t("Análise financeira", "Financial analysis")], ["DESC", t("Descrição", "Description")]] },
+        filter, yearSel, el("span", { class: "pill" }, `${d.items.length} docs · ${d.year ?? ""}`)));
       paint();
       v.body.replaceChildren(holder);
       v.setExport(() => tableExport(`${v.ctx.security}_docs`, d.items, cols));

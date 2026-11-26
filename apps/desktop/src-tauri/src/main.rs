@@ -561,19 +561,58 @@ fn square_corners<R: tauri::Runtime>(window: &tauri::Window<R>) {
 #[cfg(not(windows))]
 fn square_corners<R: tauri::Runtime>(_: &tauri::Window<R>) {}
 
+/// Windows that keep the app running by themselves: the terminal, the Launcher and the components it opens
+/// (launcher.ts, "panel-lp-…"). Not the hidden settings window, nor the panels popped out of the terminal.
+fn stands_alone(label: &str) -> bool {
+    label == "main" || label == "launcher" || label.starts_with("panel-lp-")
+}
+
+#[derive(Debug, PartialEq)]
+enum AfterClose {
+    Nothing,
+    Exit,
+    /// The terminal closed and the Launcher or its windows stay: the panels popped out of the terminal go with it.
+    ClosePopOuts(Vec<String>),
+}
+
+/// What closing window `closed` does to the app, given the other windows still open.
+fn after_close(closed: &str, open: &[String]) -> AfterClose {
+    if !stands_alone(closed) {
+        return AfterClose::Nothing;
+    }
+    if !open.iter().any(|l| l != closed && stands_alone(l)) {
+        return AfterClose::Exit;
+    }
+    if closed != "main" {
+        return AfterClose::Nothing;
+    }
+    AfterClose::ClosePopOuts(open.iter().filter(|l| l.starts_with("panel-") && !stands_alone(l)).cloned().collect())
+}
+
 fn main() {
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(Arc::new(updates::Updates::default()))
         .invoke_handler(tauri::generate_handler![worker_status, open_external, updates::update_check, updates::update_state,
                                                  updates::update_install])
-        // Every window of the app (main, popped-out panels, settings) gets square corners once its page loads.
+        // Every window of the app (main, popped-out panels, Launcher, settings) gets square corners once its page loads.
         .on_page_load(|webview, _| square_corners(&webview.window()))
-        // The settings window only hides when closed (it reopens instantly): closing the main window ends the app,
-        // so a hidden window never keeps it running.
+        // The app ends with the last window that stands alone (after_close): the Launcher and its windows outlive the
+        // terminal, while the settings window, which only hides when closed, never keeps the app running.
         .on_window_event(|window, event| {
-            if window.label() == "main" && matches!(event, tauri::WindowEvent::Destroyed) {
-                window.app_handle().exit(0);
+            if !matches!(event, tauri::WindowEvent::Destroyed) {
+                return;
+            }
+            let app = window.app_handle();
+            let open: Vec<String> = app.webview_windows().into_keys().collect();
+            match after_close(window.label(), &open) {
+                AfterClose::Nothing => {}
+                AfterClose::Exit => app.exit(0),
+                AfterClose::ClosePopOuts(labels) => {
+                    for w in labels.iter().filter_map(|l| app.get_webview_window(l)) {
+                        let _ = w.close();
+                    }
+                }
             }
         })
         .setup(|app| {
@@ -634,6 +673,24 @@ mod tests {
         for bad in ["http://x.com", "file:///C:/x.exe", "https://", "https:///x", "https://a b", "javascript:alert(1)"] {
             assert!(!is_web_link(bad), "{bad}");
         }
+    }
+
+    #[test]
+    fn the_launcher_outlives_the_terminal() {
+        let l = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        // only the terminal (with pop-outs, with the hidden settings): closing it ends the app
+        assert_eq!(after_close("main", &l(&["main"])), AfterClose::Exit);
+        assert_eq!(after_close("main", &l(&["settings", "panel-x1"])), AfterClose::Exit);
+        // the Launcher or one of its windows is open: the app goes on, without the terminal's own pop-outs
+        assert_eq!(after_close("main", &l(&["main", "launcher", "panel-x1", "panel-lp-a", "settings"])), AfterClose::ClosePopOuts(l(&["panel-x1"])));
+        assert_eq!(after_close("main", &l(&["panel-lp-a"])), AfterClose::ClosePopOuts(vec![]));
+        // … until the last of them closes
+        assert_eq!(after_close("launcher", &l(&["launcher", "panel-lp-a", "settings"])), AfterClose::Nothing);
+        assert_eq!(after_close("panel-lp-a", &l(&["main"])), AfterClose::Nothing);
+        assert_eq!(after_close("panel-lp-a", &l(&["panel-lp-a", "settings", "panel-x1"])), AfterClose::Exit);
+        // pop-outs and settings change nothing
+        assert_eq!(after_close("panel-x1", &l(&["panel-x1"])), AfterClose::Nothing);
+        assert_eq!(after_close("settings", &l(&["main"])), AfterClose::Nothing);
     }
 
     #[test]

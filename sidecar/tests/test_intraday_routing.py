@@ -74,6 +74,33 @@ class RoutingTest(unittest.TestCase):
         self.assertEqual(out["source"], yahoo.LABEL)
         self.assertIn("Tiingo", out["note"])
 
+    def test_b3_without_a_token_is_yahoo_delayed(self):
+        bars = [{"time": 1700000000, "open": 1, "high": 1, "low": 1, "close": 1, "volume": 5}]
+        with mock.patch.object(intraday.config, "BRAPI_TOKEN", ""), mock.patch.object(yahoo, "intraday", return_value=bars) as y:
+            out = intraday.bars("PETR4", "1m", "1d")
+        self.assertEqual(y.call_args[0][0], "PETR4.SA")
+        self.assertEqual((out["source"], len(out["bars"])), (yahoo.LABEL, 1))
+        self.assertIn("delayed", out["note"])
+
+    def test_b3_with_a_failing_brapi_says_so(self):
+        bars = [{"time": 1700000000, "open": 1, "high": 1, "low": 1, "close": 1, "volume": 5}]
+        with mock.patch.object(intraday.config, "BRAPI_TOKEN", "x"), mock.patch.object(intraday, "_brapi", side_effect=SourceError("brapi", "HTTP 402", 402)),              mock.patch.object(yahoo, "intraday", return_value=bars):
+            self.assertIn("402", intraday.bars("VALE3", "5m", "1d")["note"])
+
+    def test_macro_ids_map_to_their_market_and_rates_refuse(self):
+        bars = [{"time": 1700000000, "open": 1, "high": 1, "low": 1, "close": 1, "volume": 5}]
+        with mock.patch.object(yahoo, "intraday", return_value=bars) as y:
+            for sec, sym in (("IBOV.IDX", "^BVSP"), ("USDBRL.FX", "BRL=X"), ("BRENT.CMD", "BZ=F"), ("GOLD.CMD", "GC=F")):
+                self.assertEqual(intraday.bars(sec, "5m", "1d")["source"], yahoo.LABEL)
+                self.assertEqual(y.call_args[0][0], sym)
+        with self.assertRaises(LookupError):
+            intraday.bars("IPCA.IDX", "5m", "1d")
+
+    def test_extended_session_is_asked_to_yahoo_only_for_the_us(self):
+        with mock.patch.object(yahoo, "_get", return_value=_payload([1700000000], [1.0])) as g:
+            intraday.bars("AAPL.US", "5m", "1dx")
+        self.assertEqual(g.call_args[0][1]["includePrePost"], "true")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -14,7 +14,23 @@ from unittest import mock
 from personalbb_worker import commodities, config, curves, futures, gmm as G, store
 from personalbb_worker.net import SourceError
 from personalbb_worker.sources import brapi_futures as B
+from personalbb_worker.sources import damodaran as DAM
 from personalbb_worker.sources import hyperliquid as HL
+
+# The CDS strip (sources/damodaran.py) rides on every /api/gmm answer: no network in tests, so it answers "unavailable".
+_NO_CDS = mock.patch.object(DAM, "cds", side_effect=SourceError("Damodaran Online", "no network in tests"))
+
+
+def setUpModule():
+    _NO_CDS.start()
+
+
+def tearDownModule():
+    _NO_CDS.stop()
+
+
+def _board(d):
+    return {k: v for k, v in d.items() if k != "cds"}
 
 
 def _tile(tid, rank):
@@ -528,8 +544,8 @@ class HandlerTest(unittest.TestCase):
     def test_payload_rebuilt_on_every_60s_poll(self):
         # The panel polls every 60 s: a payload built on the previous poll must not be served again.
         store.kv_set("gmm:payload:1D:official", json.dumps({"epoch": time.time() - 45, "data": {"marker": 1}}))
-        self.assertEqual(self._run(), {"marker": 1})  # a second panel within the TTL shares the payload
-        self.assertNotEqual(self._run({"period": "1M"}), {"marker": 1})  # one cache key per period + source
+        self.assertEqual(_board(self._run()), {"marker": 1})  # a second panel within the TTL shares the payload
+        self.assertNotEqual(_board(self._run({"period": "1M"})), {"marker": 1})  # one cache key per period + source
         store.kv_set("gmm:payload:1D:official", json.dumps({"epoch": time.time() - 59.9, "data": {"marker": 1}}))
         self.assertIn("columns", self._run())
         self.assertLess(G.TTL, 60)
@@ -1039,6 +1055,47 @@ class StocksQuotesTest(unittest.TestCase):
         self.assertEqual(err, {})
         self.assertIn("DIVO11", b)
         self.assertGreater(G.STOCKS_TTL, 60)
+
+
+def _cds_cells(n=30):
+    """Cells shaped like ctryprem.xlsx's "10-year CDS Spreads" sheet (live file of 2026-11-26)."""
+    c = {(0, 0): "Country", (0, 1): "Moody's rating", (0, 2): "CDS Spread (12/31/25)", (0, 3): "CDS Spread adj for Switzerland",
+         (1, 0): "Albania", (1, 1): "Ba3", (1, 2): "NA", (1, 3): "NA",
+         (2, 0): "Brazil", (2, 1): "Ba1", (2, 2): 0.0235, (2, 3): 0.0221,
+         (3, 0): "United States", (3, 1): "Aa1", (3, 2): 0.0044, (3, 3): 0.003}
+    for i in range(n):
+        c[(4 + i, 0)], c[(4 + i, 1)], c[(4 + i, 2)] = f"Country {i}", "Baa1", 0.0005 * (i + 1)
+    return c
+
+
+class CdsStripTest(unittest.TestCase):
+    def test_parse(self):
+        d = DAM.parse(_cds_cells())
+        self.assertEqual(d["as_of"], "2025-12-31")
+        br = next(r for r in d["rows"] if r["country"] == "Brazil")
+        self.assertEqual((br["rating"], br["cds_bp"]), ("Ba1", 235.0))  # the plain spread, not the Swiss-adjusted one
+        self.assertEqual(d["na"], ["Albania"])
+        self.assertEqual([r["cds_bp"] for r in d["rows"]], sorted((r["cds_bp"] for r in d["rows"]), reverse=True))
+
+    def test_parse_refuses_a_changed_sheet(self):
+        with self.assertRaises(SourceError):
+            DAM.parse({(0, 0): "Pays", (1, 0): "Brazil", (1, 2): 0.02})
+        with self.assertRaises(SourceError):
+            DAM.parse(_cds_cells(n=0))  # too few countries with a spread
+
+    def test_strip(self):
+        d = DAM.parse(_cds_cells())
+        with mock.patch.object(DAM, "cds", return_value={**d, "source": DAM.LABEL, "url": DAM.PAGE, "stale": False}):
+            s = G.cds_strip()
+        self.assertEqual(s["widest"][0]["country"], "Brazil")
+        self.assertEqual(len(s["widest"]), G.CDS_N)
+        self.assertEqual(s["tightest"][0]["cds_bp"], 5.0)
+        self.assertEqual([r["country"] for r in s["majors"]], ["United States", "Brazil"])
+        self.assertEqual((s["n"], s["n_na"], s["as_of"]), (len(d["rows"]), 1, "2025-12-31"))
+
+    def test_failure_never_breaks_the_board(self):
+        s = G.cds_strip()  # the module-level patch makes the source fail
+        self.assertIn("no network in tests", s["error"])
 
 
 if __name__ == "__main__":

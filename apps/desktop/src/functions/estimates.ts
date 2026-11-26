@@ -6,6 +6,8 @@ import { register } from "../command";
 import { big, date, num, pct, signClass, t } from "../format";
 import type { View } from "../types";
 import { el, fill, loading, showError, table, tableExport, toast, type Col } from "../ui";
+import { openMenu } from "../menus";
+import { withBar } from "./actbar";
 import { fsConfigured, fsConsensus, fsNotice, fsSupported } from "./factsetkit";
 import "./factset.css";
 
@@ -48,6 +50,8 @@ register({
   async render(v) {
     const sec = v.ctx.security!;
     v.subtitle(sec);
+    v.tool.replaceChildren(withBar(v, { sec, title: t("Estimativas e surpresa", "Estimates & Surprise"), fns: [["MODL", t("Modelo de estimativas", "Estimates model")],
+      ["EE", t("Resultados e estimativas", "Earnings & estimates")], ["ANR", t("Recomendações de analistas", "Analyst recommendations")], ["ERN", t("Calendário de resultados", "Earnings calendar")]] }));
     loading(v, t("estimativas + CVM", "estimates + CVM"));
     try {
       const d = await api(`/api/estimates/${sec}`, { signal: v.signal });
@@ -161,19 +165,41 @@ function currentTable(v: View, rows: any[], onPick: (r: any) => void, cons?: Con
   const act = async (path: string, body: unknown) => {
     try { await post(path, body); v.retail(v.ctx.tails); } catch (e) { toast(String((e as Error).message)); }
   };
-  const revise = (r: any) => {
-    const val = prompt(t(`Novo valor para ${metricLabel(r.metric)} ${r.period} (#${r.id}):`, `New value for ${metricLabel(r.metric)} ${r.period} (#${r.id}):`), String(r.value));
-    if (val === null || val.trim() === "") return;
-    const asOf = prompt(t("Data-base da revisão (AAAA-MM-DD):", "Revision as-of date (YYYY-MM-DD):"), today());
-    if (asOf === null) return;
-    const note = prompt(t("Nota (opcional):", "Note (optional):"), "") ?? "";
-    act(`/api/estimates/${r.id}/revise`, { value: val.replace(",", "."), as_of: asOf, note });
+  // Inline editor: a row of fields under the estimate (Enter saves, Escape closes); one open at a time.
+  const revise = (r: any, at: HTMLElement) => {
+    const row = at.closest("tr"), body = row?.parentElement;
+    if (!row || !body) return;
+    const open = body.querySelector(".est-edit") as HTMLElement | null;
+    const same = open?.dataset.id === String(r.id);
+    open?.remove();
+    if (same) return;
+    const val = el("input", { class: "field sm num", value: String(r.value), inputmode: "decimal", "aria-label": t("Novo valor", "New value"), style: { width: "130px" } }) as HTMLInputElement;
+    const asOf = el("input", { class: "field sm", type: "date", value: today(), max: today(), "aria-label": t("Data-base da revisão", "Revision as-of date") }) as HTMLInputElement;
+    const note = el("input", { class: "field sm", placeholder: t("nota (opcional)", "note (optional)"), "aria-label": t("Nota", "Note"), style: { width: "180px" } }) as HTMLInputElement;
+    const err = el("span", { class: "muted down" });
+    const save = () => {
+      const text = val.value.trim().replace(/\s/g, "").replace(/,(?=\d*$)/, ".");
+      if (!text || !Number.isFinite(Number(text))) { err.textContent = t("valor inválido", "invalid value"); val.focus(); return; }
+      if (!asOf.value) { err.textContent = t("informe a data-base", "enter the as-of date"); asOf.focus(); return; }
+      act(`/api/estimates/${r.id}/revise`, { value: text, as_of: asOf.value, note: note.value });
+    };
+    const ed = el("tr", { class: "est-edit", "data-id": r.id }, el("td", { colspan: String(row.children.length) },
+      el("span", { class: "chips est-pad" }, el("span", { class: "muted" }, `${t("Revisar", "Revise")} ${metricLabel(r.metric)} ${r.period} (#${r.id})`), val, asOf, note,
+        el("button", { class: "btn sm primary", onclick: save }, t("Salvar", "Save")), el("button", { class: "btn sm", onclick: () => ed.remove() }, t("Cancelar", "Cancel")), err)));
+    ed.addEventListener("click", (e) => e.stopPropagation());
+    ed.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") { e.preventDefault(); save(); } else if (e.key === "Escape") { e.preventDefault(); ed.remove(); }
+      e.stopPropagation();
+    });
+    row.after(ed);
+    val.focus();
+    val.select();
   };
-  const remove = (r: any) => {
-    if (!confirm(t(`Remover estimativa #${r.id}? (fica registrada no histórico)`, `Remove estimate #${r.id}? (kept in history)`))) return;
-    act(`/api/estimates/${r.id}/remove`, {});
-  };
-  const stop = (fn: () => void) => (e: Event) => { e.stopPropagation(); fn(); };
+  const remove = (r: any, at: HTMLElement) => openMenu(at, [
+    { label: t(`Remover estimativa #${r.id}`, `Remove estimate #${r.id}`), head: t("Fica registrada no histórico", "Kept in history"), run: () => void act(`/api/estimates/${r.id}/remove`, {}) },
+    { label: t("Cancelar", "Cancel"), run: () => {} },
+  ], { plain: true });
+  const stop = (fn: (at: HTMLElement) => void) => (e: Event) => { e.stopPropagation(); fn(e.currentTarget as HTMLElement); };
   const cols: Col<any>[] = [
     { key: "period", label: t("Período", "Period") },
     { key: "metric", label: t("Métrica", "Metric"), fmt: (x) => metricLabel(x) },
@@ -194,8 +220,8 @@ function currentTable(v: View, rows: any[], onPick: (r: any) => void, cons?: Con
     { key: "revisions", label: t("Rev.", "Rev."), num: true, fmt: (x) => (x ? String(x) : "") },
     { key: "note", label: t("Nota", "Note") },
     { key: "act", label: "", fmt: (_, r) => el("span", { class: "chips" },
-        el("button", { class: "btn sm", onclick: stop(() => revise(r)) }, t("revisar", "revise")),
-        el("button", { class: "btn sm", onclick: stop(() => remove(r)) }, t("remover", "remove"))) },
+        el("button", { class: "btn sm", onclick: stop((at) => revise(r, at)) }, t("revisar", "revise")),
+        el("button", { class: "btn sm", onclick: stop((at) => remove(r, at)) }, t("remover", "remove"))) },
   ];
   return table(rows, cols, { sortable: true, onRow: onPick });
 }

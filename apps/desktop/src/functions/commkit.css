@@ -1,0 +1,15 @@
+/* Shared pieces of the commodity screens and SEAS (commkit.ts): the strip over a plot, its readout, notes and zoom box. */
+.cmk-strip.gp-plot-tools { left: 50%; }
+.cmk-layer { position: absolute; z-index: 5; inset: 0; display: none; }
+.cmk-rect { position: absolute; top: 0; bottom: 0; background: color-mix(in srgb, var(--bb-blue) 28%, transparent); border: solid var(--bb-blue-hi); border-width: 0 1px; pointer-events: none; }
+.cmk-read { position: absolute; z-index: 4; right: 70px; bottom: 34px; display: grid; min-width: 120px; padding: 2px 6px; border: 1px solid var(--border-strong); background: var(--chart-bg); color: var(--text-primary); font-size: var(--fs-xs); line-height: 14px; pointer-events: none; }
+.cmk-read[hidden], .cmk-rect[hidden] { display: none; }
+.cmk-read .h { color: var(--bb-amber-text); }
+.cmk-read div { display: flex; align-items: center; gap: 5px; }
+.cmk-read i { flex: none; width: 7px; height: 7px; }
+.cmk-read b { margin-left: auto; padding-left: 10px; font-weight: 400; font-variant-numeric: tabular-nums; }
+.cmk-notes { position: absolute; z-index: 4; inset: 0; overflow: hidden; pointer-events: none; }
+.cmk-note { position: absolute; display: flex; align-items: center; gap: 4px; padding: 0 3px 0 5px; border-left: 2px solid var(--bb-amber-text); background: var(--bg-raised); color: var(--text-primary); font-size: var(--fs-xs); line-height: 15px; white-space: nowrap; }
+.cmk-note button { padding: 0 2px; border: 0; background: none; color: var(--text-muted); font: inherit; cursor: pointer; pointer-events: auto; }
+.cmk-note button:hover { color: var(--down); }
+.cmk-in { position: absolute; z-index: 7; width: 18ch; }

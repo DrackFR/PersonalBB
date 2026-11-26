@@ -109,6 +109,9 @@ CATALOGUE: dict[str, Obj] = {
     **_tables("ivhist", "ivhist_b3", "ivhist_watch"),
     **_tables("newsfeed", "news_source_state", "news_item"),
     **_on("index", "newsfeed", "news_item", "ix_news_item_when", "ix_news_item_cluster"),
+    # bi_feed.py — BI: public research items (title, link, lead) and the state / on-off switch of each feed
+    **_tables("bi_feed", "bi_item", "bi_feed_state"),
+    **_on("index", "bi_feed", "bi_item", "ix_bi_item_when", "ix_bi_item_feed"),
     # caches and public data
     **_tables("kvcache", "kv_access"),
     **_tables("cvmfunds", "cvmf_loaded", "cvmf_cda_pos", "cvmf_cda_fund", "cvmf_cda_agg", "cvmf_flow", "cvmf_reg",

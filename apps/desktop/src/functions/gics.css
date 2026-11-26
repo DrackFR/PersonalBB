@@ -3,3 +3,5 @@
 .gics-root .down { color: var(--down); }
 .gics-star { color: var(--warn); margin-left: 2px; cursor: help; }
 .gics-stale { margin-left: 6px; font-size: var(--fs-xs); color: var(--down); letter-spacing: var(--ls-caps); cursor: help; }
+.gics-sub { padding-left: 22px; color: var(--text-secondary); }
+.gics-tog { color: var(--text-muted); }

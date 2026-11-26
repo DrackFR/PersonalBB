@@ -6,13 +6,14 @@
 // localStorage. The cards' look: shell/shell.css (.ntf-stack, .ntf).
 import { t } from "./format";
 import { load, save } from "./state";
+import { handStory } from "./storyhand";
 import { el, toast } from "./ui";
 
 export type Channel = "alrt" | "salt";
 export interface Notice { id: number; title: string; body: string }
 /** A Brazil-feed story handed to announceNews(). `hot`: worth a notice (AI score 5 or a regulator alert); null while
  *  the AI has not rated it yet, so the next poll looks at it again. `at`: first publication (ISO). */
-export interface NewsNotice { key: string; title: string; body: string; at?: string | null; hot: boolean | null }
+export interface NewsNotice { key: string; title: string; body: string; at?: string | null; hot: boolean | null; story?: { key: string; title: string } }
 /** Where a notice comes from: an ALRT/SALT channel (numeric ids) or the news feed (string keys). */
 type Source = Channel | "news";
 
@@ -87,7 +88,7 @@ function newsId(key: string): string {
   return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
 }
 
-interface Shown { tag: string; title: string; body: string }
+interface Shown { tag: string; title: string; body: string; story?: { key: string; title: string } }
 
 /** Show a poll's new items, newest first: up to MAX_EACH, or the newest two and a "+N" card that opens the list. */
 function deliver(src: Source, fresh: Shown[], moreBody: string) {
@@ -100,9 +101,11 @@ function deliver(src: Source, fresh: Shown[], moreBody: string) {
   if (rest > 0) show(src, { tag: "0", title: src === "news" ? t(`+${rest} novas`, `+${rest} more`) : t(`+${rest} novos`, `+${rest} more`), body: moreBody });
 }
 
-function openChannel(src: Source) {
+function openChannel(src: Source, n?: Shown) {
   window.focus();
-  dispatchEvent(new CustomEvent(NOTIFY_OPEN, { detail: OPEN_CMD[src] }));
+  // a breaking-news notice opens its own story in the reader (STORY); the "+N" card and the other channels open the list
+  const one = src === "news" && n?.story && n.tag !== "0" && handStory(n.story);
+  dispatchEvent(new CustomEvent(NOTIFY_OPEN, { detail: one ? "STORY" : OPEN_CMD[src] }));
 }
 
 function systemNotice(src: Source, n: Shown) {
@@ -110,7 +113,7 @@ function systemNotice(src: Source, n: Shown) {
     const note = new Notification(n.title, { body: n.body, tag: `pbb-${src}-${n.tag}` });
     note.onclick = () => {
       note.close();
-      openChannel(src);
+      openChannel(src, n);
     };
   } catch {
     cardNotice(src, n); // some WebViews expose the API but refuse to construct (e.g. outside a service worker)
@@ -133,7 +136,7 @@ function cardNotice(channel: Source, n: Shown) {
   // A click anywhere on the card opens the list; keyboard users reach the title button (and × to dismiss, or Esc).
   const card = el("div", {
     class: `ntf ntf-${channel}`, title: t("Abrir", "Open"),
-    onclick: () => { close(); openChannel(channel); },
+    onclick: () => { close(); openChannel(channel, n); },
     onkeydown: (e: KeyboardEvent) => { if (e.key === "Escape") close(); },
     // Hovered or focused cards stay until the pointer or focus leaves.
     onmouseenter: () => clearTimeout(timer), onmouseleave: arm, onfocusin: () => clearTimeout(timer), onfocusout: arm,

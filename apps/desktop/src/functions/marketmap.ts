@@ -1,12 +1,13 @@
 // MMAP: intraday market map — a two-ring sunburst of the day's return, after the launchpad's
 // "Intraday Market: All Securities" component. Sector mode: members of a B3 index (MEMB weights) grouped by
-// B3 sector; region mode: the WEI equity indices grouped by region (equal weights). Inner ring = groups,
+// B3 sector; region mode: the WEI equity indices grouped by region (equal weights, or the members' market value as a model). Inner ring = groups,
 // outer ring = members; size = weight, colour = return. Click a group to zoom in, the centre to zoom out,
 // a member to load it into the panel's group.
 import "./marketmap.css";
 import { api, qs } from "../api";
 import { register } from "../command";
 import { num, pct, t } from "../format";
+import { actBtn, head, menuAct, numberKeys, redBar } from "../screen";
 import type { View } from "../types";
 import { el, loading, showError, table, type Col } from "../ui";
 
@@ -47,6 +48,8 @@ const QUICK = ["IBOV", "IBXX", "SMLL", "IDIV"];
 const US_ALIASES: Record<string, string> = { SPX: "SPX", SP500: "SPX", "S&P500": "SPX", INX: "SPX", DJIA: "DJIA", DJI: "DJIA", DOW: "DJIA", INDU: "DJIA" };
 const US_INDEXES = [{ code: "SPX", label: "S&P 500" }, { code: "DJIA", label: "DJIA" }];
 const RAIL_KEY = "pbb.mmap.rail";
+/** Region mode: "cap" = each index by its members' market value (model, TradingView), "equal" = one share each. */
+const WEIGHTS_KEY = "pbb.mmap.weights";
 /** PersonalBB id of a US member ("BRK.B" -> "BRK-B.US"), as GEQS maps TradingView symbols. */
 const usId = (tk: string) => `${tk.replace(/\./g, "-")}.US`;
 
@@ -189,8 +192,8 @@ register({
   tails: [...MODE_TOKENS, ...INDEX_CODES, ...Object.keys(US_ALIASES)],
   usage: "MMAP [IBOV|IBXX|SMLL|IDIV|…|SPX|DJIA] [SETOR|REGIAO]",
   help: [
-    "Mapa intradiário em anéis (sunburst): o anel interno são os grupos e o externo os ativos; o tamanho é o peso e a cor o retorno do dia (verde = alta, vermelho = baixa, mais intensa quanto maior o movimento; cinza = sem variação, cinza-escuro = sem cotação). Setor (padrão): carteira do dia de um índice B3 (MEMB — IBOV, IBXX, SMLL, IDIV…) agrupada pelo setor B3; o tamanho é o peso no índice, proxy de valor de mercado free float, e o retorno de cada setor é a média ponderada pelo peso. Região: índices de ações do WEI por região, com pesos iguais (não há fonte gratuita de valor de mercado dos índices). Clique num grupo para ampliar (o centro volta), num ativo para carregá-lo no grupo do painel (num índice abre o TRA). Cotações brapi com atraso, atualizadas a cada 60 s; o horário é o da última atualização da brapi (com o pregão fechado, preço e retorno são os do último pregão). Se a brapi falhar num lote, o mapa usa a última cópia em cache e o selo indica cotações em cache/parciais.",
-    "Intraday sunburst map: the inner ring holds the groups and the outer ring the members; size is the weight and colour the day's return (green = up, red = down, deeper for bigger moves; grey = unchanged, dark grey = no quote). Sector (default): a B3 index portfolio of the day (MEMB — IBOV, IBXX, SMLL, IDIV…) grouped by B3 sector; size is the index weight, a free-float market-cap proxy, and each sector's return is weight-averaged. Region: the WEI equity indices by region, equal-weighted (no free source for index market caps). Click a group to zoom in (the centre zooms out), a member to load it into the panel's group (an index opens TRA). Delayed brapi quotes, refreshed every 60 s; the time is brapi's last update (when a market is closed, price and return are its last session's). If brapi fails on a batch, the map uses its last cached copy and the badge says cached/partial quotes.",
+    "Mapa intradiário em anéis (sunburst): o anel interno são os grupos e o externo os ativos; o tamanho é o peso e a cor o retorno do dia (verde = alta, vermelho = baixa, mais intensa quanto maior o movimento; cinza = sem variação, cinza-escuro = sem cotação). Setor (padrão): carteira do dia de um índice B3 (MEMB — IBOV, IBXX, SMLL, IDIV…) agrupada pelo setor B3; o tamanho é o peso no índice, proxy de valor de mercado free float, e o retorno de cada setor é a média ponderada pelo peso. Região: índices de ações do WEI por região, com pesos iguais ou, em Configurações, pelo valor de mercado somado dos membros de cada índice (modelo, TradingView, sem ajuste de free float). Clique num grupo para ampliar (o centro volta), num ativo para carregá-lo no grupo do painel (num índice abre o TRA). Cotações brapi com atraso, atualizadas a cada 60 s; o horário é o da última atualização da brapi (com o pregão fechado, preço e retorno são os do último pregão). Se a brapi falhar num lote, o mapa usa a última cópia em cache e o selo indica cotações em cache/parciais.",
+    "Intraday sunburst map: the inner ring holds the groups and the outer ring the members; size is the weight and colour the day's return (green = up, red = down, deeper for bigger moves; grey = unchanged, dark grey = no quote). Sector (default): a B3 index portfolio of the day (MEMB — IBOV, IBXX, SMLL, IDIV…) grouped by B3 sector; size is the index weight, a free-float market-cap proxy, and each sector's return is weight-averaged. Region: the WEI equity indices by region, equal-weighted or, in Settings, by the summed market value of each index's members (model, TradingView, not float-adjusted). Click a group to zoom in (the centre zooms out), a member to load it into the panel's group (an index opens TRA). Delayed brapi quotes, refreshed every 60 s; the time is brapi's last update (when a market is closed, price and return are its last session's). If brapi fails on a batch, the map uses its last cached copy and the badge says cached/partial quotes.",
   ],
   render: (v: View) => renderMap(v, false),
 });
@@ -226,7 +229,7 @@ async function renderMap(v: View, imap: boolean) {
     idxBox.replaceChildren(
       ...quick.map((c) => btn(c, mode === "sector" && canon === c, name(list.find((x) => x.code === c)!), () => go("sector", c))),
       ...usBtns,
-      btn("Global", mode === "region", t("Índices de ações do WEI por região (pesos iguais)", "WEI equity indices by region (equal weights)"), () => go("region", index)));
+      btn("Global", mode === "region", t("Índices de ações do WEI por região (pesos em Configurações)", "WEI equity indices by region (weights in Settings)"), () => go("region", index)));
     more.replaceChildren(el("option", { value: "" }, t("Outros…", "More…")), ...rest.map((x) => el("option", { value: x.code }, name(x))));
     const inRest = mode === "sector" && rest.some((x) => x.code === canon);
     more.value = inRest ? canon : "";
@@ -241,7 +244,29 @@ async function renderMap(v: View, imap: boolean) {
     onclick: () => { if (m === viewMode) return; viewMode = m; try { localStorage.setItem(VIEW_KEY, m); } catch { /* storage off */ } syncView(); redraw(); } }, label);
   const views = el("div", { class: "seg sm mmap-views", role: "group", "aria-label": t("Visualização", "View") },
     viewBtn("pie", t("Pizza", "Pie")), viewBtn("heat", "Heatmap"), viewBtn("table", t("Tabela", "Table")));
-  v.tool.replaceChildren(idxBox, ...(imap ? [] : [more]), el("span", { class: "tb-spacer" }), views, count);
+  // Crimson bar (94–97), then the amber control line: index buttons, views and the member count.
+  v.tool.replaceChildren(head(redBar({
+    acts: [
+      menuAct(94, t("Visualização", "View"), () => (["pie", "heat", "table"] as ViewMode[]).map((m) => ({ label: m === "pie" ? t("Pizza", "Pie") : m === "heat" ? "Heatmap" : t("Tabela", "Table"), checked: viewMode === m,
+        run: () => (views.querySelector(`[data-view="${m}"]`) as HTMLElement | null)?.click() }))),
+      ...(us ? [] : [menuAct(95, t("Agrupar por", "Group by"), () => [
+        { label: t("Região", "Region"), checked: mode === "region", run: () => go("region", index) }, { label: t("Setor", "Sector"), checked: mode === "sector", run: () => go("sector", index) }])]),
+      menuAct(96, t("Configurações", "Settings"), () => [
+        { label: t("Maiores altas e baixas ao lado", "Top gainers and losers rail"), checked: !railOff, run: () => setRail(!railOff) },
+        ...(mode === "region" ? [
+          { label: t("Pesos iguais por índice", "Equal weight per index"), checked: weights === "equal", sep: true, head: t("PESOS (GLOBAL)", "WEIGHTS (GLOBAL)"), run: () => setWeights("equal") },
+          { label: t("Valor de mercado dos membros (modelo)", "Members' market value (model)"), checked: weights === "cap", run: () => setWeights("cap") }] : []),
+        { label: t("Atualizar agora", "Refresh now"), sep: true, run: () => void paint(false) }]),
+      actBtn(97, imap ? t("Mapa B3 | MMAP", "B3 map | MMAP") : t("Mapa EUA | IMAP", "US map | IMAP"), () => v.run(imap ? "MMAP" : "IMAP")),
+    ],
+    right: [t("Mapa intradiário do mercado", "Intraday Market Map")],
+  }), el("div", { class: "fa-line mmap-ctl" }, idxBox, ...(imap ? [] : [more]), el("span", { class: "tb-spacer" }), views, count)));
+  numberKeys(v, (n) => {
+    const btn = n >= 94 && n <= 97 ? v.tool.querySelector<HTMLElement>(`.fa-bar [data-n="${n}"]`) : null;
+    if (!btn) return false;
+    setTimeout(() => btn.click());
+    return true;
+  });
 
   // ---- body skeleton (built once; repainted on data, zoom, view and resize)
   const crumbs = el("span", { class: "mmap-crumbs" });
@@ -259,6 +284,14 @@ async function renderMap(v: View, imap: boolean) {
   const sideList = el("div", { class: "mmap-sidelist" });
   let railOff = false;
   try { railOff = localStorage.getItem(RAIL_KEY) === "off"; } catch { /* storage off */ }
+  let weights: "equal" | "cap" = "equal";
+  try { weights = localStorage.getItem(WEIGHTS_KEY) === "cap" ? "cap" : "equal"; } catch { /* storage off */ }
+  const setWeights = (w: "equal" | "cap") => {
+    if (w === weights) return;
+    weights = w;
+    try { localStorage.setItem(WEIGHTS_KEY, w); } catch { /* storage off */ }
+    void paint(true);
+  };
   const railBtn = el("button", { class: "mmap-railbtn", type: "button" }, t("Ocultar ›", "Hide ›"));
   const showBtn = el("button", { class: "mmap-railshow", type: "button", title: t("Mostrar maiores altas e baixas", "Show top gainers and losers") }, "‹");
   const setRail = (off: boolean) => {
@@ -278,8 +311,11 @@ async function renderMap(v: View, imap: boolean) {
     el("span", { class: "mmap-gb" }, el("span", {}, t("Agrupar por", "Group by")),
       el("div", { class: "seg sm", role: "group", "aria-label": t("Agrupar por", "Group by") }, radio("region", t("Região", "Region")), radio("sector", t("Setor", "Sector")))),
     legend);
+  const suggest = (fn: string, text: string, cmd: string) => el("button", { type: "button", title: text, onclick: () => v.run(cmd) }, el("b", {}, fn), el("span", {}, text));
   const root = el("div", { class: "mmap" }, el("div", { class: "mmap-head" }, crumbs, titleEl),
-    el("div", { class: "mmap-main" }, stage, side, showBtn), foot);
+    el("div", { class: "mmap-main" }, stage, side, showBtn), foot,
+    el("div", { class: "bb-suggested-bar", role: "navigation", "aria-label": t("Funções sugeridas", "Suggested functions") }, el("span", { class: "lbl" }, t("Funções sugeridas", "Suggested Functions")),
+      suggest("WEI", t("Índices de ações mundiais", "World equity indices"), "WEI"), suggest("MOST", t("Maiores oscilações", "Most active securities"), "MOST"), suggest("RRG", t("Rotação de setores", "Sector rotation"), "RRG")));
   const syncView = () => {
     for (const b of views.children) { const on = (b as HTMLElement).dataset.view === viewMode; b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); }
     chart.hidden = viewMode !== "pie";
@@ -727,7 +763,7 @@ async function renderMap(v: View, imap: boolean) {
   const paint = async (first: boolean) => {
     if (first) loading(v, us ? "TradingView + Wikipedia" : mode === "sector" ? "B3 + brapi" : "brapi");
     try {
-      const d: Data = await api(`/api/mmap?${qs({ mode, index: mode === "sector" ? index : undefined })}`, { signal: v.signal });
+      const d: Data = await api(`/api/mmap?${qs({ mode, index: mode === "sector" ? index : undefined, weights: mode === "region" && weights === "cap" ? "cap" : undefined })}`, { signal: v.signal });
       data = d;
       if (!d.groups.length) {
         v.body.replaceChildren(el("div", { class: "empty" }, t("Sem dados para o mapa — verifique o token brapi em SOURCES", "No data for the map — check the brapi token in SOURCES")));
@@ -755,7 +791,8 @@ async function renderMap(v: View, imap: boolean) {
           d.errors.length ? t(`${d.errors.length} falha(s) (ⓘ)`, `${d.errors.length} failure(s) (ⓘ)`) : "",
         ].filter(Boolean).join(" · ") : [
           mode === "sector" ? t("tamanho = peso no índice (proxy de valor de mercado free float)", "size = index weight (free-float market-cap proxy)")
-            : t("pesos iguais (sem valor de mercado gratuito dos índices)", "equal weights (no free index market caps)"),
+            : (d as any).region_weights === "cap" ? t("modelo: tamanho = valor de mercado dos membros (TradingView, US$)", "model: size = members' market value (TradingView, US$)")
+            : t("pesos iguais (Configurações → pesos)", "equal weights (Settings → weights)"),
           `${t("atualizado brapi", "brapi updated")} ${span(d.asof_min, d.asof)}`,
           miss ? t(`${miss} sem cotação`, `${miss} without quote`) : "",
           cov != null && cov < 0.995 ? `${t("peso cotado", "quoted weight")} ${pct(cov, 0)}` : "",

@@ -59,22 +59,6 @@ export function fxCol(c: FxColumn, defs: FxField[]): Col<any> {
            headTitle: `${c.name} = ${c.formula}${named !== c.formula ? `\n= ${named}` : ""}` };
 }
 
-/** Adds the small "fx" mark to the headers whose tooltip is one of `titles` — now and whenever the table is rebuilt
- *  (sorting, dragging a column, a new refresh). Returns the function that stops watching. */
-export function watchFxHeads(host: HTMLElement, titles: () => Set<string>): () => void {
-  const run = () => {
-    const set = titles();
-    if (!set.size) return;
-    host.querySelectorAll("th[title]").forEach((th) => {
-      if (set.has(th.getAttribute("title") ?? "") && !th.querySelector(".fx-mark")) th.append(el("span", { class: "fx-mark" }, "fx"));
-    });
-  };
-  const mo = new MutationObserver(run);
-  mo.observe(host, { childList: true, subtree: true });
-  run();
-  return () => mo.disconnect();
-}
-
 // ------------------------------------------------------------------ the Columns popover section
 
 export interface FxHost {

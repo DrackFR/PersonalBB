@@ -581,12 +581,12 @@ def _us_rate(p: dict, errors: list) -> dict | None:
 
 def _load_us(u: str, p: dict, two: bool, errors: list, want_in: list[str] | None = None) -> dict:
     from . import optionsus
-    from .sources import cboe
-    raw = cboe.raw_chain(u)
+    raw = optionsus.raw_chain(u, want_in or ())
     und, session = raw["underlying"], raw["session"]
     spot = p["spot"] or raw["quote"].get("current_price") or raw["quote"].get("close")
-    spot_src = "informado (spot=)" if p["spot"] else f"Cboe ({raw['timestamp']} UTC, atraso ≥ 15 min)"
-    exps = sorted({s["expiration"] for s in raw["series"] if s["expiration"] >= (session or "")})
+    spot_src = "informado (spot=)" if p["spot"] else f"{raw['source']} ({raw['timestamp'] or session} UTC, atraso ≥ 15 min)"
+    errors.extend(raw.get("errors") or [])
+    exps = optionsus.open_expiries(raw)
     if not exps:
         raise LookupError(f"{u}: cadeia da Cboe sem vencimentos em aberto / {u}: Cboe chain has no open expiries")
     e1 = want_in[0] if want_in else optionsus.pick_expiry(exps, p["expiry"], session)
@@ -601,6 +601,7 @@ def _load_us(u: str, p: dict, two: bool, errors: list, want_in: list[str] | None
         if not e2:
             raise LookupError(f"{u}: sem vencimento posterior a {e1} para a perna longa / {u}: no expiry after {e1} for the long leg")
         want.append(e2)
+    raw = optionsus.ensure(raw, u, want)
     rate = _us_rate(p, errors)
     settle = date.fromisoformat(session) if session else date.today()
     rows, roots_used = [], set()
@@ -677,9 +678,9 @@ def list_expirations(u: str, refresh: bool = False) -> dict:
     count from (the chain session for fixtures and Cboe, today for brapi)."""
     r = markets.route(u)
     if r is not None and r.market == "US":
-        from .sources import cboe
-        ex = cboe.expirations(r.id)
-        return {"market": "US", "expirations": ex["expirations"], "ref": cboe.raw_chain(r.id)["session"]}
+        from . import optionsus
+        raw = optionsus.raw_chain(r.id)
+        return {"market": "US", "expirations": optionsus.open_expiries(raw), "ref": raw["session"]}
     if r is not None:
         raise LookupError("só opções listadas da B3 (brapi) ou dos EUA (Cboe, TICKER.US) / only listed options from B3 (brapi) or the US (Cboe, TICKER.US)")
     from . import config, fixtures

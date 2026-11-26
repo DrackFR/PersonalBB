@@ -1,0 +1,190 @@
+
+==Standard & Poor's==
+
+|-
+| {{flag|Albania}} || data-sort-value=111 | {{Percentage bar|100|c=#ffcc66;|BB|color=black|width=50}}|| data-sort-value=2 | Stable&nbsp;{{Steady}} || 21 March 2025 || <ref>{{Cite web |url=https://www.spglobal.com/ratings/en/regulatory/article/-/view/sourceId/13452495 |title=Albania Upgraded To 'BB' From 'BB-' On Improved Fiscal Position; Outlook Stable |website=Spglobal.com |access-date=9 January 2026 |language=en-us |date=21 March 2025}}</ref>
+|-
+| {{flag|Argentina}} || data-sort-value=71 | {{Percentage bar|100|c=#ff6666;|B−|color=black|width=50}} || data-sort-value=2 | Stable&nbsp;{{Steady}} || 10 June 2026 ||<ref>{{Cite web |url=https://www.spglobal.com/ratings/en/regulatory/article/-/view/type/HTML/id/3578436 |title=Argentina Long-Term Ratings Raised To 'B-' On Better Access To Financing; Outlook Stable |website=Spglobal.com |access-date=9 January 2026 |language=en-us |date=17 December 2025}}</ref>
+|-
+| {{flag|Brazil}} || data-sort-value=111 | {{Percentage bar|100|c=#ffcc66;|BB|color=black|width=50}} || data-sort-value=2 | Stable&nbsp;{{Steady}} || 19 December 2023 || <ref name=s&p-srl/>
+|-
+| {{flag|Germany}} || data-sort-value=221 | {{Percentage bar|100|c=#006600;|AAA|color=white|width=50}} || data-sort-value=2 | Stable&nbsp;{{Steady}} || 17 August 1983 || <ref>{{Cite web |url=https://countryeconomy.com/ratings/germany |title=Rating: Germany Credit Rating |website=countryeconomy.com}}</ref>
+|-
+| {{flag|Japan}} || data-sort-value=181 | {{Percentage bar|100|c=#99ff33;|A+|color=black|width=50}} || data-sort-value=2 | Stable&nbsp;{{Steady}} || 16 September 2015 || <ref>{{Cite web |url=https://countryeconomy.com/ratings/japan |title=Rating: Japan Credit Rating|website=countryeconomy.com}}</ref>
+|-
+| {{flag|United States}} || data-sort-value=211 | {{Percentage bar|100|c=#009900;|AA+|color=white|width=50}} || data-sort-value=2 | Stable&nbsp;{{Steady}} || 5 August 2011 || <ref>{{Cite web |url=https://countryeconomy.com/ratings/usa |title=Rating: United States Credit Rating |website=Countryeconomy.com}}</ref>
+|-
+| {{flag|Andorra}} || data-sort-value=161 | {{Percentage bar|100|c=#e0ff00;|A−|color=black|width=50}} || data-sort-value=2 | Stable&nbsp;{{Steady}} || 10 May 2024 || <ref>{{Cite web |url=https://www.spglobal.com/ratings/en/regulatory/article/-/view/sourceId/13105271 |title=Andorra Upgraded To 'A-/A-2' On Improved External Data And Financial Sector's Liquidity Management; Outlook Positive |website=Spglobal.com |access-date=9 January 2026 |language=en-us |date=10 May 2024}}</ref>
+|-
+| {{flag|Angola}} || data-sort-value=71 | {{Percentage bar|100|c=#ff6666;|B−|color=black|width=50}} || data-sort-value=2 | Stable&nbsp;{{Steady}} || 4 February 2022 || <ref name="s&p-srl">{{cite web |author=Standard & Poor's |date=2025-03-20 |title=Sovereign Ratings History |url=https://www.spglobal.com/ratings/en/regulatory/article/-/view/type/HTML/id/3340392}}</ref>
+|-
+| {{flag|Armenia}} || data-sort-value=101 | {{Percentage bar|100|c=#ffc200;|BB−|color=black|width=50}} || data-sort-value=2 | Stable&nbsp;{{Steady}} || 25 August 2023 || <ref>{{Cite web |url=https://www.spglobal.com/ratings/en/regulatory/article/-/view/sourceId/12833961 |title=Armenia Upgraded To 'BB-' From 'B+' On Robust Growth And Improved Fiscal Position; Outlook Stable |website=Spglobal.com |access-date=9 January 2026 |language=en-us |date=25 August 2023}}</ref>
+|-
+| {{flag|Aruba}} || data-sort-value=151 | {{Percentage bar|100|c=#ffffcc;|BBB+|color=black|width=50}} || data-sort-value=2 | Stable&nbsp;{{Steady}} || 24 March 2025 || <ref>{{Cite web |url=https://www.spglobal.com/ratings/en/regulatory/article/-/view/sourceId/13454469 |title=Aruba Upgraded To ‘BBB+’ From ‘BBB’ On Stronger Fiscal And Economic Performance |website=Spglobal.com |access-date=9 January 2026 |language=en-us |date=24 March 2025}}</ref>
+|-
+| {{flag|Australia}} || data-sort-value=221 | {{Percentage bar|100|c=#006600;|AAA|color=white|width=50}} || data-sort-value=2 | Stable&nbsp;{{Steady}} || 16 February 2003 || <ref>{{Cite web |url=https://countryeconomy.com/ratings/australia |title=Rating: Australia Credit Rating |website=countryeconomy.com}}</ref>
+|-
+| {{flag|Austria}} || data-sort-value=211 | {{Percentage bar|100|c=#009900;|AA+|color=white|width=50}} || data-sort-value=2 | Stable&nbsp;{{Steady}} || 13 January 2012 || <ref>{{Cite web |url=https://countryeconomy.com/ratings/austria |title=Rating: Austria Credit Rating |website=countryeconomy.com}}</ref>
+|-
+| {{flag|Azerbaijan}} || data-sort-value=122 | {{Percentage bar|100|c=#ffcc99;|BB+|color=black|width=50}} || data-sort-value=3 | Positive&nbsp;{{Increase}} || 29 January 2016 || <ref>{{Cite web |url=https://countryeconomy.com/ratings/azerbaijan |title=Rating: Azerbaijan Credit Rating |website=countryeconomy.com}}</ref>
+|-
+| {{flag|Bahamas}} || data-sort-value=101 | {{Percentage bar|100|c=#ffc200;|BB−|color=black|width=50}} || data-sort-value=2 | Stable&nbsp;{{Steady}} || 26 September 2025 || <ref>{{Cite web |url=https://www.spglobal.com/ratings/en/regulatory/article/-/view/type/HTML/id/3448653 |title=The Commonwealth of The Bahamas Long-Term Ratings Raised To 'BB-' From 'B+' On Stronger Economy; Outlook Stable |website=Spglobal.com |access-date=9 January 2026 |language=en-us |date=26 September 2025}}</ref>
+|-
+| {{flag|Bahrain}} || data-sort-value=81 | {{Percentage bar|100|c=#ff6600;|B|color=black|width=50}} || data-sort-value=2 | Stable&nbsp;{{Steady}} || 21 November 2025 || <ref>{{Cite web |url=https://www.spglobal.com/ratings/en/regulatory/article/-/view/sourceId/101654471 |title=Bahrain Rating Lowered To 'B' On Challenging Fiscal And Debt Dynamics; Outlook Stable |website=Spglobal.com |access-date=9 January 2026 |language=en-us |date=21 November 2025}}</ref>
+|-
+| {{flag|Bangladesh}} || data-sort-value=91 | {{Percentage bar|100|c=#ff9933;|B+|color=black|width=50}} || data-sort-value=2 | Stable&nbsp;{{Steady}} || 30 July 2024 || <ref>{{Cite web |url=https://www.spglobal.com/ratings/en/regulatory/article/-/view/type/HTML/id/3222184 |title=Bangladesh Long-Term Ratings Lowered To 'B+' On Elevated External Vulnerabilities; Outlook Stable |website=Spglobal.com |access-date=9 January 2026 |language=en-us |date=30 July 2024}}</ref>
+|-
+| {{flag|Barbados}} || data-sort-value=91 | {{Percentage bar|100|c=#ff9933;|B+|color=black|width=50}} || data-sort-value=2 | Stable&nbsp;{{Steady}} || 24 October 2025 || <ref>{{Cite web |url=https://www.spglobal.com/ratings/en/regulatory/article/-/view/type/HTML/id/3465688 |title=Barbados Long-Term Rating Raised To 'B+' From 'B' On Stronger Governance; Outlook Is Stable |website=Spglobal.com |access-date=9 January 2026 |language=en-us |date=24 October 2025}}</ref>
+|-
+| {{flag|Belgium}} || data-sort-value=200 | {{Percentage bar|100|c=#00ff00;|AA−|color=black|width=50}}|| data-sort-value="1" | Stable&nbsp;{{Steady}}|| 24 April 2026 || <ref>{{Cite web|url=https://www.spglobal.com/ratings/en/regulatory/article/-/view/type/HTML/id/3551666|title=Belgium Long-Term Sovereign Ratings Lowered To 'A &#124; S&P Global Ratings|website=Spglobal.com|access-date=November 11, 2026}}</ref>
+|-
+| {{flag|Belize}} || data-sort-value=71 | {{Percentage bar|100|c=#ff6666;|B−|color=black|width=50}} || data-sort-value=2 | Stable&nbsp;{{Steady}} || 9 November 2021 || <ref name=s&p-srl/>
+|-
+| {{flag|Benin}} || data-sort-value=101 | {{Percentage bar|100|c=#ffc200;|BB−|color=black|width=50}} || data-sort-value=2 | Stable&nbsp;{{Steady}} || 19 April 2024 || <ref>{{Cite web |url=https://www.spglobal.com/ratings/en/regulatory/article/-/view/type/HTML/id/3155804 |title=Benin Upgraded To 'BB-/B' On Resilient Economic Growth; Outlook Stable |website=Spglobal.com |access-date=9 January 2026 |language=en-us |date=19 April 2024}}</ref>
+|-
+| {{flag|Bermuda}} || data-sort-value=181 | {{Percentage bar|100|c=#99ff33;|A+|color=black|width=50}} || data-sort-value=2 | Stable&nbsp;{{Steady}} || 28 April 2015 || <ref name=s&p-srl/>
+|-
+| {{flag|Bolivia}} || data-sort-value=061 | {{Percentage bar|100|c=#ff3333;|CCC+|color=white|width=50}}|| data-sort-value="1" | Stable&nbsp;{{Steady}}|| 23 March 2026 || <ref>{{Cite web |url=https://www.spglobal.com/ratings/en/regulatory/article/-/view/type/HTML/id/3534900 |title=Research Update: Bolivia Upgraded To 'CCC+' From 'CCC-' On Reduction In Debt Service Payments; Outlook Stable |website=Spglobal.com |access-date=9 May 2026 |language=en-us |date=23 March 2026}}</ref>
+|-
+| {{flag|Bosnia and Herzegovina}} || data-sort-value=91 | {{Percentage bar|100|c=#ff9933;|B+|color=black|width=50}} || data-sort-value=2 | Stable&nbsp;{{Steady}} || 4 August 2023 || <ref>{{Cite web |url=https://www.spglobal.com/ratings/en/regulatory/article/-/view/sourceId/12815816 |title=Bosnia and Herzegovina Ratings Raised To 'B+' From 'B' On Resilient Growth And Favorable Fiscal Position; Outlook Stable |website=Spglobal.com |access-date=9 January 2026 |language=en-us |date=4 August 2023}}</ref>
+|-
+| {{flag|Botswana}} || data-sort-value=140 | {{Percentage bar|100|c=#ffff66;|BBB|color=black|width=50}} || data-sort-value=1 | Negative&nbsp;{{Decrease}} || 12 September 2025 || <ref>{{Cite web |url=https://www.spglobal.com/ratings/en/regulatory/article/-/view/type/HTML/id/3440975 |title=Botswana Rating Lowered To 'BBB' On Falls In Diamond Revenue And Deteriorating Fiscal Position; Outlook Negative |website=Spglobal.com |access-date=9 January 2026 |language=en-us |date=12 September 2025}}</ref>
+|-
+| {{flag|Bulgaria}} || data-sort-value=151 | {{Percentage bar|100|c=#ffffcc;|BBB+|color=black|width=50}} || data-sort-value=2 | Stable&nbsp;{{Steady}} || 10 July 2025 || <ref>{{Cite web |url=https://www.spglobal.com/ratings/en/regulatory/article/-/view/sourceId/101632917 |title=Bulgaria Upgraded To 'BBB+' On Confirmation Of Eurozone Accession; Outlook Stable |website=Spglobal.com |access-date=9 January 2026 |language=en-us |date=10 July 2025}}</ref>
+|-
+| {{flag|Burkina Faso}} || data-sort-value=61 | {{Percentage bar|100|c=#ff3333;|CCC+|color=white|width=50}} || data-sort-value=2 | Stable&nbsp;{{Steady}} || 26 January 2022 || <ref>{{Cite web |url=https://countryeconomy.com/ratings/burkina-faso |title=Rating: Burkina Faso Credit Rating |website=countryeconomy.com}}</ref>
+|-
+| {{flag|Cabo Verde}} || data-sort-value=82 | {{Percentage bar|100|c=#ff6600;|B|color=black|width=50}} || data-sort-value=3 | Positive&nbsp;{{Increase}} || 16 August 2024 || <ref>{{Cite web |url=https://www.spglobal.com/ratings/en/regulatory/article/-/view/sourceId/13220461 |title=Cape Verde Upgraded To 'B/B' On Fiscal And External Consolidation; Outlook Stable |website=Spglobal.com |access-date=9 January 2026 |language=en-us |date=16 August 2024}}</ref>
+|-
+| {{flag|Cameroon}} || data-sort-value=71 | {{Percentage bar|100|c=#ff6666;|B−|color=black|width=50}} || data-sort-value=2 | Stable&nbsp;{{Steady}} || 22 March 2024 || <ref>{{Cite web |url=https://www.spglobal.com/ratings/en/regulatory/article/-/view/sourceId/13048659 |title=Cameroon Ratings Raised To 'B-/B' On Lower Liquidity Tensions And Resilient Growth; Outlook Stable |website=Spglobal.com |access-date=9 January 2026 |language=en-us |date=22 March 2024}}</ref>
+|-
+| {{flag|Canada}} || data-sort-value=221 | {{Percentage bar|100|c=#006600;|AAA|color=white|width=50}} || data-sort-value=2 | Stable&nbsp;{{Steady}} || 29 July 2002 || <ref name=s&p-srl/>
+|-
+| {{flag|Chad}} || data-sort-value=71 | {{Percentage bar|100|c=#ff6666;|B−|color=black|width=50}} || data-sort-value=2 | Stable&nbsp;{{Steady}} || 28 October 2024 || <ref>{{Cite web |url=https://www.spglobal.com/ratings/en/regulatory/article/-/view/sourceId/13306081 |title=Republic of Chad Assigned 'B-/B' Sovereign Ratings; Outlook Stable
+ |website=Spglobal.com |access-date=9 January 2026 |language=en-us |date=28 October 2024}}</ref>
+
+==Fitch==
+
+|-
+| {{flag|Argentina}} || data-sort-value=061 | {{Percentage bar|100|c=#ff6666;|B−|color=black|width=50}} || data-sort-value=2 | Stable&nbsp;{{Steady}} || 5 May 2026 || <ref>{{cite web |author=Fitch Ratings |url=https://www.fitchratings.com/research/sovereigns/fitch-upgrades-argentina-to-b-outlook-stable-05-05-2026 |title=Fitch Upgrades Argentina to 'B-'; Outlook Stable }}</ref>
+|-
+| {{flag|Brazil}} || data-sort-value=101 | {{Percentage bar|100|c=#ffcc66;|BB|color=black|width=50}} || data-sort-value=2 | Stable&nbsp;{{Steady}} || 25 June 2025 || <ref>{{cite web |author=Fitch Ratings |url=https://www.fitchratings.com/research/sovereigns/fitch-affirms-brazil-at-bb-outlook-stable-25-06-2025 |title=Fitch Affirms Brazil at 'BB'; Outlook Stable}}</ref>
+|-
+| {{flag|European Union}} || data-sort-value=211 | {{Percentage bar|100|c=#006600;|AAA|color=white|width=50}} || data-sort-value=2 | Stable&nbsp;{{Steady}} || 30 January 2026 || <ref>{{cite web |author=Fitch Ratings |url=https://www.fitchratings.com/research/supranationals-subnationals-agencies/fitch-affirms-european-union-euratom-at-aaa-outlook-stable-30-01-2026 |title=Fitch Affirms European Union and Euratom at 'AAA'; Outlook Stable}}</ref>
+|-
+| {{flag|Germany}} || data-sort-value=211 | {{Percentage bar|100|c=#006600;|AAA|color=white|width=50}} || data-sort-value=2 | Stable&nbsp;{{Steady}} || 11 July 2025 || <ref>{{cite web |author=Fitch Ratings |url=https://www.fitchratings.com/research/sovereigns/fitch-affirms-germany-at-aaa-outlook-stable-11-07-2025 |title=Fitch Affirms Germany at 'AAA'; Outlook Stable}}</ref>
+|-
+| {{flag|Japan}} || data-sort-value=161 | {{Percentage bar|100|c=#ccff66;|A|color=black|width=50}} || data-sort-value=2 | Stable&nbsp;{{Steady}} || 19 January 2026 || <ref>{{cite web |author=Fitch Ratings |url=https://www.fitchratings.com/research/sovereigns/fitch-affirms-japan-at-a-outlook-stable-19-01-2026 |title=Fitch Affirms Japan at 'A'; Outlook Stable}}</ref>
+|-
+| {{flag|United States}} || data-sort-value=201 | {{Percentage bar|100|c=#009900;|AA+|color=white|width=50}} || data-sort-value=2 | Stable&nbsp;{{Steady}} || 1 August 2023 || <ref>{{cite web |author=Fitch Ratings |url=https://www.fitchratings.com/research/sovereigns/fitch-downgrades-united-states-long-term-ratings-to-aa-from-aaa-outlook-stable-01-08-2023 |title=Fitch Downgrades the United States' Long-Term Ratings to 'AA+' from 'AAA'; Outlook Stable}}</ref>
+|-
+| {{flag|Andorra}} || data-sort-value=151 | {{Percentage bar|100|c=#e0ff00;|A−|color=black|width=50}} || data-sort-value=2 | Stable&nbsp;{{Steady}} || 18 September 2026 || <ref>{{cite web |author=Fitch Ratings |url=https://www.fitchratings.com/research/sovereigns/fitch-affirms-andorra-at-a-outlook-stable-18-09-2026 |title=Fitch Affirms Andorra at 'A−'; Outlook Stable}}</ref>
+|-
+| {{flag|Angola}} || data-sort-value=061 | {{Percentage bar|100|c=#ff6666;|B−|color=black|width=50}} || data-sort-value=2 | Stable&nbsp;{{Steady}} || 8 May 2026 || <ref>{{cite web |author=Fitch Ratings |url=https://www.fitchratings.com/research/sovereigns/fitch-affirms-angola-at-b-outlook-stable-08-05-2026 |title=Fitch Affirms Angola at 'B−'; Outlook Stable}}</ref>
+|-
+| {{flag|Armenia}} || data-sort-value=092 | {{Percentage bar|100|c=#ffc200;|BB−|color=black|width=50}} || data-sort-value=3 | Positive&nbsp;{{Increase}} || 10 July 2026 || <ref>{{cite web |author=Fitch Ratings |url=https://www.fitchratings.com/research/sovereigns/fitch-affirms-armenia-at-bb-outlook-positive-10-07-2026 |title=Fitch Affirms Armenia at 'BB-‌'‌; Outlook Positive}}</ref>
+|-
+| {{flag|Aruba}} || data-sort-value=132 | {{Percentage bar|100|c=#ffff66;|BBB|color=black|width=50}} || data-sort-value=3 | Positive&nbsp;{{Increase}} || 3 March 2026 || <ref>{{cite news |author=Fitch Ratings |url=https://www.fitchratings.com/research/sovereigns/fitch-upgrades-aruba-to-bbb-outlook-positive-03-03-2026 |title=Fitch Upgrades Aruba to 'BBB'; Outlook Positive}}</ref>
+|-
+| {{flag|Australia}} || data-sort-value=211 | {{Percentage bar|100|c=#006600;|AAA|color=white|width=50}} || data-sort-value=2 | Stable&nbsp;{{Steady}} || 9 October 2026 || <ref>{{cite news |author=Fitch Ratings |url=https://www.fitchratings.com/research/sovereigns/fitch-affirms-australia-at-aaa-outlook-stable-09-10-2026 |title=Fitch Affirms Australia at 'AAA'; Outlook Stable}}</ref>
+|-
+| {{flag|Austria}} || data-sort-value=191 | {{Percentage bar|100|c=#00cc00;|AA|color=white|width=50}} || data-sort-value=2 | Stable&nbsp;{{Steady}}  || 5 December 2025 || <ref>{{cite news |author=Fitch Ratings |url=https://www.fitchratings.com/research/sovereigns/fitch-affirms-austria-at-aa-outlook-stable-05-12-2025 |title=Fitch Affirms Austria at 'AA'; Outlook Stable}}</ref>
+|-
+| {{flag|Azerbaijan}} || data-sort-value=121 | {{Percentage bar|100|c=#ffff00;|BBB−|color=black|width=50}} || data-sort-value=2 | Stable&nbsp;{{Steady}} || 13 June 2025 || <ref>{{cite web |author=Fitch Ratings |url=https://www.fitchratings.com/research/sovereigns/fitch-affirms-azerbaijan-at-bbb-outlook-stable-13-06-2025 |title=Fitch Affirms Azerbaijan at 'BBB-'; Outlook Stable}}</ref>
+|-
+| {{flag|Bahamas}} || data-sort-value=091 | {{Percentage bar|100|c=#ffc200;|BB−|color=black|width=50}} || data-sort-value=2 | Stable&nbsp;{{Steady}} || 9 April 2025 || <ref>{{cite web |author=Fitch Ratings |url=https://www.fitchratings.com/research/sovereigns/fitch-assigns-bahamas-bb-idr-outlook-stable-09-04-2025 |title=Fitch Assigns the Bahamas 'BB-' IDR; Outlook Stable}}</ref>
+|-
+| {{flag|Bahrain}} || data-sort-value=071 | {{Percentage bar|100|c=#ff6600;|B|color=black|width=50}} || data-sort-value=2 | Stable&nbsp;{{Steady}} || 23 February 2026 || <ref>{{cite web|url=https://www.fitchratings.com/research/sovereigns/fitch-revises-outlook-on-bahrain-to-negative-affirms-at-b-24-02-2025 |title=Fitch Revises Outlook on Bahrain to Negative; Affirms at 'B+'|website=Fitchratings.com\access-date=11 November 2026}}</ref>
+|-
+| {{flag|Bangladesh}} || data-sort-value=081 | {{Percentage bar|100|c=#ff9933;|B+|color=black|width=50}} || data-sort-value=2 | Stable&nbsp;{{Steady}} || 22 May 2025 || <ref>{{Cite web |author=Fitch Ratings |url=https://www.fitchratings.com/research/sovereigns/fitch-affirms-bangladesh-at-b-outlook-stable-22-05-2025 |title=Fitch Affirms Bangladesh at 'B+'; Outlook Stable}}</ref>
+|-
+| {{flag|Barbados}} || data-sort-value=082 | {{Percentage bar|100|c=#ff9933;|B+|color=black|width=50}} || data-sort-value=3 | Positive&nbsp;{{Increase}} || 9 October 2025 || <ref>{{Cite web |author=Fitch Ratings |url=https://www.fitchratings.com/research/sovereigns/fitch-revises-barbados-outlook-to-positive-affirms-at-b-09-10-2025 |title=Fitch Revises Barbados's Outlook to Positive; Affirms at 'B+'}}</ref>
+|-
+| {{flag|Belarus}} || data-sort-value=8 | {{Percentage bar|100|c=#330000;|WD|color=white|width=50}} || data-sort-value=-1 | Ratings withdrawn&nbsp; || 6 October 2023 || <ref>{{Cite web |author=Fitch Ratings |url=https://www.fitchratings.com/research/sovereigns/fitch-withdraws-belarus-ratings-06-10-2023 |title=Fitch Withdraws Belarus's Ratings}}</ref>
+|-
+| {{flag|Belgium}} || data-sort-value=171 | {{Percentage bar|100|c=#99ff33;|A+|color=black|width=50}} || data-sort-value=2 | Stable&nbsp;{{Steady}} || 13 June 2025 || <ref>{{cite web |author=Fitch Ratings |url=https://www.fitchratings.com/research/sovereigns/fitch-downgrades-belgium-to-a-outlook-stable-13-06-2025 |title=Fitch Downgrades Belgium to 'A+'; Outlook Stable}}</ref>
+|-
+| {{flag|Benin}} || data-sort-value=082 | {{Percentage bar|100|c=#ff9933;|B+|color=black|width=50}} || data-sort-value=3 | Positive&nbsp;{{Increase}} || 16 January 2026 || <ref>{{cite web |author=Fitch Ratings |url=https://www.fitchratings.com/research/sovereigns/fitch-revises-benin-outlook-to-positive-affirms-at-b-16-01-2026|title=Fitch Revises Benin's Outlook to Positive; Affirms at 'B+'}}</ref>
+|-
+| {{flag|Bolivia}} || data-sort-value=51 | {{Percentage bar|100|c=#e80000;|CCC|color=white|width=50}} || | || 16 January 2026 || <ref>{{cite web |author=Fitch Ratings |url=https://www.fitchratings.com/research/sovereigns/fitch-upgrades-bolivia-to-ccc-16-01-2026 |title=Fitch Upgrades Bolivia to 'CCC'}}</ref>
+|-
+| {{flag|Bulgaria}} || data-sort-value=141 | {{Percentage bar|100|c=#ffffcc;|BBB+|color=black|width=50}} || data-sort-value=2 | Stable&nbsp;{{Steady}} || 10 July 2025 || <ref>{{cite web |author=Fitch Ratings |url= https://www.fitchratings.com/research/sovereigns/fitch-upgrades-bulgaria-to-bbb-outlook-stable-10-07-2025 |title=Fitch Affirms Bulgaria at 'BBB+'; Outlook Stable}}</ref>
+|-
+| {{flag|Cabo Verde}} || data-sort-value=071 | {{Percentage bar|100|c=#ff6600;|B|color=black|width=50}} || data-sort-value=2 | Stable&nbsp;{{Steady}} || 13 May 2025 || <ref>{{cite web |author=Fitch Ratings |url=https://www.fitchratings.com/research/sovereigns/fitch-affirms-cabo-verde-at-b-outlook-stable-13-05-2025 |title=Fitch Affirms Cabo Verde at 'B'; Outlook Stable}}</ref>
+|-
+| {{flag|Cameroon}} || data-sort-value=070 | {{Percentage bar|100|c=#ff6600;|B|color=black|width=50}} || data-sort-value=1 | Negative&nbsp;{{Decrease}} || 7 November 2025 || <ref>{{cite web |title=Fitch Affirms Cameroon at 'B'; Outlook Negative |author=Fitch Ratings |url=https://www.fitchratings.com/research/sovereigns/fitch-affirms-cameroon-at-b-outlook-negative-07-11-2025}}</ref>
+|-
+| {{flag|Canada}} || data-sort-value=201 | {{Percentage bar|100|c=#009900;|AA+|color=white|width=50}} || data-sort-value=2 | Stable&nbsp;{{Steady}} || 18 July 2025 || <ref>{{cite web |author=Fitch Ratings |url=https://www.fitchratings.com/research/sovereigns/fitch-affirms-canada-at-aa-outlook-stable-18-07-2025 |title=Fitch Affirms Canada at 'AA+'; Outlook Stable}}</ref>
+|-
+| {{flag|Chile}} || data-sort-value=151 | {{Percentage bar|100|c=#e0ff00;|A−|color=black|width=50}} || data-sort-value=2 | Stable&nbsp;{{Steady}} || 26 September 2025 || <ref>{{cite web |author=Fitch Ratings |url=https://www.fitchratings.com/research/sovereigns/fitch-affirms-chile-at-a-outlook-stable-26-09-2025 |title=Fitch Affirms Chile at 'A−'; Outlook Stable}}</ref>
+|-
+| {{flag|China}} || data-sort-value=161 | {{Percentage bar|100|c=#ccff66;|A|color=black|width=50}} || data-sort-value=2 | Stable&nbsp;{{Steady}} || 3 April 2025 || <ref>{{cite web |author=Fitch Ratings |title=Fitch Downgrades China to 'A'; Outlook Stable| url=https://www.fitchratings.com/research/sovereigns/fitch-downgrades-china-to-a-outlook-stable-03-04-2025 }}</ref>
+|-
+| {{flag|Colombia}} || data-sort-value=101 | {{Percentage bar|100|c=#ffcc66;|BB|color=black|width=50}} || data-sort-value=2 | Stable&nbsp;{{Steady}} || 16 December 2025 || <ref>{{cite web |author=Fitch Ratings |url=https://www.fitchratings.com/research/sovereigns/fitch-downgrades-colombia-to-bb-outlook-stable-16-12-2025 |title=Fitch Downgrades Colombia to 'BB'; Outlook Stable}}</ref>
+|-
+| {{flag|Costa Rica}} || data-sort-value=102 | {{Percentage bar|100|c=#ffcc66;|BB|color=black|width=50}} || data-sort-value=3 | Positive&nbsp;{{Increase}} || 17 December 2025 || <ref>{{cite web |author=Fitch Ratings |url=https://www.fitchratings.com/research/sovereigns/fitch-affirms-costa-rica-at-bb-outlook-positive-17-12-2025 |title=Fitch Affirms Costa Rica at 'BB'; Outlook Positive}}</ref>
+|-
+| {{flag|Côte d'Ivoire}} || data-sort-value=101 | {{Percentage bar|100|c=#ffcc66;|BB|color=black|width=50}} || data-sort-value=2 | Stable&nbsp;{{Steady}} || 12 December 2025 || <ref>{{cite web |author=Fitch Ratings |url=https://www.fitchratings.com/research/sovereigns/fitch-upgrades-cote-d-ivoire-to-bb-outlook-stable-12-12-2025 |title=Fitch Upgrades Cote d'Ivoire to 'BB'; Outlook Stable}}</ref>
+
+==Moody's==
+
+|-
+| {{flag|Albania}} || data-sort-value=091 | {{Percentage bar|100|c=#ffc200;|Ba3|color=black|width=50}} || data-sort-value=2 | Stable&nbsp;{{Steady}} || 19 October 2024 || <ref>{{Cite web |author=Moody's Investors Service |url=https://www.moodys.com/research/Moodys-affirms-the-B1-ratings-of-Albania-maintains-stable-outlook--PR_474812?cy=emea&lang=en |title=Moody's affirms the B1 ratings of Albania; maintains stable outlook}}</ref>
+|-
+| {{flag|Argentina}} || data-sort-value=062 | {{Percentage bar|100|c=#ff6666;|B3|color=black|width=50}} || data-sort-value=2 | Positive&nbsp;{{Increase}} || 21 July 2026 || <ref>{{Cite web |author=Moody's Ratings & Regulatory |url=https://ratings.moodys.com/ratings-news/469595 |title=Moody's Ratings upgrades Argentina's ratings to B3, changes outlook to positive}}</ref>
+|-
+| {{flag|Brazil}} || data-sort-value=112 | {{Percentage bar|100|c=#ffcc99;|Ba1|color=black|width=50}}|| data-sort-value="2" | Positive&nbsp;{{Increase}}|| 7 October 2024 || <ref>{{Cite web |author= |title=Moody's upgrades Brazil's sovereign credit rating and maintains a positive outlook |url=https://www.gov.br/tesouronacional/en/news/moody2019s-upgrades-brazil2019s-sovereign-credit-rating-and-maintains-a-positive-outlook-bringing-the-country-even-closer-to-achieving-investment-grade#:~:text=The%20credit%20rating%20agency%20Moody's,while%20maintaining%20a%20POSITIVE%20outlook.}}</ref>
+|-
+| {{flag|Germany}} || data-sort-value=211 | {{Percentage bar|100|c=#006600;|Aaa|color=white|width=50}} || data-sort-value=2 | Stable&nbsp;{{Steady}} || 10 February 2023 || <ref>{{Cite web |author=Moody's Investors Service |url=https://www.moodys.com/research/Moodys-affirms-Germanys-Aaa-ratings-outlook-remains-stable--PR_472799?cy=can&lang=en |title=Moody's affirms Germany's Aaa ratings; outlook remains stable}}</ref>
+|-
+| {{flag|Japan}} || data-sort-value=171 | {{Percentage bar|100|c=#99ff33;|A1|color=black|width=50}} || data-sort-value=2 | Stable&nbsp;{{Steady}} || 8 November 2023 || <ref>{{Cite web |author=Moody's Investors Service |url=https://www.moodys.com/research/Moodys-affirms-Japans-A1-ratings-maintains-stable-outlook--PR_481341?cy=emea&lang=en |title=Moody's affirms Japan's A1 ratings; maintains stable outlook}}</ref>
+|-
+| {{flag|United States}} || data-sort-value=201 | {{Percentage bar|100|c=#009900;|Aa1|color=white|width=50}} || data-sort-value=2 | Stable&nbsp;{{Steady}} || 16 May 2025 || <ref>{{Cite web |author=Moody's Investors Service |url=https://ratings.moodys.com/ratings-news/443154 |title=Moody's Ratings downgrades United States ratings to Aa1 from Aaa; changes outlook to stable}}</ref>
+|-
+| {{flag|Angola}} || data-sort-value=062 | {{Percentage bar|100|c=#ff6666;|B3|color=black|width=50}} || data-sort-value=3 | Positive&nbsp;{{Increase}} || 24 October 2023 || <ref>{{Cite web |author=Moody's Investors Service |url=https://www.moodys.com/research/Moodys-affirms-Angolas-ratings-at-B3-maintains-positive-outlook--PR_481419?cy=emea&lang=en |title=Moody's affirms Angola's ratings at B3, maintains positive outlook}}</ref>
+|-
+| {{flag|Armenia}} || data-sort-value=091 | {{Percentage bar|100|c=#ffc200;|Ba3|color=black|width=50}} || data-sort-value=2 | Stable&nbsp;{{Steady}} || 22 June 2023 || <ref>{{Cite web |author=Moody's Investors Service |url=https://www.moodys.com/research/Moodys-changes-Armenias-outlook-to-stable-from-negative-affirms-Ba3--PR_476642?cy=can&lang=en |title=Moody's changes Armenia's outlook to stable from negative; affirms Ba3 rating}}</ref>
+|-
+| {{flag|Australia}} || data-sort-value=211 | {{Percentage bar|100|c=#006600;|Aaa|color=white|width=50}} || data-sort-value=2 | Stable&nbsp;{{Steady}} || 28 June 2022 || <ref>{{Cite web |author=Moody's Investors Service |url=https://www.moodys.com/research/Moodys-affirms-Australias-Aaa-rating-maintains-stable-outlook--PR_466724?cy=aus&lang=en |title=Moody's affirms Australia's Aaa rating, maintains stable outlook}}</ref>
+|-
+| {{flag|Austria}} || data-sort-value=201 | {{Percentage bar|100|c=#009900;|Aa1|color=white|width=50}} || data-sort-value=2 | Stable&nbsp;{{Steady}} || 24 February 2023 || <ref>{{Cite web |author=Moody's Investors Service |url=https://www.moodys.com/research/Moodys-affirms-Austrias-Aa1-ratings-outlook-remains-stable--PR_473145?cy=emea&lang=en |title=Moody's affirms Austria's Aa1 ratings; outlook remains stable}}</ref>
+|-
+| {{flag|Azerbaijan}} || data-sort-value=111 | {{Percentage bar|100|c=#ffcc99;|Ba1|color=black|width=50}} || data-sort-value=2 | Stable&nbsp;{{Steady}} || 5 August 2022 || <ref>{{Cite web |author=Moody's Investors Service |url=https://www.moodys.com/research/Moodys-upgrades-Azerbaijans-ratings-to-Ba1-outlook-changed-to-stable--PR_467873?cy=asia&lang=en |title=Moody's upgrades Azerbaijan's ratings to Ba1, outlook changed to stable}}</ref>
+|-
+| {{flag|Bahamas}} || data-sort-value=081 | {{Percentage bar|100|c=#ff9933;|B1|color=black|width=50}} || data-sort-value=2 | Stable&nbsp;{{Steady}} || 6 October 2022 || <ref>{{Cite web |author=Moody's Investors Service |url=https://www.moodys.com/research/Moodys-downgrades-The-Bahamas-ratings-to-B1-changes-outlook-to--PR_469570?cy=emea&lang=en |title=Moody's downgrades The Bahamas' ratings to B1, changes outlook to stable}}</ref>
+|-
+| {{flag|Bahrain}} || data-sort-value=071 | {{Percentage bar|100|c=#ff6600;|B2|color=black|width=50}} || data-sort-value=2 | Stable&nbsp;{{Steady}} || 22 April 2022 || <ref>{{Cite web |author=Moody's Investors Service |url=https://www.moodys.com/research/Moodys-changes-Bahrains-outlook-to-stable-affirms-B2-ratings--PR_463008?cy=middleeast&lang=en |title=Moody's changes Bahrain's outlook to stable, affirms B2 ratings}}</ref>
+|-
+| {{flag|Bangladesh}} || data-sort-value=081 | {{Percentage bar|100|c=#ff9933;|B2|color=black|width=50}} || data-sort-value=2 | Stable&nbsp;{{Steady}} || 16 Sep 2026 || <ref>{{Cite web |author=Moody's Investors Service |url=https://www.moodys.com/research/Moodys-Ratings-changes-Bangladeshs-outlook-to-stable-affirms-B2-rating--PR_524416 |title=Moody's Affirms Bangladesh's ratings at B2, outlook stable}}</ref>
+|-
+| {{flag|Barbados}} || data-sort-value=061 | {{Percentage bar|100|c=#ff6666;|B3|color=black|width=50}} || data-sort-value=2 | Stable&nbsp;{{Steady}} || 3 August 2023 || <ref>{{Cite web |author=Moody's Investors Service |url=https://www.moodys.com/research/Moodys-upgrades-Barbados-ratings-to-B3-from-Caa1-maintains-a--PR_478558?cy=can&lang=en |title=Moody's upgrades Barbados' ratings to B3 from Caa1; maintains a stable outlook}}</ref>
+|-
+| {{flag|Belarus}} || data-sort-value=011 | {{Percentage bar|100|c=#4d0000;|C|color=white|width=50}} || data-sort-value=2 | Stable&nbsp;{{Steady}} || 2 June 2023 || <ref>{{Cite web |author=Moody's Investors Service |url=https://www.moodys.com/research/Moodys-downgrades-Belarus-ratings-to-C−with-a-stable-outlook--PR_476594?cy=aus&lang=en |title=Moody's downgrades Belarus' ratings to C with a stable outlook}}</ref>
+|-
+| {{flag|Belgium}} || data-sort-value=171 | {{Percentage bar|100|c=#99ff33;|A1|color=black|width=50}}|| data-sort-value="2" | Stable&nbsp;{{Steady}} || 17 April 2026 || <ref>{{Cite web |title=Ratings.Moodys.com |url=https://ratings.moodys.com/ratings-news/463405 |access-date=2026-10-23 |website=ratings.moodys.com}}</ref>
+|-
+| {{flag|Belize}} || data-sort-value=041 | {{Percentage bar|100|c=#e80000;|Caa2|color=white|width=50}} || data-sort-value=2 | Stable&nbsp;{{Steady}} || 16 November 2022 || <ref>{{Cite web |author=Moody's Investors Service |url=https://www.moodys.com/research/Moodys-upgrades-Belizes-ratings-to-Caa2-from-Caa3-maintains-stable--PR_470982?cy=asia&lang=en |title=Moody's upgrades Belize's ratings to Caa2 from Caa3, maintains stable outlook}}</ref>
+|-
+| {{flag|Benin}} || data-sort-value=081 | {{Percentage bar|100|c=#ff9933;|B1|color=black|width=50}} || data-sort-value=2 | Stable&nbsp;{{Steady}} || 18 September 2023 || <ref>{{Cite web |author=Moody's Investors Service |url=https://www.moodys.com/research/Moodys-affirms-the-B1-ratings-of-Benin-maintains-stable-outlook--PR_479030?cy=emea&lang=en |title=Moody's affirms the B1 ratings of Benin; maintains stable outlook}}</ref>
+|-
+| {{flag|Bermuda}} || data-sort-value=161 | {{Percentage bar|100|c=#ccff66;|A2|color=black|width=50}} || data-sort-value=2 | Stable&nbsp;{{Steady}} || 21 June 2022 || <ref>{{Cite web |author=Moody's Investors Service |url=https://www.moodys.com/research/Moodys-affirms-Bermudas-A2-ratings-maintains-stable-outlook--PR_466153?cy=emea&lang=en |title=Moody's affirms Bermuda's A2 ratings; maintains stable outlook}}</ref>
+|-
+| {{flag|Bolivia}} || data-sort-value=050 | {{Percentage bar|100|c=#ff3333;|Caa1|color=white|width=50}} || data-sort-value=1 | Negative&nbsp;{{Decrease}} || 30 June 2023 || <ref>{{Cite web |author=Moody's Investors Service |url=https://www.moodys.com/research/Moodys-confirms-Bolivias-ratings-at-Caa1-changes-outlook-to-negative--PR_477777?cy=can&lang=en |title=Moody's confirms Bolivia's ratings at Caa1, changes outlook to negative}}</ref>
+|-
+| {{flag|Bosnia and Herzegovina}} || data-sort-value=061 | {{Percentage bar|100|c=#ff6666;|B3|color=black|width=50}} || data-sort-value=2 | Stable&nbsp;{{Steady}} || 22 July 2022 || <ref>{{Cite web |author=Moody's Investors Service |url=https://www.moodys.com/research/Moodys-affirms-Bosnia-and-Herzegovinas-B3-ratings-outlook-stable--PR_467796?cy=emea&lang=en |title=Moody's affirms Bosnia and Herzegovina's B3 ratings; outlook stable}}</ref>
+|-
+| {{flag|Botswana}} || data-sort-value=151 | {{Percentage bar|100|c=#e0ff00;|A3|color=black|width=50}} || data-sort-value=2 | Stable&nbsp;{{Steady}} || 27 October 2023 || <ref>{{Cite web |author=Moody's Investors Service |url=https://www.moodys.com/research/Moodys-affirms-Botswanas-A3-ratings-and-maintains-stable-outlook--PR_481089?cy=can&lang=en |title=Moody's affirms Botswana's A3 ratings and maintains stable outlook}}</ref>
+|-
+| {{flag|Bulgaria}} || data-sort-value=141 | {{Percentage bar|100|c=#ffffcc;|Baa1|color=black|width=50}} || data-sort-value=2 | Stable&nbsp;{{Steady}} || 3 February 2023 || <ref>{{Cite web |author=Moody's Investors Service |url=https://www.moodys.com/research/Moodys-affirms-Bulgarias-Baa1-ratings-maintains-stable-outlook--PR_472958?cy=can&lang=en |title=Moody's affirms Bulgaria's Baa1 ratings, maintains stable outlook}}</ref>
+|-
+| {{flag|Cambodia}} || data-sort-value=070 | {{Percentage bar|100|c=#ff6600;|B2|color=black|width=50}} || data-sort-value=1 | Negative&nbsp;{{Decrease}} || 15 November 2022 || <ref>{{Cite web |author=Moody's Investors Service |url=https://www.moodys.com/research/Moodys-changes-Cambodias-outlook-to-negative-B2-ratings-affirmed--PR_470838?cy=emea&lang=en |title=Moody's changes Cambodia's outlook to negative, B2 ratings affirmed}}</ref>
+|-
+| {{flag|Cameroon}} || data-sort-value=051 | {{Percentage bar|100|c=#ff3333;|Caa1|color=white|width=50}} || data-sort-value=2 | Stable&nbsp;{{Steady}} || 27 July 2023 || <ref>{{Cite web |author=Moody's Investors Service |url=https://www.moodys.com/research/Moodys-downgrades-Cameroons-rating-to-Caa1-from-B2-maintains-stable--PR_478787?cy=can&lang=en |title=Moody's downgrades Cameroon's rating to Caa1 from B2; maintains stable outlook}}</ref>
+|-
+| {{flag|Canada}} || data-sort-value=211 | {{Percentage bar|100|c=#006600;|Aaa|color=white|width=50}} || data-sort-value=2 | Stable&nbsp;{{Steady}} || 3 November 2022 || <ref>{{Cite web |author=Moody's Investors Service |url=https://www.moodys.com/research/Moodys-affirms-Canadas-Aaa-rating-maintains-stable-outlook--PR_470148?cy=can&lang=en |title=Moody's affirms Canada's Aaa rating; maintains stable outlook}}</ref>
+|-
+| {{flag|Cayman Islands}} || data-sort-value=181 | {{Percentage bar|100|c=#00ff00;|Aa3|color=black|width=50}} || data-sort-value=2 | Stable&nbsp;{{Steady}} || 8 June 2023 || <ref>{{Cite web |author=Moody's Investors Service |url=https://www.moodys.com/research/Moodys-affirms-Cayman-Islands-Aa3-ratings-maintains-stable-outlook--PR_477213?cy=aus&lang=en |title=Moody's affirms Cayman Islands' Aa3 ratings, maintains stable outlook}}</ref>
+|-
+| {{flag|Chile}} || data-sort-value=161 | {{Percentage bar|100|c=#ccff66;|A2|color=black|width=50}} || data-sort-value=2 | Stable&nbsp;{{Steady}} || 15 September 2022 || <ref>{{Cite web |author=Moody's Investors Service |url=https://www.moodys.com/research/Moodys-downgrades-Chiles-ratings-to-A2-changes-outlook-to-stable--PR_468544?cy=emea&lang=en |title=Moody's downgrades Chile's ratings to A2, changes outlook to stable from negative}}</ref>
+|-
+| {{flag|China}} || data-sort-value=170 | {{Percentage bar|100|c=#99ff33;|A1|color=black|width=50}} || data-sort-value=1 | Stable&nbsp;{{Steady}} || 27 April 2026 || <ref>{{Cite web |author=Moody's Ratings & Regulatory |url=https://ratings.moodys.com/ratings-news/464030 |title=Moody's Ratings changes China's outlook to stable from negative, affirms A1 ratings}}</ref>

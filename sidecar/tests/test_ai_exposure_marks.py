@@ -146,7 +146,7 @@ class WatchLists(unittest.TestCase):
 
     def test_hivg_b3_needs_permission_and_never_runs_without_it(self):
         ran = []
-        routes = [(p, (lambda q, *g: ran.append(g) or {}) if p == r"^/api/hivg/([A-Za-z0-9.\-^]+)$" else fn)
+        routes = [(p, (lambda q, *g: ran.append(g) or {}) if p == r"^/api/hivg/([A-Za-z0-9._^=\-]+)$" else fn)
                   for p, fn in app.ROUTES_GET]
         with mock.patch.object(app, "ROUTES_GET", routes):
             for p in ("/api/hivg/PETR4", "/api/hivg/ZZWATCH3", "/api/hivg/SPY", "/api/hivg/petr4"):
@@ -162,7 +162,7 @@ class WatchLists(unittest.TestCase):
 
     def test_hivg_result_loses_the_watch_list_without_permission(self):
         out = {"kind": "b3", "ticker": "PETR4", "poller": {"running": True, "watched": ["ZZWATCH3"]}}
-        pat = r"^/api/hivg/([A-Za-z0-9.\-^]+)$"
+        pat = r"^/api/hivg/([A-Za-z0-9._^=\-]+)$"
         self.assertNotIn("ZZWATCH3", json.dumps(X.redact(pat, out, False)))
         self.assertTrue(X.redact(pat, out, False)["poller"]["running"])
         self.assertIn("ZZWATCH3", json.dumps(X.redact(pat, out, True)))
@@ -206,7 +206,7 @@ class B3IVSnapshots(unittest.TestCase):
     implied point, OBT vol=iv) must not tell a watched B3 name from an unwatched one without the user's permission."""
 
     WATCHED, OTHER = "ZZWATCH3", "ZZOTHER3"
-    VCON = r"^/api/vcon/([A-Za-z0-9.\-^]+)$"
+    VCON = r"^/api/vcon/([A-Za-z0-9._^=\-]+)$"
     OBT = r"^/api/obt/([A-Za-z0-9.\-]+)$"
 
     def setUp(self):

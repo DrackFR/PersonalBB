@@ -1,0 +1,19 @@
+/* A Launchpad component: one panel in a window of its own (body.lpwin; main.ts componentWindow, panels.ts). No terminal rows:
+   the panel's title row — "FIRS First Word   ⋮ AAPL US Equity ▾ ∞   ≡ Options ↗ □ ×" — is the window's title bar (in the app
+   it moves the window; a double-click maximises it) and its search line is the only command line. Tokens only. */
+body.lpwin { --titlebar-h: 0px !important; }
+body.lpwin:not(.login-open) > #titlebar, body.lpwin #topbar, body.lpwin #wstabs, body.lpwin #statusbar { display: none; }
+body.lpwin #app { height: 100vh; }
+body.lpwin #grid { padding: 0; gap: 0; background: var(--bg-base); }
+body.lpwin #grid > .panel { border: 1px solid var(--border-strong); border-radius: 0; box-shadow: none; }
+body.lpwin.win-max #grid > .panel { border-color: transparent; }
+
+body.lpwin .ptitle { flex-basis: 26px; height: 26px; cursor: default; user-select: none; -webkit-user-select: none; }
+body.lpwin .ptitle .fnm { font-weight: 600; }
+body.lpwin .ptitle .pib { width: 30px; }
+body.lpwin .ptitle .pib.opts { width: auto; padding: 0 9px; }
+body.lpwin .ptitle .tools { margin-right: 0; }
+/* the panel's number means nothing in a window of its own */
+body.lpwin .ptitle .pn { display: none; }
+/* ≡ Options is yellow in the window in use, as on the panels of the desk */
+body.lpwin:not(.win-focus) .panel:not(:hover) > .ptitle .pib.opts:not(.open) { background: none; color: var(--text-secondary); }

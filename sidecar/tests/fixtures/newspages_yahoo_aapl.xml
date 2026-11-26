@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<rss version="2.0">
+    <channel>
+        <copyright>Copyright (c) 2026 Yahoo Inc. All rights reserved.</copyright>
+        <description>Latest Financial News for AAPL</description>
+        <image>
+            <height>45</height>
+            <link>http://finance.yahoo.com/q/h?s=AAPL</link>
+            <title>Yahoo! Finance: AAPL News</title>
+            <url>https://s.yimg.com/rz/stage/p/yahoo_finance_en-US_h_p_finance_2.png</url>
+            <width>144</width>
+        </image>
+        <item>
+            <description>Apple just posted its best fiscal year ever, yet Wall Street's consensus target sits below today's price. A five-year model maps three very different paths for your money, and one of them barely moves the needle.</description>
+            <guid isPermaLink="false">b6023a56-1ffb-3d94-a7d3-8d029bb7905b</guid>
+            <link>https://247wallst.com/investing/2026/11/26/if-you-invest-1000-in-apple-today-heres-what-it-could-be-worth-by-2029/?.tsrc=rss</link>
+            <pubDate>Thu, 26 Nov 2026 15:03:38 +0000</pubDate>
+            <title>If You Invest $1,000 in Apple Today, Here’s What It Could Be Worth by 2029</title>
+        </item>
+        <item>
+            <description>Netflix and Apple battle for streaming dominance as contrasting growth outlooks, holiday content, live sports and valuations give one rival a compelling edge.</description>
+            <guid isPermaLink="false">973eea48-85d1-3ee0-8000-5e52e4d19a93</guid>
+            <link>https://finance.yahoo.com/markets/stocks/articles/netflix-vs-apple-streaming-stock-142100099.html?.tsrc=rss</link>
+            <pubDate>Thu, 26 Nov 2026 14:21:00 +0000</pubDate>
+            <title>Netflix vs. Apple: Which Streaming Stock Has an Edge Right Now?</title>
+        </item>
+        <item>
+            <description>Profiles Apple, Samsung, Huawei, Abbott and Medtronic, covering wearable healthcare devices for monitoring, connected care and disease management.Dublin, Nov. 26, 2026 (GLOBE NEWSWIRE) -- "Wearable Healthcare Devices Market Global Report 2026" has been added to ResearchAndMarkets.com's offering. The global wearable healthcare devices market is experiencing exponential growth as consumers, patients and healthcare providers increasingly adopt connected technologies for continuous health monitoring</description>
+            <guid isPermaLink="false">45114b8f-630f-325e-9ac4-39a09ef72fb0</guid>
+            <link>https://finance.yahoo.com/healthcare/articles/global-wearable-healthcare-devices-market-141800552.html?.tsrc=rss</link>
+            <pubDate>Thu, 26 Nov 2026 14:18:00 +0000</pubDate>
+            <title>Global Wearable Healthcare Devices Market Report 2026 | Capitalize on 24.9% CAGR Through 2030 as Apple, Abbott, Medtronic and Dexcom Scale AI and Remote Monitoring</title>
+        </item>
+        
+    </channel>
+</rss>

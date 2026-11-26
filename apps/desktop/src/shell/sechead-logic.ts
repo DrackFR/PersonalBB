@@ -2,8 +2,8 @@
 // market-state derivation, price / change formatting, direction, the freshness dot's state, exchange label.
 // The strip itself is shell/sechead.ts.
 
-/** Which market a security trades on (shell/markets.ts marketOf); null = no market (macro series). */
-export type MarketKind = "B3" | "NYSE" | "CRYPTO" | "PERP" | null;
+/** Which market a security trades on (shell/markets.ts marketOf); null = no market (macro series, unknown exchange). */
+export type MarketKind = string | null;
 
 /** What the strip shows as the market state: open, closed (holiday / weekend / unknown reason), pre (before the open),
  *  after (after the close), live (24/7 markets), unknown (no market or its state is not known yet: shows "—"). */
@@ -22,10 +22,10 @@ export function marketPhase(kind: MarketKind, m: MarketHours | null | undefined)
   return "closed";
 }
 
-/** Short exchange text next to the ticker: "B3", "US" (NYSE / Nasdaq: the worker's market is "US"), "Crypto", "Perp";
- *  "" for a macro series. */
+/** Short exchange text next to the ticker: "B3", "US" (NYSE / Nasdaq: the worker's market is "US"), "Crypto", "Perp", the other
+ *  exchanges as they are ("LSE", "TSE"); "" for a macro series. */
 export function exchangeLabel(kind: MarketKind): string {
-  return kind === "B3" ? "B3" : kind === "NYSE" ? "US" : kind === "CRYPTO" ? "Crypto" : kind === "PERP" ? "Perp" : "";
+  return kind === "B3" ? "B3" : kind === "NYSE" ? "US" : kind === "CRYPTO" ? "Crypto" : kind === "PERP" ? "Perp" : kind ?? "";
 }
 
 /** Number text with a fixed number of decimals in the given locale; "—" for null / undefined / NaN / infinite. */

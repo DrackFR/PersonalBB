@@ -17,7 +17,8 @@ from . import ai_exposure, config, store
 from .net import get_bytes, now_iso
 
 HOSTS = {"www.rad.cvm.gov.br": "CVM", "rad.cvm.gov.br": "CVM", "www.sec.gov": "SEC EDGAR", "sec.gov": "SEC EDGAR",
-         "www.bcb.gov.br": "Banco Central do Brasil", "www.federalreserve.gov": "Federal Reserve"}
+         "www.bcb.gov.br": "Banco Central do Brasil", "www.federalreserve.gov": "Federal Reserve",
+         "www.ecb.europa.eu": "ECB", "www.bankofengland.co.uk": "Bank of England", "www.boj.or.jp": "Bank of Japan"}
 MAX_BYTES = 40 * 1024 * 1024
 KINDS = {"pdf": "application/pdf", "html": "text/html; charset=utf-8", "zip": "application/zip",
          "xml": "application/xml", "txt": "text/plain; charset=utf-8", "bin": "application/octet-stream"}
@@ -34,7 +35,7 @@ class Raw:
 def source_of(url: str) -> str:
     u = urllib.parse.urlsplit(url)
     if u.scheme != "https" or u.hostname not in HOSTS:
-        raise ValueError("só documentos da CVM, SEC, Banco Central ou Federal Reserve abrem no visualizador / only CVM, SEC, Banco Central or Federal Reserve documents open in the viewer")
+        raise ValueError("só documentos da CVM, SEC, Banco Central, Fed, BCE, BoE ou BoJ abrem no visualizador / only CVM, SEC, Banco Central, Fed, ECB, BoE or BoJ documents open in the viewer")
     return HOSTS[u.hostname]
 
 
@@ -134,7 +135,15 @@ def h_raw(q, sha, kind):
     return Raw(data, KINDS[kind], headers)
 
 
+def h_text(q):
+    """GET /api/doc/text?url= : the same document as readable paragraphs (DOCV), with the viewer's stamp. The text is
+    parsed by docsearch/doctext; url may also be copom:<ata|comunicado>:<n> or report:<id> (no stamp)."""
+    from . import docsearch
+    return docsearch.text(q.get("url") or "", refresh=q.get("refresh") == "1")
+
+
 ROUTES_GET = [
     (r"^/api/doc$", h_doc),
+    (r"^/api/doc/text$", h_text),
     (r"^/api/doc/raw/([0-9a-f]{64})\.([a-z]+)$", h_raw),
 ]

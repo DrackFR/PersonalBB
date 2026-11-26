@@ -1,9 +1,9 @@
-// Workspace tab strip (UI rewrite, 2026-11-11; user reference 23): the first row of the window, a light-grey bar with
-// one flush square tab per open workspace ("screen") — the active one a dark block with × at its right edge, the
-// others darker-grey blocks —, then `+` to create a new empty workspace, and at the right end of the bar the shell's
-// controls (topbar.ts `right`, passed in as `tail`): market pills, settings, workspaces / windows / layout menu (the
-// full workspace menu: every saved workspace and recipe, save as, duplicate, rename, delete, restore default, windows
-// and layout), function menu, history, clock, notices, language, theme, account. On a tab: click opens it, × (on hover
+// Workspace tab strip (terminal chrome, 2026-11-24): the first row of the window, a charcoal bar with one square tab per
+// open workspace ("screen") — "WEI World Equity Indices ×": the mnemonic of its panel in small bold, then the screen's
+// name (the active panel's function on a built-in workspace, the workspace's own name on yours); the active one flush with
+// the navigation row below, the others darker blocks —, then `+` to create a new empty workspace, and at the right end of
+// the bar the window controls (topbar.ts `right`, passed in as `tail`): collapse to the Launcher and ≡ Options, which holds
+// the workspace menu and everything else. On a tab: click opens it, × (on hover
 // or when active) closes the tab — never the saved workspace —, a double-click renames it in place, the context menu
 // holds the full workspace menu for that tab (it becomes the active one first), and dragging reorders. Overflow
 // scrolls sideways (the wheel too). main.ts owns the list (localStorage pbb.tabs) and the workspaces.
@@ -11,7 +11,7 @@
 // so the tabs and buttons opt out of the drag region. In a browser it is the first row of #app (#wstabs).
 import "./wstabs.css";
 import { t } from "../format";
-import { openMenu } from "../menus";
+import { openMenu, type MenuItem } from "../menus";
 import { el } from "../ui";
 import { svgIcon, workspaceItems, type TopbarHost, type WorkspaceInfo } from "./topbar";
 
@@ -25,15 +25,20 @@ export interface WsTabsHost extends TopbarHost {
   /** The `+` menu (new empty workspace / new from a template, tplmenu.ts) under `anchor`; Ctrl+click still creates the
    *  empty one directly. Without it `+` creates an empty workspace. */
   newMenu?(anchor: HTMLElement): void;
-  watchWorkspace?(): void;
+  watchWorkspace?(): void | Promise<void>;
+  /** Open the active workspace's panels as Launchpad windows. */
+  openInWindows?(): void | Promise<void>;
 }
 
 export interface WsTabs { root: HTMLElement; paint(): void }
 
+/** Names of screens on the active tab where the function's title is not the terminal's. */
+const SCREENS: Record<string, [pt: string, en: string]> = { WEI: ["Índices de ações mundiais", "World Equity Indices"] };
+
 export function createWsTabs(host: WsTabsHost, tail?: HTMLElement): WsTabs {
   const list = el("div", { class: "wst-list", role: "tablist", "aria-label": t("Workspaces", "Workspaces") });
   const add = el("button", { type: "button", class: "wst-ib wst-add", "data-tauri-drag-region": "false",
-    onclick: (e: MouseEvent) => (host.newMenu && !e.ctrlKey && !e.metaKey ? host.newMenu(e.currentTarget as HTMLElement) : host.newWorkspace()) }, svgIcon("plus", 13));
+    onclick: (e: MouseEvent) => (host.newMenu && !e.ctrlKey && !e.metaKey ? host.newMenu(e.currentTarget as HTMLElement) : host.newWorkspace()) }, svgIcon("plus", 16));
   const root = el("div", { class: "wst", "data-tauri-drag-region": "deep" }, list, add, el("div", { class: "wst-fill" }), tail ?? null);
   let editing: string | null = null;
 
@@ -46,7 +51,12 @@ export function createWsTabs(host: WsTabsHost, tail?: HTMLElement): WsTabs {
 
   function tab(w: WorkspaceInfo, count: number): HTMLElement {
     const on = w.name === host.current();
-    const label = el("span", { class: "wst-name" }, w.label);
+    // The screen's name on the active built-in workspace; a workspace of the user keeps its own.
+    const nav = on && w.builtin ? host.nav?.() ?? null : null;
+    const screen = nav?.fn ? SCREENS[nav.fn] : undefined;
+    const name = screen ? t(...screen) : nav?.fn && nav.title ? nav.title : w.label;
+    const fn = nav?.fn ?? w.fn;
+    const label = el("span", { class: "wst-name" }, name);
     const node = el("div", {
       class: `wst-tab${on ? " on" : ""}`, role: "tab", tabindex: on ? "0" : "-1", "aria-selected": String(on), "data-ws": w.name,
       "data-tauri-drag-region": "false",
@@ -68,7 +78,7 @@ export function createWsTabs(host: WsTabsHost, tail?: HTMLElement): WsTabs {
         // a 1 px anchor at the pointer: the menu opens where the click was
         const at = el("span", { style: { position: "fixed", left: `${e.clientX}px`, top: `${e.clientY}px`, width: "1px", height: "1px" } });
         document.body.append(at);
-        openMenu(at, [...workspaceItems(host), ...(host.watchWorkspace ? [{ label: t("Vigiar workspace", "Watch workspace"), run: host.watchWorkspace }] : [])], { plain: true });
+        openMenu(at, tabItems(w, count), { plain: true });
         setTimeout(() => at.remove(), 0);
       },
       onpointerdown: (e: PointerEvent) => {
@@ -77,6 +87,7 @@ export function createWsTabs(host: WsTabsHost, tail?: HTMLElement): WsTabs {
       },
     },
       w.builtin && w.edited ? el("i", { class: "wst-mod", "aria-hidden": "true" }) : null,
+      fn && fn.toUpperCase() !== name.toUpperCase() ? el("b", { class: "wst-fn" }, fn) : null,
       label,
       count > 1 ? el("button", { type: "button", class: "wst-x", tabindex: "-1", "data-tauri-drag-region": "false",
                                  title: t("Fechar a aba (o workspace continua salvo)", "Close the tab (the workspace stays saved)"),
@@ -85,6 +96,23 @@ export function createWsTabs(host: WsTabsHost, tail?: HTMLElement): WsTabs {
                                  onclick: (e: Event) => { e.stopPropagation(); host.closeTab(w.name); } }, svgIcon("close", 11)) : null);
     return node;
   }
+
+  /** A tab's own actions, then the workspace menu. */
+  function tabItems(w: WorkspaceInfo, count: number): MenuItem[] {
+    const names = host.tabs(), i = names.indexOf(w.name);
+    const keep = (list: string[]) => host.setTabs(list);
+    return [
+      { label: t("Fechar a aba", "Close tab"), head: w.label, disabled: count < 2, run: () => host.closeTab(w.name) },
+      { label: t("Fechar as outras abas", "Close the other tabs"), disabled: count < 2, run: () => keep([w.name]) },
+      { label: t("Fechar as abas à direita", "Close the tabs to the right"), disabled: i < 0 || i >= names.length - 1, run: () => keep(names.slice(0, i + 1)) },
+      { label: t("Mover para a esquerda", "Move left"), disabled: i <= 0, run: () => keep(swap(names, i, i - 1)) },
+      { label: t("Mover para a direita", "Move right"), disabled: i < 0 || i >= names.length - 1, run: () => keep(swap(names, i, i + 1)) },
+      ...(host.openInWindows ? [{ label: t("Abrir em janelas do Launchpad", "Open in Launchpad windows"), sep: true, run: () => void host.openInWindows!() }] : []),
+      ...(host.watchWorkspace ? [{ label: t("Vigiar workspace", "Watch workspace"), sep: !host.openInWindows, run: () => void host.watchWorkspace!() }] : []),
+      ...workspaceItems(host).map((it, k) => (k === 0 ? { ...it, sep: true } : it)),
+    ];
+  }
+  const swap = (names: string[], a: number, b: number) => { const out = names.slice(); [out[a], out[b]] = [out[b]!, out[a]!]; return out; };
 
   /** In-place rename (double-click / F2). Built-in workspaces cannot be renamed: "Salvar como…" asks a new name. */
   function rename(w: WorkspaceInfo, node: HTMLElement, label: HTMLElement) {

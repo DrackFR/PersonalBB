@@ -1,4 +1,4 @@
-"""OPTUS (US option chains, Cboe delayed) and VXC (VIX futures term structure, Cboe settlements).
+"""OPTUS (US option chains: Cboe delayed, else Yahoo, else Nasdaq) and VXC (VIX futures term structure, Cboe settlements).
 
   GET /api/optus/<SYM>?expiry=&root=   one expiry's chain (calls | strike | puts), smile, ATM term structure,
                                        put/call OI and volume, expected move, 25-delta skew, spreads and quote age
@@ -8,6 +8,10 @@
 IV and greeks are Cboe's own (published per series; the model is Cboe's, American-style for equities and ETFs),
 used as given and labelled — they are not recomputed here. Days to expiry are calendar days from the chain's session.
 Quotes are delayed ≥ 15 min and the file is a snapshot (its UTC timestamp and age are returned); personal use only.
+
+When Cboe refuses or has no chain for the symbol, the same view is built from Yahoo (its own published IV; deltas are
+Black-Scholes here) or Nasdaq (bid/ask and OI only; IV and delta backed out of the mid here). The answer names the
+provider and how IV and delta were obtained. Yahoo is asked for the chosen expiry plus a few along the curve.
 
 VX definitions (vol points unless %):
   contango %         = M2 / M1 − 1 (negative = backwardation)
@@ -20,7 +24,10 @@ VX definitions (vol points unless %):
 
 from datetime import date, datetime, timedelta, timezone
 
-from .sources import cboe
+from . import config, options
+from .kvcache import cached
+from .net import SourceError
+from .sources import cboe, etf_options, yahoo
 
 MONTH_CODES = "FGHJKMNQUVXZ"
 CURVE_MAX = 9
@@ -138,19 +145,195 @@ def _age_min(ts: str | None, now: datetime | None = None) -> float | None:
     return round(((now or datetime.now(timezone.utc)) - t).total_seconds() / 60, 1)
 
 
+# ------------------------------------------------------------------ chain from the first provider that answers
+
+FALLBACK_TTL = 15 * 60
+NASDAQ_ASSETS = ("stocks", "etf", "index")
+NOTE_YAHOO = ("A Cboe não respondeu: cadeia do Yahoo Finance (não oficial, uso pessoal, com atraso). A IV é a publicada pelo Yahoo; o delta é "
+              "Black-Scholes calculado aqui com essa IV, taxa {rate} e sem dividendos. Só alguns vencimentos foram lidos para a curva a termo.|"
+              "Cboe did not answer: chain from Yahoo Finance (unofficial, personal use, delayed). The IV is the one Yahoo publishes; delta is "
+              "Black-Scholes computed here from that IV, rate {rate} and no dividends. Only some expiries were read for the term structure.")
+NOTE_NASDAQ = ("A Cboe e o Yahoo não responderam: cadeia da Nasdaq (bid/ask e OI). IV e delta são calculados aqui (Black-Scholes sobre o meio do "
+               "bid/ask, taxa {rate}, sem dividendos).|"
+               "Cboe and Yahoo did not answer: Nasdaq chain (bid/ask and OI). IV and delta are computed here (Black-Scholes on the bid/ask mid, "
+               "rate {rate}, no dividends).")
+
+
+def _rate() -> tuple[float, str]:
+    """(continuous rate, label) of the 3-month T-bill; 0 when it cannot be read (said in the label)."""
+    from .optbacktest import rate_points
+    try:
+        pts, src = rate_points("US", 1, [])
+        d, a = pts[-1]
+        return options.cont_rate(a), f"{a * 100:.2f}% ({src}, {d})"
+    except Exception:  # noqa: BLE001 — the chain stands without a rate
+        return 0.0, "0% (T-bill indisponível / unavailable)"
+
+
+def _series(root: str, und: str, expiration: str, side: str, strike: float, **kw) -> dict:
+    return {"symbol": None, "underlying": und, "side": side, "style": None, "market": "US", "strike": strike, "lot": 100,
+            "expiration": expiration, "first_trade": None, "last_trade": None, "open": None, "high": None, "low": None, "average": None,
+            "close": None, "reference": None, "bid": None, "ask": None, "trades": None, "volume": None, "financial_volume": None,
+            "quote_date": None, "open_interest": None, "oi_change": None, "oi_date": None, "root": root, "iv_cboe": None, "delta_cboe": None,
+            "gamma_cboe": None, "vega_cboe": None, "theta_cboe": None, "rho_cboe": None, "theo_cboe": None, "last_trade_time": None, **kw}
+
+
+def add_greeks(series: list[dict], spot: float | None, session: str, r: float, iv_from_mid: bool) -> None:
+    """Delta (and, with iv_from_mid, the IV) by Black-Scholes on calendar days / 365 from the session."""
+    ref = date.fromisoformat(session)
+    for s in series:
+        T = (date.fromisoformat(s["expiration"]) - ref).days / 365
+        if not spot or T <= 0:
+            continue
+        if iv_from_mid and (m := _mid(s)):
+            s["iv_cboe"] = options.implied_vol(m, spot, s["strike"], T, r, s["side"])[0]
+        if s["iv_cboe"]:
+            s["delta_cboe"] = options.greeks(spot, s["strike"], T, r, s["iv_cboe"], s["side"]).get("delta")
+
+
+def parse_yahoo_chain(d: dict, und: str) -> tuple[dict, list[dict], list[str]]:
+    """(quote block of the answer, series of its expiry, every listed expiry)."""
+    r = (((d or {}).get("optionChain") or {}).get("result") or [None])[0]
+    if not r:
+        raise LookupError(f"{und}: sem opções no Yahoo / no options on Yahoo")
+    tz = timezone(timedelta(milliseconds=cboe._num((r.get("quote") or {}).get("gmtOffSetMilliseconds")) or -18000000))
+    out = []
+    for o in r.get("options") or []:
+        for key, side in (("calls", "call"), ("puts", "put")):
+            for x in o.get(key) or []:
+                occ = cboe.parse_occ(x.get("contractSymbol"))
+                if not occ:
+                    continue
+                iv, lt = cboe._num(x.get("impliedVolatility")), x.get("lastTradeDate")
+                bid, ask = cboe._px(x.get("bid")), cboe._px(x.get("ask"))
+                out.append(_series(
+                    occ["root"], und, occ["expiration"], side, occ["strike"], symbol=x["contractSymbol"], bid=bid, ask=ask,
+                    close=cboe._px(x.get("lastPrice")), volume=cboe._num(x.get("volume")), open_interest=cboe._num(x.get("openInterest")),
+                    iv_cboe=iv if iv and iv > 0.005 and (bid or ask) else None,  # Yahoo sends 0.00001 for a series without quotes
+                    quote_date=datetime.fromtimestamp(lt, tz).date().isoformat() if lt else None))
+    exps = [datetime.fromtimestamp(t, timezone.utc).date().isoformat() for t in r.get("expirationDates") or []]
+    return r.get("quote") or {}, out, exps
+
+
+_PART = ("symbol", "root", "expiration", "side", "strike", "bid", "ask", "close", "volume", "open_interest", "iv_cboe", "quote_date")
+
+
+def _yahoo_part(ysym: str, und: str, stamp: int | None) -> tuple[dict, list[dict], list[str], str, bool]:
+    """One expiry's answer (the nearest one without a stamp), kept 15 min as compact rows."""
+    def fetch():
+        q, series, exps = parse_yahoo_chain(etf_options._yahoo_get(ysym, stamp), und)
+        keep = ("regularMarketPrice", "regularMarketTime", "gmtOffSetMilliseconds", "bid", "ask", "regularMarketOpen", "regularMarketDayHigh",
+                "regularMarketDayLow", "regularMarketPreviousClose", "regularMarketVolume", "regularMarketChangePercent")
+        return {"quote": {k: q.get(k) for k in keep}, "rows": [[s[k] for k in _PART] for s in series], "exps": exps}
+    d, ingested, stale = cached(f"optus:yh:{ysym}:{stamp or ''}", FALLBACK_TTL, fetch)
+    out = []
+    for row in d["rows"]:
+        x = dict(zip(_PART, row))
+        out.append(_series(x.pop("root"), und, x.pop("expiration"), x.pop("side"), x.pop("strike"), **x))
+    return d["quote"], out, d["exps"], ingested, stale
+
+
+def _yahoo_raw(sym: str, want: list[str]) -> dict:
+    cs = cboe.cboe_symbol(sym)
+    und, index = cs.lstrip("_"), cs.startswith("_")
+    ysym = f"^{und}" if index else und.replace(".", "-")
+    quote, series, exps, ingested, stale = _yahoo_part(ysym, und, None)
+    stamps = {e: int(datetime.fromisoformat(e).replace(tzinfo=timezone.utc).timestamp()) for e in exps}
+    when = quote.get("regularMarketTime")
+    at = datetime.fromtimestamp(when, timezone.utc) if when else datetime.now(timezone.utc)
+    session = at.astimezone(timezone(timedelta(milliseconds=cboe._num(quote.get("gmtOffSetMilliseconds")) or -18000000))).date().isoformat()
+    got = {s["expiration"] for s in series}
+    picks = [pick_expiry([e for e in exps if e >= session] or exps, None, session)] if exps else []
+    picks += [e for e in want if e in stamps]
+    picks += [datetime.fromtimestamp(t, timezone.utc).date().isoformat() for t in etf_options.spread_expiries(list(stamps.values()))]
+    for e in dict.fromkeys(picks):
+        if e not in got:
+            series += _yahoo_part(ysym, und, stamps[e])[1]
+            got.add(e)
+    if not series:
+        raise LookupError(f"{sym}: cadeia vazia no Yahoo / {sym}: empty chain on Yahoo")
+    r, label = _rate()
+    spot = cboe._num(quote.get("regularMarketPrice"))
+    add_greeks(series, spot, session, r, False)
+    q = {"current_price": spot, "close": spot, "bid": cboe._px(quote.get("bid")), "ask": cboe._px(quote.get("ask")),
+         "open": cboe._px(quote.get("regularMarketOpen")), "high": cboe._px(quote.get("regularMarketDayHigh")),
+         "low": cboe._px(quote.get("regularMarketDayLow")), "prev_day_close": cboe._px(quote.get("regularMarketPreviousClose")),
+         "volume": cboe._num(quote.get("regularMarketVolume")), "iv30": None, "price_change_percent": cboe._num(quote.get("regularMarketChangePercent"))}
+    return {"underlying": und, "index": index, "timestamp": at.strftime("%Y-%m-%d %H:%M:%S"), "session": session, "quote": q, "series": series,
+            "expirations": sorted(exps), "cboe_symbol": ysym, "source": yahoo.LABEL, "url": f"https://finance.yahoo.com/quote/{ysym}/options",
+            "note": NOTE_YAHOO.format(rate=label), "ingested_at": ingested, "stale": stale}
+
+
+def _nasdaq_raw(sym: str, want: list[str]) -> dict:
+    cs = cboe.cboe_symbol(sym)
+    und, index = cs.lstrip("_"), cs.startswith("_")
+    err: Exception | None = None
+    for kind in (("index",) if index else NASDAQ_ASSETS[:2]):
+        try:
+            c, ingested, stale = cached(f"optus:nq:{und}:{kind}", FALLBACK_TTL, lambda kind=kind: etf_options.from_nasdaq(und, kind))
+        except (SourceError, LookupError) as e:
+            err = e
+            continue
+        if not c["expiries"] or not c["spot"]:
+            continue
+        series = [_series(und, und, e, side, k, bid=b or None, ask=a or None, open_interest=oi)
+                  for e, legs in c["expiries"].items() for k, side, b, a, oi in legs]
+        r, label = _rate()
+        add_greeks(series, c["spot"], c["date"], r, True)
+        return {"underlying": und, "index": index, "timestamp": None, "session": c["date"],
+                "quote": {"current_price": c["spot"], "close": c["spot"]}, "series": series, "expirations": sorted(c["expiries"]), "cboe_symbol": und,
+                "source": etf_options.NASDAQ, "ingested_at": ingested, "stale": stale, "note": NOTE_NASDAQ.format(rate=label),
+                "url": f"https://www.nasdaq.com/market-activity/{kind}/{und.lower()}/option-chain"}
+    raise err or LookupError(f"{sym}: sem opções na Nasdaq / {sym}: no options on Nasdaq")
+
+
+def raw_chain(sym: str, want=()) -> dict:
+    """cboe.raw_chain, or the same shape from Yahoo / Nasdaq (extra keys: expirations, note, url, errors). `want` = expiries
+    that must be in the answer (Yahoo serves one expiry per request)."""
+    try:
+        return cboe.raw_chain(sym)
+    except (SourceError, LookupError) as e:
+        if config.MODE == "fixtures":
+            raise
+        first = e
+    errs = [str(first)]
+    for fn in (_yahoo_raw, _nasdaq_raw):
+        try:
+            return {**fn(sym, list(want)), "errors": [str(first)]}
+        except (SourceError, LookupError, OSError) as e:  # OSError: the crumb session
+            errs.append(str(e) or type(e).__name__)
+    if isinstance(first, SourceError):
+        raise SourceError(first.source, "; ".join(errs), first.status)
+    raise LookupError("; ".join(errs))
+
+
+def ensure(raw: dict, sym: str, want: list[str]) -> dict:
+    """The chain with the wanted expiries loaded (a no-op for providers that send the whole chain)."""
+    have = {s["expiration"] for s in raw["series"]}
+    return raw_chain(sym, want) if any(e not in have for e in want) else raw
+
+
+def open_expiries(raw: dict) -> list[str]:
+    floor = raw["session"] or ""
+    return sorted(e for e in (raw.get("expirations") or {s["expiration"] for s in raw["series"]}) if e >= floor)
+
+
 def chain_view(sym: str, q: dict | None = None) -> dict:
     q = q or {}
-    raw = cboe.raw_chain(sym)
+    raw = raw_chain(sym)
     und, session = raw["underlying"], raw["session"]
     spot = raw["quote"].get("current_price") or raw["quote"].get("close")
-    exps = sorted({s["expiration"] for s in raw["series"] if s["expiration"] >= (session or "")})
+    exps = open_expiries(raw)
     if not exps:
-        raise LookupError(f"{sym}: cadeia da Cboe sem vencimentos em aberto / {sym}: Cboe chain has no open expiries")
+        raise LookupError(f"{sym}: cadeia sem vencimentos em aberto / {sym}: chain has no open expiries")
     expiry = pick_expiry(exps, q.get("expiry"), session)
+    raw = ensure(raw, sym, [expiry])
     in_exp = [s for s in raw["series"] if s["expiration"] == expiry]
     roots: dict[str, int] = {}
     for s in in_exp:
         roots[s["root"]] = roots.get(s["root"], 0) + 1
+    if not in_exp:
+        raise LookupError(f"{sym}: sem séries em {expiry} / {sym}: no series in {expiry}")
     root = (q.get("root") or "").upper() or standard_root(und, set(roots)) or max(roots, key=roots.get)
     if root not in roots:
         raise LookupError(f"raiz {root} não existe no vencimento {expiry}: {', '.join(sorted(roots))} / root {root} does not exist in expiry {expiry}: {', '.join(sorted(roots))}")
@@ -168,9 +351,10 @@ def chain_view(sym: str, q: dict | None = None) -> dict:
         term.append({"expiry": e, "days": (date.fromisoformat(e) - ref).days, "root": r0, "atm_iv": iv,
                      "monthly": third_friday(date.fromisoformat(e))})
     nonstd = sorted(r for r in {s["root"] for s in raw["series"]} if r not in (und, f"{und}W", f"{und}P"))
-    notes = [cboe.DELAY_NOTE,
-             "IV e gregas são as publicadas pela Cboe (modelo da Cboe), não recalculadas aqui.|"
-             "IV and greeks are those published by Cboe (Cboe's model), not recomputed here."]
+    notes = [raw["note"]] if raw.get("note") else [
+        cboe.DELAY_NOTE,
+        "IV e gregas são as publicadas pela Cboe (modelo da Cboe), não recalculadas aqui.|"
+        "IV and greeks are those published by Cboe (Cboe's model), not recomputed here."]
     if nonstd:
         notes.append(f"Raízes não padrão na cadeia (ajustadas/outras): {', '.join(nonstd)} — escolha em Raiz.|"
                      f"Non-standard roots in the chain (adjusted/other): {', '.join(nonstd)} — pick them under Root.")
@@ -180,7 +364,8 @@ def chain_view(sym: str, q: dict | None = None) -> dict:
         "expirations": exps, "expiry": expiry, "days": (date.fromisoformat(expiry) - ref).days,
         "monthly": third_friday(date.fromisoformat(expiry)), "roots": roots, "root": root,
         "rows": rows, "series_count": len(series), "agg": aggregates(series, rows, spot), "smile": smile(rows, spot),
-        "term": term, "notes": notes, "delayed": True, "source": raw["source"], "url": cboe.PAGE_OPT,
+        "term": term, "notes": notes, "delayed": True, "source": raw["source"], "url": raw.get("url") or cboe.PAGE_OPT,
+        "errors": raw.get("errors") or [],
         "ingested_at": raw["ingested_at"], "stale": raw["stale"],
     }
 
@@ -317,7 +502,7 @@ def vx_view(q: dict | None = None, today: date | None = None) -> dict:
 
 
 def h_chain(q, sym):
-    """OPTUS: one expiry of a US option chain (Cboe delayed ≥ 15 min): smile, term, P/C, expected move, skew.
+    """OPTUS: one expiry of a US option chain (Cboe delayed ≥ 15 min, else Yahoo, else Nasdaq): smile, term, P/C, expected move, skew.
 
     q: expiry= YYYY-MM-DD or YYYY-MM (default: next monthly ≥ 7 days); root= option root (SPX, SPXW…)"""
     return chain_view(sym, q)

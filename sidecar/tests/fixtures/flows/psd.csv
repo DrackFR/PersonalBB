@@ -1,0 +1,13 @@
+Commodity_Code,Commodity_Description,Country_Code,Country_Name,Market_Year,Calendar_Year,Month,Attribute_ID,Attribute_Description,Unit_ID,Unit_Description,Value
+0440000,"Corn",BR,"Brazil",2014,2023,06,176,"Ending Stocks",08,"(1000 MT)",7842.0000
+0440000,"Corn",BR,"Brazil",2014,2023,06,088,"Exports",08,"(1000 MT)",34461.0000
+0440000,"Corn",BR,"Brazil",2014,2023,06,028,"Production",08,"(1000 MT)",85000.0000
+0440000,"Corn",BR,"Brazil",2025,2026,11,176,"Ending Stocks",08,"(1000 MT)",15304.0000
+0440000,"Corn",BR,"Brazil",2025,2026,11,088,"Exports",08,"(1000 MT)",38000.0000
+0440000,"Corn",BR,"Brazil",2025,2026,11,028,"Production",08,"(1000 MT)",144500.0000
+0440000,"Corn",US,"United States",2014,2019,02,176,"Ending Stocks",08,"(1000 MT)",43974.0000
+0440000,"Corn",US,"United States",2014,2019,02,088,"Exports",08,"(1000 MT)",47421.0000
+0440000,"Corn",US,"United States",2014,2019,02,028,"Production",08,"(1000 MT)",361136.0000
+0440000,"Corn",US,"United States",2025,2026,11,176,"Ending Stocks",08,"(1000 MT)",53217.0000
+0440000,"Corn",US,"United States",2025,2026,11,088,"Exports",08,"(1000 MT)",87106.0000
+0440000,"Corn",US,"United States",2025,2026,11,028,"Production",08,"(1000 MT)",430896.0000

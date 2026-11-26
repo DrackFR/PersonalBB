@@ -1,0 +1,14 @@
+/* MGMT (mgmt2.ts): the list of people and, at the right, what the source says about the one picked. Tokens only. */
+.mgm { position: absolute; inset: 0; display: flex; flex-direction: column; min-width: 0; container-type: inline-size; background: var(--bg-panel); color: var(--text-primary); }
+.mgm-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(230px, 30%); flex: 1 1 auto; min-height: 0; }
+.mgm-main { overflow: auto; min-width: 0; }
+.mgm-main .ellip { display: inline-block; max-width: 230px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
+.mgm-main td.mgm-name { color: var(--bb-amber-text); }
+.mgm-main tr.mgm-fc td { color: var(--text-muted); font-style: italic; }
+.mgm-side { overflow: auto; border-left: 1px solid var(--border); }
+.mgm-kv { display: flex; justify-content: space-between; gap: 10px; padding: 1px 6px; font-size: var(--fs-sm); line-height: 1.45; }
+.mgm-kv > span:last-child { min-width: 0; text-align: right; }
+.mgm-k { flex: none; color: var(--bb-amber-text); }
+.mgm-bio { margin: 0; padding: 4px 6px 10px; font-size: var(--fs-sm); line-height: 1.5; white-space: pre-line; overflow-wrap: anywhere; }
+.mgm-notes { flex: none; padding: 3px 6px; border-top: 1px solid var(--border-faint); color: var(--text-muted); font-size: var(--fs-xs); line-height: 1.45; }
+@container (max-width: 620px) { .mgm-cols { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) minmax(0, 45%); } .mgm-side { border-left: 0; border-top: 1px solid var(--border); } }

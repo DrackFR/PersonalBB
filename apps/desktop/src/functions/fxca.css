@@ -1,0 +1,36 @@
+/* FXCA / WCR / DMMV — conversion, world currency rates and moves. Tokens only. */
+.fxca { position: absolute; inset: 0; display: flex; flex-direction: column; min-height: 0; background: var(--bg-panel); container-type: inline-size; }
+.fxca-form { flex: none; padding: 4px 6px; border-bottom: 1px solid var(--border-strong); }
+.fxca-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; min-height: calc(21px * var(--fs-scale)); padding: 1px 4px; }
+.fxca-l { color: var(--bb-amber-text); white-space: nowrap; }
+.fxca-amt { width: 120px; text-align: right; }
+.fxca-when { width: 84px; }
+.fxca-src > .fa-fld { min-width: 120px; }
+.fxca-flag { width: 22px; height: 14px; object-fit: cover; vertical-align: -2px; }
+.fxca-ar { width: 16px; height: calc(17px * var(--fs-scale)); margin-left: -4px; padding: 0; border: 0; background: var(--field-cap); color: var(--field-cap-text); font: inherit; line-height: 1; cursor: pointer; }
+.fxca-sw { width: 22px; padding: 0; border: 0; background: none; color: var(--bb-cyan); font: inherit; cursor: pointer; }
+:is(.fxca-ar, .fxca-sw):focus-visible { outline: 1px solid var(--focus); }
+.fxca-out { padding: 2px 4px; color: var(--text-primary); font-size: var(--fs-lg); font-variant-numeric: tabular-nums; }
+.fxca-out b { color: var(--bb-cyan); font-weight: 600; }
+.fxca-out.two { color: var(--text-secondary); font-size: var(--fs-md); }
+.fxca-note { padding: 2px 4px; color: var(--text-muted); font-size: var(--fs-xs); }
+.fxca-main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); overflow: auto; }
+.fxca-main > section { min-width: 0; }
+.fxca-wide { flex: 1; min-height: 0; overflow: auto; }
+.fxca-groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 0 8px; align-items: start; }
+.fxca-x { overflow-x: auto; }
+table.grid.fxca-tbl td { height: calc(19px * var(--fs-scale)); border-bottom: 0; white-space: nowrap; }
+table.grid.fxca-tbl td.am { color: var(--bb-amber-text); }
+table.grid.fxca-tbl td.up { color: var(--up); }
+table.grid.fxca-tbl td.down { color: var(--down); }
+table.grid.fxca-tbl .fxca-go { cursor: pointer; }
+table.grid.fxca-tbl tr.on > td { background: var(--accent-soft); }
+table.grid.fxca-tbl tr.dim > td { color: var(--text-faint); }
+.fxca-bar { width: 26%; min-width: 90px; }
+.fxca-bar i { display: block; height: 10px; }
+.fxca-bar i.up { background: var(--up); }
+.fxca-bar i.down { background: var(--down); }
+@container (min-width: 900px) {
+  .fxca-main { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); }
+  .fxca-main > section + section { border-left: 1px solid var(--border-strong); }
+}

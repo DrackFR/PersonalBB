@@ -10,6 +10,7 @@ import { big, date, num, pct, t } from "../format";
 import { box, boxHead, kvStrip } from "../screen";
 import type { View } from "../types";
 import { el, fill, loading, showError, sourceBadge, tableExport, type Col } from "../ui";
+import { withBar } from "./actbar";
 
 type N = number | null;
 interface Month { period: string; month: string | null; strong_buy: number; buy: number; hold: number; sell: number; strong_sell: number; total: number }
@@ -61,9 +62,9 @@ register({
     const px = (x: N) => (x == null ? "—" : num(x, 2));
     const refBtn = el("button", { class: "ibtn sm", title: t("Buscar de novo no Yahoo (ignora o cache)", "Fetch again from Yahoo (skips the cache)"),
       onclick: async () => { try { await get(true); v.retail(v.ctx.tails); } catch (e) { showError(v, e); } } }, "↻");
-    fill(v.tool, el("div", { class: "toolbar anr-tool" }, el("span", { class: "anr-name" }, d.name ?? d.ticker),
+    fill(v.tool, withBar(v, { sec, title: t("Recomendações de analistas", "Analyst Recommendations"), refresh: () => refBtn.click(), fns: [["EE", t("Resultados e estimativas", "Earnings & estimates")], ["EEG", t("Gráfico de estimativas", "Estimates graph")], ["EST", t("Suas estimativas", "Your estimates")], ["COMP", t("Empresas comparáveis", "Comparable companies")]] }, el("div", { class: "toolbar anr-tool" }, el("span", { class: "anr-name" }, d.name ?? d.ticker),
       el("span", { class: "cap" }, t("Fonte", "Source")), el("span", {}, "Yahoo Finance"),
-      el("span", { class: "tb-spacer" }), el("span", { class: "cap" }, "Cur"), el("span", {}, cur), refBtn));
+      el("span", { class: "tb-spacer" }), el("span", { class: "cap" }, "Cur"), el("span", {}, cur), refBtn)));
 
     const r = d.rec, tg = d.target;
     const strip = kvStrip([

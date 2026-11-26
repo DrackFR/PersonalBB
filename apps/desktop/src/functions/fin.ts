@@ -1,9 +1,9 @@
-// FIN — financial analysis (reference: the "Financials" screen): the screen toolbar (Actions · Output · Settings, keys
-// 96–98, "Financial Analysis" at the right), the company line with Periods / periodicity / Currency fields, the
-// statement tabs as a segmented control (keys 1–5) with the unit note at the right, the sub-tabs (keys 11…), the
-// statement table (period and date header rows, a chart icon on every line, hairlines between blocks, detail lines
-// indented and muted), the key metrics under Key Stats, and the paging and zoom bar at the bottom. Figures are the
-// as-filed CVM DFP/ITR (Brazil) or SEC XBRL (US) statements.
+// FIN — financial analysis, in the terminal's FA layout: the crimson bar (security, 96 Actions · 97 Export · 98 Settings,
+// "Financial Analysis" at the right), the company line (document, name, notes, Periodicity / Cur / Periods fields), the
+// numbered statement tabs (1–5) and sub-tabs (11…), the statement table (unit and "12 Months Ending" at the left of the two
+// header rows; amber lines, pale-yellow "- / +" lines, grey ratios; no rules between rows, the newest column shaded; a chart
+// icon on every line), the key metrics under Key Stats, and the paging line with the Earnings / Download Models links.
+// Zoom is in Settings. Figures are the as-filed CVM DFP/ITR (Brazil) or SEC XBRL (US) statements.
 import { apiContract, qs } from "../api";
 import { register } from "../command";
 import { date, num, t } from "../format";
@@ -12,6 +12,8 @@ import { head, menuAct, pickField, redBar, subsRow, tabsRow } from "../screen";
 import { securityHeader } from "../shell/sechead";
 import type { ExportData } from "../types";
 import { downloadCsv, el, emptyState, loading, showError, sourceBadge, toast, toTsv } from "../ui";
+import { loadRates, type RateSet } from "./fxconv";
+import { CONV_CCYS, factor, isoDay, periodStart, type Rate } from "./fxconv-core";
 import "./fin.css";
 
 type Tab = "KEY" | "DRE" | "BS" | "DFC" | "RAT";
@@ -24,10 +26,11 @@ const RAT_GROUPS: [string, string, string, RegExp][] = [
   ["VALU", "Valuation", "Valuation", /^v/],
 ];
 const ZOOM_KEY = "pbb.fin.zoom";
+const ZOOMS = [75, 90, 100, 110, 125, 150, 175];
 
 interface St {
   doc: "DFP" | "ITR"; tab: Tab; year?: string; n?: number; depth: number; filed: boolean; group: string;
-  delta: boolean; codes: boolean; us: boolean;
+  delta: boolean; codes: boolean; us: boolean; cur?: string;
 }
 
 function parse(tails: string[], us: boolean): St {
@@ -41,6 +44,7 @@ function parse(tails: string[], us: boolean): St {
     filed: tails.includes("FILED") && !us && (tab === "DRE" || tab === "BS" || tab === "DFC"),
     group: RAT_GROUPS.find((g) => tails.includes(g[0]))?.[0] ?? "RENT",
     delta: tails.includes("DELTA"), codes: tails.includes("COD"), us,
+    cur: tails.find((x) => /^CUR=[A-Z]{3}$/.test(x))?.slice(4),
   };
 }
 
@@ -120,19 +124,27 @@ function yearBefore(cols: string[], col: string) {
   });
 }
 
+/** "12/31/2025" (en) / "31/12/2025" (pt), as the terminal writes it. */
+const slashDate = (iso: string | undefined) => {
+  const [y, m, d] = (iso ?? "").slice(0, 10).split("-");
+  return y && m && d ? t(`${d}/${m}/${y}`, `${m}/${d}/${y}`) : "—";
+};
+
 /** The second header row's date: "31/12/2025", or "01/01/2026–30/06/2026" when the column says where it starts (the
  *  as-filed ITR has a 3-month and a year-to-date column ending on the same day). */
 function colDate(key: string, cols: string[] = []) {
   const [, ini, fim] = key.split("|");
   const twin = cols.some((o) => o !== key && o.split("|")[2] === fim);
-  return ini && twin ? `${date(ini)}–${date(fim)}` : date(fim);
+  return ini && twin ? `${slashDate(ini)}–${slashDate(fim)}` : slashDate(fim);
 }
 
 function periodLabel(key: string) {
   const [ordem] = key.split("|");
   if (ordem === "ÚLTIMO") return t("Atual", "Current");
   if (ordem === "PENÚLTIMO") return t("Anterior", "Prior");
-  return ordem;
+  // "FY 2025" / "FY27" → "2025 Y", the terminal's header of a fiscal year
+  const fy = /^FY ?(\d{2}|\d{4})$/.exec(ordem)?.[1];
+  return fy ? `${fy.length === 2 ? `20${fy}` : fy} Y` : ordem;
 }
 
 /** "12 meses encerrados em" / "3 meses…" / "Posição em" for the label column of the second header row. CVM's
@@ -152,12 +164,12 @@ register({
   name: "FIN",
   title: ["Análise financeira", "Financial analysis"],
   needsSecurity: true,
-  tails: ["A", "Q", "KEY", "DRE", "BS", "BPA", "BPP", "DFC", "RAT", "RENT", "CRED", "VALU", "D1", "D2", "D3", "D4", "FILED", "DELTA", "COD"],
+  tails: ["A", "Q", "KEY", "DRE", "BS", "BPA", "BPP", "DFC", "RAT", "RENT", "CRED", "VALU", "D1", "D2", "D3", "D4", "FILED", "DELTA", "COD", "CUR=USD", "CUR=EUR", "CUR=BRL"],
   aliases: ["FA"],
-  usage: "<TICKER> FIN [A|Q] [KEY|DRE|BS|DFC|RAT] [FILED] [ano] [N<períodos>] [D1–D4]",
+  usage: "<TICKER> FIN [A|Q] [KEY|DRE|BS|DFC|RAT] [FILED] [ano] [N<períodos>] [D1–D4] [CUR=<moeda>]",
   help: [
-    "Análise financeira no leiaute do terminal: 1) Destaques (valor da firma, receita, margens, LPA, fluxo de caixa livre), 2) DRE, 3) Balanço, 4) DFC e 5) Indicadores, com as demonstrações consolidadas como arquivadas na CVM (DFP anual = A, ITR trimestral = Q) ou na SEC. 11) Padronizado mostra vários períodos lado a lado; 12) Como arquivado mostra o documento (coluna atual × anterior). Períodos define quantas colunas; << < > >> percorrem os anos; o ícone de cada linha abre o gráfico dela. 96) Ações, 97) Saída e 98) Configurações (profundidade D1–D4, coluna Δ%, códigos das contas) também abrem digitando o número.",
-    "Financial analysis in the terminal's layout: 1) Key Stats (enterprise value, revenue, margins, EPS, free cash flow), 2) I/S, 3) B/S, 4) C/F and 5) Ratios, from the consolidated statements as filed with CVM (DFP annual = A, ITR quarterly = Q) or the SEC. 11) Standardized shows several periods side by side; 12) As Reported shows the filed document (current vs prior column). Periods sets the column count; << < > >> page through the years; each line's icon charts it. 96) Actions, 97) Output and 98) Settings (depth D1–D4, Δ% column, account codes) also open by typing their number.",
+    "Análise financeira no leiaute do terminal: 1) Destaques (valor da firma, receita, margens, LPA, fluxo de caixa livre), 2) DRE, 3) Balanço, 4) DFC e 5) Indicadores, com as demonstrações consolidadas como arquivadas na CVM (DFP anual = A, ITR trimestral = Q) ou na SEC. 11) Padronizado mostra vários períodos lado a lado; 12) Como arquivado mostra o documento (coluna atual × anterior). Períodos define quantas colunas; << < > >> percorrem os anos; o ícone de cada linha abre o gráfico dela. Moeda converte pela PTAX do BCB: balanço pela taxa da data, DRE e fluxo de caixa pela média diária do período. 96) Ações, 97) Exportar e 98) Configurações (profundidade D1–D4, coluna Δ%, códigos das contas, zoom) também abrem digitando o número.",
+    "Financial analysis in the terminal's layout: 1) Key Stats (enterprise value, revenue, margins, EPS, free cash flow), 2) I/S, 3) B/S, 4) C/F and 5) Ratios, from the consolidated statements as filed with CVM (DFP annual = A, ITR quarterly = Q) or the SEC. 11) Standardized shows several periods side by side; 12) As Reported shows the filed document (current vs prior column). Periods sets the column count; << < > >> page through the years; each line's icon charts it. Cur converts at the BCB's PTAX: balance sheet at the date's rate, income statement and cash flow at the period's daily mean. 96) Actions, 97) Export and 98) Settings (depth D1–D4, Δ% column, account codes, zoom) also open by typing their number.",
   ],
   async render(v) {
     const sec = v.ctx.security ?? "";
@@ -195,7 +207,10 @@ register({
         disabled: st.tab === "KEY" || st.tab === "RAT", run: () => set((x) => /^D[1-4]$/.test(x), `D${d}`) })),
       { label: t("Coluna Δ% a/a", "Δ% YoY column"), checked: st.delta, sep: true, run: () => toggle("DELTA") },
       { label: t("Códigos das contas", "Account codes"), checked: st.codes, disabled: st.tab === "KEY" || st.tab === "RAT", run: () => toggle("COD") },
+      ...ZOOMS.map((z, i): MenuItem => ({ label: `${z}%`, checked: z === readZoom(), sep: i === 0, head: i === 0 ? "Zoom" : undefined, run: () => setZoom(z) })),
     ];
+    /** Size of the table (Settings): the rendered page sets how. */
+    let setZoom: (z: number) => void = saveZoom;
     const docBox = el("span", { class: "fa-adj", title: t("Demonstrações como arquivadas (sem ajustes)", "Statements as filed (unadjusted)") },
       us ? (st.doc === "ITR" ? "10-Q" : "10-K") : st.doc);
     const nameEl = el("span", { class: "fa-name" });
@@ -212,27 +227,26 @@ register({
       { label: t("Anual", "Annuals"), checked: st.doc === "DFP", run: () => set((x) => x === "A" || x === "Q" || /^\d{4}$/.test(x) || /^N\d{1,2}$/.test(x), "A") },
       { label: t("Trimestral", "Quarterlies"), checked: st.doc === "ITR", run: () => set((x) => x === "A" || x === "Q" || /^\d{4}$/.test(x) || /^N\d{1,2}$/.test(x), "Q") },
     ], "fa-per");
-    const curField = pickField(us ? "USD" : "BRL", () =>
-      [{ label: t(`${us ? "USD" : "BRL"} — moeda das demonstrações`, `${us ? "USD" : "BRL"} — reporting currency`), checked: true, run: () => {} }], "fa-cur");
+    let reporting = us ? "USD" : "BRL";  // the filing says otherwise for a few (d.moeda), read with the statement
+    const setCur = (c: string) => set((x) => x.startsWith("CUR="), ...(c === reporting ? [] : [`CUR=${c}`]));
+    const curField = pickField(st.cur ?? reporting, () => [...new Set([reporting, ...CONV_CCYS])].map((c, i): MenuItem => ({
+      label: c === reporting ? t(`${c} — moeda das demonstrações`, `${c} — reporting currency`) : c, checked: c === (st.cur ?? reporting), sep: i === 1,
+      disabled: c !== reporting && !CONV_CCYS.includes(reporting), run: () => setCur(c) })), "fa-cur");
+    curField.title = t("Converte pela PTAX do BCB: balanço na data, DRE e fluxo de caixa pela média do período", "Converts at the BCB's PTAX: balance sheet on the date, income statement and cash flow at the period's mean");
     const curText = curField.querySelector<HTMLElement>(".fa-fld")!;
 
     const subs: [string, string, boolean, () => void][] = st.tab === "KEY" ? [[t("Destaques", "Highlights"), "", true, () => {}]]
       : st.tab === "RAT" ? RAT_GROUPS.map(([k, pt, en]) => [t(pt, en), k, k === st.group, () => set((x) => RAT_GROUPS.some((g) => g[0] === x), k)])
       : [[t("Padronizado", "Standardized"), "", !st.filed, () => set((x) => x === "FILED")],
          ...(us ? [] : [[t("Como arquivado", "As Reported"), "FILED", st.filed, () => set((x) => x === "FILED", "FILED")] as [string, string, boolean, () => void]])];
-    const acts = [menuAct(96, t("Ações", "Actions"), actions), menuAct(97, t("Saída", "Output"), output), menuAct(98, t("Configurações", "Settings"), settings)];
-    // "[In Millions of BRL]" at the right of the tabs: filled when the statement arrives.
-    const unitEl = el("span", { class: "fin-unit" });
-    // One toolbar row: the panel header already names the security, so the bar carries no second "PETR4 BZ Equity";
-    // the menus, the filing and company name, and the periods / currency fields share this row.
-    const bar = redBar({ acts });
-    bar.querySelector(".fa-title")!.replaceWith(el("span", { class: "fin-ctl" }, docBox, nameEl, noteEl, el("span", { class: "fa-gap" }),
-      el("label", { class: "fa-lbl" }, t("Períodos", "Periods")), nInput, perField,
-      el("label", { class: "fa-lbl" }, t("Moeda", "Currency")), curField));
+    const acts = [menuAct(96, t("Ações", "Actions"), actions), menuAct(97, t("Exportar", "Export"), output), menuAct(98, t("Configurações", "Settings"), settings, false)];
     v.tool.replaceChildren(head(
-      bar,
-      el("div", { class: "fin-tabs" },
-        tabsRow(TABS.map(([k, pt, en], i) => ({ label: t(pt, en), n: i + 1, on: k === st.tab, run: () => goTab(k) }))), unitEl),
+      redBar({ sec, acts, right: [t("Análise financeira", "Financial Analysis")] }),
+      el("div", { class: "fa-line fin-line" }, docBox, nameEl, noteEl,
+        el("label", { class: "fa-lbl", onclick: () => perField.click() }, t("Periodicidade", "Periodicity")), perField,
+        el("label", { class: "fa-lbl", onclick: () => curField.click() }, t("Moeda", "Cur")), curField,
+        el("label", { class: "fa-lbl", onclick: () => nInput.focus() }, t("Períodos", "Periods")), nInput),
+      tabsRow(TABS.map(([k, pt, en], i) => ({ label: t(pt, en), n: i + 1, on: k === st.tab, run: () => goTab(k) }))),
       subsRow(subs.map(([label, , on, run], i) => ({ label, on, run, n: 11 + i })))));
     v.tabMenu?.(() => [
       ...TABS.map(([k, pt, en]): MenuItem => ({ label: t(pt, en), checked: k === st.tab, run: () => goTab(k) })),
@@ -274,7 +288,8 @@ register({
       ].filter((x): x is HTMLSpanElement => !!x));
       noteEl.title = d.metadata?.stale_reason ?? "";
       if (!st.n) nInput.value = String(d.columns.length || "");
-      if (!us && d.moeda && d.moeda !== "REAL") curText.textContent = d.moeda;
+      if (!us && d.moeda && d.moeda !== "REAL") reporting = d.moeda;
+      if (!st.cur) curText.textContent = reporting;
       let rows: any[] = d.rows;
       if (st.tab === "RAT") rows = rows.filter((r) => RAT_GROUPS.find((g) => g[0] === st.group)![3].test(r.code));
       if (!rows.length) {
@@ -286,21 +301,84 @@ register({
       const newest = cols[cols.length - 1];
       // Money in millions with one decimal ("In Millions of BRL"); per-share lines stay in currency units.
       const scaleOf = (escala: unknown) => (us ? 1 : escala === "MIL" ? 1e-3 : escala === "UNIDADE" ? 1e-6 : 1);
-      const factor = scaleOf(d.escala);
-      const cur = us ? "USD" : d.moeda && d.moeda !== "REAL" ? d.moeda : "BRL";
+      const scale = scaleOf(d.escala);
+      const cur = st.cur ?? reporting;
       const perShare = (r: Line) => r.unit === "eps" || r.decimals === 2 || /^3\.99/.test(r.code);
-      const shown = (r: Line, c: string): string => {
+
+      // ---- currency conversion (PTAX): every column has a period mean (flows) and a period-end rate (positions)
+      const converting = cur !== reporting;
+      const monthsOf = (c: string) => {
+        const [, ini, fim] = c.split("|");
+        return ini ? Math.max(1, Math.round((Date.parse(fim) - Date.parse(ini)) / (30.44 * 864e5))) : st.doc === "ITR" ? 3 : 12;
+      };
+      const span = (c: string): [string, string] => { const [, ini, fim] = c.split("|"); return [ini || periodStart(fim, monthsOf(c)), fim]; };
+      let fx: RateSet | null = null;
+      const rateOf: Record<string, { mean: Rate | null; end: Rate | null; start: Rate | null }> = {};
+      let spot: Rate | null = null;
+      if (converting) {
+        const since = cols.map((c) => span(c)[0]).sort()[0];
+        fx = await loadRates([cur, reporting], since, v.signal);
+        for (const c of cols) {
+          const [ini, fim] = span(c);
+          rateOf[c] = { mean: factor(fx.rates, reporting, cur, ini, fim), end: factor(fx.rates, reporting, cur, null, fim),
+                        start: factor(fx.rates, reporting, cur, null, isoDay(Date.parse(ini) - 864e5)) };
+        }
+        spot = factor(fx.rates, reporting, cur, null, isoDay(Date.now()));
+      }
+      // Market value is today's; cash, debt and balance sheet lines are positions; 6.05.01 is the opening cash balance.
+      const convRate = (code: string, c: string): Rate | null => {
+        const k = rateOf[c];
+        if (!k) return null;
+        if (code === "k01" || code === "v1") return spot;
+        if (st.tab === "BS" || ["k02", "k03", "d1", "d2", "d3", "6.05.02"].includes(code)) return k.end;
+        return code === "6.05.01" ? k.start : k.mean;
+      };
+      const isMoney = (r: Line) => r.unit !== "pct" && r.unit !== "x";
+      const inCur = (code: string, c: string): number | null => {
+        const y = d.rows.find((x: any) => x.code === code)?.values?.[c], k = convRate(code, c);
+        return y == null || !k ? null : y * k.rate;
+      };
+      /** The figure in the shown currency: null when a rate is missing. Growth lines of Key Stats are recomputed on it. */
+      const conv = (r: Line, c: string): number | null => {
         const x = r.values[c];
+        if (!converting || x == null) return x ?? null;
+        if (r.code === "k04") {  // enterprise value = today's market value − cash + debt, each at its own rate
+          const [m, cash, debt] = [inCur("k01", c), inCur("k02", c), inCur("k03", c)];
+          return m == null || cash == null || debt == null ? null : m - cash + debt;
+        }
+        if (r.code === "k06" || r.code === "k16") {
+          const src = r.code === "k06" ? "k05" : "k15", before = yearBefore(cols, c);
+          const now = inCur(src, c), was = before ? inCur(src, before) : null;
+          return now == null || was == null || !was ? null : (now - was) / Math.abs(was);
+        }
+        if (!isMoney(r)) return x;
+        const k = convRate(r.code, c);
+        return k ? x * k.rate : null;
+      };
+      const convTip = (r: Line, c: string): string => {
+        if (!converting || r.values[c] == null) return "";
+        if (r.code === "k04") return t("recalculado: valor de mercado de hoje − caixa + dívida, cada um na sua taxa", "recomputed: today's market value − cash + debt, each at its own rate");
+        if (r.code === "k06" || r.code === "k16") return conv(r, c) == null ? t("sem a coluna do ano anterior para recalcular na moeda escolhida", "no year-earlier column to recompute in the chosen currency")
+          : t("recalculado na moeda escolhida", "recomputed in the chosen currency");
+        if (!isMoney(r)) return t("razão na moeda das demonstrações", "ratio in the reporting currency");
+        const k = convRate(r.code, c);
+        if (!k) return t(`sem PTAX de ${cur} para ${span(c).map(date).join(" – ")}`, `no ${cur} PTAX for ${span(c).map(date).join(" – ")}`);
+        const how = k.n > 1 ? t(`média de ${k.n} PTAX, ${date(k.from)}–${date(k.to)}`, `mean of ${k.n} PTAX rates, ${date(k.from)}–${date(k.to)}`) : `PTAX ${date(k.to)}`;
+        const orig = r.values[c]! * (perShare(r) ? 1 : scale);
+        return `${num(orig, perShare(r) ? 2 : 1)} ${reporting} × ${num(k.rate, 6)} (${how})`;
+      };
+      const shown = (r: Line, c: string): string => {
+        const x = conv(r, c);
         if (x === null || x === undefined) return "—";
         if (r.unit === "pct") return num(x * 100, 1);
         if (r.unit === "x") return num(x, 2);
         if (perShare(r)) return num(x, 2);
-        return num(x * factor, 1);
+        return num(x * scale, 1);
       };
       const value = (r: Line, c: string): number | null => {
-        const x = r.values[c];
+        const x = conv(r, c);
         if (x === null || x === undefined) return null;
-        return r.unit === "pct" ? x * 100 : r.unit === "x" || perShare(r) ? x : x * factor;
+        return r.unit === "pct" ? x * 100 : r.unit === "x" || perShare(r) ? x : x * scale;
       };
       const grid = lines(rows, st.tab === "BS" ? 2 : st.tab === "DFC" ? 1 : 0, st.tab === "DRE" || st.tab === "BS" || st.tab === "DFC");
       const hasEps = grid.some(perShare);
@@ -311,9 +389,9 @@ register({
 
       // ---- grid (the kit's statement table: table.grid.stmt; the fa-* classes are shared with the FH screen)
       const collapsed = new Set<string>();
-      unitEl.textContent = `[${t(`Em milhões de ${cur}`, `In Millions of ${cur}`)}${hasEps ? t(" exceto por ação", " except Per Share") : ""}]`;
+      const unitText = `${t(`Em milhões de ${cur}`, `In Millions of ${cur}`)}${hasEps ? t(" exceto por ação", " except Per Share") : ""}`;
       const head1 = el("tr", {},
-        el("th", { class: "fa-lc", colspan: "2" }),
+        el("th", { class: "fa-lc", colspan: "2", title: unitText }, unitText),
         ...cols.map((c) => el("th", { class: c === newest ? "fa-cur" : "", title: d.col_meta?.[c]
           ? `PIT ${date(d.col_meta[c].available_at)} · v${d.col_meta[c].versao}${d.col_meta[c].derived ? t(" · derivado: ano − 9 meses", " · derived: full year − 9 months") : ""}` : undefined },
           periodLabel(c))),
@@ -322,7 +400,7 @@ register({
         el("th", { class: "fa-lc", colspan: "2" }, endingLabel(cols, st.tab, st.doc)),
         ...cols.map((c) => el("th", { class: c === newest ? "fa-cur" : "" }, colDate(c, cols))),
         yoyOf ? el("th", { class: "fa-dl" }) : null);
-      // Lines the source writes as "- Cash & equivalents" / "+ Total debt" belong to the line above (no hairline).
+      // Lines the source writes as "- Cash & equivalents" / "+ Total debt" are the pale-yellow ones.
       const isOp = (r: Line) => st.tab === "KEY" && /^[-+] /.test(r.label);
       const trs = grid.map((r) => {
         const detail = !!r.sub || (r.unit === "pct" && st.tab === "KEY");
@@ -337,19 +415,20 @@ register({
           onclick: (e: Event) => { e.stopPropagation(); lineChart(e.currentTarget as HTMLElement, label(r), cols, cols.map((c) => value(r, c)), (x) => num(x, perShare(r) || r.unit === "x" ? 2 : 1)); } }, chartIcon()) : null;
         const tg = r.kids && r.kind !== "tot" ? el("button", { type: "button", class: "fa-tg", title: t("Recolher / expandir", "Collapse / expand"),
           onclick: (e: Event) => { e.stopPropagation(); fold(r, e.currentTarget as HTMLElement); } }, "−") : null;
-        const indent = 8 + r.level * 14 + (detail || isOp(r) ? 16 : 0);
+        const indent = 6 + r.level * 14 + (detail ? 22 : 0);
         tr.append(
           el("td", { class: "fa-ic" }, icon),
           el("td", { class: "fa-lb", title: r.unit ? undefined : `${r.code} ${r.label}`, style: { paddingLeft: `${indent}px` } },
-            tg, r.plus && r.kind === "row" ? "+ " : "", detail && st.tab === "KEY" ? "- " : "", st.codes && !r.unit ? el("span", { class: "fa-code" }, `${r.code} `) : null, label(r)),
+            tg, r.plus && r.kind === "row" ? "+ " : "", st.codes && !r.unit ? el("span", { class: "fa-code" }, `${r.code} `) : null, label(r)),
           ...cols.map((c) => {
-            const miss = r.kind !== "sec" && r.values[c] == null;
+            const miss = r.kind !== "sec" && (r.values[c] == null || conv(r, c) == null);
+            const split = r.values[c] != null && d.rows.find((x: any) => x.code === r.code)?.split_adjusted?.[c]
+              ? t("Ajustado por desdobramento posterior ao arquivamento", "Adjusted for a split after filing") : "";
             return el("td", { class: [c === newest ? "fa-cur" : "", miss ? "missing" : ""].filter(Boolean).join(" "),
-              title: r.values[c] != null && d.rows.find((x: any) => x.code === r.code)?.split_adjusted?.[c]
-                ? t("Ajustado por desdobramento posterior ao arquivamento", "Adjusted for a split after filing") : undefined }, r.kind === "sec" ? "" : shown(r, c));
+              title: [split, r.kind === "sec" ? "" : convTip(r, c)].filter(Boolean).join(" · ") || undefined }, r.kind === "sec" ? "" : shown(r, c));
           }),
           yoyOf ? el("td", { class: "fa-dl" }, (() => {
-            const a = r.values[newest], b = r.values[yoyOf];
+            const a = conv(r, newest), b = conv(r, yoyOf);
             return r.kind !== "sec" && r.unit !== "pct" && a != null && b ? num(((a - b) / Math.abs(b)) * 100, 1) : "";
           })()) : "");
         return tr;
@@ -370,19 +449,11 @@ register({
       }
       const tbl = el("table", { class: "grid stmt fa-grid fin-grid" }, el("thead", {}, head1, head2), tbody);
       const zoomBox = el("div", { class: "fa-zoomed" }, tbl);
-      let zoom = readZoom();
-      const slider = el("input", { type: "range", min: "50", max: "200", step: "5", value: String(zoom), class: "fa-slider", "aria-label": "Zoom" }) as HTMLInputElement;
-      const zoomPick = pickField(`${zoom}%`, () => [50, 75, 90, 100, 110, 125, 150, 175, 200].map((z) => ({ label: `${z}%`, checked: z === zoom, run: () => setZoom(z) })), "fa-zp");
-      const zoomPct = zoomPick.querySelector<HTMLElement>(".fa-fld")!;
-      const setZoom = (z: number) => {
-        zoom = Math.min(200, Math.max(50, Math.round(z / 5) * 5));
-        (zoomBox.style as any).zoom = String(zoom / 100);
-        zoomPct.textContent = `${zoom}%`;
-        slider.value = String(zoom);
-        saveZoom(zoom);
+      setZoom = (z) => {
+        (zoomBox.style as any).zoom = String(z / 100);
+        saveZoom(z);
       };
-      slider.addEventListener("input", () => setZoom(Number(slider.value)));
-      setZoom(zoom);
+      setZoom(readZoom());
       // Paging: one year per step, a page (the columns shown) per double step; >> back to the latest.
       // US filers page by fiscal year ("FY27" can end in January 2027): read it from the column label.
       const fy = /FY ?(\d{2,4})/.exec(newest.split("|")[0])?.[1];
@@ -398,12 +469,9 @@ register({
         pg("<", t("Ano anterior", "Previous year"), () => goYear(shownYear - 1)),
         pg(">", t("Ano seguinte", "Next year"), () => goYear(shownYear + 1), !st.year),
         pg(">>", t("Mais recente", "Latest"), () => goYear(null), !st.year),
-        el("span", { class: "fa-gap" }),
-        el("span", { class: "fa-zl" }, "Zoom"),
-        el("button", { type: "button", class: "ibtn fa-zb", onclick: () => setZoom(zoom - 10), "aria-label": t("Diminuir", "Zoom out"), title: t("Diminuir", "Zoom out") }, "−"),
-        slider,
-        el("button", { type: "button", class: "ibtn fa-zb", onclick: () => setZoom(zoom + 10), "aria-label": t("Aumentar", "Zoom in"), title: t("Aumentar", "Zoom in") }, "+"),
-        zoomPick);
+        el("span", { class: "fin-links" },
+          el("span", { class: "fin-lk" }, t("Resultados:", "Earnings:")), el("button", { type: "button", class: "fin-go", onclick: () => v.run(`${sec} ERN`) }, "ERN »"),
+          el("span", { class: "fin-lk" }, t("Modelos", "Download Models")), el("button", { type: "button", class: "fin-go", onclick: () => v.run(`${sec} MODL`) }, "MODL »")));
       // Key Stats: the latest period's ratios (FIN RAT, same filing) as a grid of label/value pairs under the table.
       const kmGrid = el("div", { class: "fin-km" });
       const km = el("section", { class: "fin-kms", hidden: true }, el("div", { class: "sect" }, t("Indicadores-chave", "Key metrics")), kmGrid);
@@ -419,10 +487,12 @@ register({
           const col = r.columns?.[0];
           if (!col || !v.body.contains(km)) return;
           const k = scaleOf(r.escala);
+          const kmRate = (x: any): number | undefined => (!converting || x.unit === "pct" || x.unit === "x" ? 1
+            : x.code === "v1" ? spot?.rate : factor(fx!.rates, reporting, cur, null, col.split("|")[2])?.rate);
           const fmt = (unit: string | undefined, x: number) => (unit === "pct" ? `${num(x * 100, 1)}%` : unit === "x" || unit === "eps" ? num(x, 2) : num(x * k, 1));
           const pairs = (r.rows ?? []).filter((x: any) => x.values?.[col] != null).map((x: any) =>
             el("div", { class: "fin-kv", title: `${t(x.label, x.label_en ?? x.label)} · ${periodLabel(col)} ${colDate(col)}` },
-              el("span", { class: "fin-kk" }, t(x.label, x.label_en ?? x.label)), el("span", { class: "fin-kvv" }, fmt(x.unit, x.values[col]))));
+              el("span", { class: "fin-kk" }, t(x.label, x.label_en ?? x.label)), el("span", { class: "fin-kvv" }, kmRate(x) == null ? "—" : fmt(x.unit, x.values[col] * kmRate(x)!))));
           if (!pairs.length) return;
           kmGrid.replaceChildren(...pairs);
           km.hidden = false;
@@ -430,13 +500,16 @@ register({
       }
 
       exportData = () => ({
-        name: `${sec}_${st.doc}_${st.tab}${st.filed ? "_filed" : ""}_${d.dt_refer ?? ""}`,
+        name: `${sec}_${st.doc}_${st.tab}${st.filed ? "_filed" : ""}${converting ? `_${cur}` : ""}_${d.dt_refer ?? ""}`,
         header: [`${t(`Em milhões de ${cur}`, `In Millions of ${cur}`)}`, ...cols.map((c) => `${periodLabel(c)} ${colDate(c, cols)}`)],
         rows: grid.filter((r) => r.kind !== "sep" && r.kind !== "sec").map((r) => [label(r), ...cols.map((c) => value(r, c))]),
       });
       v.setExport(exportData, { manifests });
       v.status({ source: d.fixture ? "FIXTURE" : us ? `SEC EDGAR ${d.doc ?? ""}` : `CVM ${st.doc} v${d.versao ?? ""}`, event: d.dt_refer, published: d.available_at,
-                 ingested: d.meta?.fetched_at, base: t(`${cur} milhões`, `${cur} millions`), ...sourceBadge(d.fixture ? "FIXTURE" : "CVM", d.meta?.fetched_at, 60 * 24 * 7) });
+                 ingested: d.meta?.fetched_at, base: converting
+                   ? t(`${cur} milhões, convertido de ${reporting} por ${fx!.source}: balanço na data, fluxos pela média do período${fx!.errors.length ? ` — ${fx!.errors.join("; ")}` : ""}`,
+                       `${cur} millions, converted from ${reporting} at ${fx!.source}: balance sheet on the date, flows at the period mean${fx!.errors.length ? ` — ${fx!.errors.join("; ")}` : ""}`)
+                   : t(`${cur} milhões`, `${cur} millions`), ...sourceBadge(d.fixture ? "FIXTURE" : "CVM", d.meta?.fetched_at, 60 * 24 * 7) });
     } catch (e) {
       showError(v, e);
     }

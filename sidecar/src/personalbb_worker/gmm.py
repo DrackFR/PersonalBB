@@ -1318,8 +1318,8 @@ def build(period: str = "1D") -> dict:
                "bonds": " · ".join(dict.fromkeys(x["source"] for x in bonds)) or "—",
                "crypto": (f"{hl.SOURCE} (perp, candles diários)" if crypto_perp else f"{coingecko.SOURCE} ({coingecko.ATTRIBUTION})")}
     notes = _period_notes(period, today) + [
-        _note("Sem fonte gratuita de CDS soberano: a coluna Sovereign CDS do Bloomberg virou Cripto.",
-              "No free sovereign-CDS source: Bloomberg's Sovereign CDS column is Crypto here.")]
+        _note("Sem CDS soberano diário gratuito: a coluna Sovereign CDS do Bloomberg virou Cripto; os níveis anuais de CDS (Damodaran) ficam na faixa abaixo do quadro.",
+              "No free daily sovereign CDS: Bloomberg's Sovereign CDS column is Crypto here; the annual CDS levels (Damodaran) are in the strip below the board.")]
     if not config.BRAPI_TOKEN:
         notes.append(_note("Sem token brapi: índices internacionais, ações, commodities e câmbio indisponíveis. Configure em SOURCES.",
                            "No brapi token: international indices, stocks, commodities and FX unavailable. Set it in SOURCES."))
@@ -1486,11 +1486,33 @@ def h_gmm(q):
     key = f"gmm:payload:{period}:{src}"
     hit = json.loads(store.kv_get(key) or "null")
     if hit and time.time() - hit["epoch"] < TTL and not q.get("force"):
-        return hit["data"]
+        return {**hit["data"], "cds": cds_strip()}
     started = time.time()  # the payload is as old as its first fetch, not its last
     data = build_perp(period) if src == "perp" else build(period)
     store.kv_set(key, json.dumps({"epoch": started, "data": data}, ensure_ascii=False))
-    return data
+    return {**data, "cds": cds_strip()}
+
+
+# ------------------------------------------------------------------ sovereign CDS strip (annual snapshot)
+
+# Countries always shown in the strip's third block, in this order (names as Damodaran's sheet spells them).
+CDS_MAJORS = ["United States", "Germany", "United Kingdom", "France", "Italy", "Japan", "China", "India", "Brazil", "Mexico",
+              "South Africa", "Turkey"]
+CDS_N = 8
+
+
+def cds_strip() -> dict:
+    """Sovereign 10y CDS levels at Damodaran's snapshot date (sources/damodaran.py): the CDS_N widest and tightest and
+    CDS_MAJORS. A level at one date, not a move: it sits under the board, outside the period ranking. Never raises."""
+    from .sources import damodaran
+    try:
+        d = damodaran.cds()
+    except Exception as e:  # noqa: BLE001 — the strip says it is unavailable; the board is unaffected
+        return {"error": str(e) or type(e).__name__, "source": damodaran.LABEL}
+    rows = d["rows"]
+    by = {r["country"]: r for r in rows}
+    return {"as_of": d["as_of"], "source": d["source"], "url": d["url"], "stale": d["stale"], "n": len(rows), "n_na": len(d["na"]),
+            "widest": rows[:CDS_N], "tightest": rows[-CDS_N:][::-1], "majors": [by[c] for c in CDS_MAJORS if c in by]}
 
 
 ROUTES_GET = [(r"^/api/gmm$", h_gmm)]

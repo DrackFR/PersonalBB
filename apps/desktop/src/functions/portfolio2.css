@@ -135,11 +135,7 @@ table.grid tr:hover .pf-rev, .pf-rev:focus { visibility: visible; }
 .pf-self { align-self: flex-start; margin-top: 6px; }
 
 /* ==== v2 (reference 36: Portfolio & Risk Analytics) ====================================================== */
-/* page tabs: the light-grey strip, "Name ✓", the current one filled blue; the EXCEPTIONS pill at its right */
-.tabs.pf-suite { align-items: stretch; gap: 0; min-height: 24px; padding: 0; border-bottom: 0; background: var(--tabstrip); }
-.pf-suite .tab { gap: 5px; padding: 0 12px; color: var(--tabstrip-text); }
-.pf-suite .tab:hover { background: var(--tabstrip-tab); color: var(--tabstrip-text); }
-.pf-suite .tab:is(.on, [aria-selected="true"]) { background: var(--accent-fill); color: var(--on-accent); }
+/* page tabs (kit folder tabs): "Name ✓"; the EXCEPTIONS pill at their right */
 .pf-suite .tab .n { display: none; }
 .pf-tk { min-width: 8px; font-size: var(--fs-sm); opacity: .75; }
 .pf-tk.dot { width: 6px; min-width: 6px; height: 6px; margin: 0; opacity: 1; }

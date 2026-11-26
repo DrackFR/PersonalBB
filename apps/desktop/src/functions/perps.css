@@ -1,50 +1,69 @@
-/* PERP board (user capture 2026-11-16): one grouped table; header in sentence case on --hdr, no row rules, group rows
-   with a caret and a band over the figures, vertical rules before Ref and Ref update, deployer in the accent-violet,
-   references in a pale accent, stale reference times and the S mark in the accent. Tokens only (both themes). */
-.pb { min-width: 1080px; }
-.pb-legend { display: flex; align-items: baseline; gap: 6px; padding: 6px 8px 7px; color: var(--text-muted); font-size: var(--fs); }
-.pb-legend b { margin-left: 8px; font-weight: 600; }
-.pb-legend b:first-of-type { margin-left: 6px; }
+/* PERP board — the terminal's monitor colours (WEI, W): charcoal header and group bands, white ticker, amber name and
+   prices, green / red changes with a small bar, grey for what is old. Columns are as wide as their values; the blank
+   last one takes the rest. Sheet tokens (--w-*): design/tokens.css. */
+.pb { min-height: 100%; background: var(--bg-sunken); }
+.pb-legend { display: flex; align-items: baseline; gap: 5px; padding: 2px 6px; background: var(--w-chrome); color: var(--w-hdr-text); font-size: var(--fs-sm); }
+.pb-legend > span { color: var(--bb-amber-text); }
+.pb-legend b { margin-left: 8px; font-weight: 400; }
 
-table.grid.pb-tab th { text-transform: none; letter-spacing: 0; font-size: var(--fs); font-weight: 400; color: var(--text-secondary); vertical-align: top; padding-top: 4px; line-height: 1.15; }
-table.grid.pb-tab th.pb-2l { height: auto; padding-bottom: 4px; }
-/* every header label on the same top line: the column rules below set side padding only */
-table.grid.pb-tab th.pb-sp, table.grid.pb-tab th.pb-ic { padding-top: 4px; padding-bottom: 0; }
-table.grid.pb-tab td { border-bottom: 0; }
+table.grid.pb-tab { width: 100%; background: var(--bg-sunken); }
+table.grid.pb-tab th { height: calc(19px * var(--fs-scale)); padding: 0 5px; background: var(--w-hdr); color: var(--w-hdr-text); box-shadow: inset -1px 0 0 #454345, inset 0 -1px 0 #161516; font-size: var(--fs-sm); }
+html[data-theme="light"] table.grid.pb-tab th { box-shadow: inset -1px 0 0 #c0c0bb, inset 0 -1px 0 #b0b0ab; }
+table.grid.pb-tab td { padding: 0 5px; border-bottom: 1px solid var(--w-line); font-weight: 400; }
+table.grid.pb-tab td + td { border-left: 1px solid var(--w-line); }
 table.grid.pb-tab tr.pb-row { cursor: pointer; }
 table.grid.pb-tab tr.pb-nolink { cursor: default; }
+table.grid.pb-tab tr.pb-row:hover > td { background-color: #1b1a1c; }
+html[data-theme="light"] table.grid.pb-tab tr.pb-row:hover > td { background-color: var(--bg-hover); }
+table.grid.pb-tab :is(th, td).pb-fill { width: 100%; padding: 0; }
 
 /* columns */
-table.grid.pb-tab td.pb-tk { color: var(--text-secondary); font-weight: 400; }
-table.grid.pb-tab td.pb-dplr { color: color-mix(in srgb, var(--accent) 50%, var(--series-4)); }
-table.grid.pb-tab .pb-ic { width: 22px; padding: 0 2px; text-align: center; }
-.pb-chart { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 16px; padding: 0; border: 0; border-radius: var(--r-sm);
-  background: none; color: var(--text-muted); cursor: pointer; }
-.pb-chart:hover, .pb-chart:focus-visible { color: var(--text-primary); background: var(--bg-active); }
+table.grid.pb-tab td.pb-tk { color: var(--text-primary); }
+table.grid.pb-tab td.pb-dplr { color: var(--text-muted); }
+table.grid.pb-tab .pb-ic { width: 20px; padding: 0 1px; text-align: center; }
+.pb-chart { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 16px; padding: 0; border: 0; border-radius: 0; background: none; color: #868486; cursor: pointer; }
+.pb-chart:hover, .pb-chart:focus-visible { color: var(--bb-amber-text); outline: 0; }
 .pb-chart rect { fill: currentColor; }
 .pb-chart .pb-ic-line { fill: none; stroke: currentColor; stroke-width: 1.1; }
-table.grid.pb-tab td.pb-name { max-width: 260px; color: var(--text-primary); }
-table.grid.pb-tab .pb-sp { width: 150px; padding: 0 6px; }
-table.grid.pb-tab td.pb-sp .spark { display: block; }
-.pb-sp-none { color: var(--text-faint); }
+table.grid.pb-tab td.pb-name { max-width: 240px; color: var(--bb-amber-text); }
+table.grid.pb-tab .pb-sp { width: 74px; min-width: 74px; padding: 0 2px; }
+table.grid.pb-tab th.pb-sp { text-align: center; }
+table.grid.pb-tab td.pb-sp { background: linear-gradient(90deg, #1c1b1d 50%, transparent 50%); }
+html[data-theme="light"] table.grid.pb-tab td.pb-sp { background: linear-gradient(90deg, #ededea 50%, transparent 50%); }
+table.grid.pb-tab td.pb-sp:has(> .spark), table.grid.pb-tab td.pb-sp:empty { background: none; }
+table.grid.pb-tab td.pb-sp svg { display: block; }
+.wei-spark { overflow: visible; }
+.wei-sd { stroke: var(--border-strong); stroke-width: 1; shape-rendering: crispEdges; }
+.wei-s0, .wei-s1 { fill: none; stroke-width: 1; stroke-linejoin: round; }
+.wei-s0 { stroke: var(--chart-line); stroke-opacity: .85; }
+.wei-s1.up { stroke: var(--up); }
+.wei-s1.down { stroke: var(--down); }
+table.grid.pb-tab td.pb-px { color: var(--bb-amber-text); }
+table.grid.pb-tab td.n { min-width: 52px; }
+/* 1D%: a small bar from a fixed line at the left, then the figure */
+table.grid.pb-tab td.pb-bar { position: relative; min-width: 92px; }
+.pb-bar > i { position: absolute; top: 3px; bottom: 3px; left: 30%; min-width: 1px; background: var(--w-bar-up); }
+.pb-bar > i.dn { right: 70%; left: auto; background: var(--w-bar-dn); }
 table.grid.pb-tab .pb-rule { border-left: 1px solid var(--border-strong); }
-table.grid.pb-tab th.pb-rule { box-shadow: inset 0 -1px 0 var(--border), inset 1px 0 0 var(--border-strong); border-left: 0; }
-table.grid.pb-tab td.pb-ref { color: color-mix(in srgb, var(--accent) 35%, var(--text-primary)); }
-table.grid.pb-tab td.pb-upd { color: var(--text-primary); }
-table.grid.pb-tab td.pb-upd.pb-s { color: var(--accent); }
-table.grid.pb-tab .pb-rec { width: 18px; text-align: right; }
+table.grid.pb-tab td.pb-ref { color: var(--text-primary); }
+table.grid.pb-tab td.pb-upd { color: var(--bb-amber-text); text-align: right; font-variant-numeric: tabular-nums; }
+table.grid.pb-tab th.pb-upd { text-align: right; }
+table.grid.pb-tab td.pb-upd.pb-s { color: var(--text-muted); }
+table.grid.pb-tab .pb-rec { width: 18px; text-align: center; }
 
-/* recency marks (legend and last column) */
-.pb-a { color: var(--text-primary); font-weight: 600; }
-.pb-l { color: var(--text-secondary); }
-.pb-s { color: var(--accent); }
+/* recency marks (legend and last column): now green, minutes amber, old grey */
+table.grid.pb-tab td.pb-a, .pb-a { color: var(--up); }
+table.grid.pb-tab td.pb-l, .pb-l { color: var(--bb-amber-text); }
+table.grid.pb-tab td.pb-s, .pb-s { color: var(--text-muted); }
 
-/* group rows: caret + "Name (n)", band over the figures */
+/* group rows: charcoal band, filled caret, "Name (n)" */
 table.grid.pb-tab tr.pb-grp { cursor: pointer; }
-table.grid.pb-tab tr.pb-grp > td { color: var(--text-primary); font-weight: 500; }
-table.grid.pb-tab tr.pb-grp > td.pb-band { background: var(--hdr); }
-table.grid.pb-tab tr.pb-grp:hover > td { background: var(--bg-hover); }
+table.grid.pb-tab tr.pb-grp > td { height: calc(20px * var(--fs-scale)); border-bottom: 1px solid #1a191a; background: var(--w-grp); color: var(--text-primary); }
+html[data-theme="light"] table.grid.pb-tab tr.pb-grp > td { border-bottom-color: #b9b9b4; }
+table.grid.pb-tab tr.pb-grp:hover > td { background: color-mix(in srgb, var(--w-grp) 86%, #fff); }
 table.grid.pb-tab tr.pb-grp:focus-visible > td { box-shadow: inset 0 0 0 1px var(--focus); }
-.pb-tw { display: inline-block; width: 10px; color: var(--text-muted); font-size: 0.8em; }
-table.grid.pb-tab tr.pb-more > td { color: var(--accent); font-size: var(--fs-sm); padding-left: 18px; cursor: pointer; }
+.pb-tw { display: inline-flex; align-items: center; gap: 6px; }
+.pb-tw > i { border: 4px solid transparent; border-top: 5px solid currentColor; border-bottom: 0; }
+.pb-tw > i.shut { border: 4px solid transparent; border-left: 5px solid currentColor; border-right: 0; }
+table.grid.pb-tab tr.pb-more > td { padding-left: 18px; color: var(--bb-amber-text); cursor: pointer; }
 table.grid.pb-tab tr.pb-more:hover > td { text-decoration: underline; }

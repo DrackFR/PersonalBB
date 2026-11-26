@@ -12,7 +12,8 @@ import { cssVar } from "../design/theme";
 import { t } from "../format";
 import { el } from "../ui";
 import { adx, atr, bollinger, ema, futureTimes, ichimoku, macd, obv, rsi, sma, stochastic, volumeProfile, vwap, type Series } from "./indicators";
-import { REGISTRY_STUDY_DEFS, STUDIES, legSegments, pivotPeriods, studyParams, type PivotUnit, type StudyColor, type StudyEntry, type StudyOutput } from "./studyregistry";
+import { matchKeys, serProps, studyGiven } from "./chart-core";
+import { REGISTRY_STUDY_DEFS, STUDIES, legSegments, pivotPeriods, studyById, studyParams, type PivotUnit, type StudyColor, type StudyEntry, type StudyOutput } from "./studyregistry";
 
 export type StudyDef = {
   tail: string;
@@ -68,6 +69,15 @@ export const overlayTail = (k: string) => `OV:${k}`;
 export const isOverlayTail = (x: string) => x.startsWith("OV:") && STUDY_DEFS[x.slice(3)]?.group === "osc";
 /** A study's short name in the UI language. */
 export const studyLabel = (d: StudyDef) => t(d.label, d.labelEn ?? d.label);
+/** A study's parameters on a chart: its P:<study>; tail over the defaults, each within its bounds. */
+export function paramsOf(tails: string[], k: string): Record<string, number> {
+  const entry = studyById(k), defs = STUDY_DEFS[k]?.params ?? {};
+  if (!entry) return defs;
+  const keys = entry.params.map((p) => p.key);
+  return { ...defs, ...studyParams(entry, { ...matchKeys(defs, keys), ...matchKeys(studyGiven(tails, k), keys) }) };
+}
+/** True when a study reads open / high / low or volume: it cannot run on a close-only series (an added field). */
+export const needsBars = (k: string) => { const n = studyById(k)?.needs; return k === "VAP" || k === "GARCH" || !!n && (n.hlc || n.volume); };
 
 /** The study tails present in `tails`, in popover order (for the "Indicadores (n)" button). */
 export const activeStudies = (tails: string[]) => STUDY_TAILS.filter((k) => tails.includes(k));
@@ -93,11 +103,54 @@ export type StudiesOpts = {
   pivotRef?: (key: string | number, unit: PivotUnit) => { high: number; low: number; close: number } | null;
   /** Intraday: the data starts at a session open, so the first session is a full reference for the second. */
   firstSessionComplete?: boolean;
+  /** The studied series lives in another pane or on another price scale (an added series): its overlays follow it. */
+  base?: { pane: number; priceScaleId?: string };
+  /** Put before every tag name ("VALE3 "), when the studied series is not the main one. */
+  prefix?: string;
 };
 /** The worker's GARCH fit for the bands: next-session conditional vol (annualised %) at each close's ISO date, plus a
  *  short summary for the note; or the reason there are no bands. */
 export type GarchBands = { vol: Map<string, number>; note: string } | { error: string };
-export type Studies = { update(bars: Bar[], warm?: Bar[]): void; setGarch(g: GarchBands): void; dispose(): void };
+export type Studies = { update(bars: Bar[], warm?: Bar[]): void; setGarch(g: GarchBands): void; dispose(): void;
+  /** Every line drawn, with its name (the table's columns). */
+  columns(): { name: string; series: ISeriesApi<SeriesType> }[] };
+
+/** Draw the mean and ± each band factor of the population standard deviation, over the visible, already-painted values. */
+export function rangeDeviation(
+  chart: IChartApi, series: ISeriesApi<SeriesType>, points: () => { time: Time; value: number }[],
+  options: { color: string; factors: number[] },
+) {
+  const bands = [0, ...options.factors.flatMap((f) => [f, -f])];
+  const lines = new Map<number, ReturnType<typeof series.createPriceLine>>();
+  function update() {
+    const range = chart.timeScale().getVisibleRange();
+    let count = 0, mean = 0, sumSquares = 0;
+    for (const p of points()) {
+      if (!Number.isFinite(p.value) || (range && (cmpTime(p.time, range.from) < 0 || cmpTime(p.time, range.to) > 0))) continue;
+      count++;
+      const delta = p.value - mean;
+      mean += delta / count;
+      sumSquares += delta * (p.value - mean);
+    }
+    const sigma = count ? Math.sqrt(Math.max(0, sumSquares / count)) : 0;
+    for (const band of bands) {
+      const current = lines.get(band);
+      if (!count || (band !== 0 && !sigma)) {
+        if (current) { series.removePriceLine(current); lines.delete(band); }
+        continue;
+      }
+      const config = { price: mean + band * sigma, color: options.color, lineWidth: 1 as const, lineStyle: band ? 2 : 0,
+        axisLabelVisible: false, title: band === 0 ? t("Média do período", "Range Average") : `${band > 0 ? "+" : "−"}${Math.abs(band)}σ` };
+      if (current) current.applyOptions(config);
+      else lines.set(band, series.createPriceLine(config));
+    }
+  }
+  chart.timeScale().subscribeVisibleTimeRangeChange(update);
+  return { update, dispose() {
+    chart.timeScale().unsubscribeVisibleTimeRangeChange(update);
+    for (const line of lines.values()) series.removePriceLine(line);
+  } };
+}
 
 /** A design token's value (hex / rgb: a colour lightweight-charts can parse). Study colours are read when the chart is
  *  built; CHART rebuilds on a theme change (charts.ts), so they follow it. */
@@ -126,15 +179,29 @@ const C = {
  *  window (same scale): the indicators run over warm + bars, so MA200, Ichimoku or a Wilder RSI start already warmed up
  *  and read the same on every period, and only the outputs at the shown bars are drawn. */
 export function addStudies(chart: IChartApi, tails: string[], opts: StudiesOpts): Studies {
-  const on = (k: string) => tails.includes(k);
+  // The study whose series are being made (each block below starts by asking on(<study>)): its own look applies.
+  let study = "";
+  const on = (k: string) => { const yes = tails.includes(k); if (yes) study = k; return yes; };
+  const hidden = (k: string) => tails.includes(`HIDE:${k}`);
   const made: ISeriesApi<SeriesType>[] = [];
+  const owner = new Map<ISeriesApi<SeriesType>, string>();
+  const first = new Set<string>();
+  const names = new Map<ISeriesApi<SeriesType>, string>();
   const tags = opts.tags ?? null;
+  const basePane = opts.base?.pane ?? 0;
   const line = (color: string, pane: number, title = "", extra: object = {}) => {
+    const p = serProps(tails, study), own = p.c && !first.has(study) ? { color: p.c } : {};
+    first.add(study);
+    const onBase = pane === 0 && !("priceScaleId" in extra) && opts.base?.priceScaleId ? { priceScaleId: opts.base.priceScaleId } : {};
+    const name = title && opts.prefix ? `${opts.prefix}${title}` : title;
     // With the tag layer the value and the title go to its DOM tags (stacked with a gap), not to the chart's own.
     const s = chart.addSeries(LineSeries, { color, lineWidth: 1, priceLineVisible: false, lastValueVisible: !tags,
-                                            crosshairMarkerVisible: false, title: tags ? "" : title, ...extra }, pane);
-    tags?.add({ series: s, title });
+                                            crosshairMarkerVisible: false, title: tags ? "" : name, ...extra, ...onBase, ...own,
+                                            ...(p.w ? { lineWidth: p.w as 1 | 2 | 3 | 4 } : {}), ...(p.d ? { lineStyle: p.d } : {}) }, pane === 0 ? basePane : pane);
+    tags?.add({ series: s, title: name });
     made.push(s);
+    owner.set(s, study);
+    names.set(s, name || study);
     return s;
   };
   const ownPanes: number[] = [];
@@ -152,7 +219,8 @@ export function addStudies(chart: IChartApi, tails: string[], opts: StudiesOpts)
   };
   const levels = (s: ISeriesApi<SeriesType>, ...ps: number[]) =>
     ps.forEach((price) => s.createPriceLine({ price, color: tok("border-strong"), lineWidth: 1, lineStyle: 2, axisLabelVisible: false }));
-  const P = (k: string) => STUDY_DEFS[k].params;
+  const given = new Map<string, Record<string, number>>();
+  const P = (k: string) => { let p = given.get(k); if (!p) given.set(k, (p = paramsOf(tails, k))); return p; };
 
   // ---- price pane
   const ma = on("MA") ? ([[P("MA").n1, C.accent()], [P("MA").n2, C.blue()], [P("MA").n3, C.magenta()]] as [number, string][])
@@ -188,6 +256,7 @@ export function addStudies(chart: IChartApi, tails: string[], opts: StudiesOpts)
     const at = place("MACD");
     const hist = chart.addSeries(HistogramSeries, { priceLineVisible: false, lastValueVisible: false, ...at.extra }, at.pane);
     made.push(hist);
+    owner.set(hist, "MACD");
     macdS = { hist, macd: line(C.blue(), at.pane, "MACD", at.extra), sig: line(C.accent(), at.pane, t("Sinal", "Signal"), at.extra), ov: at.pane === 0 };
   }
   let stoch: { k: ISeriesApi<SeriesType>; d: ISeriesApi<SeriesType> } | null = null;
@@ -206,7 +275,9 @@ export function addStudies(chart: IChartApi, tails: string[], opts: StudiesOpts)
   const atrS = atrAt ? line(C.orange(), atrAt.pane, `ATR ${P("ATR").n}`, atrAt.extra) : null;
   const obvAt = on("OBV") ? place("OBV") : null;
   const obvS = obvAt ? line(C.cyan(), obvAt.pane, "OBV", { priceFormat: { type: "volume" }, ...obvAt.extra }) : null;
-  const reg = registryStudies(chart, tails, { line, place, levels, made, opts });
+  const reg = registryStudies(chart, tails, { line, place, levels, made, opts, enter: (k) => { study = k; }, own: (s) => owner.set(s, study) });
+  // Unticked in the Edit Chart column: the study stays on the chart, not drawn.
+  for (const [s, k] of owner) if (hidden(k)) s.applyOptions({ visible: false });
   // The price pane keeps most of the height (3:1 against each study pane).
   if (ownPanes.length) {
     const panes = chart.panes();
@@ -215,7 +286,8 @@ export function addStudies(chart: IChartApi, tails: string[], opts: StudiesOpts)
   }
 
   // ---- overlay canvas (VAP, Ichimoku cloud) over the price pane
-  const vap = on("VAP");
+  const vap = tails.includes("VAP") && !hidden("VAP");
+  const cloudOn = !hidden("ICHI");
   const overlay = (vap || ichi) && opts.series && opts.host ? makeOverlay(chart, opts.host) : null;
 
   let bars: Bar[] = [];   // the shown window (VAP reads these)
@@ -227,7 +299,7 @@ export function addStudies(chart: IChartApi, tails: string[], opts: StudiesOpts)
     vals.flatMap((x, i) => { const time = at(i); return x == null || time === undefined ? [] : [{ time, value: x }]; });
 
   const draw = (ctx: CanvasRenderingContext2D, g: Geometry) => {
-    if (ichi && opts.series) {
+    if (ichi && cloudOn && opts.series) {
       // Cloud between senkou A and B, green where A ≥ B, red below; only where both lines exist.
       const pa = cloud.a;
       const pb = new Map(cloud.b.map((p) => [String(p.time), p.value]));
@@ -361,6 +433,7 @@ export function addStudies(chart: IChartApi, tails: string[], opts: StudiesOpts)
       paintGarch();
       tags?.redraw();
     },
+    columns: () => [...names].filter(([s]) => s.options().visible !== false).map(([series, name]) => ({ name, series })),
     dispose() {
       overlay?.dispose();
       gNote?.remove();
@@ -454,7 +527,7 @@ function makeOverlay(chart: IChartApi, host: HTMLElement) {
 
 /** "Indicadores" popover body: one checkbox per study, grouped Sobreposição / Osciladores, each with its one-line
  *  description. Every change calls apply(tails) at once with the study tokens added/removed (other tails kept). */
-export function studiesPopover(tails: string[], apply: (tails: string[]) => void): HTMLElement {
+export function studiesPopover(tails: string[], apply: (tails: string[]) => void, edit?: (k: string) => void): HTMLElement {
   // Turning a study off also drops its "over the price" choice.
   const toggle = (k: string, onNow: boolean) => apply(onNow ? [...tails.filter((x) => x !== k), k] : tails.filter((x) => x !== k && x !== overlayTail(k)));
   const row = (d: StudyDef) => {
@@ -471,7 +544,8 @@ export function studiesPopover(tails: string[], apply: (tails: string[]) => void
         el("span", { class: "st-name" }, studyLabel(d)),
         el("span", { class: "st-desc" }, t(d.pt, d.en))),
       ov ? el("label", { class: `st-ov ${ov.disabled ? "dis" : ""}`, title: ov.title },
-        ov, t("sobre o preço", "over price")) : null);
+        ov, t("sobre o preço", "over price")) : null,
+      edit ? el("button", { type: "button", class: "st-pen", title: t("Parâmetros e série de destino", "Parameters and target series"), "aria-label": `${t("Editar", "Edit")} ${studyLabel(d)}`, onclick: () => edit(d.tail) }, "✎") : null);
   };
   const group = (g: StudyDef["group"], pt: string, en: string) =>
     el("div", { class: "st-group" },
@@ -754,6 +828,9 @@ type RegKit = {
   levels: (s: ISeriesApi<SeriesType>, ...ps: number[]) => void;
   made: ISeriesApi<SeriesType>[];
   opts: StudiesOpts;
+  /** Says whose series come next, and whose a series made directly is (study looks, hidden studies). */
+  enter: (k: string) => void;
+  own: (s: ISeriesApi<SeriesType>) => void;
 };
 type RegInputs = { high: Series; low: Series; close: Series; vol: Series | undefined; session: (string | number)[] | null };
 
@@ -769,6 +846,7 @@ const STUDY_COLOR: Record<StudyColor, () => string> = {
  *  (charts.ts fills both with the close) give the high-low studies nulls instead of a fake zero range. */
 function registryStudies(chart: IChartApi, tails: string[], kit: RegKit) {
   const drawn = STUDIES.filter((s) => !s.builtin && s.compute && tails.includes(s.id)).map((s) => {
+    kit.enter(s.id);
     const at = s.pane === "price" ? { pane: 0, extra: {} } : kit.place(s.id);
     const fmt = s.volumeScale ? { priceFormat: { type: "volume" } } : {};
     const outs = s.outputs.filter((o) => o.style !== "none");
@@ -780,7 +858,7 @@ function registryStudies(chart: IChartApi, tails: string[], kit: RegKit) {
     // Reference levels on the first line, or on the histogram when the study has only one (CMF).
     const first = series.find((x) => x.o.style !== "histogram") ?? series[0];
     if (first && s.levels?.length) kit.levels(first.api, ...s.levels);
-    return { s, p: studyParams(s), series, over: at.pane === 0 && s.pane !== "price" };
+    return { s, p: paramsOf(tails, s.id), series, over: at.pane === 0 && s.pane !== "price" };
   });
   return {
     update(all: Bar[], W: number, x: RegInputs) {
@@ -828,6 +906,7 @@ function addOutput(chart: IChartApi, kit: RegKit, s: StudyEntry, o: StudyOutput,
   if (o.style === "histogram") {
     const h = chart.addSeries(HistogramSeries, { priceLineVisible: false, lastValueVisible: false, ...fmt, ...at.extra }, at.pane);
     kit.made.push(h);
+    kit.own(h);
     return h;
   }
   const title = o.tag ? t(...o.tag) : j === 0 ? s.tag : "";
@@ -842,6 +921,7 @@ function addDots(chart: IChartApi, kit: RegKit, o: StudyOutput, at: { pane: numb
   const d = chart.addSeries(LineSeries, { color: STUDY_COLOR[o.color](), lineVisible: false, pointMarkersVisible: true, pointMarkersRadius: 2,
                                           priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false, ...fmt, ...at.extra }, at.pane);
   kit.made.push(d);
+  kit.own(d);
   return d;
 }
 

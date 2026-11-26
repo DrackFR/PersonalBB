@@ -1,0 +1,29 @@
+/* CFVL — commodity fair values: the futures-based swaps matrix (cfvl.ts). Amber figures on black between hairlines, section
+   lines, white = changed since the last refresh, Pricing Insights below. Tokens only; one rule set for both themes. */
+.cfvl-head { width: 100%; min-width: 0; }
+.cfvl-box { flex: none; min-width: min(176px, 34%); max-width: 46%; margin: 1px 2px 1px 0; padding: 0 6px; border: 0; border-radius: 0; overflow: hidden; background: var(--bb-amber); color: var(--bb-on-amber);
+  font: inherit; font-size: var(--fs-md); text-align: left; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.cfvl-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; min-height: calc(var(--h-ctl) + 2px); padding: 1px 0; background: var(--bg-panel); color: var(--bb-amber-text); }
+.cfvl-radios { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; }
+.cfvl-radios label { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; cursor: pointer; }
+.cfvl-l { white-space: nowrap; }
+.cfvl-workspace { display: flex; flex-direction: column; height: 100%; min-height: 0; background: var(--bg-panel); }
+.cfvl-grid { flex: 1 1 auto; min-height: 120px; overflow: auto; }
+table.grid.cfvl-tbl { width: auto; min-width: 0; }
+table.grid.cfvl-tbl :is(td, th) { height: calc(18px * var(--fs-scale)); padding: 0 5px; white-space: nowrap; }
+table.grid.cfvl-tbl td { border-bottom: 0; border-left: 1px solid var(--border-faint); color: var(--bb-amber-text); font-variant-numeric: tabular-nums; }
+table.grid.cfvl-tbl td.n { text-align: right; }
+table.grid.cfvl-tbl tbody th { border-bottom: 0; background: var(--bg-panel); color: var(--bb-amber-text); font-weight: 400; text-align: left; position: sticky; left: 0; z-index: 1; }
+table.grid.cfvl-tbl td.cfvl-n { border-left: 0; padding: 0 2px 0 4px; color: var(--text-muted); text-align: right; }
+table.grid.cfvl-tbl td.cfvl-new { color: var(--text-primary); }
+table.grid.cfvl-tbl td.missing { color: var(--text-faint); }
+table.grid.cfvl-tbl tr.cfvl-sec :is(td, th) { border-left: 0; background: var(--hdr); color: var(--text-primary); }
+table.grid.cfvl-tbl tr.cfvl-go { cursor: pointer; }
+table.grid.cfvl-tbl thead th[draggable] { cursor: grab; }
+.cfvl-insights { flex: 0 1 auto; max-height: 46%; overflow: auto; border-top: 1px solid var(--border-strong); background: var(--bg-panel); }
+.cfvl-ins-t { padding: 2px 4px; color: var(--text-primary); font-size: var(--fs-md); border-bottom: 1px solid var(--border); }
+.cfvl-ins-h { display: flex; flex-wrap: wrap; gap: 2px 24px; padding: 2px 4px; color: var(--text-primary); }
+.cfvl-ins-h b { color: var(--bb-amber-text); font-weight: 400; }
+.cfvl-ins table { margin-left: 16px; }
+.cfvl-err { padding: 2px 6px; border-top: 1px solid var(--border); color: var(--down); font-size: var(--fs-sm); }
+.cfvl-foot { flex: none; padding: 2px 6px; border-top: 1px solid var(--border); color: var(--text-muted); font-size: var(--fs-xs); }

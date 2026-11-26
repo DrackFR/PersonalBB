@@ -1,0 +1,58 @@
+/* WEI — world equity indices in the terminal's layout: crimson bar, amber controls with check boxes, regions as numbered
+   section rows, two-session sparklines, %Chg with its small diverging bar (or filled cells). MOST uses the same bar.
+   Tokens only. */
+.wei-ctl { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; min-height: calc(22px * var(--fs-scale)); padding: 1px 2px; background: var(--bg-panel);
+  border-bottom: 1px solid var(--border); font-size: var(--fs-md); }
+.wei-std > .fa-fld { min-width: 78px; }
+/* the bar's menus carry the terminal's filled ▾ */
+.fa-head:has(> .wei-ctl) .fa-act .fa-dd path { fill: currentColor; }
+/* the AVAT window beside its check box: greyed out while the column is off */
+.wei-avat { display: inline-flex; align-items: center; gap: 4px; } /* the two wrap together */
+.wei-win.fa-pick:disabled { border-color: var(--border-strong); background: color-mix(in srgb, var(--bb-chrome) 85%, var(--bg-panel)); color: var(--bb-on-amber); opacity: 1; cursor: default; }
+.most-ctl { overflow-x: auto; gap: 6px; }
+/* centred under the bar in a 1 px frame, with a small gap above it, as on the terminal */
+.wei { min-height: 100%; background: var(--bg-panel); --wei-line: color-mix(in srgb, var(--border-strong) 30%, var(--border)); padding-top: 5px; }
+table.grid.wei-tbl { width: auto; min-width: min(100%, 920px); margin: 0 auto; border: 1px solid var(--wei-line); border-collapse: separate; font-size: var(--fs-md); }
+table.grid.wei-tbl td { border-bottom: 0; border-left: 0; padding: 0 6px; }
+table.grid.wei-tbl td + td:is(.n, .wei-c) { border-left: 1px solid var(--wei-line); }
+table.grid.wei-tbl td + td.wei-j { border-left: 0; }
+table.grid.wei-tbl th { font-size: var(--fs-md); box-shadow: inset -1px 0 0 var(--wei-line); }
+table.grid.wei-tbl th:last-child { box-shadow: none; }
+table.grid.wei-tbl th.wei-ix { padding-left: 32px; }
+table.grid.wei-tbl :is(th, td).wei-c { text-align: center; }
+table.grid.wei-tbl tr.wei-sec > td { height: calc(19px * var(--fs-scale)); border-top: 1px solid var(--wei-line); background: var(--hdr); padding-left: 1px; color: var(--text-primary); font-size: var(--fs-md); }
+td.wei-nm { white-space: nowrap; }
+.wei-n, .wei-name { padding: 0; border: 0; background: none; font: inherit; line-height: 1; cursor: pointer; }
+.wei-n { min-width: 22px; margin-right: 4px; color: var(--text-muted); font-size: var(--fs-sm); text-align: right; }
+.wei-n:hover { color: var(--text-primary); }
+.wei-name { color: var(--bb-amber-text); font-size: var(--fs-md); }
+.wei-name:hover { text-decoration: underline; text-underline-offset: 2px; }
+:is(.wei-n, .wei-name):focus-visible { outline: 1px solid var(--focus); }
+table.grid.wei-tbl :is(th, td).wei-2d { width: 92px; padding: 0 2px; text-align: center; }
+/* yesterday's half of the sparkline column is a shade lighter, with the divider at its edge */
+table.grid.wei-tbl td.wei-2d { border-right: 1px solid var(--border); background: linear-gradient(90deg, color-mix(in srgb, var(--hdr) 62%, transparent) 50%, transparent 50%); }
+.wei-spark { display: block; margin: 0 auto; overflow: visible; }
+.wei-sd { stroke: var(--border-strong); stroke-width: 1; shape-rendering: crispEdges; }
+.wei-s0, .wei-s1 { fill: none; stroke-width: 1; stroke-linejoin: round; }
+.wei-s0 { stroke: var(--chart-line); stroke-opacity: .85; }
+.wei-s1.up { stroke: var(--up); }
+.wei-s1.down { stroke: var(--down); }
+table.grid.wei-tbl td:is(.wei-val, .wei-tm, .wei-ad) { color: var(--bb-amber-text); }
+/* "308 / 193": the slash stays in one place down the column */
+.wei-ad > span { display: inline-grid; grid-template-columns: minmax(4ch, 1fr) auto minmax(4ch, 1fr); gap: 3px; font-variant-numeric: tabular-nums; }
+.wei-ad > span > :first-child { text-align: right; }
+.wei-ad > span > :last-child { text-align: left; }
+.wei-d { margin-left: 4px; color: var(--text-muted); font-size: var(--fs-xs); }
+/* %Chg with its bar: it grows from a fixed zero line, red to the left and green to the right, beside the figure */
+table.grid.wei-tbl td.wei-bar { position: relative; min-width: 136px; }
+table.grid.wei-tbl.narrow td.wei-bar { min-width: 112px; }
+.wei-bar > i { position: absolute; top: 3px; bottom: 3px; min-width: 2px; }
+.wei-bar > i.up { left: 40px; background: var(--heat-up); }
+.wei-bar > i.down { right: calc(100% - 40px); background: var(--heat-down); }
+.wei-bar > span { position: relative; }
+/* "LP <GO> to Open in Launchpad" above the bar, and the bar's title opens the same */
+.wei-lp { display: flex; align-items: center; gap: .3em; min-height: calc(18px * var(--fs-scale)); padding: 0 2px; background: var(--bg-panel); color: var(--text-primary); font-size: var(--fs-md); }
+.wei-lp-go, .wei-lp-title { padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.wei-lp-go { color: var(--bb-amber-text); }
+:is(.wei-lp-go, .wei-lp-title):hover { text-decoration: underline; text-underline-offset: 2px; }
+:is(.wei-lp-go, .wei-lp-title):focus-visible { outline: 1px solid var(--focus); }

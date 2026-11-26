@@ -12,7 +12,7 @@ class MonitorFieldsTest(unittest.TestCase):
     def test_catalogue_has_price_and_fundamental_columns_once(self):
         keys = [f["key"] for f in monitorfields.catalogue()]
         self.assertEqual(len(keys), len(set(keys)))
-        for k in ("last", "r1d", "spark", "sector", "market_cap", "pe", "pvp", "dy", "roe", "ev_ebitda"):
+        for k in ("last", "open", "high", "low", "prev", "time", "high52", "low52", "rvol", "avg_volume20", "r1d", "spark", "sector", "market_cap", "pe", "pvp", "dy", "roe", "ev_ebitda"):
             self.assertIn(k, keys)
 
     def test_extras_only_for_b3_and_only_requested(self):
@@ -38,6 +38,12 @@ class MonitorFieldsTest(unittest.TestCase):
         b.assert_called_once_with(["AAPL.US", "MSFT.US"])  # crypto is never asked
         self.assertEqual(out["AAPL.US"], {"target_mean": 330.0, "forward_pe": 31.2})
         self.assertNotIn("MSFT.US", out)
+        with mock.patch("personalbb_worker.analyst.batch", return_value={"NVDA.US": {"ticker": "NVDA.US", "recommendation": "strong_buy"}}) as b, \
+                mock.patch.object(monitorfields.movers, "universe", return_value=[]), \
+                mock.patch.object(monitorfields.comps.brapi_pro, "fundamentals", side_effect=RuntimeError("no token")):
+            out = monitorfields.extras(["NVDA"], ["recommendation"])  # a bare US ticker is asked as NVDA.US
+        b.assert_called_once_with(["NVDA.US"])
+        self.assertEqual(out["NVDA"], {"recommendation": "strong_buy"})
         keys = {f["key"] for f in monitorfields.catalogue()}
         self.assertTrue({"forward_pe", "eps_fy1", "eps_rev_30d", "buy_pct"} <= keys)
 

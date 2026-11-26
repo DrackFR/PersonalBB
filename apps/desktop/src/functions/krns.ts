@@ -8,7 +8,7 @@
 // Data: worker krns.py (IMF PortWatch port calls / ports / routes / trade nowcast, the listener, topic news, FRED
 // trends) and krnsx.py (signal strip, tone history, redline, chokepoints, brief); CYCL (cycles.py) for the macro
 // cycle, SHIP (vessels.py, AISStream) for live vessels, WTI from /api/prices. AIS across the ocean has no free
-// source: the optional demo layer is labelled FICTÍCIO.
+// source: the map shows PortWatch transits per chokepoint instead (nothing is simulated).
 import * as L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import "./krns.css";
@@ -237,16 +237,10 @@ function greatCircle(a: [number, number], b: [number, number], n = 64): L.LatLng
   return out;
 }
 
-/** Deterministic PRNG (mulberry32) for the FICTÍCIO demo layer. */
-function rng(seed: number) {
-  let a = seed || 1;
-  return () => {
-    a |= 0; a = (a + 0x6d2b79f5) | 0;
-    let x = Math.imul(a ^ (a >>> 15), 1 | a);
-    x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x;
-    return ((x ^ (x >>> 14)) >>> 0) / 4294967296;
-  };
-}
+/** Where each PortWatch chokepoint is (geography, matched on PortWatch's own names). */
+const CHOKE_AT: [RegExp, number, number][] = [[/suez/i, 30.6, 32.34], [/panama/i, 9.08, -79.68], [/hormuz/i, 26.57, 56.25], [/mandeb/i, 12.58, 43.33],
+  [/malacca/i, 2.5, 101.4], [/good hope/i, -34.9, 18.5], [/bosp/i, 41.12, 29.07], [/gibraltar/i, 35.95, -5.6]];
+const chokeAt = (name: string): [number, number] | null => { const x = CHOKE_AT.find(([rx]) => rx.test(name)); return x ? [x[1], x[2]] : null; };
 
 /** OSM base (the same filtered tiles as AIR/SHIP), shared by the main map and the insets. */
 function base(map: L.Map) {
@@ -267,8 +261,8 @@ register({
   usage: "KRNS [OVERVIEW|LOGISTICS|POLICY|CYCLE|NEWS]",
   examples: ["KRNS", "KRNS POLICY", "KRNS LOGISTICS"],
   help: [
-    "KRNS AI — painel para antecipar movimentos de mercado, em cinco visões. Faixa de sinais (sempre visível): tom do Fed, do BCE, do Copom, do BoE e do BoJ; escalas em portos da China, da Costa Oeste dos EUA e do Brasil; trânsito nos três maiores chokepoints; emprego e indústria dos EUA, Treasury de 2 anos, WTI e quantos países estão em fase de melhora do ciclo. (1) Visão geral: mapa, tabela de portos e chokepoints (média de 7 dias vs os 28 anteriores, por tipo de navio), o feed do listener e o ciclo ou as manchetes. (2) Logística: mapa do Pacífico com a rota China → Costa Oeste dos EUA, portos do mundo (IMF PortWatch, AIS) coloridos pelo tipo dominante, rede de rotas, cartões por grupo de portos com o nowcast de comércio do FMI, insets China e Shanghai (AIS ao vivo via SHIP/AISStream quando há chave). O PortWatch publica com ~1 semana de defasagem e tem uma cota de requisições compartilhada: quando ela se esgota o painel mostra o último dado e tenta de novo. (3) Política monetária: histórico do tom de cada banco contra o juro de referência (Treasury 2 anos, zona do euro 2 anos AAA, DI1 1 ano), o que o juro fez 1, 5 e 20 pregões depois de comunicados hawkish e dovish, o redline do último comunicado contra o anterior (frases incluídas, retiradas e reescritas) e as leituras com as frases usadas. O listener lê discursos, comunicados e atas do Fed, do BCE, do Copom, do BoE e do BoJ com um léxico hawkish/dovish (inglês e português, com negação). (4) Ciclo macro por país (CYCL — OECD CLI). (5) Notícias por tema (Bing News/Google News) e petróleo. ✦ Resumo, ✦ Ler com IA e ✦ Explicar usam sua chave Anthropic (sob demanda, dentro do teto diário). Abre numa aba própria. A camada 'Demo AIS' é FICTÍCIA (não há fonte gratuita de AIS para o oceano todo) e vem desligada.",
-    "KRNS AI — a dashboard to anticipate market moves, in five views. Signal strip (always visible): the tone of the Fed, the ECB, the Copom, the BoE and the BoJ; port calls in China, the US West Coast and Brazil; transits through the three busiest chokepoints; US jobs and industry, the 2-year Treasury, WTI and how many countries are in an improving cycle phase. (1) Overview: map, ports and chokepoints table (7-day mean against the 28 days before, by vessel type), the listener's feed and the cycle or the headlines. (2) Logistics: a Pacific map with the China → US West Coast lane, the world's ports (IMF PortWatch, AIS) coloured by dominant type, the route network, cards per port group with the IMF trade nowcast, China and Shanghai insets (live AIS via SHIP/AISStream when keyed). PortWatch publishes about a week behind and has a request quota shared by all its users: when it runs out the dashboard shows the last data and tries again. (3) Policy: each bank's tone history against its reference yield (2-year Treasury, euro-area 2-year AAA, DI1 1 year), what the yield did 1, 5 and 20 sessions after hawkish and dovish statements, the redline of the latest statement against the previous one (sentences added, removed and reworded) and the readings with the sentences used. The listener reads Fed, ECB, Copom, BoE and BoJ speeches, statements and minutes with a hawkish/dovish lexicon (English and Portuguese, negation-aware). (4) The macro cycle per country (CYCL — OECD CLI). (5) Topic news (Bing News/Google News) and oil. ✦ Brief, ✦ AI reading and ✦ Explain use your Anthropic key (on demand, within the daily ceiling). Opens in a tab of its own. The 'AIS demo' layer is FICTITIOUS (there is no free AIS source for the whole ocean) and starts off.",
+    "KRNS AI — painel para antecipar movimentos de mercado, em cinco visões. Faixa de sinais (sempre visível): tom do Fed, do BCE, do Copom, do BoE e do BoJ; escalas em portos da China, da Costa Oeste dos EUA e do Brasil; trânsito nos três maiores chokepoints; emprego e indústria dos EUA, Treasury de 2 anos, WTI e quantos países estão em fase de melhora do ciclo. (1) Visão geral: mapa, tabela de portos e chokepoints (média de 7 dias vs os 28 anteriores, por tipo de navio), o feed do listener e o ciclo ou as manchetes. (2) Logística: mapa do Pacífico com a rota China → Costa Oeste dos EUA, portos do mundo (IMF PortWatch, AIS) coloridos pelo tipo dominante, rede de rotas, cartões por grupo de portos com o nowcast de comércio do FMI, insets China e Shanghai (AIS ao vivo via SHIP/AISStream quando há chave). O PortWatch publica com ~1 semana de defasagem e tem uma cota de requisições compartilhada: quando ela se esgota o painel mostra o último dado e tenta de novo. (3) Política monetária: histórico do tom de cada banco contra o juro de referência (Treasury 2 anos, zona do euro 2 anos AAA, DI1 1 ano), o que o juro fez 1, 5 e 20 pregões depois de comunicados hawkish e dovish, o redline do último comunicado contra o anterior (frases incluídas, retiradas e reescritas) e as leituras com as frases usadas. O listener lê discursos, comunicados e atas do Fed, do BCE, do Copom, do BoE e do BoJ com um léxico hawkish/dovish (inglês e português, com negação). (4) Ciclo macro por país (CYCL — OECD CLI). (5) Notícias por tema (Bing News/Google News) e petróleo. ✦ Resumo, ✦ Ler com IA e ✦ Explicar usam sua chave Anthropic (sob demanda, dentro do teto diário). Abre numa aba própria. No mapa, os círculos âmbar são os trânsitos por dia de cada chokepoint (PortWatch, média de 7 dias) e as rotas que passam por um deles são mais grossas quanto mais trânsitos ele tem; não há fonte gratuita de posições AIS para o oceano todo, só Shanghai com chave AISStream.",
+    "KRNS AI — a dashboard to anticipate market moves, in five views. Signal strip (always visible): the tone of the Fed, the ECB, the Copom, the BoE and the BoJ; port calls in China, the US West Coast and Brazil; transits through the three busiest chokepoints; US jobs and industry, the 2-year Treasury, WTI and how many countries are in an improving cycle phase. (1) Overview: map, ports and chokepoints table (7-day mean against the 28 days before, by vessel type), the listener's feed and the cycle or the headlines. (2) Logistics: a Pacific map with the China → US West Coast lane, the world's ports (IMF PortWatch, AIS) coloured by dominant type, the route network, cards per port group with the IMF trade nowcast, China and Shanghai insets (live AIS via SHIP/AISStream when keyed). PortWatch publishes about a week behind and has a request quota shared by all its users: when it runs out the dashboard shows the last data and tries again. (3) Policy: each bank's tone history against its reference yield (2-year Treasury, euro-area 2-year AAA, DI1 1 year), what the yield did 1, 5 and 20 sessions after hawkish and dovish statements, the redline of the latest statement against the previous one (sentences added, removed and reworded) and the readings with the sentences used. The listener reads Fed, ECB, Copom, BoE and BoJ speeches, statements and minutes with a hawkish/dovish lexicon (English and Portuguese, negation-aware). (4) The macro cycle per country (CYCL — OECD CLI). (5) Topic news (Bing News/Google News) and oil. ✦ Brief, ✦ AI reading and ✦ Explain use your Anthropic key (on demand, within the daily ceiling). Opens in a tab of its own. On the map the amber circles are each chokepoint's transits a day (PortWatch, 7-day mean) and the routes that pass one are thicker the more transits it has; there is no free AIS source for the whole ocean, only Shanghai with an AISStream key.",
   ],
   async render(v: View) {
     v.tool.replaceChildren();
@@ -287,7 +281,7 @@ register({
       choke: null as any, chokeErr: "", ports: null as any, routes: null as any,
       listener: null as any, listenerErr: "", trends: null as any, cycles: null as any, cyclesErr: "",
       news: {} as Record<string, any>, newsErr: {} as Record<string, string>, topic: "CHUS",
-      ais: null as any, aisKey: null as boolean | null, aisErr: "", demo: false, oil: null as any, oilErr: "",
+      ais: null as any, aisKey: null as boolean | null, aisErr: "", oil: null as any, oilErr: "",
       ai: {} as Record<string, any>, signals: {} as Record<string, any[]>, sigErr: {} as Record<string, string>,
       bank: "FED", toneDays: 730, tone: {} as Record<string, any>, toneErr: {} as Record<string, string>,
       redline: {} as Record<string, any>, redlineErr: {} as Record<string, string>, redlineAi: {} as Record<string, any>,
@@ -323,9 +317,7 @@ register({
     const insets = el("div", { class: "krns-insets" },
       el("div", { class: "krns-inset-w" }, insetChina, el("div", { class: "krns-inset-t" }, "China")),
       el("div", { class: "krns-inset-w" }, insetSha, el("div", { class: "krns-inset-t" }, "Shanghai"), el("div", { class: "krns-inset-note" })));
-    const fictTag = el("div", { class: "krns-fict-tag", hidden: true },
-      t("Pontos de navios: DEMO FICTÍCIO — não são posições reais", "Vessel dots: FICTITIOUS DEMO — not real positions"));
-    const stage = el("div", { class: "krns-stage krns-a-map" }, mapBox, links, insets, el("div", { class: "krns-bl" }, scaleBox, coords), legend, fictTag);
+    const stage = el("div", { class: "krns-stage krns-a-map" }, mapBox, links, insets, el("div", { class: "krns-bl" }, scaleBox, coords), legend);
     const main = el("div", { class: "krns-main" }, stage, ovFeed, ovTable, ovSide, logCol, page);
     const root = el("div", { class: "krns", "data-view": st.view }, top, briefBox, strip, main);
     root.style.setProperty("--krns-tiles", tileFilter());
@@ -348,7 +340,7 @@ register({
     const canvas = L.canvas({ padding: 0.3 });
     const routesLayer = L.layerGroup().addTo(map);
     const portsLayer = L.layerGroup().addTo(map);
-    const demoLayer = L.layerGroup();
+    const chokeLayer = L.layerGroup().addTo(map);
     const cyclesLayer = L.layerGroup().addTo(map);
     const laneLayer = L.layerGroup().addTo(map);
     const scale = L.control.scale({ metric: true, imperial: true, maxWidth: 170, position: "bottomleft" }).addTo(map);
@@ -419,12 +411,17 @@ register({
     // ---------------------------------------------------------------- map layers
     const paintRoutes = () => {
       routesLayer.clearLayers();
+      // A route that passes within 2.5° of a chokepoint is drawn thicker by that chokepoint's transits (PortWatch).
+      const choke = ((st.choke?.chokepoints ?? []) as any[]).flatMap((c) => { const at = chokeAt(c.name), n = c.summary.total.last7; return at && n != null ? [{ at, n }] : []; });
+      const top = Math.max(1, ...choke.map((c) => c.n));
       for (const line of st.routes?.lines ?? []) {
+        const n = Math.max(0, ...choke.filter((c) => (line as [number, number][]).some(([lo, la]) => Math.abs(la - c.at[0]) < 2.5 && Math.abs(lo - c.at[1]) < 2.5)).map((c) => c.n));
+        const weight = 0.7 + 2.1 * (n / top);
         let seg: L.LatLngTuple[] = [];
         let prev: number | null = null;
         const flush = () => {
           if (seg.length > 1) for (const off of COPIES) {
-            L.polyline(seg.map(([la, lo]) => [la, lo + off] as L.LatLngTuple), { renderer: canvas, color: pal["text-muted"], weight: 0.7, opacity: 0.45, interactive: false }).addTo(routesLayer);
+            L.polyline(seg.map(([la, lo]) => [la, lo + off] as L.LatLngTuple), { renderer: canvas, color: pal["text-muted"], weight, opacity: weight > 0.7 ? 0.6 : 0.45, interactive: false }).addTo(routesLayer);
           }
           seg = [];
         };
@@ -469,20 +466,17 @@ register({
         }
       }
     };
-    const paintDemo = () => {
-      demoLayer.clearLayers();
-      if (!st.demo || !st.routes) return;
-      const rnd = rng(20261106);
-      const kinds: Kind[] = ["containers", "containers", "bulkers", "tankers", "others"];
-      let n = 0;
-      for (const line of st.routes.lines as [number, number][][]) {
-        for (const [lon, lat] of line) {
-          if (rnd() > 0.32 || n > 2600) continue;
-          n++;
-          const la = lat + (rnd() - 0.5) * 0.8, lo = plon(lon + (rnd() - 0.5) * 0.8), color = pal[KIND_TOKEN[kinds[Math.floor(rnd() * kinds.length)]]];
-          for (const off of COPIES) {
-            L.circleMarker([la, lo + off], { renderer: canvas, radius: 1.6, stroke: false, fillColor: color, fillOpacity: 0.85, interactive: false }).addTo(demoLayer);
-          }
+    const paintChoke = () => {
+      chokeLayer.clearLayers();
+      const list = (st.choke?.chokepoints ?? []) as any[];
+      const top = Math.max(1, ...list.map((c) => c.summary.total.last7 ?? 0));
+      for (const c of list) {
+        const at = chokeAt(c.name), n = c.summary.total.last7, chg = c.summary.total.chg_pct;
+        if (!at || n == null) continue;
+        for (const off of COPIES) {
+          L.circleMarker([at[0], plon(at[1]) + off], { renderer: canvas, radius: 4 + 9 * Math.sqrt(n / top), color: pal["accent"], weight: 1.5, fillColor: pal["accent"], fillOpacity: 0.18 })
+            .bindTooltip(`<b>${esc(c.name)}</b><br>${num(n, 0)} ${t("trânsitos/dia (média de 7 dias)", "transits a day (7-day mean)")}${chg == null ? "" : ` · ${chg > 0 ? "+" : ""}${num(chg, 1)}% ${t("vs 28 dias", "vs 28 days")}`}`
+              + `<br><span class="m">PortWatch · ${date(c.latest)}</span>`, { className: "krns-tip", direction: "top" }).addTo(chokeLayer);
         }
       }
     };
@@ -525,7 +519,7 @@ register({
     const paintLegend = () => fill(legend,
       ...KINDS.map((k) => el("span", {}, el("i", { style: { background: `var(--${KIND_TOKEN[k]})` } }), t(...KIND_NAME[k]))),
       el("span", { class: "m" }, t("portos: tipo dominante", "ports: dominant type")),
-      st.demo ? el("span", { class: "badge fixture" }, t("DEMO AIS · FICTÍCIO", "AIS DEMO · FICTITIOUS")) : null);
+      el("span", { class: "m" }, t("círculo âmbar: trânsitos/dia no chokepoint", "amber circle: transits a day at the chokepoint")));
 
     // ---------------------------------------------------------------- shared pieces
     const skeleton = (n = 3) => el("div", { class: "krns-skel" }, ...[78, 46, 64, 70, 52].slice(0, n).map((w) => el("i", { style: { width: `${w}%` } })));
@@ -562,7 +556,6 @@ register({
       const pw = st.g.CHN;
       const lst = st.listener;
       fill(badges,
-        st.demo ? el("span", { class: "badge fixture" }, t("DEMO AIS FICTÍCIO", "FICTITIOUS AIS DEMO")) : null,
         el("span", { class: `badge ${pw ? (pw.stale ? "stale" : "manual") : st.gErr.CHN ? "error" : "manual"}`, title: st.gErr.CHN || t("IMF PortWatch: último dia publicado", "IMF PortWatch: last day published") },
           `PortWatch ${pw?.latest ? dm(pw.latest) : st.gErr.CHN ? "!" : "…"}`),
         el("span", { class: `badge ${st.aisKey === false || st.aisErr ? "warn" : "manual"}`, title: st.aisErr || "" },
@@ -581,12 +574,9 @@ register({
       el("div", { class: "mhead" }, t("Mapa", "Map")),
       hItem(t("Recentrar no Pacífico", "Re-centre on the Pacific"), () => { moved = false; fitView(); }),
       hItem(t("Rotas marítimas: mostrar/ocultar", "Shipping routes: show/hide"), () => (map.hasLayer(routesLayer) ? routesLayer.remove() : routesLayer.addTo(map))),
-      hItem(st.demo ? t("Desligar demo AIS (FICTÍCIO)", "Turn off AIS demo (FICTITIOUS)") : t("Ligar demo AIS (FICTÍCIO)", "Turn on AIS demo (FICTITIOUS)"), () => {
-        st.demo = !st.demo;
-        if (st.demo) demoLayer.addTo(map); else demoLayer.remove();
-        fictTag.hidden = !st.demo;
-        paintDemo(); paintLegend(); paintBadges();
-      }),
+      hItem(t("Chokepoints: mostrar/ocultar", "Chokepoints: show/hide"), () => (map.hasLayer(chokeLayer) ? chokeLayer.remove() : chokeLayer.addTo(map))),
+      st.aisKey ? hItem(t("Navios ao vivo (SHIP)", "Live vessels (SHIP)"), () => open("SHIP"), "SHIP")
+        : hItem(t("AIS ao vivo requer chave AISStream (abrir SOURCES)", "Live AIS needs an AISStream key (open SOURCES)"), () => open("SOURCES"), "SOURCES"),
       el("hr"), el("div", { class: "mhead" }, "KRNS AI"),
       hItem(t("Reia — backtest de hipóteses", "Reia — hypothesis back-tests"), () => open("REIA"), "REIA"),
       hItem(t("Era — portfólios pelo ciclo", "Era — portfolios by the cycle"), () => open("ERA"), "ERA"),
@@ -1075,7 +1065,7 @@ register({
         (m) => { st.gErr[gid] = m; paintLogistics(); retry(`g:${gid}`, () => loadGroup(gid)); });
     };
     const loadChoke = () => guard(api("/api/krns/chokepoints", LONG),
-      (d) => { fine("choke"); st.choke = d; st.chokeErr = ""; paintLogistics(); },
+      (d) => { fine("choke"); st.choke = d; st.chokeErr = ""; paintLogistics(); paintRoutes(); paintChoke(); },
       (m) => { st.chokeErr = m; paintLogistics(); retry("choke", loadChoke); });
     const loadSignals = (part: string) => guard(api(`/api/krns/signals?${qs({ part })}`, LONG),
       (d: any) => { fine(`sig:${part}`); st.signals[part] = d.tiles; delete st.sigErr[part]; paintStrip(); },
@@ -1114,7 +1104,7 @@ register({
         (m) => { st.redlineErr[bank] = m; if (st.view === "policy") paintPage(); });
     };
     const loadMap = () => {
-      const routes = () => guard(api("/api/krns/routes", LONG), (d) => { st.routes = d; paintRoutes(); paintDemo(); }, () => retry("routes", routes));
+      const routes = () => guard(api("/api/krns/routes", LONG), (d) => { st.routes = d; paintRoutes(); }, () => retry("routes", routes));
       const ports = () => guard(api("/api/krns/ports", LONG), (d) => { st.ports = d; paintPorts(); }, () => retry("ports", ports));
       routes(); ports();
     };
@@ -1155,7 +1145,7 @@ register({
       pal = palette();
       root.style.setProperty("--krns-tiles", tileFilter());
       boxes.forEach((b) => b.setStyle({ color: pal.accent }));
-      paintLane(); paintRoutes(); paintPorts(); paintDemo(); paintAis();
+      paintLane(); paintRoutes(); paintPorts(); paintChoke(); paintAis();
     }));
     requestAnimationFrame(paintLinks);
     loadAll();

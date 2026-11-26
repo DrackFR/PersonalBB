@@ -1,46 +1,48 @@
-/* MMAP — intraday market map (references 10 and 11): index buttons and the Pie | Heatmap | Table views in the toolbar,
-   the map at the left, TOP GAINERS / TOP LOSERS at the right, "Group by" and the colour scale at the foot. The heatmap is
+/* MMAP / IMAP — intraday market map at the terminal's density: the crimson bar, the index buttons and the Pie | Heatmap |
+   Table views on the line under it, the map at the left, TOP GAINERS / TOP LOSERS at the right, "Group by" and the colour
+   scale at the foot, then the suggested functions. The heatmap is
    a treemap (group blocks with a caps header, sub-industry strips, tiles); the pie is the two-ring sunburst. Fills are
    mixes of --heat-up / --heat-down into the panel colour, made in marketmap.ts, so both themes come from the tokens. */
 .mmap { position: absolute; inset: 0; display: flex; flex-direction: column; background: var(--bg-panel); font-family: var(--sans); overflow: hidden; }
 .mmap [hidden] { display: none !important; }
 
 /* toolbar (v.tool) */
-.mmap-idx-box { display: inline-flex; align-items: center; gap: 6px; }
-.mmap-idx { height: var(--h-ctl); padding: 0 10px; border: 1px solid var(--border); border-radius: var(--r-sm); background: transparent;
-  color: var(--text-secondary); font: inherit; cursor: pointer; }
-.mmap-idx:hover { color: var(--text-primary); background: var(--bg-hover); }
-.mmap-idx.on { border-color: var(--border-strong); color: var(--text-primary); }
+.mmap-ctl { overflow-x: auto; scrollbar-width: none; }
+.mmap-idx-box { display: inline-flex; align-items: center; gap: 1px; }
+.mmap-idx { flex: none; height: calc(18px * var(--fs-scale)); padding: 0 9px; border: 0; border-radius: var(--r-sm); background: var(--seg); color: var(--seg-text); box-shadow: inset 1px 1px 0 var(--btn-hi), inset -1px -1px 0 var(--btn-lo);
+  font: inherit; line-height: 1; white-space: nowrap; cursor: pointer; }
+.mmap-idx:hover { color: var(--text-primary); background: var(--btn-hover); }
+.mmap-idx.on { background: var(--bb-amber); color: var(--bb-on-amber); box-shadow: none; }
 .mmap-idx:focus-visible { outline: 1px solid var(--focus); outline-offset: 1px; }
 .ptool select.mmap-more { width: auto; max-width: 150px; margin-left: 2px; }
 .ptool select.mmap-more.on { border-color: var(--border-strong); color: var(--text-primary); }
-.mmap-count { margin-left: 10px; color: var(--text-muted); white-space: nowrap; }
+.mmap-count { margin-left: 8px; color: var(--bb-amber-text); white-space: nowrap; }
 
 /* head: breadcrumb and title line */
-.mmap-head { flex: 0 0 auto; display: flex; align-items: baseline; gap: 14px; min-width: 0; padding: 6px var(--pad) 4px; line-height: 18px; }
-.mmap-crumbs { flex: none; color: var(--text-muted); white-space: nowrap; }
-.mmap-crumb.link { color: var(--accent); cursor: pointer; }
+.mmap-head { flex: 0 0 auto; display: flex; align-items: baseline; gap: 14px; min-width: 0; padding: 1px 4px; border-bottom: 1px solid var(--border); line-height: 17px; }
+.mmap-crumbs { flex: none; color: var(--text-primary); white-space: nowrap; }
+.mmap-crumb.link { color: var(--bb-amber-text); cursor: pointer; }
 .mmap-crumb.link:hover { text-decoration: underline; }
 .mmap-sep { margin: 0 5px; color: var(--text-faint); }
-.mmap-l2 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-secondary); }
+.mmap-l2 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-primary); }
 
 /* body: the map and the side list */
-.mmap-main { flex: 1; min-height: 0; display: flex; gap: 10px; padding: 0 var(--pad); }
-.mmap-stage { position: relative; flex: 1; min-width: 0; overflow: hidden; border: 1px solid var(--border); border-radius: var(--r-sm); }
+.mmap-main { flex: 1; min-height: 0; display: flex; gap: 4px; }
+.mmap-stage { position: relative; flex: 1; min-width: 0; overflow: hidden; border-right: 1px solid var(--border-strong); }
 .mmap-chart, .mmap-heat, .mmap-tbl { position: absolute; inset: 0; }
 .mmap-tbl { overflow: auto; }
-.mmap-side { flex: 0 0 236px; display: flex; flex-direction: column; gap: 10px; min-height: 0; overflow: auto; }
-.mmap-sidelist { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; overflow: auto; }
+.mmap-side { flex: 0 0 232px; display: flex; flex-direction: column; gap: 2px; min-height: 0; overflow: auto; }
+.mmap-sidelist { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 4px; overflow: auto; }
 .mmap-railfoot { flex: none; display: flex; justify-content: flex-end; }
 .mmap-railbtn, .mmap-railshow { border: 0; background: transparent; color: var(--text-faint); font: inherit; font-size: var(--fs-xs); cursor: pointer; padding: 2px 4px; }
 .mmap-railbtn:hover, .mmap-railshow:hover { color: var(--text-primary); }
 .mmap-railbtn:focus-visible, .mmap-railshow:focus-visible { outline: 1px solid var(--focus); outline-offset: 1px; }
 .mmap-railshow { flex: none; align-self: flex-end; }
 .mmap-lst .sect { position: sticky; top: 0; z-index: 1; }
-.mmap-row { display: flex; align-items: baseline; gap: 8px; height: var(--h-row); padding: 0 8px; border-bottom: 1px solid var(--border-faint); cursor: pointer; white-space: nowrap; }
+.mmap-row { display: flex; align-items: baseline; gap: 8px; height: calc(18px * var(--fs-scale)); padding: 0 4px; border-bottom: 1px solid var(--border-faint); cursor: pointer; white-space: nowrap; }
 .mmap-row:hover { background: var(--bg-hover); }
 .mmap-row:focus-visible { outline: 1px solid var(--focus); outline-offset: -1px; }
-.mmap-row b { flex: none; font-weight: 600; color: var(--text-primary); }
+.mmap-row b { flex: none; font-weight: 600; color: var(--bb-amber-text); }
 .mmap-rn { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--text-muted); }
 .mmap-rr { flex: none; font-variant-numeric: tabular-nums; }
 .mmap-rr.up, .mmap-hr.up, .mmap-tip .up, .mmap-lr.up { color: var(--up); }
@@ -50,7 +52,7 @@
 /* heatmap: group block header, sub-industry strip, tiles */
 .mmap-heat > div { position: absolute; box-sizing: border-box; overflow: hidden; }
 .mmap-sh, .mmap-ssh { display: flex; align-items: center; gap: 6px; padding: 0 6px; border: 1px solid var(--bg-panel); white-space: nowrap; text-transform: uppercase; letter-spacing: var(--ls-caps); }
-.mmap-sh { background: var(--hdr); color: var(--hdr-text); font-size: var(--fs-sm); }
+.mmap-sh { background: var(--hdr); color: var(--bb-amber-text); font-size: var(--fs-sm); }
 .mmap-ssh { background: var(--bg-raised); color: var(--text-muted); font-size: var(--fs-xs); }
 .mmap-sh.link { cursor: pointer; }
 .mmap-sh.link:hover { background: var(--bg-hover); }
@@ -102,7 +104,7 @@
 .mmap-stale { color: var(--warn); font-size: var(--fs-xs); }
 
 /* foot: group by, colour scale */
-.mmap-foot { flex: 0 0 auto; display: flex; align-items: center; flex-wrap: wrap; gap: 4px 14px; padding: 6px var(--pad); color: var(--text-muted); }
+.mmap-foot { flex: 0 0 auto; display: flex; align-items: center; flex-wrap: wrap; gap: 2px 14px; padding: 2px 4px; border-top: 1px solid var(--border); color: var(--bb-amber-text); }
 .mmap-gb { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
 .mmap-legend { margin-left: auto; display: inline-flex; align-items: center; gap: 5px; font-size: var(--fs-xs); color: var(--text-muted); white-space: nowrap; }
 .mmap-scale { display: inline-block; width: 120px; height: 9px; border: 1px solid var(--border); border-radius: var(--r-xs); }

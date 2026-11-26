@@ -41,6 +41,8 @@ export interface LinkOpts {
   kind: "date" | "ts";
   /** Label of a bar's time on the marker. */
   fmt: (sec: number) => string;
+  /** The chart's window (what it opens on), when its data goes further back: the range a period change publishes. */
+  window?: () => SecRange;
   /** Period + interval of this render; a change since the panel's last mount publishes this chart's range to the group. */
   key: string;
 }
@@ -196,7 +198,7 @@ export function attachChartLink(o: LinkOpts): ChartLink {
       lastKey.set(v.panelId, o.key);
       if (!on || g === null) return;
       const act = mountAction(prev, o.key, hub.lastRange(g));
-      if (act === "publish") { const r = extent(times); if (r) hub.range(member, r); }
+      if (act === "publish") { const r = o.window ? { from: snap(o.window().from), to: snap(o.window().to) } : extent(times); if (r) hub.range(member, r); }
       else if (act === "apply") { const gr = hub.lastRange(g); if (gr) { pending = gr; applyRange(gr); setTimeout(() => { pending = null; }, 1500); } }
     },
   };

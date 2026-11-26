@@ -3,6 +3,8 @@
 Public index (nse_doc + the external-content FTS5 table nse_fts — ASK and the MCP bridge read it):
   news — Brazil news feed items (title + the feed's lead, ≤300 characters). Mirrors the feed: items it drops
          (60-day retention, or reclassified off-topic) leave the index too.
+  bi   — international press, trade press, central banks and research: the items of bi_item (bi_feed.py's research
+         store and newspages.py's international feeds; title + the feed's lead). Mirrors that table too.
   cvm  — CVM IPE filings of every listed company, read from the yearly open-data files already in the raw
          cache (ipe_cia_aberta_<year>.zip — DOCS, NEWS DOCS and ALRT download them; search downloads nothing).
          Same key as ALRT ("CVM:<protocol>:<version>"), so a filing is indexed once.
@@ -10,8 +12,8 @@ Personal partition (nse_pdoc + nse_pfts, ai_exposure class personal): what deriv
 reading history —
   cvm/sec — the ALRT alert log (the CVM and SEC alerts of the watched tickers);
   doc     — documents fetched through the in-terminal viewer (docviewer.py, kv 'doc:<url>': opened by the user, or by
-            ERN for every W-list company): HTML/TXT/XML text (first 200k characters, inline-XBRL header removed); PDFs
-            by title only (no PDF text extraction in the standard library).
+            ERN for every W-list company): HTML/TXT/XML text (first 200k characters, inline-XBRL header removed) and the
+            text of PDFs the stdlib reader can follow (pdftext: machine-generated files; scans by title only).
 It is searched only when the request asks for it (/api/nse?personal=1, the NSE panel) and comes back apart, under
 "personal"; ASK sees it only with the opt-in (without it the parameter is stripped before the handler runs), the MCP
 bridge never (ai_exposure.STRIP_UNLESS_PERSONAL / REDACT).
@@ -41,11 +43,14 @@ from .net import now_iso
 REFRESH_EVERY = 60
 DOC_TEXT_MAX = 200_000
 DOC_EXTRACT_VERSION = "1"
+PDF_EXTRACT_VERSION = "pdf1"  # PDFs indexed by title only before DS/DOCV (BF-2) are read again with pdftext
+PDF_MAX_BYTES = 8 * 1024 * 1024
+PDF_PER_ROUND = 4             # a PDF takes a second or two to read: the rest waits for the next rounds
 # 2: watch-list-derived documents left the public index (ALRT log -> nse_pdoc; cached SEC submissions no longer read).
 # 3: viewer documents (reading history) moved to nse_pdoc too. An older index is dropped once and rebuilt.
 INDEX_VERSION = "3"
-SOURCES = ("news", "cvm", "sec", "doc")
-SOURCE_LABEL = {"news": "Notícias / News", "cvm": "CVM IPE", "sec": "SEC EDGAR", "doc": "Documentos / Documents"}
+SOURCES = ("news", "bi", "cvm", "sec", "doc")
+SOURCE_LABEL = {"news": "Notícias / News", "bi": "Imprensa global e pesquisa / Global press and research", "cvm": "CVM IPE", "sec": "SEC EDGAR", "doc": "Documentos / Documents"}
 MAX_TERMS = 12
 H0, H1 = "\x02", "\x03"
 
@@ -251,6 +256,51 @@ def index_news(conn) -> int:
     return n
 
 
+def index_bi(conn) -> int:
+    """bi_item (international press, trade press, central banks, research): public titles and leads. Which feeds the
+    user turned off does not matter here: what was collected is searchable."""
+    from . import bi_feed, newspages
+    bi_feed._db()
+    recent = (datetime.now(timezone.utc) - timedelta(days=2)).isoformat(timespec="seconds")
+    rows = store.rows("SELECT b.key, b.feed, b.kind, b.title, b.summary, b.url, b.published_at, b.collected_at, b.tickers, b.authors "
+                      "FROM bi_item b LEFT JOIN nse_doc d ON d.key = 'bi:' || b.key "
+                      "WHERE b.future = 0 AND (d.id IS NULL OR b.collected_at >= ?) ORDER BY b.collected_at", (recent,))
+    docs = []
+    for r in rows:
+        tickers = json.loads(r["tickers"] or "[]")
+        pub, _ = newspages.publisher_of(r["feed"])
+        docs.append({"key": f"bi:{r['key']}", "source": "bi", "date": r["published_at"] or r["collected_at"], "title": r["title"],
+                     "body": r["summary"] or "", "tags": " ".join([pub, r["kind"], *json.loads(r["authors"] or "[]")[:4], *tickers]),
+                     "link": r["url"], "tickers": _tick(tickers)})
+    n = _upsert(conn, docs)
+    conn.execute("DELETE FROM nse_doc WHERE source='bi' AND substr(key, 4) NOT IN (SELECT key FROM bi_item)")
+    if rows:
+        _set_state(conn, "bi", max(r["collected_at"] for r in rows), store.one("SELECT COUNT(*) AS n FROM nse_doc WHERE source='bi'")["n"])
+    return n
+
+
+def _publishers(items: list[dict]) -> None:
+    """publisher / code / summary of the news and bi hits (the outlet behind the story), for the reader and the Src column."""
+    from . import newspages
+    nk = [i["key"][5:] for i in items if i["source"] == "news"]
+    bk = [i["key"][3:] for i in items if i["source"] == "bi"]
+    src: dict[str, dict] = {}
+    for keys, sql, pre in ((nk, "SELECT key, source AS s, summary, collected_at FROM news_item WHERE key IN ({})", "news:"),
+                           (bk, "SELECT key, feed AS s, summary, collected_at FROM bi_item WHERE key IN ({})", "bi:")):
+        if not keys:
+            continue
+        try:
+            for r in store.rows(sql.format(",".join("?" * len(keys))), tuple(keys)):
+                src[pre + r["key"]] = r
+        except sqlite3.OperationalError:  # the feed's table does not exist in this database: the hit keeps its source only
+            pass
+    for i in items:
+        if r := src.get(i["key"]):
+            i["publisher"], i["code"] = newspages.publisher_of(r["s"])
+            i["summary"] = r["summary"]
+            i["story_key"] = r["key"]
+
+
 def _filing_doc(key: str, source: str, date_: str, subject: str, company: str, category: str, typ: str, tickers: list[str],
                 link: str) -> dict:
     return {"key": key, "source": source, "date": (date_ or "")[:10] or None, "title": subject or typ or category or "—",
@@ -344,7 +394,7 @@ def index_docs(conn) -> int:
     partition: which documents were fetched, and when, is the user's reading history (ERN fetches the calendar of
     every W-list company). Mirrors the kv rows."""
     folder = config.DATA_DIR / "docs"
-    n = 0
+    n = pdfs = 0
     conn.execute("DELETE FROM nse_pdoc WHERE source='doc' AND key NOT IN (SELECT k FROM kv WHERE k LIKE 'doc:%')")
     for r in store.rows("SELECT k, v FROM kv WHERE k LIKE 'doc:%'"):
         try:
@@ -353,10 +403,16 @@ def index_docs(conn) -> int:
         except (ValueError, KeyError, TypeError):
             continue
         key = f"doc:{url}"
-        sig = f"{sha}:{DOC_EXTRACT_VERSION}"
+        sig = f"{sha}:{PDF_EXTRACT_VERSION if kind == 'pdf' else DOC_EXTRACT_VERSION}"
         row = conn.execute("SELECT sig FROM nse_pdoc WHERE key=?", (key,)).fetchone()
         if row and row[0] == sig:
             continue
+        if kind == "pdf":
+            pdfs += 1
+            if pdfs > PDF_PER_ROUND:
+                if row:
+                    continue  # searchable by title already: its text comes in a later round
+                sig = f"{sha}:pdf-title"
         # the filing's own row, public (IPE files) or personal (ALRT log): the document row is personal either way
         meta = conn.execute("SELECT title, tags, date, tickers FROM nse_doc WHERE link=? AND source IN ('cvm','sec') UNION ALL "
                             "SELECT title, tags, date, tickers FROM nse_pdoc WHERE link=? AND source IN ('cvm','sec') LIMIT 1",
@@ -369,6 +425,9 @@ def index_docs(conn) -> int:
                 title, body = html_text(data)
             else:
                 body = re.sub(r"\s+", " ", _decode(data))[:DOC_TEXT_MAX]
+        elif kind == "pdf" and sig.endswith(PDF_EXTRACT_VERSION) and path.exists() and path.stat().st_size <= PDF_MAX_BYTES:
+            from . import doctext
+            body = "\n".join(b["text"] for b in doctext.pdf_blocks(path.read_bytes()))[:DOC_TEXT_MAX]
         if meta:
             title = meta[0] or title
         title = title or url.rstrip("/").rsplit("/", 1)[-1] or url
@@ -391,7 +450,7 @@ def refresh(force: bool = False, wait: float = 0) -> dict:
             _reset(conn)
         t0 = time.perf_counter()
         out = {}
-        for name, fn in (("cvm", index_cvm_files), ("alert", index_alerts), ("news", index_news), ("doc", index_docs)):
+        for name, fn in (("cvm", index_cvm_files), ("alert", index_alerts), ("news", index_news), ("bi", index_bi), ("doc", index_docs)):
             try:
                 with conn:
                     out[name] = fn(conn)
@@ -505,11 +564,74 @@ def _query(conn, doc: str, fts: str, pos, neg, where: list, params: list, sort: 
                     "tickers": (r["tickers"] or "").split(), "score": None} for r in rows]
 
 
+def _outlet(name: str) -> str:
+    """The stored spelling of an outlet typed in any case or without accents ("AGENCIA BRASIL" -> "Agência Brasil"): SQLite's
+    LIKE folds ASCII letters only."""
+    from . import newsfeed, newspages
+    from .sources import research_feeds as rf
+    want = newsfeed.strip_accents(name.strip()).casefold()
+    names = [s[1] for s in newsfeed.SOURCES] + [f["publisher"] for f in newspages.WORLD_FEEDS] + [f["publisher"] for f in rf.FEEDS]
+    return next((n for n in names if newsfeed.strip_accents(n).casefold() == want), name.strip())
+
+
+def _filters(srcs, tickers=None, since: str | None = None, until: str | None = None, outlets=None) -> tuple[list, list]:
+    """WHERE parts and parameters shared by search() and month_counts()."""
+    where, params = [], []
+    if srcs:
+        where.append(f"d.source IN ({','.join('?' * len(srcs))})")
+        params += srcs
+    ts = [t.strip().upper() for t in tickers or [] if t and t.strip()][:40]
+    if ts:
+        where.append("(" + " OR ".join(["d.tickers LIKE ? OR d.tickers LIKE ?"] * len(ts)) + ")")
+        for t in ts:
+            params += [f"% {t} %", f"% {t}.US %"]
+    pubs = [_outlet(o) for o in outlets or [] if o and o.strip()][:20]
+    if pubs:  # the publisher is the first tag of a story
+        where.append("(d.source IN ('news', 'bi') AND (" + " OR ".join(["d.tags LIKE ? ESCAPE '!'"] * len(pubs)) + "))")
+        params += [re.sub(r"([!%_])", r"!\1", p) + " %" for p in pubs]
+    for name, v, op in (("since", since, ">="), ("until", until, "<")):
+        if not v:
+            continue
+        if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", v):
+            raise ValueError(f"{name} deve ser AAAA-MM-DD / {name} must be YYYY-MM-DD")
+        if name == "until":  # inclusive: stored dates may carry a time of day
+            v = (datetime.fromisoformat(v) + timedelta(days=1)).date().isoformat()
+        where.append(f"d.date {op} ?")
+        params.append(v)
+    return where, params
+
+
+def month_counts(q: str, sources=None, tickers=None, since: str | None = None, until: str | None = None) -> list[dict]:
+    """[{month, source, n}]: documents of the public index that match `q`, per month of their date (DS trends). An empty
+    `q` counts every document of the sources (DS's landing trend): FTS cannot MATCH nothing, so the plain count runs."""
+    pos, neg = parse_query(q) if (q or "").strip() else ([], [])
+    conn = _fresh()
+    where, params = _filters([s for s in (sources or []) if s in SOURCES], tickers, since, until)
+    if fts_available() and pos:
+        cond = " AND ".join(["nse_fts MATCH ?", "d.date IS NOT NULL", *where])
+        sql = (f"SELECT substr(d.date, 1, 7) AS month, d.source AS source, COUNT(*) AS n FROM nse_fts "
+               f"JOIN nse_doc d ON d.id = nse_fts.rowid WHERE {cond} GROUP BY 1, 2 ORDER BY 1")
+        args = (fts_match(pos, neg), *params)
+    else:
+        likes, args = ["d.date IS NOT NULL"], []
+        for t, _ in pos:
+            likes.append("(d.title LIKE ? OR d.body LIKE ? OR d.tags LIKE ?)")
+            args += [f"%{t}%"] * 3
+        sql = (f"SELECT substr(d.date, 1, 7) AS month, d.source AS source, COUNT(*) AS n FROM nse_doc d "
+               f"WHERE {' AND '.join(likes + where)} GROUP BY 1, 2 ORDER BY 1")
+        args = (*args, *params)
+    try:
+        return [dict(r) for r in conn.execute(sql, args).fetchall()]
+    except sqlite3.OperationalError as e:
+        raise ValueError(f"busca inválida / invalid search: {e}") from None
+
+
 def search(q: str, sources=None, ticker: str | None = None, since: str | None = None, sort: str = "rank",
-           limit: int = 50, offset: int = 0, auto_refresh: bool = True, personal: bool = False) -> dict:
+           limit: int = 50, offset: int = 0, auto_refresh: bool = True, personal: bool = False, until: str | None = None,
+           tickers=None, outlets=None) -> dict:
     """Search the public index. personal=True adds, on the first page, the hits of the personal partition (the ALRT
     log, the fetched documents) under "personal" ({total, items}, each item personal=True, ALRT rows alert=True), kept
-    apart so the public part — its total, pages and timing — is the same with or without it."""
+    apart so the public part — its total, pages and timing — is the same with or without it. `tickers`: any of them."""
     pos, neg = parse_query(q)
     conn = _fresh()
     if auto_refresh:
@@ -520,22 +642,11 @@ def search(q: str, sources=None, ticker: str | None = None, since: str | None = 
     srcs = [s for s in (sources or []) if s in SOURCES]
     limit = max(1, min(int(limit), 200))
     offset = max(0, min(int(offset), 5000))
-    where, params = [], []
-    if srcs:
-        where.append(f"d.source IN ({','.join('?' * len(srcs))})")
-        params += srcs
-    if ticker:
-        t = ticker.strip().upper()
-        where.append("(d.tickers LIKE ? OR d.tickers LIKE ?)")
-        params += [f"% {t} %", f"% {t}.US %"]
-    if since:
-        if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", since):
-            raise ValueError("since deve ser AAAA-MM-DD / since must be YYYY-MM-DD")
-        where.append("d.date >= ?")
-        params.append(since)
+    where, params = _filters(srcs, [ticker] if ticker else tickers, since, until, outlets)
     engine = "fts5" if fts_available() else "like"
     t0 = time.perf_counter()
     total, items = _query(conn, "nse_doc", "nse_fts", pos, neg, where, params, sort, limit, offset)
+    _publishers(items)
     out = {"query": q, "terms": [t for t, _ in pos], "excluded": neg, "engine": engine, "total": total, "items": items,
            "limit": limit, "offset": offset, "elapsed_ms": round((time.perf_counter() - t0) * 1000, 1), "stats": stats()}
     if personal and offset == 0:
@@ -567,7 +678,8 @@ def h_search(q):
     # personal=1 (the NSE panel): also the personal partition, under "personal" — for ASK only with the opt-in (the
     # parameter is stripped otherwise), never for the MCP bridge (ai_exposure.STRIP_UNLESS_PERSONAL, REDACT)
     return search(q.get("q") or "", srcs, q.get("ticker") or None, q.get("since") or None, q.get("sort") or "rank",
-                  int(q.get("limit") or 50), int(q.get("offset") or 0), personal=_wants_personal(q))
+                  int(q.get("limit") or 50), int(q.get("offset") or 0), personal=_wants_personal(q), until=q.get("until") or None,
+                  outlets=[x for x in (q.get("outlet") or "").split("|") if x])
 
 
 def h_stats(q):

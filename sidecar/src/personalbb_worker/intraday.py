@@ -1,14 +1,17 @@
 """Intraday bars (not stored: refetched with a short cache).
 
   Brazil  -> brapi quote endpoint, `interval` 1m 2m 5m 15m 30m 60m 90m 1h
-             (brapi OpenAPI enum; intraday needs a paid token)
+             (brapi OpenAPI enum; intraday needs a paid token); without the token, or when brapi fails,
+             Yahoo (PETR4.SA), delayed
   Crypto  -> Coinbase candles (1m 5m 15m 1h) for USD/EUR/GBP pairs, else Binance klines
              (any interval; USD pairs are quoted against USDT there and labelled so)
   US      -> Tiingo IEX (TIINGO_API_KEY): regular session, IEX-only volume; refreshed every
              US_TTL while trading (the free plan's hourly budget is small), US_CLOSED_TTL after;
              Yahoo when Tiingo fails (no key, budget, unknown symbol)
   YF      -> Yahoo Finance chart (SAP.DE, PPT.AX, ^N225…): Tiingo is US-only, so other exchanges never go there
-  INDEX / CMDTY / FX (macroseries) -> refused with a message pointing to the daily chart
+  INDEX / CMDTY / FX (macroseries) -> Yahoo's symbol of the same thing (YAHOO_MACRO: IBOV ^BVSP, USDBRL BRL=X, Brent
+             BZ=F…), labelled; an accumulated rate or a monthly series (CDI, Selic, IPCA) has no intraday: refused
+A range ending in "x" (1dx, 5dx) asks for the extended session too (US, Yahoo only: pre-market and after hours).
 
 Times are Unix seconds (UTC); the UI shifts them to the display time zone.
 """
@@ -27,6 +30,14 @@ TTL = 45
 US_TTL, US_CLOSED_TTL = 150, 1800
 _SECONDS = {"1m": 60, "2m": 120, "5m": 300, "15m": 900, "30m": 1800, "1h": 3600, "90m": 5400}
 _COINBASE = {"1m": 60, "5m": 300, "15m": 900, "1h": 3600}
+# macroseries ids with an intraday market on Yahoo (the continuous future or the spot rate, not the daily fixing the
+# daily chart draws: the note says so)
+YAHOO_MACRO = {"IBOV.IDX": ("^BVSP", None), "USDBRL.FX": ("BRL=X", "dólar à vista (Yahoo), não a PTAX / spot dollar (Yahoo), not the PTAX fixing"),
+               "EURBRL.FX": ("EURBRL=X", "euro à vista (Yahoo), não a PTAX / spot euro (Yahoo), not the PTAX fixing"),
+               "BRENT.CMD": ("BZ=F", "futuro contínuo BZ=F / continuous future BZ=F"),
+               "WTI.CMD": ("CL=F", "futuro contínuo CL=F / continuous future CL=F"),
+               "GOLD.CMD": ("GC=F", "futuro contínuo GC=F / continuous future GC=F")}
+DELAYED = "Yahoo, atraso de ~15 min / Yahoo, ~15 min delayed"
 
 
 def _brapi(ticker: str, interval: str, range_: str) -> tuple[list, str]:
@@ -75,26 +86,63 @@ def _binance(symbol: str, interval: str, seconds: int) -> list:
     return [out[t] for t in sorted(out)]
 
 
+def _extended(symbol: str, interval: str, range_: str) -> list[dict]:
+    """Yahoo bars with the pre-market and after-hours sessions (US symbols)."""
+    iv, rng = yahoo.INTRADAY[interval], yahoo._INTRADAY_RANGE[RANGES[range_]]
+    d = yahoo._get(f"/v8/finance/chart/{urllib.parse.quote(symbol, safe='')}",
+                   {"range": rng, "interval": iv, "includePrePost": "true"}, symbol)
+    return yahoo.parse_intraday(d, symbol)
+
+
+def _brazil(sec: str, interval: str, range_: str) -> tuple[list, str, str | None]:
+    """(bars, source, note): brapi when its paid token answers, else Yahoo's delayed bars of the same security."""
+    sym = sec if sec.startswith("^") else f"{sec}.SA"
+    if config.MODE == "fixtures":
+        data, source = _brapi(sec, interval, range_)
+        return data, source, None
+    err = None
+    if config.BRAPI_TOKEN:
+        try:
+            data, source = _brapi(sec, interval, range_)
+            if data:
+                return data, source, None
+            err = "brapi sem barras / brapi has no bars"
+        except SourceError as e:
+            err = str(e)
+    try:
+        data = yahoo.intraday(sym, interval, RANGES[range_])
+    except (SourceError, ValueError) as e:
+        raise SourceError("brapi / Yahoo", f"{err or 'sem token brapi / no brapi token'}; Yahoo: {e}") from e
+    return data, yahoo.LABEL, DELAYED + (f" (brapi: {err})" if err else "")
+
+
 def bars(sec_id: str, interval: str, range_: str) -> dict:
+    range_ = range_.lower()
+    ext = range_.endswith("x")
+    range_ = range_[:-1] if ext else range_
     if interval not in INTERVALS:
         raise ValueError(f"interval deve ser um de {', '.join(INTERVALS)} / interval must be one of {', '.join(INTERVALS)}")
     if range_ not in RANGES:
         raise ValueError(f"range intraday deve ser um de {', '.join(RANGES)} / intraday range must be one of {', '.join(RANGES)}")
-    key = f"intraday:{sec_id}:{interval}:{range_}"
+    key = f"intraday:{sec_id}:{interval}:{range_}{'x' if ext else ''}"
     cached = store.kv_get(key)
     if cached:
         c = json.loads(cached)
         if time.time() - c["epoch"] < c.get("ttl", TTL):
             return c["data"]
     r = markets.route(sec_id)
-    if markets.is_macro(r):  # CDI, Brent, PTAX…: daily/monthly series only
+    macro = YAHOO_MACRO.get(r.id) if markets.is_macro(r) else None
+    if markets.is_macro(r) and not macro:  # CDI, Selic, IPCA: daily or monthly series only
         raise LookupError(f"intraday não disponível para {r.id}: série {'mensal' if r.id == 'IPCA.IDX' else 'diária'} "
                           f"— use o gráfico diário ({r.id} CHART) / "
                           f"intraday not available for {r.id}: {'monthly' if r.id == 'IPCA.IDX' else 'daily'} series "
                           f"— use the daily chart ({r.id} CHART)")
     note, ttl = None, TTL
-    if r is None:
-        data, source = _brapi(sec_id.upper(), interval, range_)
+    if macro:
+        data, source, note, ttl = yahoo.intraday(macro[0], interval, RANGES[range_]), yahoo.LABEL, macro[1], US_TTL
+    elif r is None:
+        data, source, note = _brazil(sec_id.upper(), interval, range_)
+        ttl = TTL if source == "brapi" else US_TTL
     elif r.market == "PERP":
         iv = {"1m": "1m", "5m": "5m", "15m": "15m", "30m": "30m", "60m": "1h", "1h": "1h"}.get(interval)
         if not iv:
@@ -112,6 +160,10 @@ def bars(sec_id: str, interval: str, range_: str) -> dict:
                 note = "cotado em USDT na Binance"
     elif r.market == "YF":  # SAP.DE, PPT.AX, 7203.T, ^N225…: never Tiingo (US only — it answers HTTP 404)
         data, source = yahoo.intraday(r.symbol, interval, RANGES[range_]), yahoo.LABEL
+        ttl = US_TTL
+    elif r.market == "US" and ext:
+        data, source = _extended(r.symbol.replace(".", "-"), interval, range_), yahoo.LABEL
+        note = "inclui pré-mercado e after-market / includes pre-market and after hours"
         ttl = US_TTL
     elif r.market == "US":
         try:

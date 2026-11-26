@@ -2,9 +2,9 @@
 // strip in the desk colour with "PERSONALBB: <context>" in small muted text on the left and quiet minimise,
 // maximise / restore and close icons on the right (close turns red on hover). In the main window the workspace tab
 // strip (shell/wstabs.ts) is mounted into the bar with mountTitlebarContent() and replaces the text: the tabs are the
-// title bar (light grey, with the shell's controls at its right end before "≡" and the window buttons), its empty
-// space still drags the window. The command row (search, favourites) is the first row of #app below it. "≡" next to
-// the window buttons holds the active panel's options and the app's actions.
+// title bar (charcoal, with the Launcher button and "≡ Options" of topbar.ts before the window buttons — □ ×), its
+// empty space still drags the window. The bar's own "≡" (the active panel's options and the app's actions) then hides,
+// as ≡ Options lists them; it stays on the sign-in screen and in windows without the shell's rows (settings).
 //  * The windows are undecorated: tauri.conf.json ("decorations": false, "shadow": true) and windows.ts (pop-outs).
 //  * Moving: data-tauri-drag-region="deep" on the bar. Tauri's drag.js turns a mousedown on the bar or the title
 //    into start_dragging, which enters the native move loop (Aero Snap to edges and corners, dragging a maximised
@@ -64,6 +64,9 @@ let menuItems: (() => MenuItem[]) | null = null;
 export function setTitlebarMenu(items: () => MenuItem[]): void {
   menuItems = items;
 }
+
+/** The same items for ≡ Options (topbar.ts). */
+export const titlebarMenuItems = (): MenuItem[] => menuItems?.() ?? [];
 
 function button(kind: "menu" | "min" | "max" | "close", label: string): HTMLButtonElement {
   const b = document.createElement("button");

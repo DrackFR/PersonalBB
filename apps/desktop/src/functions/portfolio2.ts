@@ -6,11 +6,10 @@
 import { api, qs } from "../api";
 import { register } from "../command";
 import { big, date, num, pct, signClass, t } from "../format";
-import { head } from "../screen";
 import { load, save } from "../state";
 import type { View } from "../types";
 import { el, emptyState, loading, showError, table, tableExport, type Col } from "../ui";
-import { bookRows, card, expandable, findable, groupHead, kpiCard, navigator, navRow, navSec, reportShell, setExceptions, shownCols, staged, suiteTabs } from "./portfolio";
+import { bookRows, card, expandable, findable, groupHead, kpiCard, navigator, navRow, navSec, reportShell, setExceptions, shownCols, staged, SUITE_CMDS, suiteTabs } from "./portfolio";
 
 /** EXPO's classifications for the aggregate table (navigator "Classification"); the choice is kept per user. */
 const CLS_KEY = "pbb.expo.cls";
@@ -20,6 +19,7 @@ const CLASSES: [id: string, bucket: string, pt: string, en: string][] = [
   ["vol", "by_vol_state", "Estado de vol (GARCH)", "Vol state (GARCH)"],
 ];
 import "./portfolio2.css";
+import { withBar } from "./actbar";
 
 const signed = (x: number | null | undefined, d = 1) => (x == null ? "—" : `${x > 0 ? "+" : ""}${pct(x, d)}`);
 const brl = (x: number | null | undefined) => (x == null ? "—" : `R$ ${big(x)}`);
@@ -75,7 +75,7 @@ register({
   ],
   async render(v) {
     const compute = v.ctx.tails.includes("FACT");
-    v.tool.replaceChildren(head(suiteTabs(v, "EXPO")));
+    v.tool.replaceChildren(withBar(v, { title: t("Exposição da carteira", "Portfolio Exposure"), cmds: SUITE_CMDS("EXPO") }, suiteTabs(v, "EXPO")));
     const st = staged({ factors: compute ? "FACT" : "", cls: load<string>(CLS_KEY, "sector") },
       (s) => { save(CLS_KEY, s.cls); v.retail(s.factors ? ["FACT"] : []); });
     const asOf = el("span", { class: "pf-nav-v" }, "—");
@@ -265,7 +265,7 @@ register({
       const w = o.window ?? window, f = o.freq ?? freq, of = o.off ?? off;
       v.retail([...(w !== "2Y" ? [w] : []), ...(f !== "W" ? [f] : []), ...[...of].map((x) => `-${x}`)]);
     };
-    v.tool.replaceChildren(head(suiteTabs(v, "SCEN")));
+    v.tool.replaceChildren(withBar(v, { title: t("Cenários", "Scenario Analysis"), cmds: SUITE_CMDS("SCEN") }, suiteTabs(v, "SCEN")));
     const shockHost = el("div", { class: "pf-nav-s" });
     const st = staged({ window, freq, off: FIDS.filter((f) => off.has(f)).join(",") },
       (s) => go({ window: s.window, freq: s.freq, off: new Set(s.off.split(",").filter(Boolean)) }));

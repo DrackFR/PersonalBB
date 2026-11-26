@@ -1,0 +1,19 @@
+/* Printing one panel (panelexport.ts printPanel): a copy of it at the top of the document, everything else hidden. On the screen the
+   copy is out of sight; the charts are redrawn light while it is made. */
+#panel-print-root { display: none; }
+body.panel-print-prep { cursor: progress; }
+@media print {
+  body.panel-printing { height: auto !important; overflow: visible !important; background: var(--bg-panel) !important; }
+  body.panel-printing > :not(#panel-print-root) { display: none !important; }
+  html:has(body.panel-printing) { height: auto !important; overflow: visible !important; }
+  body.panel-printing #panel-print-root { display: block; color: var(--text-primary); background: var(--bg-panel); }
+  #panel-print-root .pp-head { display: flex; align-items: baseline; gap: 10px; margin: 0 0 2px; font-size: 13px; }
+  #panel-print-root .pp-when { margin-left: auto; color: var(--text-muted); font-size: 10px; }
+  #panel-print-root .pp-src { margin: 0 0 8px; padding-bottom: 4px; border-bottom: 1px solid var(--border); color: var(--text-muted); font-size: 10px; }
+  #panel-print-root .pp-panel { position: static !important; display: block !important; height: auto !important; max-height: none !important; border: 0; overflow: visible !important; box-shadow: none; }
+  #panel-print-root .pbody { height: auto !important; max-height: none !important; overflow: visible !important; zoom: 1 !important; }
+  #panel-print-root .pp-open { height: auto !important; max-height: none !important; overflow: visible !important; }
+  #panel-print-root tr, #panel-print-root img { break-inside: avoid; }
+  #panel-print-root thead { display: table-header-group; }
+  #panel-print-root * { -webkit-print-color-adjust: exact; print-color-adjust: exact; animation: none !important; }
+}

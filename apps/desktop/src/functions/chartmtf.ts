@@ -26,6 +26,7 @@ const INTRA: Record<string, [api: string, range: string, min: number, label: str
 const DAILY: Record<string, [period: string, secs: number, pt: string, en: string]> = {
   D: ["1Y", 86400, "Diário", "Daily"], W: ["5Y", 7 * 86400, "Semanal", "Weekly"], M: ["MAX", 31 * 86400, "Mensal", "Monthly"],
 };
+const RANGES: Record<string, string> = { "1D": "1d", "5D": "5d", "1M": "1mo", "3M": "3mo" };
 const ALIAS: Record<string, string> = { DAILY: "D", WEEKLY: "W", MONTHLY: "M" };
 const MA_N = 20;
 
@@ -68,16 +69,18 @@ function sma(v: number[], n: number): (number | null)[] {
   });
 }
 
+/** Frames are bar sizes, each with its own window when one is given: "5MIN-5D", "D-2Y". */
 export async function renderMtf(v: View, frames: string[]): Promise<void> {
-  const keys = [...new Set((frames.length ? frames : defaultMtfFrames(v.ctx.tails)).map((f) => ALIAS[f] ?? f))]
-    .filter((f) => f in INTRA || f in DAILY);
+  const asked = (frames.length ? frames : defaultMtfFrames(v.ctx.tails)).map((f) => { const [k, span] = f.split("-"); return { k: ALIAS[k] ?? k, span }; }).filter((f) => f.k in INTRA || f.k in DAILY);
+  const spanOf = new Map(asked.map((f) => [f.k, f.span]));
+  const keys = [...new Set(asked.map((f) => f.k))];
   if (!keys.length) return emptyState(v, "MTF: nenhum timeframe válido", "MTF: no valid timeframe", ["PETR4 CHART MTF"]);
   const sec = v.ctx.security!;
   const needDaily = keys.some((k) => k in DAILY);
   const intraKeys = keys.filter((k) => k in INTRA);
   loading(v, [needDaily ? "brapi / COTAHIST" : "", intraKeys.length ? "brapi / exchange" : ""].filter(Boolean).join(" · "));
   const shift = tzShift(settings.tz);
-  const barsUrl = (k: string) => `/api/bars/${sec}?${qs({ interval: INTRA[k][0], range: INTRA[k][1] })}`;
+  const barsUrl = (k: string) => `/api/bars/${encodeURIComponent(sec)}?${qs({ interval: INTRA[k][0], range: RANGES[spanOf.get(k) ?? ""] ?? INTRA[k][1] })}`;
   // The chart's own axis is UTC shifted into settings.tz, so `secs` is wall-clock-as-UTC for intraday and UTC midnight
   // for daily bars: both on one scale for the crosshair sync.
   const intraBars = (d: any): Bar[] => (d?.bars ?? []).filter((b: any) => b.close != null).map((b: any) => ({
@@ -86,7 +89,7 @@ export async function renderMtf(v: View, frames: string[]): Promise<void> {
 
   try {
     const [daily, ...intra] = await Promise.all([
-      needDaily ? api<PricesV1>(`/api/prices/${sec}`, { signal: v.signal }) : Promise.resolve(null),
+      needDaily ? api<PricesV1>(`/api/prices/${encodeURIComponent(sec)}`, { signal: v.signal }) : Promise.resolve(null),
       ...intraKeys.map((k) => api(barsUrl(k), { signal: v.signal }).catch((e) => ({ bars: [], error: String(e?.message ?? e) }))),
     ]);
     const dailyAll = (daily?.bars ?? []).filter((b: any) => b.close != null);
@@ -98,7 +101,8 @@ export async function renderMtf(v: View, frames: string[]): Promise<void> {
                  ingested: d.fetched_at ? new Date(d.fetched_at * 1000).toISOString() : null,
                  error: bars.length ? undefined : d.error ?? t("Sem barras intradiárias no período (mercado fechado?)", "No intraday bars in this window (market closed?)") };
       }
-      const [period, secs, pt, en] = DAILY[k];
+      const [dflt, secs, pt, en] = DAILY[k];
+      const period = spanOf.get(k) || dflt;
       const rs = k === "D" ? dailyAll : resample(dailyAll, k === "W" ? "WEEKLY" : "MONTHLY");
       const from = cutoff(period);
       const bars: Bar[] = rs.filter((b: any) => b.date >= from).map((b: any) => ({
@@ -208,7 +212,7 @@ export async function renderMtf(v: View, frames: string[]): Promise<void> {
       const ma: (number | null)[] = f.avg ?? sma(f.bars.map((b) => b.close), MA_N);
       f.ma!.setData(f.bars.flatMap((b, i) => (ma[i] == null ? [] : [{ time: b.time, value: ma[i] as number }])));
       const last = f.bars[f.bars.length - 1], first = f.bars[0];
-      const chg = last.close / (f.intraday ? first.open : first.close) - 1;
+      const chg = last.close / (f.intraday ? first.open || first.close : first.close) - 1;
       const maLast = ma[ma.length - 1];
       fill(f.head!,
         el("span", { class: "mtf-tk" }, `${secLabel(sec)} · ${f.label}`),

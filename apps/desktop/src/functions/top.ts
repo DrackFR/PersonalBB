@@ -1,171 +1,428 @@
-// TOP — top news in the terminal's TOP layout: red bar (All Stories · Pages ▾ · Custom Searches · Translate ▾), the
-// amber <Narrow> filter with Pause, then numbered sections — the stories the AI rated most relevant, featured stories
-// a page at a time, and one section per theme — with the outlet code in red and the time on the right, and the
-// "Scroll Down For" bar that turns theme sections on and off. Stories open in the story reader (NSN).
-import { api, qs } from "../api";
+// TOP — Top News in the terminal's two-column layout (references #57, #58): the red bar (All Stories | Pages ▾ | Custom
+// Searches | Translate ▾ | Key Themes), the amber <Narrow> box with Pause / Sources / All Dates, at the left Top Stories,
+// Featured Stories, Opinion, Research & Newsletters, the "Scroll Down For:" boxes and one block per section, at the right
+// the Spotlight chart and the First Word column.
+// Data: /api/top (newspages.py: the Brazil feed, international press, trade press, central banks and research, ranked by
+// coverage without AI; the AI score of the headline goes first when the user turned it on). More » lists a whole block.
+import { api, post, qs } from "../api";
 import { register } from "../command";
-import { t } from "../format";
-import type { MenuItem } from "../menus";
-import { actBtn, head, menuAct, numberKeys, redBar } from "../screen";
+import { dateTime, t } from "../format";
+import { openMenu, type MenuItem } from "../menus";
+import { numberKeys } from "../screen";
 import { load, save, settings } from "../state";
-import { el } from "../ui";
-import { aiWanted, headlineText, newsPrefs, rankItems, rated, relClass, saveNewsPrefs, shownTr, verdictOf } from "./newsai";
+import type { View } from "../types";
+import { el, fill, toast } from "../ui";
+import { toCommand } from "./bi-core";
+import { canView, openDoc } from "./docview";
+import {
+  byRank, byTime, clock, DATE_RANGES, freshKeys, hoursOf, keep, pageCount, rankText, sectionList, sections, whenOf, wireOf,
+  type DateRange, type Filter, type Story,
+} from "./news-core";
+import {
+  aiLine, collecting, editionThemes, errText, isAbort, metaText, searchItems, sourcesDialog, ThemesStrip, translateItems, type SearchState,
+} from "./newskit";
+import { aiWanted, headlineText, newsPrefs, rankItems, rated, relClass, shownTr, verdictOf } from "./newsai";
 import { openStory } from "./storyreader";
+import "./bi.css";
 import "./news.css";
 import "./top.css";
 
-const SECTIONS_KEY = "pbb.top.sections";
-const THEMES: [key: string, pt: string, en: string, topics: string[]][] = [
-  ["mercados", "Mercados", "Markets", ["mercados", "cambio"]],
-  ["empresas", "Empresas e negócios", "Companies & Deals", ["empresas"]],
-  ["economia", "Economia e governo", "Eco & Gov", ["fiscal", "juros", "inflacao", "pib", "emprego", "atividade", "credito"]],
-  ["regulacao", "Regulação", "Regulation", ["regulacao"]],
-  ["oficial", "Fontes oficiais", "Official sources", []],
-];
-const FEATURED_PAGE = 10;
+const SECTIONS_KEY = "pbb.top.sections.v3", HIDDEN_KEY = "pbb.top.sources", SPOT_KEY = "pbb.top.spot";
+const DEFAULT_ON = ["deals", "esg", "finance", "ecogov", "tech", "markets", "companies", "energy", "regulation"];
+/** Section order of the reference (Deals … Sports), then the other ones. */
+const CATS: [id: string, pt: string, en: string][] = [
+  ["deals", "Negócios", "Deals"], ["esg", "ESG", "ESG"], ["finance", "Finanças", "Finance"], ["ecogov", "Economia e governo", "Eco & Gov"],
+  ["tech", "Tecnologia", "Tech"], ["sports", "Esportes", "Sports"], ["markets", "Mercados", "Markets"], ["companies", "Empresas", "Companies"],
+  ["energy", "Energia", "Energy"], ["regulation", "Regulação", "Regulation"]];
+const EDITIONS: [id: string, tail: string, pt: string, en: string][] = [
+  ["ALL", "", "Mundo", "World"], ["BR", "BR", "Brasil", "Brazil"], ["NA", "US", "Américas", "Americas"], ["EMEA", "EMEA", "Europa, Oriente Médio e África", "EMEA"],
+  ["APAC", "APAC", "Ásia-Pacífico", "Asia Pacific"], ["CRYPTO", "CRYPTO", "Cripto", "Crypto"], ["DOCS", "DOCS", "Documentos CVM", "CVM filings"]];
+/** Charts of the Spotlight (BI taxonomy nodes): automatic = the one whose latest data moved most. */
+const SPOTS: [node: string, pt: string, en: string][] = [
+  ["", "Automático (maior variação recente)", "Automatic (largest recent move)"], ["eqs", "Ações: S&P 500 e Ibovespa", "Equities: S&P 500 and Ibovespa"],
+  ["ficc_rates", "Juros: Treasuries de 2, 10 e 30 anos", "Rates: 2-, 10- and 30-year Treasuries"], ["cong", "Petróleo: Brent e WTI", "Oil: Brent and WTI"],
+  ["credit", "Crédito: spreads corporativos", "Credit: corporate spreads"], ["econ_us", "EUA: desemprego e fed funds", "US: unemployment and fed funds"],
+  ["econ_br", "Brasil: Selic e IPCA", "Brazil: Selic and IPCA"], ["steel", "Metais: minério e cobre", "Metals: iron ore and copper"], ["agri", "Grãos", "Grains"],
+  ["semis", "Semicondutores", "Semiconductors"], ["banks", "Crédito no Brasil: inadimplência", "Brazil credit delinquency"]];
+const LISTS: Record<string, [string, string]> = { ALL: ["Todas as notícias", "All Stories"], TOP: ["Principais notícias", "Top Stories"], FEATURED: ["Notícias em destaque", "Featured Stories"],
+  OPINION: ["Opinião, pesquisa e newsletters", "Opinion, Research & Newsletters"] };
+const GROUP_NAME: Record<string, [string, string]> = { opinion: ["Opinião", "Opinion"], research: ["Pesquisa", "Research"], newsletter: ["Newsletter", "Newsletter"], speech: ["Discurso", "Speech"],
+  official: ["Oficial", "Official"], data: ["Dado", "Data"], policy: ["Regulador", "Regulator"], trade: ["Imprensa setorial", "Trade press"], release: ["Comunicado", "Press release"], sport: ["Esporte", "Sport"] };
 
-/** Outlet code for the red column ("VE", "FSP", "BJ"…): initials of a multi-word name, else its first letters. */
-function code(publisher: string): string {
-  const known: Record<string, string> = { Valor: "VE", Folha: "FSP", "Estadão": "EST", InfoMoney: "IM", g1: "G1", Exame: "EXM", CVM: "CVM", IBGE: "IBGE", BCB: "BCB" };
-  if (known[publisher]) return known[publisher];
-  const w = publisher.split(/\s+/).filter(Boolean);
-  return (w.length > 1 ? w.map((x) => x[0]).join("") : publisher.slice(0, 3)).toUpperCase();
-}
+/** What a panel keeps when it moves between TOP's editions and lists. */
+interface Kept { pills: string[]; only: string[]; ticker: string; dates: DateRange }
+const kept = new Map<number, Kept>();
+const FIRST_HOURS = 72;
 
-function clock(iso: string | null | undefined): string {
-  if (!iso) return "";
-  const d = new Date(iso);
-  const day = (x: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: settings.tz }).format(x);
-  const fmt = day(d) === day(new Date()) ? { hour: "2-digit", minute: "2-digit" } as const : { day: "2-digit", month: "2-digit" } as const;
-  return new Intl.DateTimeFormat("pt-BR", { timeZone: settings.tz, ...fmt }).format(d);
-}
+interface Spot { node: string; title: string; title_en: string; kind: "line" | "bar" | "stacked"; x: string[]; series: { id: string; name: string; name_en: string; values: (number | null)[] }[];
+  unit: string; unit_en: string; source: string; asof: string | null; cmd: string; stale?: boolean; error?: string; why?: { z: number | null; candidates: number } }
 
 register({
   name: "TOP",
   title: ["Principais notícias", "Top News"],
-  usage: "TOP",
+  tails: ["BR", "US", "EMEA", "APAC", "CRYPTO", "DOCS"],
+  usage: "TOP [BR|US|EMEA|APAC|CRYPTO|DOCS]",
   help: [
-    "Principais notícias no leiaute do terminal: as matérias que a IA classificou como mais relevantes (4–5), os destaques uma página por vez (◀ ▶) e uma seção por tema (mercados, empresas, economia e governo, regulação, fontes oficiais), numeradas — digite o número para abrir a matéria no leitor. <Filtrar> filtra as manchetes da página; Pausar congela a atualização (a cada minuto). Traduzir ▾ escolhe entre a tradução e o original. 'Rolar até' liga e desliga as seções. Fonte: o feed Brasil do NEWS (RSS de veículos e releases oficiais).",
-    "Top news in the terminal's layout: the stories the AI rated most relevant (4–5), featured stories a page at a time (◀ ▶) and one section per theme (markets, companies, eco & gov, regulation, official sources), numbered — type the number to open the story in the reader. <Narrow> filters the page's headlines; Pause freezes the refresh (every minute). Translate ▾ picks the translation or the original. 'Scroll Down For' turns sections on and off. Source: NEWS's Brazil feed (outlet RSS and official releases).",
+    "Principais notícias no leiaute do terminal: as matérias do feed Brasil, da imprensa internacional (CNBC, MarketWatch, WSJ, FT, BBC, Guardian, NYT, SCMP…), da imprensa setorial, de bancos centrais e reguladores, agrupadas por fato e ordenadas pela cobertura (número de veículos, alertas oficiais, temas, recência; a conta aparece na dica da linha) ou pela nota da IA quando ligada. Pages troca a edição (Mundo, Brasil, Américas, EMEA, Ásia, Cripto, Documentos CVM); Custom Searches guarda buscas (as mesmas no First Word e no NSE); Translate traduz com a sua chave; Key Themes mostra os termos que se repetem; Pause congela a tela e conta as novas; Sources escolhe as fontes; All Dates escolhe a janela (o acervo guarda 60 dias). More » abre a lista inteira de um bloco. Opinião, pesquisa e newsletters vêm da base de pesquisa do BI e de feeds de opinião. Esportes é opcional. Número + Enter abre a matéria (título, lead e link, conforme os termos do RSS).",
+    "Top news in the terminal's layout: stories of the Brazil feed, the international press (CNBC, MarketWatch, WSJ, FT, BBC, Guardian, NYT, SCMP…), trade press, central banks and regulators, grouped by event and ranked by coverage (number of outlets, official alerts, topics, recency; the sum is in the row's tooltip) or by the AI score when it is on. Pages switches the edition (World, Brazil, Americas, EMEA, Asia, Crypto, CVM filings); Custom Searches keeps searches (shared with First Word and NSE); Translate uses your key; Key Themes shows the terms that repeat; Pause freezes the page and counts the new ones; Sources picks the outlets; All Dates picks the window (the store keeps 60 days). More » lists a whole block. Opinion, research and newsletters come from BI's research store and opinion feeds. Sports is opt-in. A number + Enter opens the story (title, lead and link, as the RSS terms allow).",
   ],
-  async render(v) {
-    const prefs = newsPrefs();
+  async render(v: View) {
+    const tails = v.ctx.tails.map((x) => x.toUpperCase());
+    const edition = EDITIONS.find(([, tail]) => tail && tails.includes(tail)) ?? EDITIONS[0];
+    const listId = tails.find((x) => x.startsWith("L:"))?.slice(2) ?? "";
+    const st: Kept = kept.get(v.panelId) ?? { pills: [], only: [], ticker: "", dates: "all" };
+    kept.set(v.panelId, st);
+    let prefs = newsPrefs();
     let narrow = "";
-    let paused = false;
-    let featured = 0;
-    let groups: any[] = [];
-    const on = new Set<string>(load<string[]>(SECTIONS_KEY, THEMES.map(([k]) => k)));
-    const pages = (): MenuItem[] => [
-      { label: t("Principais notícias (TOP)", "Top news (TOP)"), checked: true, run: () => {} },
-      { label: t("Notícias do mercado — Brasil (NEWS)", "Market news — Brazil (NEWS)"), run: () => v.run("NEWS") },
-      { label: t("EUA (NEWS US)", "US (NEWS US)"), run: () => v.run("NEWS US") },
-      { label: t("Cripto (NEWS CRYPTO)", "Crypto (NEWS CRYPTO)"), run: () => v.run("NEWS CRYPTO") },
-      { label: t("Documentos CVM (NEWS DOCS)", "CVM filings (NEWS DOCS)"), run: () => v.run("NEWS DOCS") },
-    ];
-    const searches = (): MenuItem[] => THEMES.filter(([, , , tp]) => tp.length).map(([, pt, en, tp]) => ({ label: t(pt, en), run: () => v.run(`NEWS ${tp.map((x) => `T:${x}`).join(" ")}`) }));
-    const translate = (): MenuItem[] => [
-      { label: t("Mostrar a tradução", "Show the translation"), checked: prefs.translate, run: () => { saveNewsPrefs({ translate: true }); v.retail(v.ctx.tails); } },
-      { label: t("Mostrar o original", "Show the original"), checked: !prefs.translate, run: () => { saveNewsPrefs({ translate: false }); v.retail(v.ctx.tails); } },
-      { label: t("Classificar a relevância com IA", "Rate relevance with AI"), sep: true, checked: prefs.rate, run: () => { saveNewsPrefs({ rate: !prefs.rate }); v.retail(v.ctx.tails); } },
-    ];
-    const input = el("input", { class: "field top-narrow", placeholder: t("<Filtrar>", "<Narrow>"), spellcheck: "false" }) as HTMLInputElement;
-    input.addEventListener("input", () => { narrow = input.value.trim().toLowerCase(); draw(); });
-    input.addEventListener("keydown", (e) => e.stopPropagation());
-    const pause = el("button", { class: "btn sm top-pause", onclick: () => {
-      paused = !paused;
-      pause.replaceChildren(paused ? "▶ " : "❚❚ ", paused ? t("Continuar", "Resume") : t("Pausar", "Pause"));
-      if (!paused) draw();
-    } }, "❚❚ ", t("Pausar", "Pause"));
-    v.tool.replaceChildren(head(
-      redBar({ acts: [actBtn(null, t("Todas as notícias", "All Stories"), () => v.run("NEWS")), menuAct(null, t("Páginas", "Pages"), pages),
-                      menuAct(null, t("Buscas salvas", "Custom Searches"), searches, false), menuAct(null, t("Traduzir", "Translate"), translate)] }),
-      el("div", { class: "top-line" }, input, pause)));
+    let hidden = load<string[]>(HIDDEN_KEY, []);
+    let paused = false, buffer: any = null;
+    let featuredPage = 0, opinionPage = 0;
+    const catPage: Record<string, number> = {};
+    let data: any = null, loadErr: unknown = null, full = false;
+    let spot: Spot | null = null, spotMsg = "", spotNode = load<string>(SPOT_KEY, "");
+    const on = new Set<string>(load<string[]>(SECTIONS_KEY, DEFAULT_ON));
+    const en = () => settings.lang === "en";
+    const goList = (id: string) => v.retail([...(edition[1] ? [edition[1]] : []), ...(id ? [`L:${id}`] : [])]);
+    const score = (s: Story) => rated(verdictOf(s.key), prefs)?.score ?? 0;
 
-    const dateEl = el("span", { class: "top-date" }, new Intl.DateTimeFormat(settings.lang === "en" ? "en-GB" : "pt-BR", { timeZone: settings.tz, weekday: "short", day: "2-digit", month: "short", year: "numeric" }).format(new Date()).replace(/[.,]/g, "").toUpperCase());
-    const seg = el("span", { class: "top-clock" });
-    const stamp = () => {
-      const p = new Intl.DateTimeFormat("en-GB", { timeZone: settings.tz, hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false }).format(new Date()).split(":");
-      seg.replaceChildren(...p.map((x) => el("b", {}, x)));
+    // ---- red bar
+    const pagesMenu = (): MenuItem[] => [
+      ...EDITIONS.map(([id, tail, pt, e], i): MenuItem => ({ label: `${t(pt, e)} (TOP${tail ? ` ${tail}` : ""})`, checked: id === edition[0], ...(i ? {} : { head: t("Edições", "Editions") }), run: () => v.retail(tail ? [tail] : []) })),
+      ...CATS.filter(([k]) => k !== "sports" || data?.sports).map(([k, pt, e], i): MenuItem => ({ label: t(pt, e), checked: listId === k.toUpperCase(), ...(i ? {} : { head: t("Seções", "Sections"), sep: true }), run: () => goList(k.toUpperCase()) })),
+      { label: "First Word (FIRS)", sep: true, run: () => v.run("FIRS") },
+      { label: t("Busca de notícias (NSE)", "News search (NSE)"), run: () => v.run("NSE") },
+      { label: t("Busca de documentos (DS)", "Document search (DS)"), run: () => v.run("DS") },
+      { label: t("Pesquisa (BI)", "Research (BI)"), run: () => v.run("BI RESEARCH") },
+      { label: t("Feed do mercado (NEWS)", "Market feed (NEWS)"), run: () => v.run("NEWS") },
+    ];
+    const current = (): SearchState => ({ terms: [...st.pills, ...(narrow ? [narrow] : [])], sources: st.only, dates: st.dates, ticker: st.ticker || undefined });
+    const applySearch = (s: SearchState) => {
+      st.pills = [...s.terms];
+      st.only = [...s.sources];
+      st.ticker = s.ticker ?? "";
+      narrow = input.value = "";
+      setDates(s.dates);
+      changed();
     };
-    const dayRow = el("div", { class: "top-day" }, dateEl, el("span", { class: "top-today cap" }, t("Hoje", "Today")), el("span", { class: "top-sp" }),
-      el("span", { class: "cap" }, t("Atualizado", "Updated")), seg);
-    stamp();
-    v.tool.append(dayRow);
-    let shown: any[] = [];
-    numberKeys(v, (n) => (shown[n - 1] ? (openStory(v, shown, n - 1, prefs), true) : false));
-    const keep = (x: any) => !narrow || `${x.title} ${shownTr(verdictOf(x.key), prefs)}`.toLowerCase().includes(narrow);
-    const score = (x: any) => rated(verdictOf(x.key), prefs)?.score ?? 0;
+    /** Pills, security or sources changed: show what is loaded, then ask the worker for the whole window with that search. */
+    function changed() {
+      featuredPage = opinionPage = 0;
+      paintAmber();
+      draw();
+      void refresh();
+    }
+    const searchMenu = () => searchItems(v, { current, apply: applySearch,
+      presets: CATS.filter(([k]) => k !== "sports").map(([k, pt, e], i): MenuItem => ({ label: t(pt, e), ...(i ? {} : { head: t("Por seção", "By section"), sep: true }), run: () => goList(k.toUpperCase()) })) });
+    const rbtn = (label: string, run: (a: HTMLElement) => void, cls = "top-rbtn") => el("button", { type: "button", class: cls, onclick: (e: Event) => run(e.currentTarget as HTMLElement) }, label);
+    const menu = (items: () => MenuItem[]) => (a: HTMLElement) => openMenu(a, items(), { plain: true });
+    const themesBtn = rbtn(t("Temas-chave", "Key Themes"), () => themes.toggle(), "top-yellowbtn");
+    themesBtn.setAttribute("aria-pressed", "false");
+    const themes = new ThemesStrip({
+      load: () => editionThemes(edition[0], v.signal), key: () => edition[0], button: () => themesBtn,
+      pick: (th) => { addPill(th.terms.join("|")); }, more: () => v.run("NSIG") });
+    const redbar = el("div", { class: "top-redbar", role: "toolbar" },
+      rbtn(t("Todas as notícias", "All Stories"), () => goList(listId === "ALL" ? "" : "ALL"), `top-rbtn${listId === "ALL" ? " on" : ""}`),
+      rbtn(`${t("Páginas", "Pages")} ▾`, menu(pagesMenu)),
+      rbtn(t("Buscas salvas", "Custom Searches"), menu(searchMenu)),
+      rbtn(`${t("Traduzir", "Translate")} ▾`, menu(() => translateItems(prefs, () => { prefs = newsPrefs(); draw(); void rankShown(); }))),
+      themesBtn,
+      el("span", { class: "top-sp" }),
+      el("span", { class: "top-rtitle" }, edition[0] === "ALL" ? t("Principais notícias", "Top News") : `${t("Principais notícias", "Top News")} · ${t(edition[2], edition[3])}`));
 
-    function draw() {
-      const s = v.body.scrollTop;
-      shown = [];
-      const row = (g: any) => {
-        shown.push(g);
-        const i = shown.length - 1;
-        const vd = verdictOf(g.key);
-        const rv = rated(vd, prefs);
-        const meta = [code(g.publisher ?? ""), clock(g.published_at ?? g.latest)].filter(Boolean).join(" · ");
-        return el("div", { class: `top-row ${relClass(rv)}`, role: "button", onclick: () => openStory(v, shown, i, prefs), title: rv?.why ? `${rv.score}/5 — ${rv.why}` : g.title },
-          el("div", { class: "top-body" },
-            el("div", { class: `top-hl ${relClass(rv)}` }, ...headlineText(g.title, vd, prefs)),
-            el("div", { class: "top-sum" }, g.summary ? `${String(g.summary).slice(0, 400)} ` : "", el("span", { class: "top-src", title: g.publisher }, meta))));
-      };
-      const list = groups.filter(keep);
-      const ranked = [...list].sort((a, b) => score(b) - score(a) || (Date.parse(b.latest) || 0) - (Date.parse(a.latest) || 0));
-      const topSet = ranked.filter((g) => score(g) >= 4).slice(0, 6);
-      const used = new Set(topSet.map((g) => g.key));
-      const rest = ranked.filter((g) => !used.has(g.key));
-      const pagesN = Math.max(1, Math.ceil(Math.min(rest.length, 30) / FEATURED_PAGE));
-      featured = Math.min(featured, pagesN - 1);
-      const feat = rest.slice(featured * FEATURED_PAGE, (featured + 1) * FEATURED_PAGE);
-      feat.forEach((g) => used.add(g.key));
-      const pager = (label: string, cur: number, n: number, go: (k: number) => void, more?: () => void, count = 0) =>
-        el("div", { class: "top-sh" }, el("span", {}, label),
-          n > 1 ? el("span", { class: "top-pg" },
-            el("button", { class: "ibtn sm top-arr", disabled: cur === 0, onclick: () => go(cur - 1) }, "◀"),
-            ` ${cur + 1} ${t("de", "of")} ${n} `,
-            el("button", { class: "ibtn sm top-arr", disabled: cur >= n - 1, onclick: () => go(cur + 1) }, "▶")) : null,
-          more ? el("span", { class: "top-more", role: "button", onclick: more }, `${t("Mais", "More")} »`) : null,
-          el("span", { class: "top-cnt" }, count ? String(count) : ""));
-      const sections: HTMLElement[] = [];
-      if (topSet.length) sections.push(pager(t("Principais notícias selecionadas pela IA", "Top Stories Selected by AI"), 0, 1, () => {}, () => v.run("NEWS"), topSet.length), ...topSet.map(row));
-      if (feat.length) sections.push(pager(t("Destaques", "Featured Stories"), featured, pagesN, (k) => { featured = k; draw(); }, () => v.run("NEWS"), feat.length), ...feat.map(row));
-      for (const [k, pt, en, topics] of THEMES) {
-        if (!on.has(k)) continue;
-        const items = list.filter((g) => !used.has(g.key) && (topics.length ? g.topics.some((x: string) => topics.includes(x)) : g.kind === "oficial")).slice(0, 8);
-        if (!items.length) continue;
-        items.forEach((g) => used.add(g.key));
-        sections.push(pager(t(pt, en), 0, 1, () => {}, () => v.run(topics.length ? `NEWS ${topics.map((x) => `T:${x}`).join(" ")}` : "NEWS OFICIAL"), items.length), ...items.map(row));
+    // ---- amber <Narrow> box, Pause, Sources, All Dates
+    const input = el("input", { class: "top-fin", placeholder: t("<Filtrar>", "<Narrow>"), spellcheck: "false", "aria-label": t("Filtrar manchetes", "Narrow headlines") }) as HTMLInputElement;
+    const commit = () => {
+      const x = input.value.trim();
+      if (!x) { input.focus(); return; }
+      narrow = input.value = "";
+      addPill(x);
+    };
+    function addPill(x: string) {
+      if (!st.pills.some((p) => p.toLowerCase() === x.toLowerCase())) st.pills.push(x);
+      changed();
+    }
+    const clearAll = () => { st.pills = []; st.only = []; st.ticker = ""; narrow = input.value = ""; changed(); };
+    input.addEventListener("input", () => { narrow = input.value.trim(); featuredPage = opinionPage = 0; draw(); });
+    input.addEventListener("keydown", (e) => {
+      e.stopPropagation();
+      if (e.key === "Enter" && e.altKey && input.value.trim()) v.run(`NSE ${input.value.trim()}`);
+      else if (e.key === "Enter") commit();
+      else if (e.key === "Escape") input.blur();
+      else if (e.key === "Backspace" && !input.value && st.pills.length) { st.pills.pop(); changed(); }
+    });
+    const pillWrap = el("div", { class: "top-amber", onclick: (e: Event) => { if (e.target === pillWrap) input.focus(); } });
+    const pill = (label: string, drop: () => void) => el("span", { class: "top-pill" }, label, " ", el("button", { type: "button", class: "top-px", title: t("Remover", "Remove"), onclick: () => { drop(); changed(); } }, "×"));
+    function paintAmber() {
+      const active = st.pills.length || st.only.length || st.ticker;
+      fill(pillWrap,
+        ...st.pills.map((p, i) => pill(p, () => st.pills.splice(i, 1))),
+        st.ticker ? pill(st.ticker, () => { st.ticker = ""; }) : null,
+        st.only.length ? pill(st.only.slice(0, 2).join(", ") + (st.only.length > 2 ? ` +${st.only.length - 2}` : ""), () => { st.only = []; }) : null,
+        input,
+        active ? el("button", { type: "button", class: "top-clr", title: t("Limpar o filtro", "Clear the filter"), onclick: clearAll }, "×") : null,
+        el("button", { type: "button", class: "top-mag", title: t("Aplicar o filtro (Enter) · Alt+Enter busca no NSE", "Apply the filter (Enter) · Alt+Enter searches NSE"), onclick: commit }, "⌕"));
+    }
+    const pauseLabel = () => {
+      const n = buffer ? freshKeys(data?.stories ?? [], buffer.stories) : 0;
+      return paused ? `▶ ${t("Retomar", "Resume")}${n ? ` (${n} ${t("novas", "new")})` : ""}` : `⏸ ${t("Pausar", "Pause")}`;
+    };
+    const pauseBtn = el("button", { type: "button", class: "top-gbtn", onclick: () => {
+      paused = !paused;
+      if (!paused) {
+        if (buffer) { data = buffer; buffer = null; draw(); } else void refresh();
       }
-      const foot = el("div", { class: "top-foot" }, el("span", { class: "top-fl" }, t("Rolar até:", "Scroll Down For:")),
-        ...THEMES.map(([k, pt, en]) => el("label", { class: "top-ck" },
-          el("input", { type: "checkbox", class: "switch", checked: on.has(k), onchange: (e: Event) => { (e.target as HTMLInputElement).checked ? on.add(k) : on.delete(k); save(SECTIONS_KEY, [...on]); draw(); } }),
-          ` ${t(pt, en)}`)));
-      v.body.replaceChildren(el("div", { class: "top-wrap" },
-        el("div", { class: "top-page", "data-stories": "" }, ...(sections.length ? sections : [el("div", { class: "empty" }, t("Nenhuma notícia (a primeira coleta leva ~1 min).", "No news yet (the first poll takes ~1 min)."))])),
-        foot));
-      v.body.scrollTop = s;
-      v.setExport(() => ({ name: "top", header: ["n", "manchete", "traducao", "fonte", "hora", "relevancia", "url"],
-        rows: shown.map((g, i) => [i + 1, g.title, shownTr(verdictOf(g.key), prefs), g.publisher, g.published_at ?? g.latest, score(g) || "", g.url]) }));
+      paintPause();
+      paintStatus();
+    } });
+    function paintPause() {
+      pauseBtn.textContent = pauseLabel();
+      pauseBtn.classList.toggle("on", paused);
+      pauseBtn.setAttribute("aria-pressed", String(paused));
+    }
+    const dateBtn = el("button", { type: "button", class: "top-gbtn", onclick: () => openMenu(dateBtn, DATE_RANGES.map(([k, pt, e]): MenuItem => ({ label: t(pt, e), checked: st.dates === k, run: () => { setDates(k); draw(); } })), { plain: true }) });
+    function setDates(r: DateRange) {
+      const before = hoursOf(st.dates);
+      st.dates = r;
+      const [, pt, e] = DATE_RANGES.find(([k]) => k === r)!;
+      dateBtn.textContent = `${t(pt, e)} ▾`;
+      if (data && hoursOf(r) !== before && !full) void refresh();
+    }
+    const srcBtn = el("button", { type: "button", class: "top-gbtn", onclick: () => sourcesDialog(v, { pubs: data?.publishers ?? [], hidden, set: (h) => { hidden = h; save(HIDDEN_KEY, h); paintSrc(); draw(); } }) });
+    function paintSrc() {
+      srcBtn.textContent = `☰ ${t("Fontes", "Sources")}${hidden.length ? ` (−${hidden.length})` : ""}`;
+      srcBtn.classList.toggle("on", hidden.length > 0);
+    }
+    const aiHost = el("div", { class: "nwk-ailine" });
+    const paintAi = () => fill(aiHost, aiLine(v, prefs));
+    const filterLine = el("div", { class: "top-fline" }, pillWrap, pauseBtn, el("span", { class: "top-sp" }), srcBtn, dateBtn,
+      el("button", { type: "button", class: "top-gbtn", onclick: () => v.run(current().terms.length ? `NSE ${current().terms.join(" ").replace(/\|/g, " ")}` : "NSE") }, t("Buscar (NSE)", "Search News")));
+    const relatedLine = el("div", { class: "top-rel", hidden: true });
+    paintAmber();
+    paintPause();
+    paintSrc();
+    setDates(st.dates);
+    v.tool.replaceChildren(el("div", { class: "top-head" }, redbar, filterLine, themes.el, aiHost, relatedLine));
+
+    // ---- rows
+    let shown: Story[] = [];
+    const open = (rows: Story[], i: number) => {
+      const s = rows[i];
+      if (s?.raw && canView(s.url)) openDoc(v, { ...s.raw, link: s.url! }, () => v.retail(v.ctx.tails));
+      else openStory(v, rows, i, prefs);
+    };
+    numberKeys(v, (n) => (shown[n - 1] ? (open(shown, n - 1), true) : false));
+    v.body.addEventListener("keydown", (e) => {
+      const r = (e.target as HTMLElement).closest?.<HTMLElement>("[data-row]");
+      if (r && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); e.stopPropagation(); r.click(); }
+    }, { signal: v.signal });
+
+    const filterOf = (): Filter => ({ terms: [...st.pills, ...(narrow ? [narrow] : [])], hidden, only: st.only, dates: st.dates, ticker: st.ticker || undefined });
+    const pass = (s: Story) => {
+      const vd = verdictOf(s.key);
+      return keep(s, filterOf(), settings.tz, { tr: shownTr(vd, prefs), lang: vd?.lang }) && !(prefs.rate && prefs.min && (vd?.score ?? 0) < prefs.min);
+    };
+    const tip = (s: Story) => [s.title, shownTr(verdictOf(s.key), prefs), s.summary ?? "", s.others.length ? `${t("Também em", "Also in")}: ${s.others.map((o) => o.publisher).join(", ")}` : "",
+      rated(verdictOf(s.key), prefs)?.why ? `${t("IA", "AI")} ${score(s)}/5 — ${verdictOf(s.key)!.why}` : "", rankText(s, en())].filter(Boolean).join("\n\n");
+    const row = (s: Story, tone: "amber" | "lime" = "amber", kind = false) => {
+      shown.push(s);
+      const i = shown.length - 1, rows = shown;
+      const vd = verdictOf(s.key), rv = rated(vd, prefs);
+      return el("div", { class: `top-row ${tone} ${relClass(rv)}`, role: "button", tabindex: "0", "data-row": "", "data-key": s.key, title: tip(s), onclick: () => open(rows, i) },
+        el("span", { class: "top-n" }, `${i + 1})`),
+        el("span", { class: `top-hl ${relClass(rv)}` }, ...headlineText(s.title, vd, prefs), kind && GROUP_NAME[s.group] ? el("span", { class: "top-kind" }, ` ${t(...GROUP_NAME[s.group])}`) : null),
+        el("span", { class: "top-src", title: s.publisher }, s.code),
+        el("span", { class: "top-tm", title: whenOf(s) ? dateTime(whenOf(s)) : "" }, clock(whenOf(s), settings.tz)),
+        s.alert ? el("span", { class: "top-bdg alert", title: t("Comunicado oficial", "Official announcement") }, "!")
+          : s.outlets > 1 ? el("span", { class: "top-bdg", title: `${s.outlets} ${t("veículos", "outlets")}` }, String(Math.min(9, s.outlets))) : el("span", {}));
+    };
+    const pager = (cur: number, total: number, set: (n: number) => void) => el("span", { class: "top-pager" },
+      el("button", { type: "button", class: "top-pbtn", "aria-label": t("Página anterior", "Previous page"), disabled: cur <= 0, onclick: () => { set(cur - 1); draw(); } }, "◀"),
+      el("span", { class: "top-pnum" }, `${cur + 1} ${t("de", "of")} ${total}`),
+      el("button", { type: "button", class: "top-pbtn", "aria-label": t("Próxima página", "Next page"), disabled: cur >= total - 1, onclick: () => { set(cur + 1); draw(); } }, "▶"));
+    const secHead = (title: string, more: string, page: HTMLElement | null, o: { cat?: string; tip?: string } = {}) => el("div", { class: "top-sh", ...(o.cat ? { "data-top-cat": o.cat } : {}), title: o.tip },
+      el("span", {}, title), page ?? el("span", { class: "top-pipe" }, "|"),
+      el("button", { type: "button", class: "top-more", onclick: () => goList(more) }, `${t("Mais", "More")} »`));
+
+    // ---- spotlight
+    const spotHost = el("section", { class: "top-spot" });
+    const spotCmd = () => (spot ? toCommand({ node: spot.node, page: "data", arg: spot.series.map((x) => x.id) }) : "BI");
+    async function paintSpot() {
+      const pick = el("button", { type: "button", class: "top-more top-spick", title: t("Escolher o gráfico", "Choose the chart"),
+        onclick: () => openMenu(pick, SPOTS.map(([n, pt, e]): MenuItem => ({ label: t(pt, e), checked: spotNode === n, run: () => { spotNode = n; save(SPOT_KEY, n); spot = null; spotMsg = ""; void loadSpot(); } })), { plain: true }) }, "▾");
+      const headEl = el("div", { class: "top-side-hd" }, el("span", {}, t("Destaque", "Spotlight")), el("span", { class: "top-pipe" }, "|"),
+        el("button", { type: "button", class: "top-more", onclick: () => v.run(spotCmd()) }, `${t("Mais", "More")} »`), el("span", { class: "top-sp" }), pick);
+      if (!spot) {
+        fill(spotHost, headEl, el("div", { class: "top-spot-msg" }, spotMsg || t("Carregando o gráfico…", "Loading the chart…"),
+          spotMsg ? el("button", { type: "button", class: "btn sm", onclick: () => { spotMsg = ""; void loadSpot(); } }, t("Tentar de novo", "Retry")) : null));
+        return;
+      }
+      const sp = spot;
+      const { figure } = await import("./bichart");
+      if (v.signal.aborted || spot !== sp) return;
+      fill(spotHost, headEl, el("div", { class: "top-spot-sub" }, t(sp.title, sp.title_en)),
+        el("div", { class: "top-spot-chart", role: "button", tabindex: "0", "data-row": "", onclick: () => v.run(spotCmd()),
+          title: [`${sp.source}${sp.asof ? ` · ${sp.asof}` : ""}`, sp.why?.z ? t(`maior variação recente (z ${sp.why.z.toFixed(1)}) entre ${sp.why.candidates} gráficos`, `largest recent move (z ${sp.why.z.toFixed(1)}) among ${sp.why.candidates} charts`) : "", sp.error ? errText({ message: sp.error }) : ""].filter(Boolean).join("\n") },
+          figure(v, { kind: sp.kind, x: sp.x, series: sp.series.map((x) => ({ name: t(x.name, x.name_en), values: x.values })), unit: t(sp.unit, sp.unit_en), freq: "M", height: 132,
+            foot: `${t("Fonte", "Source")}: ${sp.source}${sp.asof ? ` · ${sp.asof}` : ""}${sp.stale ? t(" · cópia antiga", " · stale copy") : ""}` })));
+    }
+    async function loadSpot() {
+      const node = spotNode;
+      void paintSpot();
+      try {
+        const d = await api<any>(`/api/bi/spotlight?${qs({ node })}`, { signal: v.signal, timeoutMs: 90_000 });
+        if (node !== spotNode) return;
+        spot = d?.x ? d : null;
+        spotMsg = spot ? "" : errText({ message: d?.reason ?? "—" });
+      } catch (e) {
+        if (isAbort(e) || node !== spotNode) return;
+        spot = null;
+        spotMsg = errText(e);
+      }
+      void paintSpot();
     }
 
-    const refresh = async (first: boolean) => {
-      if (paused && !first) return;
-      try {
-        const d = await api(`/api/news?${qs({ limit: 200 })}`, { signal: v.signal });
-        groups = d.groups ?? [];
-        stamp();
-        draw();
-        v.status({ source: t(`${(d.sources ?? []).filter((s: any) => s.enabled).length} fontes`, `${(d.sources ?? []).filter((s: any) => s.enabled).length} sources`),
-                   base: `${d.total_groups ?? groups.length} ${t("notícias", "stories")}`, badge: "fresh", badgeText: t("ao vivo", "live") });
-        if (aiWanted(prefs)) rankItems(groups.map((g) => ({ id: g.key, title: g.title, summary: g.summary, source: g.publisher })), v.signal, () => { if (!paused) draw(); });
-      } catch (e) {
-        if (first) v.body.replaceChildren(el("div", { class: "err" }, String((e as Error).message ?? e)));
+    // ---- the page
+    const left = el("div", { class: "top-left", "data-stories": "" });
+    const fwHost = el("section", { class: "top-fw" });
+    const grid = el("div", { class: `top-grid${listId ? " solo" : ""}` }, left, listId ? null : el("aside", { class: "top-right" }, spotHost, fwHost));
+    function draw() {
+      const y = v.body.scrollTop;
+      const focus = (document.activeElement as HTMLElement | null)?.closest?.<HTMLElement>(".top-left [data-key]")?.dataset.key;
+      shown = [];
+      const terms = filterOf().terms;
+      relatedLine.hidden = !terms.length && !listId;
+      fill(relatedLine, listId ? el("button", { type: "button", class: "top-more", onclick: () => goList("") }, `◂ ${t("Voltar", "Back")}`) : null,
+        el("span", {}, terms.length ? `${t("Filtro", "Filter")}: ${terms.map((x) => `"${x}"`).join(" ")}` : ""), el("span", { class: "top-sp" }),
+        terms.length ? el("button", { type: "button", class: "top-relx", title: t("Limpar", "Clear"), onclick: clearAll }, "×") : null);
+      if (!data) {
+        fill(left, loadErr ? el("div", { class: "top-err", role: "alert" }, errText(loadErr), " ", el("button", { type: "button", class: "btn sm", onclick: () => { loadErr = null; draw(); void refresh(); } }, t("Tentar de novo", "Retry")))
+          : el("div", { class: "skeleton" }, el("div"), el("div"), el("div")));
+        fill(fwHost);
+        return;
       }
-    };
-    v.body.replaceChildren(el("div", { class: "skeleton" }, el("div"), el("div"), el("div")));
-    await refresh(true);
-    const timer = setInterval(() => refresh(false), 60_000);
-    v.onDispose(() => clearInterval(timer));
+      const all: Story[] = (data.stories as Story[]).filter(pass);
+      const ops: Story[] = (data.opinion as Story[]).filter(pass);
+      const out: (HTMLElement | null)[] = [];
+      if (loadErr) out.push(el("div", { class: "top-err" }, `${t("Última atualização falhou", "Last refresh failed")}: ${errText(loadErr)} `, el("button", { type: "button", class: "btn sm", onclick: () => void refresh() }, t("Tentar de novo", "Retry"))));
+      if (collecting(data.meta)) out.push(el("div", { class: "top-note" }, metaText(data.meta)));
+      if (listId) {
+        const cat = CATS.find(([k]) => k.toUpperCase() === listId);
+        const title = LISTS[listId] ?? (cat ? [cat[1], cat[2]] as [string, string] : ["", ""]);
+        const rows = listId === "TOP" ? byRank(all, score) : listId === "OPINION" ? ops : listId === "FEATURED" ? sections(all, [], { score, featured: 200 }).featured : cat ? sectionList(all, cat[0]) : byTime([...all]);
+        out.push(el("div", { class: "top-sh" }, el("span", {}, t(title[0], title[1])), el("span", { class: "top-pnum" }, `${rows.length}${listId === "ALL" && data.total > data.stories.length ? ` ${t("de", "of")} ${data.total}` : ""}`)),
+          ...rows.slice(0, 600).map((s) => row(s, "amber", listId === "OPINION" || listId === "ALL")));
+        if (!rows.length) out.push(emptyNote());
+      } else {
+        const sec = sections(all, CATS.map(([k]) => k), { score });
+        const featPages = pageCount(sec.featured.length, 10);
+        featuredPage = Math.min(featuredPage, featPages - 1);
+        const opPages = pageCount(ops.length, 7);
+        opinionPage = Math.min(opinionPage, opPages - 1);
+        const rankedBy = sec.top.some((s) => score(s)) ? t("ordenadas pela IA", "ranked by AI") : t("ordenadas pela cobertura", "ranked by coverage");
+        if (sec.top.length) out.push(secHead(t("Principais notícias", "Top Stories"), "TOP", null, { tip: rankedBy }), ...sec.top.map((s, i) => row(s, i === 0 ? "lime" : "amber")));
+        if (sec.featured.length) out.push(secHead(t("Notícias em destaque", "Featured Stories"), "FEATURED", pager(featuredPage, featPages, (n) => { featuredPage = n; })),
+          ...sec.featured.slice(featuredPage * 10, featuredPage * 10 + 10).map((s) => row(s)));
+        out.push(secHead(t("Opinião, pesquisa e newsletters", "Opinion, Research & Newsletters"), "OPINION", ops.length ? pager(opinionPage, opPages, (n) => { opinionPage = n; }) : null),
+          ...(ops.length ? ops.slice(opinionPage * 7, opinionPage * 7 + 7).map((s) => row(s, "amber", true))
+            : [el("div", { class: "top-note" }, (data.opinion as Story[]).length ? t("Nenhum item com este filtro.", "No item matches this filter.") : t("Nenhum item de opinião ou pesquisa nesta edição.", "No opinion or research item in this edition."))]));
+        if (!sec.top.length) out.push(emptyNote());
+        if (edition[0] !== "DOCS") {
+          out.push(el("div", { class: "top-scrollbar" }, el("span", { class: "top-sdlbl" }, t("Rolar para:", "Scroll Down For:")),
+            ...CATS.map(([k, pt, e]) => {
+              const box = el("input", { type: "checkbox", checked: k === "sports" ? !!data.sports && on.has(k) : on.has(k), onchange: () => toggleCat(k, box) }) as HTMLInputElement;
+              return el("label", { class: "top-sdck", title: k === "sports" ? t("Fonte opcional (BBC Sport): marcar liga a coleta", "Optional source (BBC Sport): checking turns the collection on") : undefined }, box,
+                el("span", { onclick: (x: Event) => { if (box.checked) { x.preventDefault(); jump(k); } } }, t(pt, e)));
+            })));
+          for (const [k, pt, e] of CATS) {
+            if (!on.has(k) || (k === "sports" && !data.sports)) continue;
+            const items = sec.by[k] ?? [];
+            const pages = pageCount(items.length, 4);
+            const cur = (catPage[k] = Math.min(catPage[k] ?? 0, pages - 1));
+            out.push(secHead(t(pt, e), k.toUpperCase(), items.length > 4 ? pager(cur, pages, (n) => { catPage[k] = n; }) : null, { cat: k }),
+              ...(items.length ? items.slice(cur * 4, cur * 4 + 4).map((s) => row(s)) : [el("div", { class: "top-note" }, t("Nenhuma notícia nesta seção agora.", "No story in this section right now."))]));
+          }
+        }
+        const wire = wireOf(all, new Set(shown.map((s) => s.key)), 14);
+        fill(fwHost, el("div", { class: "top-side-hd" }, el("span", {}, "First Word"), el("span", { class: "top-pipe" }, "|"), el("button", { type: "button", class: "top-more", onclick: () => v.run("FIRS") }, `${t("Mais", "More")} »`)),
+          el("div", { class: "top-fw-list" }, ...(wire.length ? wire.map((s, i) => el("div", { class: "top-fw-item", role: "button", tabindex: "0", "data-row": "", title: tip(s), onclick: () => open(wire, i) },
+            el("span", { class: `top-fw-hl${s.alert ? " alert" : ""}` }, ...headlineText(s.title, verdictOf(s.key), prefs)), el("span", { class: "top-fw-tm" }, ` [${clock(whenOf(s), settings.tz)}]`)))
+            : [el("div", { class: "top-note" }, t("Nenhuma nota.", "No wire items."))])));
+      }
+      fill(left, ...out);
+      v.body.scrollTop = y;
+      if (focus) left.querySelector<HTMLElement>(`[data-key="${CSS.escape(focus)}"]`)?.focus({ preventScroll: true });
+      paintAi();
+      v.setExport(() => ({ name: "top", header: ["n", "manchete", "traducao", "fonte", "hora", "relevancia_ia", "cobertura", "veiculos", "tickers", "url"],
+        rows: shown.map((s, i) => [i + 1, s.title, shownTr(verdictOf(s.key), prefs), s.publisher, whenOf(s), score(s) || "", s.rank?.score ?? "", s.outlets, s.tickers.join(" "), s.url ?? ""]) }));
+    }
+    const emptyNote = () => el("div", { class: "top-empty" },
+      (data.stories as Story[]).length ? t("Nenhuma notícia com este filtro.", "No story matches this filter.")
+        : collecting(data.meta) ? t("Primeira coleta em andamento: as manchetes aparecem em instantes.", "First collection in progress: the headlines appear shortly.")
+          : t("Nenhuma notícia na janela escolhida.", "No story in the chosen window."),
+      (data.stories as Story[]).length ? el("button", { type: "button", class: "btn sm", onclick: () => { hidden = []; save(HIDDEN_KEY, hidden); paintSrc(); setDates("all"); clearAll(); } }, t("Limpar filtros", "Clear filters")) : null);
+    const jump = (k: string) => v.body.querySelector<HTMLElement>(`[data-top-cat="${k}"]`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+    async function toggleCat(k: string, box: HTMLInputElement) {
+      const want = box.checked;
+      if (want) on.add(k); else on.delete(k);
+      save(SECTIONS_KEY, [...on]);
+      if (k === "sports") {
+        try {
+          await post("/api/newspages/sources/w_bbc_sport", { enabled: want });
+          data.sports = want;
+          if (want) { toast(t("Coletando esportes (BBC Sport)…", "Collecting sports (BBC Sport)…")); setTimeout(() => void refresh(), 5000); }
+        } catch (e) {
+          on.delete(k);
+          toast(errText(e));
+        }
+      }
+      draw();
+      if (want) requestAnimationFrame(() => jump(k));
+    }
+
+    // ---- loading
+    function paintStatus() {
+      if (!data) { if (loadErr) v.status({ source: "/api/top", base: errText(loadErr), badge: "error", badgeText: t("erro", "error") }); return; }
+      const m = data.meta;
+      v.status({ source: data.source === "CVM IPE" ? "CVM IPE" : `${data.publishers.length} ${t("fontes (RSS, BI)", "sources (RSS, BI)")}`, ingested: m?.as_of,
+        base: `${data.total} ${t("notícias", "stories")} · ${data.opinion_total} ${t("de opinião e pesquisa", "opinion and research")} · ${metaText(m)}`,
+        badge: loadErr ? "error" : m?.errors?.length ? "stale" : "fresh",
+        badgeText: loadErr ? t("erro", "error") : paused ? t("pausado", "paused") : t("ao vivo", "live") });
+    }
+    let seq = 0;
+    async function refresh(hours = hoursOf(st.dates)) {
+      const mine = ++seq;
+      try {
+        const d = await api<any>(`/api/top?${qs({ edition: edition[0], hours, q: st.pills.join(";") || undefined, ticker: st.ticker || undefined, only: st.only.join("|") || undefined })}`, { signal: v.signal, timeoutMs: 60_000 });
+        if (mine !== seq || v.signal.aborted) return;
+        loadErr = null;
+        full = hours >= hoursOf("all");
+        if (paused) buffer = d;
+        else { data = d; buffer = null; draw(); themes.refresh(); void rankShown(); }
+      } catch (e) {
+        if (isAbort(e) || mine !== seq) return;
+        loadErr = e;
+        if (!paused) draw();
+      }
+      paintPause();
+      paintStatus();
+    }
+    /** AI on the headlines of the page (what is on screen first, at most 160), only when the user turned it on. */
+    async function rankShown() {
+      paintAi();
+      if (!aiWanted(prefs) || !data) return;
+      const rows = [...new Map([...shown, ...byRank(data.stories as Story[]).slice(0, 80)].map((s) => [s.key, s])).values()].slice(0, 160);
+      await rankItems(rows.map((s) => ({ id: s.key, title: s.title, summary: s.summary, source: s.publisher })), v.signal, () => { if (!paused) draw(); }, paintAi);
+      if (!v.signal.aborted) paintAi();
+    }
+
+    v.body.replaceChildren(grid);
+    draw();
+    if (!listId) void loadSpot();
+    await refresh(Math.min(FIRST_HOURS, hoursOf(st.dates)));
+    if (!v.signal.aborted && hoursOf(st.dates) > FIRST_HOURS) void refresh();
+    let wait: ReturnType<typeof setTimeout>;
+    const tick = () => { wait = setTimeout(async () => { await refresh(); if (!v.signal.aborted) tick(); }, collecting(data?.meta) ? 8_000 : 60_000); };
+    tick();
+    v.onDispose(() => clearTimeout(wait));
   },
 });

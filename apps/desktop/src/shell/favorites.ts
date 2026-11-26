@@ -1,5 +1,6 @@
 // Favourite commands with hotkeys (the Bloomberg terminal's "speed keys"): a short list of command lines kept at hand.
-// The ★ FAV button in the top bar lists them and adds the active panel's command; position n (1–9) also runs on
+// The ☆ button at the right of the command line lists them and adds the active panel's command, followed by one button per
+// favourite (Settings › General hides them; ≡ Options › Favorites stays); position n (1–9) also runs on
 // Ctrl+Shift+n anywhere in the app; "Gerenciar favoritos…" renames, edits, reorders and deletes them; renderFavorites
 // is the body of a FAV function (a panel with the same list).
 // Stored in localStorage "pbb.favs" as [{ cmd, label? }] in hotkey order, and read again on every use, so popped-out
@@ -9,7 +10,7 @@ import "./favorites.css";
 import { openModal, setMsg } from "../account";
 import { t } from "../format";
 import { openMenu, type MenuItem } from "../menus";
-import { load, save } from "../state";
+import { load, save, settings } from "../state";
 import type { View } from "../types";
 import { el, emptyState, table, toast } from "../ui";
 
@@ -47,11 +48,11 @@ function icon(name: keyof typeof ICONS, size = 16): HTMLElement {
   return s;
 }
 
-/** The starting set while the user has never stored a list (no "pbb.favs" key): the command row's neutral shortcut
- *  buttons (user reference 23: movers, earnings, chat, news, chart grid, screener), all registered functions. Any
- *  change (add, edit, reorder, delete — down to an empty list) stores the list, and from then on it is the user's. */
+/** The starting set while the user has never stored a list (no "pbb.favs" key): Bloomberg terminal speed-key shortcuts
+ *  (top news, live wire, document search, intelligence, movers, chart grid, screener, AI), all registered functions.
+ *  Any change (add, edit, reorder, delete — down to an empty list) stores the list, and from then on it is the user's. */
 export const DEFAULT_FAVS: readonly Favorite[] = [
-  { cmd: "MOST" }, { cmd: "ERN" }, { cmd: "ASK" }, { cmd: "NEWS" }, { cmd: "CGRID" }, { cmd: "XSCR" },
+  { cmd: "TOP" }, { cmd: "FIRS" }, { cmd: "DS" }, { cmd: "BI" }, { cmd: "MOST" }, { cmd: "CGRID" }, { cmd: "XSCR" }, { cmd: "ASK" },
 ];
 
 /** The favourites in hotkey order: a fresh copy from storage (the default set when nothing was ever stored),
@@ -101,8 +102,8 @@ export function handleFavoriteKey(e: KeyboardEvent, run: (cmd: string) => void):
   const n = Number(m[1]);
   const f = favorites()[n - 1];
   if (f) run(f.cmd);
-  else toast(t(`Ctrl+Shift+${n}: nenhum favorito nesta posição — ★ FAV na barra superior`,
-               `Ctrl+Shift+${n}: no favorite in this slot — ★ FAV in the top bar`));
+  else toast(t(`Ctrl+Shift+${n}: nenhum favorito nesta posição — ☆ ao lado da linha de comando`,
+               `Ctrl+Shift+${n}: no favorite in this slot — ☆ beside the command line`));
   return true;
 }
 
@@ -133,9 +134,10 @@ export function favoritesBar(current: () => string | null, run: (cmd: string) =>
   const list = el("div", { class: "fav-bar-list" });
   const root = el("div", { class: "fav-bar", "data-tauri-drag-region": "false" }, favoritesButton(current, run), list);
   const paint = () => {
+    root.hidden = settings.favBar === false;
     list.replaceChildren(...favorites().map((f, i) => {
       const tip = [f.label ? f.cmd : null, hotkey(i)].filter(Boolean).join(" · ");
-      return el("button", { type: "button", class: "fav-sc", title: tip || null, onclick: () => run(f.cmd) }, nameOf(f));
+      return el("button", { type: "button", class: "fav-sc", title: tip || null, "data-cmd": f.cmd, onclick: () => run(f.cmd) }, nameOf(f));
     }));
   };
   addEventListener(FAVS_EVENT, paint);
@@ -236,8 +238,8 @@ export function manageFavorites(run: (cmd: string) => void) {
       list.length
         ? el("div", { class: "fav-hd", "aria-hidden": "true" },
             el("span", {}, t("Atalho", "Hotkey")), el("span", {}, t("Nome", "Name")), el("span", {}, t("Comando", "Command")), el("span"))
-        : el("p", { class: "fav-empty" }, t("Nenhum favorito ainda. Adicione um comando abaixo, ou use ★ FAV › Adicionar com um painel aberto.",
-                                            "No favorites yet. Add a command below, or use ★ FAV › Add with a panel open.")),
+        : el("p", { class: "fav-empty" }, t("Nenhum favorito ainda. Adicione um comando abaixo, ou use ☆ › Adicionar com um painel aberto.",
+                                            "No favorites yet. Add a command below, or use ☆ › Add with a panel open.")),
       ...list.map(row));
     if (!act) return;
     const r = focusRow >= 0 ? box.querySelectorAll(".fav-row")[focusRow] : null; // none left: the new-command field
@@ -278,8 +280,8 @@ export function renderFavorites(v: View) {
     v.tool.replaceChildren(el("button", { type: "button", class: "chip", onclick: () => manageFavorites(v.run) }, t("Gerenciar favoritos…", "Manage favorites…")));
     const list = favorites();
     if (!list.length) {
-      return emptyState(v, "Nenhum favorito ainda. ★ FAV na barra superior adiciona o comando do painel ativo; Ctrl+Shift+1…9 executam os nove primeiros.",
-                        "No favorites yet. ★ FAV in the top bar adds the active panel's command; Ctrl+Shift+1…9 run the first nine.");
+      return emptyState(v, "Nenhum favorito ainda. O botão ☆ ao lado da linha de comando (ou Opções › Favoritos) adiciona o comando do painel ativo; Ctrl+Shift+1…9 executam os nove primeiros.",
+                        "No favorites yet. The ☆ button beside the command line (or Options › Favorites) adds the active panel's command; Ctrl+Shift+1…9 run the first nine.");
     }
     v.body.replaceChildren(table(list.map((f, i) => ({ key: hotkey(i) ?? "", name: nameOf(f), cmd: f.cmd })), [
       { key: "key", label: t("Atalho", "Hotkey") },

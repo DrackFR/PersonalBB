@@ -9,7 +9,7 @@
 import "./ffld.css";
 import { api, qs } from "../api";
 import { register } from "../command";
-import { big, curSym, date, dateTime, num, t } from "../format";
+import { big, curSym, date, dateTime, num, recoText, t } from "../format";
 import { box, boxHead, kvStrip, pageTabs } from "../screen";
 import type { View } from "../types";
 import { el, fill, loading, showError, sourceBadge, table, type Col } from "../ui";
@@ -42,7 +42,7 @@ const updn = (x: N) => (x == null ? "" : x > 0 ? "scr-up" : x < 0 ? "scr-down" :
 function compValue(c: Component): string {
   const v = c.value;
   if (v == null) return "—";
-  if (typeof v === "string") return v;
+  if (typeof v === "string") return recoText(v);
   switch (c.unit) {
     case "money": case "count": return big(v, 2);
     case "x": return `${num(v, 2)}x`;

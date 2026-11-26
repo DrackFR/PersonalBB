@@ -166,7 +166,8 @@ def _font_map(objs: dict, page_body: bytes) -> dict[str, int]:
     src = page_body
     if not re.search(rb"/Font\s*<<", src):
         rr = _ref(src, b"Resources")
-        src = objs.get(rr, (b"", None))[0] if rr is not None else b""
+        if rr is not None:
+            src = objs.get(rr, (b"", None))[0]  # else the resources are inline and may name the font dictionary (/Font 96 0 R)
     m = re.search(rb"/Font\s*<<(.*?)>>", src, re.S)
     if not m:
         fr = _ref(src, b"Font")

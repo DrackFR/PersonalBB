@@ -1,18 +1,11 @@
 // Securities anywhere on screen, as in the terminal: any element with data-sec="<id>" (W rows, ticker chips, the
 // panel header's security, the ribbon's quotes, the story reader's tickers…) opens the security's functions on a
-// right-click and can be dragged onto another panel, which then shows it (panels.ts handles the drop).
-import { registry } from "./command";
+// right-click (by its asset class) and can be dragged onto another panel, which then shows it (panels.ts handles the drop).
 import { t } from "./format";
+import { relatedFor } from "./shell/relfns";
 import { openMenu, type MenuItem } from "./menus";
 import { TICKER_DRAG, secLabel, type PanelManager } from "./panels";
 import { toast } from "./ui";
-
-/** Right-click functions, in the terminal's order; the ones not registered here are left out. */
-const FNS: [fn: string, pt: string, en: string][] = [
-  ["DESC", "Descrição", "Description"], ["CHART", "Gráfico", "Chart"], ["GD", "Painel gráfico", "Graphic dashboard"],
-  ["CN", "Notícias e documentos", "News and filings"], ["FIN", "Demonstrações", "Financials"], ["DIV", "Proventos", "Dividends"],
-  ["DOCS", "Documentos CVM", "CVM filings"], ["EST", "Estimativas", "Estimates"], ["COMP", "Comparáveis", "Comparables"],
-];
 
 const secOf = (node: EventTarget | null) => {
   const n = node instanceof Element ? node.closest<HTMLElement>("[data-sec]") : null;
@@ -32,13 +25,13 @@ export function installSecurityActions(mgr: PanelManager) {
     e.preventDefault();
     const { sec } = hit;
     const target = mgr.panelOf(hit.node) ?? mgr.active;
-    const fns = FNS.filter(([fn]) => registry.has(fn));
-    if (/^[A-Z]{4}11$/.test(sec) && registry.has("FII")) fns.splice(1, 0, ["FII", "Fundo imobiliário", "Real-estate fund"]);
+    // the functions of its asset class (shell/relfns.ts)
     const items: MenuItem[] = [
-      ...fns.map(([fn, pt, en], i) => ({ label: `${fn.padEnd(6)} ${t(pt, en)}`, ...(i ? {} : { head: secLabel(sec) }),
-                                         run: () => (target ? mgr.run(`${sec} ${fn}`, target) : mgr.runInNewPanel(`${sec} ${fn}`)) })),
+      ...relatedFor(sec).map((x, i) => ({ label: `${x.fn.padEnd(9)} ${x.title}`, ...(i ? {} : { head: secLabel(sec) }), run: () => (target ? mgr.run(x.cmd, target) : mgr.runInNewPanel(x.cmd)) })),
       // "Abrir em nova aba" (a tab in this panel) went away with hand-made tabs (2026-11-11): a new panel does that job.
-      ...(!mgr.solo ? [{ label: t("Abrir em novo painel", "Open in a new panel"), sep: true, run: () => mgr.runInNewPanel(`${sec} DESC`) }] : []),
+      ...(mgr.solo ? [] : [{ label: t("Abrir em novo painel", "Open in a new panel"), sep: true, run: () => mgr.runInNewPanel(`${sec} DESC`) }]),
+      { label: t("Abrir em nova janela", "Open in a new window"), sep: !!mgr.solo, run: () => void mgr.runInNewWindow(`${sec} DESC`).then((ok) => {
+          if (!ok) toast(t("Não foi possível abrir a janela (pop-ups bloqueados?)", "Could not open the window (pop-ups blocked?)")); }) },
       ...(target?.s.group ? [{ label: t(`Carregar no grupo ${target.s.group}`, `Load into group ${target.s.group}`), run: () => mgr.broadcast(target, sec) }] : []),
       { label: t("Copiar ticker", "Copy ticker"), run: () => void navigator.clipboard?.writeText(sec).then(() => toast(t(`${sec} copiado`, `${sec} copied`), 1500)) },
     ];

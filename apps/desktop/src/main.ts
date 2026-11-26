@@ -7,14 +7,17 @@ import "./screen.css";
 // before ./functions and the rest evaluate — the window can be moved/closed even during the boot splash and sign-in.
 import { installTitlebar, mountTitlebarContent, setTitlebarLabel, setTitlebarMenu } from "./titlebar";
 import "./functions";
-import { api, linkHealth, onLinkHealth } from "./api";
+import { api, isTauri, linkHealth, onLinkHealth, post as apiPost } from "./api";
+import { minimizeThisWindow, trackComponent } from "./windows";
+import { type LpCommand, isLpToken } from "./lpwin-core";
+import { closeLauncher, dropComponent, newComponent, openLauncher, openLpWindow, screenArea } from "./lpwindows";
 import { migrateViews, saveViewSafe, canUndoWorkspace, undoWorkspacePatch, type Workspace } from "./wsversion";
 import { mapIds, prune } from "./tiling";
 import { applyFonts, FONTS_CHANGED } from "./fonts";
 import { t } from "./format";
-import { PanelManager, RECIPES, VIEW_LABELS, VIEWS, type ViewDef } from "./panels";
-import { load, save, settings } from "./state";
-import type { MenuItem } from "./menus";
+import { PanelManager, RECIPES, VIEW_LABELS, VIEWS, secLabel, type ViewDef } from "./panels";
+import { adoptSettings, load, save, settings } from "./state";
+import { closeMenu, openMenu, type MenuItem } from "./menus";
 import { startAlertBadge } from "./functions/alerts";
 import { startSeen } from "./homeseen";
 import { startSaltBadge } from "./functions/saltbadge";
@@ -24,20 +27,23 @@ import { accountMenuItems, startAccount } from "./account";
 import { startSync, syncMenuItems } from "./sync";
 import { mountUpdateBanner } from "./update";
 import { waitForWorker } from "./boot";
-import { createTopbar, type TopbarHost, type WorkspaceInfo } from "./shell/topbar";
+import { createTopbar, type NavAct, type TopbarHost, type WorkspaceInfo } from "./shell/topbar";
+import "./shell/lpwin.css";
 import { createWsTabs } from "./shell/wstabs";
 import type { TemplateHost, Templates } from "./shell/tplmenu";
-import { startMarkets } from "./shell/markets";
+import { marketTitle, startMarkets, statusMarkets, subscribeMarkets } from "./shell/markets";
 import { installCommandError } from "./shell/cmderror";
 import { openShortcuts } from "./shell/shortcuts";
+import { installLinkMenu } from "./shell/linkmenu";
+import type { GalleryAsk } from "./relatedmenu";
 import { installSearch } from "./shell/search";
 import type * as GalleryModule from "./shell/gallery";
-import { listenSettings, mountSettingsPage, openSettings } from "./settingsdialog";
+import { SETTINGS_FNS, listenSettings, mountSettingsPage, openSettings } from "./settingsdialog";
 import { applyAppearance } from "./appearance";
 import { installSecurityActions } from "./secactions";
-import { fxRedo, fxReopen, fxUndo, installPanelFx } from "./panelfx";
-import { ctxToCommand, parse } from "./command";
-import { handleFavoriteKey } from "./shell/favorites";
+import { actionToast, fxRedo, fxReopen, fxUndo, installPanelFx } from "./panelfx";
+import { ctxToCommand, parse, registry } from "./command";
+import { FAVS_EVENT, favoritesBar, handleFavoriteKey } from "./shell/favorites";
 import { mountRibbon } from "./shell/ribbon";
 import { NOTIFY_OPEN } from "./notify";
 
@@ -64,9 +70,15 @@ document.documentElement.dataset.theme = settings.theme;
 applyFonts();
 applyAppearance(); // widget style, tab colour / shape, colour theme, snap to grid (appearance.ts)
 
-// A popped-out panel opens this same app with ?solo=<token>: one panel, no workspace controls.
+// A popped-out panel opens this same app with ?solo=<token>: one panel, no workspace controls. A Launchpad component is one
+// with a token of the Launcher's ("lp-…"): no terminal rows either, its panel's title row is the window's (shell/lpwin.css).
+// The Launcher (launcher.ts) is this same app with ?launcher=1.
 const solo = new URLSearchParams(location.search).get("solo");
+const lpWindow = isLpToken(solo);
+const launcherPage = !solo && new URLSearchParams(location.search).has("launcher");
 if (solo) document.body.classList.add("solo");
+if (launcherPage) document.body.classList.add("lp-launcher");
+if (isTauri) document.body.classList.add("in-app");
 
 // Wait for the local worker (splash while the shell starts/restarts it) before anything calls the API.
 await waitForWorker();
@@ -78,6 +90,14 @@ const settingsCmd = new URLSearchParams(location.search).get("settings");
 if (settingsCmd) {
   await licenseGate();
   mountSettingsPage(settingsCmd);
+} else if (launcherPage) {
+  // Signing in needs more than a bar: the window grows for it (entering reloads the page, which is the bar again).
+  new MutationObserver(() => {
+    if (isTauri && document.body.classList.contains("login-open")) void import("./windows").then((w) => w.resizeThisWindow(960, 680));
+  }).observe(document.body, { attributes: true, attributeFilter: ["class"] });
+  await licenseGate();
+  // Not awaited: the lazy chunk imports this one, which would wait on it forever.
+  void import("./launcher").then((m) => m.mountLauncherPage());
 } else {
 
   // Installed copies ask for username + personal key once per computer (the worker decides whether it is required).
@@ -93,7 +113,9 @@ if (settingsCmd) {
   let chromeBuilt = false;
   const grid = document.getElementById("grid")!;
   const mgr = new PanelManager(grid, () => ready && paintChrome(), solo);
+  if (lpWindow) componentWindow();
   installSecurityActions(mgr);
+  installLinkMenu(mgr);  // function links: open in a new panel / window
   installPanelFx(mgr);  // after the security menu: figure menu, Ctrl+Shift+T / Ctrl+Z
   ready = true;
   // Commands the settings window sends back (a setting such as :theme, or a function that opens in a panel).
@@ -120,17 +142,16 @@ if (settingsCmd) {
     d.result = { panelId: p.s.id, undo: () => { if (mgr.panels.includes(p)) mgr.closePanel(p); } };
   });
 
-  // Theme chosen in another window (the settings window's Geral, a popped-out panel): follow the stored setting.
+  // A setting changed in another window (the settings window, a popped-out panel, the Launcher): this window follows the stored
+  // one. Language, time zone and aliases change what the panels draw, so they are drawn again.
   addEventListener("storage", (e) => {
     if (e.key !== "pbb.settings" || !e.newValue) return;
-    try {
-      const th = (JSON.parse(e.newValue) as { theme?: string }).theme;
-      if ((th === "dark" || th === "light") && th !== settings.theme) {
-        settings.theme = th;
-        document.documentElement.dataset.theme = th;
-        if (ready) paintChrome();
-      }
-    } catch { /* not ours to fix */ }
+    const keys = adoptSettings(e.newValue);
+    document.documentElement.dataset.theme = settings.theme;
+    if (!ready || !keys.length) return;
+    if (keys.some((k) => k === "lang" || k === "tz" || k === "aliases")) mgr.redraw();
+    paintChrome();
+    dispatchEvent(new CustomEvent(FAVS_EVENT));
   });
 
   // Font change (FONTS here or in another window): CSS restyles the page at once, but canvas charts and MMAP (labels
@@ -150,7 +171,10 @@ if (settingsCmd) {
     // The open built-in is compared live (edits reach userViews only on a switch), so " *" and "Restaurar padrão"
     // follow the panels as they are now.
     const edited = (name: string) => name in VIEWS && (name === currentView && !solo ? !sameAsTemplate(name, mgr.snapshot()) : name in userViews);
-    return names.map((name) => ({ name, label: wsLabel(name), builtin: name in VIEWS, edited: edited(name), recipe: recipeKeys.has(name) }));
+    // The mnemonic of a workspace's tab: the active panel's function here, the first panel's elsewhere.
+    const fnOf = (name: string) => (name === currentView && !solo && mgr.panels.length ? mgr.active?.s.ctx?.fn
+      : (userViews[name] ?? VIEWS[name])?.panels.find((p) => p.ctx)?.ctx?.fn) ?? null;
+    return names.map((name) => ({ name, label: wsLabel(name), builtin: name in VIEWS, edited: edited(name), recipe: recipeKeys.has(name), fn: fnOf(name) }));
   }
 
   // ------------------------------------------------------------- workspace tabs
@@ -209,7 +233,12 @@ if (settingsCmd) {
     const tpl = VIEWS[name];
     if (!tpl) return false;
     const norm = (ps: ViewDef["panels"]) => JSON.stringify(ps.map((p) => ({ g: p.group, pin: p.pinned, ctx: p.ctx })));
-    return v.layout === tpl.layout && norm(v.panels) === norm(tpl.panels) && mgr.inPreset(v) && !v.windows?.length;
+    // a template of free windows (Launchpad): they are where it puts them; the others: in their layout preset
+    const near = (a: number, b: number) => Math.abs(a - b) < 0.006;
+    const inPlace = tpl.panels.some((p) => p.float)
+      ? !v.tree && v.panels.every((p, i) => { const a = p.float, b = tpl.panels[i]?.float; return !a || !!b && near(a.x, b.x) && near(a.y, b.y) && near(a.w, b.w) && near(a.h, b.h); })
+      : mgr.inPreset(v);
+    return v.layout === tpl.layout && norm(v.panels) === norm(tpl.panels) && inPlace && !v.windows?.length;
   }
 
   // First store after the upgrade to workspaces: the live panels may have drifted far from the saved view (views were
@@ -339,16 +368,41 @@ if (settingsCmd) {
     }
   });
   const checkedWorkspace = new Map<string, number>();
+  let watchedWsCache: { at: number; ids: Set<string> } | null = null;
+  let watchedWsFlight: Promise<Set<string>> | null = null;
+  function watchedWorkspaceIds(): Promise<Set<string>> {
+    if (watchedWsCache && Date.now() - watchedWsCache.at < 60_000) return Promise.resolve(watchedWsCache.ids);
+    if (watchedWsFlight) return watchedWsFlight;
+    watchedWsFlight = api<{ items?: { kind?: string; workspace_id?: string | null }[] }>("/api/ai/watch/schedules")
+      .then((res) => {
+        const ids = new Set<string>();
+        for (const it of res?.items ?? []) {
+          if (it?.kind === "workspace_check" && it.workspace_id) ids.add(String(it.workspace_id));
+        }
+        watchedWsCache = { at: Date.now(), ids };
+        return ids;
+      })
+      .catch(() => {
+        const ids = new Set<string>();
+        watchedWsCache = { at: Date.now(), ids };
+        return ids;
+      })
+      .finally(() => { watchedWsFlight = null; });
+    return watchedWsFlight;
+  }
   function checkWorkspace(name: string) {
     const id = wsSlug(String((userViews[name] as Partial<Workspace> | undefined)?.id ?? name));
     if (!id || !/^[A-Za-z0-9._-]{1,64}$/.test(id) || Date.now() - (checkedWorkspace.get(id) ?? 0) < 60000) return;
     checkedWorkspace.set(id, Date.now());
-    void api(`/api/ai/watch/workspace/${encodeURIComponent(id)}/diff`).then((d: any) => {
-      if (!d.has_changes || currentView !== name) return;
-      const notice = el("div", { class: "note" }, t("Mudanças desde a última visita", "Changes since last visit"), " ",
-        el("button", { class: "btn sm", onclick: () => mgr.run("WATCH SCHED") }, t("Detalhes", "Details")), " ",
-        el("button", { class: "btn sm", onclick: () => notice.remove() }, "×"));
-      document.getElementById("topbar")?.append(notice);
+    void watchedWorkspaceIds().then((ids) => {
+      if (!ids.has(id) || currentView !== name) return;
+      return api(`/api/ai/watch/workspace/${encodeURIComponent(id)}/diff`).then((d: any) => {
+        if (!d?.has_changes || currentView !== name) return;
+        const notice = el("div", { class: "note" }, t("Mudanças desde a última visita", "Changes since last visit"), " ",
+          el("button", { class: "btn sm", onclick: () => mgr.run("WATCH SCHED") }, t("Detalhes", "Details")), " ",
+          el("button", { class: "btn sm", onclick: () => notice.remove() }, "×"));
+        document.getElementById("topbar")?.append(notice);
+      });
     }).catch(() => {});
   }
 
@@ -487,7 +541,7 @@ if (settingsCmd) {
       openWorkspace(name, false);
     },
     newEmpty: newWorkspace,
-    activeSecurity: () => mgr.active?.s.ctx?.security,
+    activeSecurity: () => mgr.navInfo()?.security ?? undefined,
   };
   let tplLoaded: Promise<Templates> | null = null;
   const tplLazy = (): Promise<Templates> => (tplLoaded ??= import("./shell/tplmenu").then((m) => m.createTemplates(tplHost)));
@@ -570,6 +624,69 @@ if (settingsCmd) {
     toast(t("Workspace restaurado ao padrão", "Workspace restored to its default"));
   }
 
+  // ------------------------------------------------------------- Launchpad: the Launcher and its component windows are
+  // windows of their own (launcher.ts, lpwindows.ts); this window only opens them. A command from any window (panels.ts run).
+  window.addEventListener("pbb:launchpad", (e) => {
+    const c = ((e as CustomEvent<LpCommand | null>).detail ?? { act: "open" }) as LpCommand;
+    if (c.act === "close") return closeLauncher();
+    if (c.act === "component") return openComponent(c.cmd);
+    void openLauncher().then((ok) => { if (!ok) toast(popupBlocked()); });
+  });
+  const popupBlocked = () => t("Não foi possível abrir a janela (pop-ups bloqueados?)", "Could not open the window (pop-ups blocked?)");
+
+  /** BLP: the command (null: the active panel's function) as a component — a window of its own, beside this one. */
+  function openComponent(cmd: string | null) {
+    const ctx = mgr.componentCtx(cmd);
+    if (!ctx) {
+      if (cmd) return toast(t(`“${cmd}” não abre em uma janela`, `“${cmd}” does not open in a window`));
+      return void openLauncher().then((ok) => { if (!ok) toast(popupBlocked()); });
+    }
+    const from = cmd ? {} : mgr.active?.s.group ? { group: mgr.active.s.group } : {};
+    void openLpWindow(newComponent(ctx, [], screenArea(), from)).then((ok) => { if (!ok) toast(popupBlocked()); });
+  }
+
+  /** The Launcher instead of this window: it opens and this one leaves the screen (minimised). */
+  function collapseToLauncher() {
+    void openLauncher().then((ok) => (ok ? minimizeThisWindow() : toast(popupBlocked())));
+  }
+
+  /** A component's name on the taskbar: "FIRS First Word", "CHART PETR4 BZ Equity". */
+  function componentTitle() {
+    const ctx = mgr.panels[0]?.s.ctx, def = ctx ? registry.get(ctx.fn) : undefined;
+    return ctx ? `${ctx.fn} ${ctx.security ? secLabel(ctx.security) : def ? t(...def.title) : ""}`.trim() : "Launchpad";
+  }
+
+  /** A component window: no terminal rows; the panel's title row moves the window and carries its buttons. */
+  function componentWindow() {
+    document.body.classList.add("lpwin");
+    const panel = mgr.panels[0];
+    const focus = () => document.body.classList.toggle("win-focus", document.hasFocus());
+    for (const ev of ["focus", "blur"]) window.addEventListener(ev, focus);
+    focus();
+    if (!isTauri) return;
+    panel.titleEl.setAttribute("data-tauri-drag-region", "deep");
+    // drag.js stops a mousedown on the title row before any document listener sees it: close menus and pickers here.
+    panel.titleEl.addEventListener("mousedown", (e) => {
+      if ((e.target as Element).closest("button, [role='button'], input")) return;
+      closeMenu();
+      document.body.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+      (document.activeElement as HTMLElement | null)?.blur?.();
+    }, true);
+    void trackComponent(() => mgr.postAlive()).catch((e) => console.warn("component window:", e));
+    void import("@tauri-apps/api/window").then(async ({ getCurrentWindow }) => {
+      const w = getCurrentWindow();
+      const sync = async () => {
+        mgr.winMaxed = await w.isMaximized();
+        document.body.classList.toggle("win-max", mgr.winMaxed);
+        panel.paintMaxIcon();
+      };
+      void sync();
+      await w.onResized(() => void sync());
+      // Closed by the user (×, Alt+F4): its panel is not brought back by the Launcher's next start.
+      await w.onCloseRequested(() => dropComponent(solo!));
+    }).catch((e) => console.warn("component window:", e));
+  }
+
   // H1: the app opens on HOME, the first tab, unless Settings → Workspace says to reopen the last workspace. Opening it
   // stores the live panels of the workspace the app closed on under that workspace's name, as any switch does.
   if (!solo && settings.startOn !== "last") {
@@ -579,19 +696,27 @@ if (settingsCmd) {
   }
 
   // ------------------------------------------------------------- top bar, search, gallery
-  window.addEventListener("pbb:gallery", () => showGallery());  // the Related Functions Menu's links
-  const showGallery = () => void import("./shell/gallery").then((m) => {
+  window.addEventListener("pbb:gallery", (e) => showGallery((e as CustomEvent<GalleryAsk | null>).detail ?? {}));  // the Related Functions Menu's links
+  const showGallery = (ask: GalleryAsk = {}) => void import("./shell/gallery").then((m) => {
     gallery = m;
     m.openGallery({
       run: (cmd, opts) => (opts?.newPanel ? mgr.runInNewPanel(cmd) : mgr.run(cmd)),
-      activeSecurity: () => mgr.active?.s.ctx?.security,
-      openTemplate: (key) => tplApi.open(key),
-    });
+      activeSecurity: () => ask.sec ?? mgr.navInfo()?.security ?? undefined,
+      target: galleryTarget,
+      ...(solo ? {} : { openTemplate: (key: string) => tplApi.open(key), openWorkspace: (name: string) => openWorkspace(name) }),
+    }, { cat: ask.cat, needsSec: ask.needsSec });
   });
+  /** Where a card of the Function Menu opens: the active panel, the window used last, this window. */
+  function galleryTarget(): string {
+    const n = mgr.navInfo();
+    const what = n?.fn ? ` (${n.security && n.takesSecurity ? `${secLabel(n.security)} ` : ""}${n.fn})` : "";
+    if (solo) return t("nesta janela", "in this window") + what;
+    if (mgr.winMode) return n ? t("na janela usada por último", "in the window used last") + what : t("em uma nova janela", "in a new window");
+    return mgr.active ? `${t("no painel", "in panel")} ${mgr.active.s.id}${what}` : t("em um novo painel", "in a new panel");
+  }
 
   let alertCount = 0, saltCount = 0; // unseen ALRT / SALT items (badges below)
   const isAdmin = () => !!session?.signed_in && session.role === "admin";
-  const helpCmd = () => `HELP ${mgr.active?.s.ctx?.fn ?? ""}`.trim();
 
   function userItems(): MenuItem[] {
     return [
@@ -599,12 +724,46 @@ if (settingsCmd) {
       { label: t("Fontes e tema (FONTS)", "Fonts and theme (FONTS)"), run: () => mgr.run("FONTS"), sep: !!session?.signed_in },
       { label: t("Fontes de dados (SOURCES)", "Data sources (SOURCES)"), run: () => mgr.run("SOURCES") },
       { label: t("Estado do worker (STATUS)", "Worker status (STATUS)"), run: () => mgr.run("STATUS") },
-      { label: t("Ajuda (HELP)", "Help (HELP)"), run: () => mgr.run(helpCmd()) },
+      { label: t("Ajuda (HELP)", "Help (HELP)"), run: () => mgr.help() },
       ...(isAdmin() ? [{ label: t("Usuários e chaves (USERS)", "Users and keys (USERS)"), run: () => mgr.run("USERS"), sep: true }] : []),
       ...syncMenuItems(),
       ...accountMenuItems(),
     ];
   }
+
+  /** The active panel's controls in the navigation row (topbar.ts). */
+  function navAct(act: NavAct, anchor: HTMLElement) {
+    const p = mgr.active;
+    if (act === "message") {
+      if (registry.has("IB")) return mgr.run("IB");
+      return openMenu(anchor, [
+        { label: `${t("Fatos relevantes / 8-K das suas listas", "Material facts / 8-Ks for your lists")} (ALRT)${alertCount ? ` · ${alertCount}` : ""}`, run: () => mgr.run("ALRT NL") },
+        { label: `${t("Alertas de preço e notícia", "Price and news alerts")} (SALT)${saltCount ? ` · ${saltCount}` : ""}`, run: () => mgr.run("SALT") },
+      ], { plain: true, alignRight: true });
+    }
+    if (act === "help") {
+      const fn = p?.s.ctx?.fn ?? mgr.navInfo()?.fn ?? undefined;
+      return openMenu(anchor, [
+        ...(fn ? [{ label: t(`Ajuda de ${fn} (F1)`, `Help on ${fn} (F1)`), run: () => (mgr.winMode ? mgr.act("help") : mgr.help()) }] : []),
+        { label: t("Índice da ajuda (HELP)", "Help index (HELP)"), run: () => mgr.run("HELP") },
+        { label: t("Atalhos de teclado (?)", "Keyboard shortcuts (?)"), run: () => openShortcuts(fn) },
+        { label: t("Menu de Funções", "Function Menu"), run: () => showGallery(), sep: true },
+      ], { plain: true, alignRight: true });
+    }
+    if (mgr.winMode) return mgr.act(act); // the bar: the window used last opens its own menus
+    if (!p) return;
+    if (act === "back") return p.goBack();
+    if (act === "fwd") return p.goForward();
+    if (act === "fn") return p.pickFn(anchor);
+    if (act === "related") return p.openRelatedMenu(anchor);
+    if (act === "popout") return void mgr.popOut(p);
+    openMenu(anchor, p.securityItems(anchor), { plain: true });
+  }
+
+  /** ≡ Options: the active panel's own items (topbar.ts adds the workspaces, windows, Launchpad, notices, settings and
+   *  account). */
+  const optionsItems = (): MenuItem[] => mgr.activePanelOptions().map((it, i) =>
+    (i === 0 && mgr.active ? { ...it, head: `${t("PAINEL", "PANEL")} ${mgr.active.s.id}${it.head ? ` · ${it.head}` : ""}` } : it));
 
   const shellHost: TopbarHost = {
     solo: !!solo,
@@ -622,24 +781,72 @@ if (settingsCmd) {
     cascade: () => mgr.cascade(),
     newPanel: (where) => void mgr.addPanel(where),
     run: (cmd) => mgr.run(cmd),
-    openGallery: showGallery,
+    openGallery: () => showGallery(),
     userItems,
     userName: () => (session?.signed_in ? session.display_name || session.username || null : null),
-    activeCommand: () => (mgr.active?.s.ctx ? ctxToCommand(mgr.active.s.ctx) : null),
+    activeCommand: () => {
+      const ctx = mgr.active?.s.ctx ?? mgr.componentCtx(null);
+      return ctx ? ctxToCommand(ctx) : null;
+    },
     winMode: () => mgr.winMode,
     setWinMode: (on) => void mgr.setWinMode(on).then(() => paintChrome()),
     notices: () => ({ alrt: alertCount, salt: saltCount }),
     openSettings: () => openSettings({ fn: "GERAL", tails: [] }, (c) => mgr.run(c)),
+    nav: () => mgr.navInfo(),
+    navAct,
+    optionsItems,
+    launchpad: (cmd) => mgr.run(cmd),
+    collapse: collapseToLauncher,
   };
+  /** Tab menu › Watch workspace: a daily check of this workspace (aiwatch.py workspace_check; no AI, no cost) on its securities. */
+  async function watchWorkspace() {
+    const snap = mgr.snapshot();
+    const id = wsSlug(String((userViews[currentView] as Partial<Workspace> | undefined)?.id ?? currentView));
+    const name = wsLabel(currentView);
+    const tickers = [...new Set(snap.panels.map((p) => p.ctx?.security).filter((s): s is string => !!s))];
+    const commands = snap.panels.flatMap((p) => (p.ctx ? [ctxToCommand(p.ctx)] : [])).slice(0, 12);
+    if (!id) return toast(t("Renomeie o workspace com letras ou números para vigiá-lo", "Rename the workspace with letters or digits to watch it"));
+    try {
+      if ((await watchedWorkspaceIds()).has(id)) {
+        toast(t(`“${name}” já é vigiado`, `“${name}” is already watched`));
+        return mgr.runInNewPanel("WATCH SCHED");
+      }
+      await apiPost("/api/ai/watch/schedules", { kind: "workspace_check", cadence: { type: "daily", time: "08:00" }, enabled: true,
+        workspace_id: id, workspace_name: name.slice(0, 80), tickers, panel_commands: commands, summarize: false });
+      watchedWsCache = null;
+      actionToast(t(`“${name}” será verificado todo dia às 08:00`, `“${name}” will be checked every day at 08:00`), t("Ver", "Open"), () => mgr.runInNewPanel("WATCH SCHED"));
+    } catch (e) {
+      // the form shows what is missing (no securities, the watcher off…)
+      toast(`${t("Não foi possível vigiar", "Could not watch")}: ${e instanceof Error ? e.message : String(e)}`, 6000);
+      mgr.runInNewPanel("WATCH SCHED");
+    }
+  }
+
+  /** Tab menu › Open in Launchpad windows: the workspace's panels as components of their own. */
+  async function workspaceInWindows() {
+    let n = 0;
+    const others: { x: number; y: number; w: number; h: number }[] = [];
+    for (const p of mgr.snapshot().panels) {
+      if (!p.ctx || SETTINGS_FNS.has(p.ctx.fn)) continue;
+      const win = newComponent({ ...p.ctx, tails: [...p.ctx.tails] }, others, screenArea(), { group: p.group });
+      if (!(await openLpWindow(win))) { toast(popupBlocked()); break; }
+      others.push(win.rect);
+      n++;
+    }
+    if (n) toast(t(`${n} painéis abertos em janelas do Launchpad`, `${n} panels opened as Launchpad windows`));
+  }
+
   const topbar = createTopbar(shellHost);
   // The command row: a row of #app, under the workspace tabs (plain browser) or under the window title bar that holds
   // them (Tauri).
   document.getElementById("topbar")!.append(topbar.root);
   const cmd = topbar.input;
+  // Favourite commands (speed keys) at the right of the command row; Settings › General hides them.
+  if (!solo) topbar.root.querySelector(".tb-cmd-row")?.append(favoritesBar(() => shellHost.activeCommand(), (c) => mgr.run(c)));
   // Workspace tabs: the main window only (popped-out panels and the settings window have none). The shell's controls
   // (pills, settings, layout, functions, history, clock, notices, language, theme, account) sit at the strip's right
   // end; a popped-out window keeps them at the right of its command row.
-  const wsTabs = solo ? null : createWsTabs({ ...shellHost, tabs: () => openTabs, setTabs, closeTab, watchWorkspace: () => mgr.run("WATCH SCHED"), newMenu: (a) => tplApi.openMenu(a) }, topbar.right);
+  const wsTabs = solo ? null : createWsTabs({ ...shellHost, tabs: () => openTabs, setTabs, closeTab, watchWorkspace, openInWindows: workspaceInWindows, newMenu: (a) => tplApi.openMenu(a) }, topbar.right);
   if (!solo) checkWorkspace(currentView);
   const tabsRow = document.getElementById("wstabs");
   if (wsTabs && !mountTitlebarContent(wsTabs.root)) tabsRow?.append(wsTabs.root);
@@ -650,12 +857,13 @@ if (settingsCmd) {
   installCommandError(cmd, (c) => mgr.run(c));
   const openSearch = installSearch(cmd, {
     run: (c) => mgr.run(c),
-    openGallery: showGallery,
+    openGallery: () => showGallery(),
     // search.ts has put the question in sessionStorage; ASK reads it on render. A panel already on ASK takes it.
     ask: () => mgr.run("ASK", mgr.panels.find((p) => p.s.ctx?.fn === "ASK" && !p.root.hidden) ?? mgr.active),
     leave: () => mgr.active?.bodyEl.focus(),
   });
   startMarkets();
+  subscribeMarkets(() => paintStatus());
   if (!solo) {
     mountUpdateBanner();
     // onboarding.ts is a lazy chunk (not needed for the first paint); it keeps the host for HELP's openOnboarding() too.
@@ -671,7 +879,7 @@ if (settingsCmd) {
       el("p", { class: "ws-hint" }, t("Pressione ", "Press "), el("kbd", {}, "Ctrl K"), t(" para buscar rapidamente", " to search quickly")),
       el("div", { class: "ws-ex" },
         ...["PETR4 CHART", "W", "ASK"].map((c) => el("button", { type: "button", class: "btn ws-btn", onclick: () => mgr.run(c) }, c)),
-        el("button", { type: "button", class: "btn primary ws-btn", onclick: showGallery }, t("Menu de Funções", "Function Menu")))));
+        el("button", { type: "button", class: "btn primary ws-btn", onclick: () => showGallery() }, t("Menu de Funções", "Function Menu")))));
   mgr.paintEmpty();
 
   // Title bar menu (≡ in the Tauri title bar): the active panel's options and the app-level actions.
@@ -693,7 +901,7 @@ if (settingsCmd) {
     topbar.paint();
     wsTabs?.paint();
     const panel = mgr.active?.s.ctx ? `${mgr.active.s.ctx.security ? `${mgr.active.s.ctx.security} ` : ""}${mgr.active.s.ctx.fn}` : "";
-    if (solo && panel) document.title = `${panel} — PersonalBB`;
+    if (solo && panel) document.title = lpWindow ? componentTitle() : `${panel} — PersonalBB`;
     setTitlebarLabel(solo ? panel : workspaces().find((w) => w.name === currentView)?.label ?? currentView);
     paintStatus();
   }
@@ -710,21 +918,31 @@ if (settingsCmd) {
     addEventListener(NOTIFY_OPEN, (e) => mgr.run((e as CustomEvent<string>).detail));
   }
 
-  /** Slim footer: worker state, ALRT/SALT badges, active panel, shortcuts, time (B3/NYSE moved to the top bar). */
+  /** Slim footer: worker state, quiet market status pills (● B3 ● NYSE), ALRT/SALT badges, active panel/windows, shortcuts, time. */
   function paintStatus() {
     const now = new Intl.DateTimeFormat(settings.lang === "en" ? "en-US" : "pt-BR", {
       timeZone: settings.tz, hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit",
     }).format(new Date());
+    const states = statusMarkets();
+    const mkts = states.length
+      ? el("span", { class: "sb-mkts" }, ...states.map((m) =>
+        el("span", { class: `sb-mkt ${m.open ? "open" : "closed"}`, title: marketTitle(m) }, el("i", { "aria-hidden": "true" }), m.market)))
+      : null;
     fill(statusbar,
       workerState(),
+      mkts,
       health.universe ? el("span", {}, t("cadastro CVM: ", "CVM registry: ") + health.universe.tickers) : null,
-      el("span", {}, mgr.winMode ? t(`janelas independentes · ${mgr.windowCount} abertas`, `independent windows · ${mgr.windowCount} open`)
+      el("span", {}, mgr.winMode
+        ? t(`janelas independentes · ${mgr.windowCount} abertas`, `independent windows · ${mgr.windowCount} open`)
         : mgr.active ? `${t("painel", "panel")} ${mgr.active.s.id}` : t("sem painéis", "no panels")),
       alertCount ? el("span", { class: "alrt-badge", title: t("Novos fatos relevantes / 8-K das suas listas — clique para ver", "New material facts / 8-Ks for your lists — click to view"),
                                 onclick: () => mgr.run("ALRT NL") }, `ALRT ${alertCount}`) : null,
       saltCount ? el("span", { class: "alrt-badge", title: t("Alertas de preço/notícia disparados e não vistos — clique para ver", "Price/news alerts triggered and not seen — click to view"),
                                onclick: () => mgr.run("SALT") }, `SALT ${saltCount}`) : null,
       el("span", { class: "sp sc-hint" },
+        // the charts' attribution (their own TradingView logo is off: charts.ts); the notice is in HELP → Credits
+        el("a", { class: "sb-tv", href: "https://www.tradingview.com/", target: "_blank", rel: "noopener",
+                  title: "TradingView Lightweight Charts™ — Copyright © TradingView, Inc. · HELP → " + t("Créditos", "Credits") }, t("Gráficos por TradingView", "Charts by TradingView")),
         el("button", { type: "button", class: "sc-link", title: t("Lista de todos os atalhos (?)", "List of all shortcuts (?)"), onclick: () => openShortcuts(mgr.active?.s.ctx?.fn) },
           el("kbd", {}, "?"), " ", t("Atalhos", "Shortcuts"))),
       el("span", {}, `${now} ${settings.tz === "America/Sao_Paulo" ? "BRT" : settings.tz}`),
@@ -762,19 +980,24 @@ if (settingsCmd) {
   });
 
   // ------------------------------------------------------------- global keys
-  /** Bloomberg's yellow market-sector keys. After a ticker they add its sector (PETR4 <EQUITY>, IBOV <INDEX>,
-   *  USDBRL <CURNCY>, BRENT <CMDTY>; F9 Govt turns the line into BOND) and Enter runs it, a function may follow;
-   *  on an empty command line they open that market's overview. */
-  const SECTOR_KEYS: Record<string, [word: string, overview: string]> = {
+  /** The yellow market-sector keys. After a ticker they add its sector (PETR4 <EQUITY>, IBOV <INDEX>, USDBRL <CURNCY>,
+   *  BRENT <CMDTY>; Govt turns the line into BOND) and Enter runs it, a function may follow; on an empty command line they open
+   *  that market's overview. Settings › General: the app's keys (default) or the terminal's (F2 Govt, F3 Corp, F5 M-Mkt, F9 Cmdty,
+   *  F12 Port; the search stays on Ctrl+K and "/"). */
+  const APP_KEYS: Record<string, [word: string, overview: string]> = {
     F8: ["EQUITY", "MOST"], F9: ["GOVT", "CURVE BR"], F10: ["INDEX", "WEI"], F11: ["CURNCY", "CROSS"], F12: ["CMDTY", "GLCO"],
   };
+  const BBG_KEYS: Record<string, [word: string, overview: string]> = {
+    F2: ["GOVT", "CURVE BR"], F3: ["", "DEB"], F5: ["", "SWAP"], F8: ["EQUITY", "MOST"], F9: ["CMDTY", "GLCO"], F10: ["INDEX", "WEI"], F11: ["CURNCY", "CROSS"], F12: ["", "PORT"],
+  };
+  const sectorKeys = () => (settings.yellowKeys === "bloomberg" ? BBG_KEYS : APP_KEYS);
   function yellowKey(key: string) {
-    const [word, overview] = SECTOR_KEYS[key];
+    const [word, overview] = sectorKeys()[key];
     // The line being typed in: a panel's own command line (Terminal Classic), else the top bar's.
     const a = document.activeElement;
-    const line = a instanceof HTMLInputElement && a.classList.contains("pcmd-in") ? a : cmd;
+    const line = a instanceof HTMLInputElement && a.classList.contains("pcmd-in") ? a : lpWindow ? mgr.active?.cmdIn ?? cmd : cmd;
     const text = line.value.trim().toUpperCase();
-    if (!text) return mgr.run(overview);
+    if (!text || !word) return mgr.run(overview); // Corp, M-Mkt and Port name no sector of a ticker here: always their screen
     const base = text.replace(/\s+(EQUITY|GOVT|CORP|INDEX|CURNCY|CMDTY|COMDTY|EQ|IDX|FX|CMD)$/, "");
     line.value = word === "GOVT" ? `${base.startsWith("BOND ") ? base : `BOND ${base}`} ` : `${base} ${word} `;
     line.focus();
@@ -786,32 +1009,46 @@ if (settingsCmd) {
     if (handleFavoriteKey(e, (c) => mgr.run(c))) return; // Ctrl+Shift+1…9: favourite commands
     const inField = e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement || e.target instanceof HTMLTextAreaElement
       || (e.target as HTMLElement | null)?.isContentEditable;
-    if ((e.ctrlKey && e.key.toLowerCase() === "k") || e.key === "F2" || (!inField && e.key === "/")) {
+    if ((e.ctrlKey && e.key.toLowerCase() === "k") || (e.key === "F2" && !sectorKeys().F2) || (!inField && e.key === "/")) {
       e.preventDefault();
-      cmd.focus();
-      cmd.select();
-      openSearch(); // #cmd may already have focus (no focus event): open the dropdown explicitly
+      if (lpWindow) {
+        mgr.active?.openCmd(); // a component has only its panel's own command line
+        mgr.active?.cmdIn.select();
+      } else {
+        cmd.focus();
+        cmd.select();
+        openSearch(); // #cmd may already have focus (no focus event): open the dropdown explicitly
+      }
     } else if (e.key === "F1") {
       e.preventDefault();
-      mgr.run(helpCmd());
+      if (mgr.winMode) mgr.act("help"); else mgr.help();
     } else if (!inField && e.key === "?" && !e.ctrlKey && !e.altKey && !e.metaKey) {
       e.preventDefault();
       openShortcuts(mgr.active?.s.ctx?.fn);
     } else if (e.altKey && e.key === "ArrowLeft") {
       e.preventDefault();
-      mgr.active?.goBack();
+      mgr.act("back");
+    } else if (e.altKey && e.key === "ArrowRight") {
+      e.preventDefault();
+      mgr.act("fwd");
+    } else if (e.ctrlKey && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "p") {
+      e.preventDefault();
+      mgr.act("print");
+    } else if (!inField && !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey && (e.key === "PageDown" || e.key === "PageUp")) {
+      // PAGE FWD / PAGE BACK: the screen's next page, else its body scrolls a page.
+      if (mgr.active?.page(e.key === "PageDown" ? 1 : -1)) e.preventDefault();
     } else if (e.ctrlKey && !e.shiftKey && /^[1-9]$/.test(e.key)) {
       e.preventDefault();
       if (mgr.winMode) mgr.raiseWindow(Number(e.key) - 1); // the bar: bring that panel window to the front
       else mgr.activateIndex(Number(e.key) - 1);
     } else if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === "e") {
       e.preventDefault();
-      mgr.active?.exportCsv();
+      mgr.act("export");
     } else if (e.ctrlKey && !e.altKey && !e.shiftKey && ["0", "=", "+", "-"].includes(e.key)) {
       // Ctrl+0 / Ctrl+= / Ctrl+-: the active panel's zoom (Ctrl+wheel over a panel does the same).
       e.preventDefault();
       mgr.active?.stepZoom(e.key === "0" ? 0 : e.key === "-" ? -1 : 1);
-    } else if (SECTOR_KEYS[e.key] && !e.ctrlKey && !e.altKey && !e.metaKey) {
+    } else if (sectorKeys()[e.key] && !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey) {
       e.preventDefault();
       yellowKey(e.key);
     } else if (e.ctrlKey && !e.altKey && !e.metaKey && e.key === "Tab" && !solo) {
@@ -827,8 +1064,9 @@ if (settingsCmd) {
       e.preventDefault();
       void mgr.addPanel("window");
     } else if (!inField && !e.ctrlKey && !e.altKey && !e.metaKey && /^[a-zA-Z]$/.test(e.key)) {
-      // Typing anywhere starts a command, like a terminal.
-      cmd.focus();
+      // Typing anywhere starts a command, like a terminal (in a component, in its panel's own line).
+      if (lpWindow) mgr.active?.openCmd();
+      else cmd.focus();
     }
   });
 

@@ -1,7 +1,9 @@
 // "Próximos passos": related functions offered as small links in each panel's footer (panels.ts paints them).
-// Pure data and logic (no DOM, no registry import) so it can be unit-tested; the caller says which functions exist
-// and whether each one takes a security.
+// Pure data and logic (no DOM, no registry import) so it can be unit-tested; the caller says which functions exist,
+// whether each one takes a security and how its command carries what the panel shows. A function without an entry here offers
+// the closest ones of its category (shell/fncats.ts).
 import type { Ctx } from "./types";
+import { relatedCodes } from "./shell/fncats";
 
 /** Function -> the functions a user typically opens next from it, most useful first. Targets that are not registered
  *  in this build are skipped at render time, so the map may name functions that ship later. */
@@ -59,6 +61,49 @@ export const NEXT_STEPS: Readonly<Record<string, readonly string[]>> = {
   LIQ: ["FLOW"],
   DEB: ["CRED", "CURVE"],
   CRED: ["DEB", "CURVE"],
+  SDRV: ["SWAP", "CURVE", "AUCT"],
+  CRPR: ["CRED", "YIELDS", "FXIP"],
+  // currencies
+  FXIP: ["FXFC", "FRD", "ALLQ"],
+  FXFC: ["FXFM", "FXIP", "FRD"],
+  FXFM: ["FXFC", "OVML", "FRD"],
+  FRD: ["ALLQ", "OVML", "FXIP"],
+  ALLQ: ["FRD", "FXCA", "FXIP"],
+  FXCA: ["ALLQ", "WCR", "CROSS"],
+  WCR: ["DMMV", "CROSS", "FXCA"],
+  DMMV: ["WCR", "CROSS", "FXIP"],
+  OVML: ["FXFM", "FRD", "ALLQ"],
+  CROSS: ["FXIP", "WCR", "ALLQ"],
+  // commodities
+  COMM: ["CT", "CCRV", "LINE"],
+  CT: ["CCRV", "CFVL", "COMM"],
+  CCRV: ["CT", "CFVL", "CFTC"],
+  CFVL: ["CCRV", "CT", "COMM"],
+  LINE: ["DSET", "COMM", "BNEF"],
+  DSET: ["LINE", "COMM", "GLCO"],
+  GLCO: ["COMM", "CCRV", "CFTC"],
+  // news, research, documents
+  TOP: ["FIRS", "NEWS", "DS"],
+  FIRS: ["TOP", "BI", "DS"],
+  BI: ["DS", "BNEF", "COMP"],
+  BNEF: ["BI", "LINE", "DSET"],
+  DS: ["DOCV", "BI", "NSE"],
+  DOCV: ["DS", "BI", "CN"],
+  SEAR: ["DS", "BI", "ASK"],
+  // markets and worksheets
+  WEI: ["MOST", "IMAP", "GMM"],
+  MOST: ["WEI", "GICS", "IMAP"],
+  IMAP: ["MMAP", "GICS", "MOST"],
+  MMAP: ["IMAP", "BRDTH", "MOST"],
+  WLIB: ["W", "WSL", "CGRID"],
+  WSL: ["WLIB", "W", "BI"],
+  G: ["CHART", "CGRID", "SEAS"],
+  HOME: ["W", "TOP", "CAL"],
+  // estimates
+  EE: ["EEG", "EST", "MODL"],
+  EEG: ["EE", "MODL", "EST"],
+  MODL: ["EE", "FIN", "DCF"],
+  ANR: ["EE", "EST", "COMP"],
 };
 
 /** Targets that accept the W list as their first tail ("CGRID @DIVIDENDOS"). */
@@ -102,18 +147,23 @@ export function warmUrl(fn: string, security: string | undefined | null): string
   return NEVER_WARM.test(url) ? null : url;
 }
 
-/** The next steps for what a panel shows, limited to registered functions other than the current one. */
-export function nextSteps(ctx: Ctx | null, lookup: (fn: string) => FnInfo | undefined): NextStep[] {
+/** The next steps for what a panel shows, limited to registered functions other than the current one; `cmdOf` (shell/relfns.ts
+ *  carry) words the command when given. A function without steps of its own — or with fewer than two that exist — gets the
+ *  closest ones of its category (the ones that need a security only when the panel has one). */
+export function nextSteps(ctx: Ctx | null, lookup: (fn: string) => FnInfo | undefined, cmdOf?: (fn: string) => string): NextStep[] {
   if (!ctx) return [];
   const list = ctx.fn === "W" && ctx.tails[0]?.startsWith("@") ? ctx.tails[0] : null;
   const out: NextStep[] = [];
-  for (const fn of NEXT_STEPS[ctx.fn] ?? []) {
-    const def = fn === ctx.fn ? undefined : lookup(fn);
-    if (!def) continue;
+  const own = NEXT_STEPS[ctx.fn] ?? [];
+  const add = (fn: string, fallback: boolean) => {
+    const def = fn === ctx.fn || out.some((x) => x.fn === fn) ? undefined : lookup(fn);
+    if (!def || out.length >= MAX_STEPS || (fallback && def.needsSecurity && !ctx.security)) return;
     const parts = def.needsSecurity && ctx.security ? [ctx.security, fn] : [fn];
     if (list && LIST_AWARE.has(fn)) parts.push(list);
-    out.push({ fn, cmd: parts.join(" "), warm: def.needsSecurity ? warmUrl(fn, ctx.security) : null });
-    if (out.length === MAX_STEPS) break;
-  }
+    const cmd = list && LIST_AWARE.has(fn) ? parts.join(" ") : cmdOf?.(fn) ?? parts.join(" ");
+    out.push({ fn, cmd, warm: def.needsSecurity ? warmUrl(fn, ctx.security) : null });
+  };
+  for (const fn of own) add(fn, false);
+  if (out.length < 2) for (const fn of relatedCodes(ctx.fn)) add(fn, true);
   return out;
 }

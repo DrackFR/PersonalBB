@@ -21,7 +21,8 @@ EXAMPLE = {"ticker": "PETR4", "sid": "SGS:432", "region": "BR", "cid": "brapi", 
            "fmt": "json", "name": "x", "symbol": "PETR4", "scope": "D", "icao24": "e40087", "mmsi": "710000000",
            "conv_id": "0123456789abcdef", "panel_id": "0123456789abcdef", "draft_id": "89abcdef01234567",
            "note_id": "0123456789abcdef", "report_id": "0123456789abcdef",
-           "column_id": "0123456789abcdef", "schedule_id": "0123456789abcdef", "debate_id": "0123456789abcdef"}
+           "column_id": "0123456789abcdef", "schedule_id": "0123456789abcdef", "debate_id": "0123456789abcdef",
+           "pair": "USDBRL", "ccy": "BRL", "nid": "banks", "fid": "fed_press"}
 
 
 def _split_groups(pattern: str) -> list[tuple[int, int, str]]:
@@ -304,7 +305,7 @@ ROUTE_DOCS: dict[str, tuple[str, dict[str, str]]] = {
     "POST /api/drawings/{ticker}": (
         "Grava (substitui) os desenhos do CHART do ativo; lista vazia apaga / Saves (replaces) the security's CHART "
         "drawings; an empty list deletes them",
-        {"scope": "D ou I / D or I", "items": "[{id, type, p: [{t, v}] (1–2 pontos / points), color, text}]"}),
+        {"scope": "D, I ou D:<CAMPO> / D, I or D:<FIELD>", "items": "[{id, type, p: [{t, v}] (1–3 pontos / points), color, text, w, dash, sd, fill, ext}]"}),
     "GET /api/paper": (
         "Paper trading: sem ticker, o resumo das posições simuladas; com ticker, ordens, posição e P&L ao último preço "
         "(atrasado) / Paper trading: without a ticker, the summary of the simulated positions; with one, its orders, "

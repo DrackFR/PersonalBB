@@ -236,6 +236,7 @@ class NseWatchList(unittest.TestCase):
         _in_thread(ro_boot)
         self.assertIn("readonly", (nse._state["last_error"] or "").lower().replace(" ", "").replace("-", ""))
         self._assert_stale_index_is_not_served()
+        nse._ready.clear()  # ids of closed connections: a new one may get the same address and look already created
         with mock.patch.object(nse, "_create", side_effect=sqlite3.OperationalError("disk I/O error")):
             _in_thread(nse.boot)  # any other failure: same
         self._assert_stale_index_is_not_served()

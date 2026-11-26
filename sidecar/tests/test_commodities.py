@@ -27,6 +27,7 @@ class PureTest(unittest.TestCase):
     def test_contract_month_and_quote(self):
         self.assertEqual(C.contract_month("Crude Oil Dec 26"), "2026-12")
         self.assertIsNone(C.contract_month("ZC=F"))
+        self.assertEqual(C.contract_month("Corn Futures,Mar-2027"), "2027-03")
         q = C.parse_quote({"symbol": "CL=F", "shortName": "Crude Oil Dec 26", "currency": "USD", "regularMarketPrice": 103.4,
                            "regularMarketChange": 3.5, "regularMarketChangePercent": 3.5, "regularMarketPreviousClose": 99.9})
         self.assertEqual(q["contract"], "2026-12")
@@ -65,8 +66,17 @@ class PureTest(unittest.TestCase):
             C.parse_eia("garbage")
 
 
+def _yq(sym, last, prev, day, name=None):
+    return {"symbol": sym, "last": last, "prev": prev, "date": day, "epoch": 1795630450, "currency": "USD", "name": name}
+
+
 class HandlerTest(unittest.TestCase):
     def setUp(self):
+        self.yq = mock.patch.object(C.yahoofut, "quotes", return_value={})
+        self.ys = mock.patch.object(C.yahoofut, "spark", return_value={})
+        self.yahoo, self.spark = self.yq.start(), self.ys.start()
+        self.addCleanup(self.yq.stop)
+        self.addCleanup(self.ys.stop)
         conn = store.db()
         conn.execute("DELETE FROM kv WHERE k LIKE 'glco:%'")
         conn.commit()
@@ -98,12 +108,32 @@ class HandlerTest(unittest.TestCase):
         self.assertEqual(out["eia"]["week"], "2026-10-23")
         self.assertFalse(out["limited"])
 
-    def test_without_token_only_eia(self):
+    def test_without_token_or_yahoo_only_eia(self):
+        self.yahoo.side_effect = C.SourceError("Yahoo Finance", "HTTP 429", 429)
         with mock.patch.object(config, "BRAPI_TOKEN", ""), mock.patch.object(C, "get_bytes", return_value=EIA_CSV.encode()):
             out = C.h_glco({})
         self.assertEqual(out["groups"], [])
         self.assertTrue(out["limited"])
+        self.assertIn("Yahoo", out["errors"])
         self.assertEqual(len(out["eia"]["rows"]), 5)
+
+    def test_without_token_yahoo_fills_the_rows(self):
+        today = date.today().isoformat()
+        self.yahoo.return_value = {"CL=F": _yq("CL=F", 83.5, 82.0, today, "Crude Oil Jan 27"), "TTF=F": _yq("TTF=F", 88.1, 92.0, today),
+                                   "ZO=F": _yq("ZO=F", 1.0, 1.0, "2021-08-11")}
+        self.spark.return_value = {"CL=F": {"bars": [("2020-01-02", 60.0), (today, 83.5)]}}
+        with mock.patch.object(config, "BRAPI_TOKEN", ""), mock.patch.object(C, "get_bytes", return_value=EIA_CSV.encode()):
+            out = C.h_glco({})
+        groups = {g["id"]: g for g in out["groups"]}
+        self.assertEqual(set(groups), {"energy"})  # no quote → no row; a 2021 price is not a quote
+        cl, ttf = groups["energy"]["rows"]
+        self.assertEqual((cl["symbol"], cl["last"], cl["contract"]), ("CL=F", 83.5, "2027-01"))
+        self.assertAlmostEqual(cl["pct"], 83.5 / 82 - 1)
+        self.assertAlmostEqual(cl["r1y"], 83.5 / 60 - 1)
+        self.assertEqual(ttf["symbol"], "TTF=F")
+        self.assertFalse(out["limited"])
+        self.assertTrue(out["keyless"])
+        self.assertIn("Yahoo", out["source"])
 
 
 if __name__ == "__main__":

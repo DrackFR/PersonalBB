@@ -180,8 +180,8 @@ function yearPage(d: Payload) {
   const render = () => {
     const y = d.years[cur];
     const p = y.piotroski, a = y.altman, b = y.beneish;
-    const chips = el("div", { class: "seg sc-chips", role: "tablist" }, ...d.years.map((x, i) =>
-      el("button", { type: "button", class: i === cur ? "on" : "", role: "tab", "aria-selected": String(i === cur), onclick: () => { cur = i; render(); } }, x.label)));
+    const chips = el("div", { class: "seg sc-chips", role: "group" }, ...d.years.map((x, i) =>
+      el("button", { type: "button", class: i === cur ? "on" : "", "aria-pressed": String(i === cur), onclick: () => { cur = i; render(); } }, x.label)));
     const filing = y.filing;
     const fl = filing ? el("div", { class: "sc-filing" },
       d.market === "BR"

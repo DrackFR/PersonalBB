@@ -44,7 +44,7 @@ class InferenceTest(unittest.TestCase):
         it = apidoc.describe("GET", r"^/api/credit$", bare)          # path known to ROUTE_DOCS, no docstring
         self.assertTrue(it["summary"].startswith("CRED"))
         self.assertEqual(it["doc_source"], "apidoc")
-        it = apidoc.describe("GET", r"^/api/garch/([A-Za-z0-9.\-^]+)$", lambda q, ticker: None)
+        it = apidoc.describe("GET", r"^/api/garch/([A-Za-z0-9._^=\-]+)$", lambda q, ticker: None)
         self.assertIn("years", it["query"])                            # documented parameter added to the list
         self.assertIn("years", it["params_doc"])
 
