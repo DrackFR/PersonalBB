@@ -695,6 +695,7 @@ ROUTE_MODULES = (
     "dvdcal", "sectorpanel",  # DVDCAL dividend calendar, SETOR sector panel
     "cvmfunds",  # FHLD, FFLOW, FIIM: CVM fund open data
     "iperatings", "nefin",  # RATG/TRNS (IPE), NEFIN factors
+    "globalfactors", "nport", "factorrisk",  # FAMA, FHLDU, FRSK
     "altdata", "nowcast", "termprem",  # ALT, NOWC, TERMP
     "krns",  # KRNS AI add-on: PortWatch logistics, policy listener, topic news, trends
     "era",  # ERA: portfolios by the economic-cycle phase (KRNS family)

@@ -367,7 +367,21 @@ def h_si_rank(q):
     return br_ranking(max(5, min(int(q.get("n") or 30), 100)), q.get("refresh") == "1")
 
 
+def h_si_volume(q, ticker):
+    from .sources import finra_volume
+
+    route = markets.route(ticker)
+    if route is None or route.market != "US":
+        raise ValueError("Reg SHO: informe um ticker US / enter a US ticker")
+    end = date.fromisoformat(q["end"]) if q.get("end") else None
+    if end and end > date.today():
+        raise ValueError("data posterior a hoje / date is in the future")
+    sessions = max(1, min(int(q.get("sessions") or 30), 60))
+    return finra_volume.history(route.symbol, (q.get("venue") or "CNMS").upper(), end, sessions)
+
+
 ROUTES_GET = [
+    (r"^/api/si/([A-Za-z0-9.\-]+)/volume$", h_si_volume),
     (r"^/api/si$", h_si_rank),
     (r"^/api/si/([A-Za-z0-9.\-]+)$", h_si),
 ]

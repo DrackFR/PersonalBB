@@ -917,7 +917,7 @@ def parse_pct(raw, default: float, name: str) -> float:
     return x
 
 
-def h_portopt(q):
+def h_portopt(q, *, constrained=False):
     from . import quantdata
     from .stats import since_for
     window = (q.get("window") or "3Y").upper()
@@ -926,12 +926,24 @@ def h_portopt(q):
     cov_method = (q.get("cov") or "SAMPLE").upper()
     if cov_method not in ("SAMPLE", "LW"):
         raise ValueError("cov ∈ SAMPLE, LW")
-    max_w = parse_pct(q.get("max"), 0.30, "max")
-    min_w = parse_pct(q.get("min"), 0.0, "min")
+    controls = None
+    if constrained:
+        from . import packs, portopt_constraints
+        packs.require("optim")
+        controls = portopt_constraints.controls(q)
+        max_w = portopt_constraints.percent(q.get("max"), 1.0)
+        min_w = portopt_constraints.percent(q.get("min"), 0.0)
+    else:
+        max_w = parse_pct(q.get("max"), 0.30, "max")
+        min_w = parse_pct(q.get("min"), 0.0, "min")
     tickers = parse_tickers(q.get("tickers"))
     source, current, excluded = "input", None, {}
+    need_current = controls and (controls["turnover"] is not None or controls["cost_bps"] > 0)
+    hold = quantdata.ledger_weights() if not tickers or need_current else None
+    if need_current and (hold["excluded"] or hold["errors"]):
+        unpriced = sorted(set(hold["excluded"]) | hold["errors"].keys())
+        raise LookupError(f"posições atuais sem preço / current holdings without prices: {', '.join(unpriced)}")
     if not tickers:
-        hold = quantdata.ledger_weights()
         if not hold["weights"]:
             return {"empty": True, "excluded": hold["excluded"]}
         tickers, current, source = sorted(hold["weights"]), hold["weights"], "ledger"
@@ -939,8 +951,17 @@ def h_portopt(q):
     if len(tickers) > MAX_ASSETS:
         raise ValueError(f"no máximo {MAX_ASSETS} ativos / at most {MAX_ASSETS} assets")
     since = since_for(window)
-    data, errors, notes = quantdata.load(tickers, "BRL")
-    closes = {t: dict(zip(s["dates"], s["tr"])) for t, s in data.items()}
+    benchmark = controls["benchmark"] if controls else ""
+    requested = list(dict.fromkeys([*tickers, benchmark])) if benchmark else tickers
+    data, errors, notes = quantdata.load(requested, "BRL")
+    if benchmark and (benchmark not in data or data[benchmark]["currency"] != "BRL"):
+        raise LookupError(f"{benchmark}: benchmark sem histórico em BRL / no benchmark history in BRL")
+    if controls:
+        for ticker in list(data):
+            if data[ticker]["currency"] != "BRL":
+                errors[ticker] = "moeda sem conversão / currency without conversion"
+                del data[ticker]
+    closes = {t: dict(zip(s["dates"], s["tr"])) for t, s in data.items() if t in tickers}
     for t in list(closes):
         n_in = sum(1 for d in closes[t] if d >= since)
         if n_in < MIN_OBS:
@@ -956,11 +977,20 @@ def h_portopt(q):
                           + (f" (fora: {det_pt})" if excluded else "")
                           + " / at least 2 assets with history in the window are needed"
                           + (f" (excluded: {det_en})" if excluded else ""))
-    dates, rets = align({t: closes[t] for t in names}, since)
+    aligned = {t: closes[t] for t in names}
+    if benchmark:
+        aligned[benchmark] = dict(zip(data[benchmark]["dates"], data[benchmark]["tr"]))
+    dates, rets = align(aligned, since)
     if len(dates) < MIN_OBS:
         raise LookupError(f"poucos pregões em comum entre os ativos ({len(dates)}; mínimo {MIN_OBS}) / too few common trading days across the assets ({len(dates)}; minimum {MIN_OBS})")
     cols = [rets[t] for t in names]
     rf = quantdata.cdi_annual_mean(dates[0], dates[-1])
+    if controls:
+        result = portopt_constraints.response(names, cols, rf, min_w, max_w, cov_method, controls,
+                                               hold["weights"] if hold else None, rets.get(benchmark))
+        return {"source": source, "window": window, "cov": cov_method, "n_obs": len(dates),
+                "since": dates[0], "until": dates[-1], "rf": rf, "excluded": excluded,
+                "notes": notes, "min_weight": min_w, "max_weight": max_w, **result}
     if current:
         tot = sum(current.get(t, 0.0) for t in names)
         current = {t: current.get(t, 0.0) / tot for t in names} if tot > 0 else None
@@ -1049,4 +1079,8 @@ def _extras_response(q, res: dict, data: dict, names: list[str], notes: list[str
             "lots": lots, "prices": prices, "price_dates": {t: data[t]["dates"][-1] for t in prices}}
 
 
-ROUTES_GET = [(r"^/api/portopt$", h_portopt)]
+def h_portopt_constrained(q):
+    return h_portopt(q, constrained=True)
+
+
+ROUTES_GET = [(r"^/api/portopt$", h_portopt), (r"^/api/portopt/constrained$", h_portopt_constrained)]

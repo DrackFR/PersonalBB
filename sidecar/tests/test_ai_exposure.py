@@ -10,7 +10,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from personalbb_worker import ai, ai_exposure as X, app, apidoc, dcf, store
+from personalbb_worker import ai, ai_exposure as X, app, apidoc, dcf, schema, store
 
 import _subproc
 
@@ -56,9 +56,8 @@ rows = sqlite3.connect(store._DB_PATH).execute("SELECT name FROM sqlite_master W
 print(json.dumps({"tables": sorted(r[0] for r in rows), "errors": errors}))
 """
 
-# Tables named in DDL that never land in the state database.
-# Tables outside the state database: nse.fts_available()'s in-memory FTS5 probe and the 13F cache file (thirteenf)
-_NOT_STATE_TABLES = {"t"} | {f"f13_{n}" for n in ("meta", "dataset", "submission", "holding", "issuer", "ftd", "agg")}
+# In-memory probes and tables in their own cache files never land in the ASK SQLite database.
+_NOT_STATE_TABLES = {name for name, obj in schema.CATALOGUE.items() if obj.kind == "memory"}
 
 
 def _source_tables() -> set[str]:

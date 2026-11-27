@@ -552,7 +552,8 @@ STREAM_EXEMPT_PREFIXES = ("/api/ai/watch/", "/api/ai/telemetry/", "/api/ai/works
 # CPU lane: simulations, optimisers and model fits (PORTOPT, BTST, OBT, RBT, DCFMC, PLAN, GARCH/VOLS, REGM, RMAP,
 # FCST, REG, PAIR scan, HYPO run, TSCR, FACT, VTGT). A judgement list: add a route when it computes for seconds.
 CPU_PATHS = frozenset({"/api/portopt", "/api/btst", "/api/plan/run", "/api/rmap", "/api/fcst", "/api/reg",
-                       "/api/pair/scan", "/api/hypo/run", "/api/tscr", "/api/fact", "/api/vtgt"})
+                       "/api/pair/scan", "/api/hypo/run", "/api/tscr", "/api/fact", "/api/vtgt",
+                       "/api/factor-risk", "/api/portopt/constrained"})
 CPU_PREFIXES = ("/api/obt/", "/api/rbt/", "/api/dcfmc/", "/api/garch/", "/api/vols/", "/api/regm/")
 
 HTTP_THREADS_DEFAULT = 16

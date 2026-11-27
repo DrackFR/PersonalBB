@@ -197,7 +197,9 @@ register({
         el("button", { class: `chip ${o.twr ? "" : "on"}`, onclick: () => go({ twr: false }),
                        title: t("Posições de hoje com os pesos de hoje, projetadas no passado", "Today's holdings at today's weights, back-cast") }, t("Pesos atuais", "Current weights")),
         el("button", { class: `chip ${o.twr ? "on" : ""}`, onclick: () => go({ twr: true }),
-                       title: t("Retorno realizado do LEDGER (TWR, como no PERF)", "The LEDGER's realised return (TWR, as in PERF)") }, t("TWR realizado", "Realised TWR"))] : []));
+                       title: t("Retorno realizado do LEDGER (TWR, como no PERF)", "The LEDGER's realised return (TWR, as in PERF)") }, t("TWR realizado", "Realised TWR"))] : []),
+      el("button", { class: "chip", onclick: () => v.run("FAMA") }, "FAMA"),
+      el("button", { class: "chip", onclick: () => v.run("FRSK BR") }, "FRSK"));
     loading(v, o.subject ? t(`NEFIN-USP e o histórico de ${o.subject}`, `NEFIN-USP and ${o.subject}'s history`) : "NEFIN-USP");
     let d: any;
     try {

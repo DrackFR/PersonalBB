@@ -83,7 +83,9 @@ register({
       ticker ? chip("CW", cw, () => set(["CW"], "CW"), t("Mercado na regressão: universo ponderado por valor − CDI", "Market regressor: cap-weighted universe − CDI")) : null,
       ticker ? chip("B/P", !ep, () => set(["EP"]), t("Valor na regressão: HML (B/P)", "Value regressor: HML (B/P)")) : null,
       ticker ? chip("E/P", ep, () => set(["EP"], "EP"), t("Valor na regressão: lucro/preço", "Value regressor: earnings yield")) : null,
-      gap(), el("button", { class: "chip", onclick: () => v.run(`FACT ${window}${pit ? " PIT" : ""}`) }, "FACT")]));
+      gap(), el("button", { class: "chip", onclick: () => v.run(`FACT ${window}${pit ? " PIT" : ""}`) }, "FACT"),
+      el("button", { class: "chip", onclick: () => v.run("NEFIN") }, "NEFIN"),
+      el("button", { class: "chip", onclick: () => v.run("FAMA") }, "FAMA")]));
     loading(v, pit ? t("universo ponto-no-tempo: arquivos da CVM e até 300 históricos (primeira vez: vários minutos)",
                        "point-in-time universe: CVM files and up to 300 histories (first time: several minutes)")
                    : t("históricos das ações líquidas da B3 e arquivos da CVM (primeira vez: 1–3 min)", "liquid B3 stock histories and CVM files (first time: 1–3 min)"));

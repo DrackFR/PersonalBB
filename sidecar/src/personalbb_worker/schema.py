@@ -145,6 +145,10 @@ CATALOGUE: dict[str, Obj] = {
     **_on("memory", "thirteenf", "f13_holding", "f13_holding", "f13_holding_cusip", "f13_holding_sub"),
     **_on("memory", "thirteenf", "f13_issuer", "f13_issuer"), **_on("memory", "thirteenf", "f13_ftd", "f13_ftd", "f13_ftd_skey"),
     **_on("memory", "thirteenf", "f13_agg", "f13_agg"),  # scratch table, only during a build
+    # nport.py — one re-downloadable DuckDB cache file per SEC release, outside the state database
+    "nport_filings": Obj("memory", "nport", "nport_filings"),
+    "nport_holdings": Obj("memory", "nport", "nport_holdings"),
+    "nport_holding_ids": Obj("memory", "nport", "nport_holding_ids"),
     **_tables("pitshares", "pit_shares", "pit_fund", "pit_company", "pit_listing", "pit_loaded"),
     **_tables("vintages", "vintage_obs", "vintage_capture"),
     # surprise.py — point-in-time consensus snapshots: captured over time, NOT re-downloadable (kept in backups)

@@ -250,6 +250,7 @@ ROUTES: dict[str, dict[str, str]] = {
     },
     "optimiser": {
         r"^/api/portopt$": PERSONAL,
+        r"^/api/portopt/constrained$": PERSONAL,
     },
     "backtest": {
         r"^/api/btst$": PERSONAL,
@@ -272,6 +273,7 @@ ROUTES: dict[str, dict[str, str]] = {
     "lending": {
         r"^/api/si$": PUBLIC,
         r"^/api/si/([A-Za-z0-9.\-]+)$": PUBLIC,
+        r"^/api/si/([A-Za-z0-9.\-]+)/volume$": PUBLIC,
     },
     "relsec": {
         r"^/api/rels/([A-Za-z0-9.\-]+)$": PUBLIC,
@@ -448,6 +450,9 @@ ROUTES: dict[str, dict[str, str]] = {
         r"^/api/ratg/([A-Za-z0-9.\-]+)$": PUBLIC,
         r"^/api/trns/([A-Za-z0-9.\-]+)$": PUBLIC,
     },
+    "globalfactors": {r"^/api/fama-french$": PUBLIC},
+    "nport": {r"^/api/fhldu$": PUBLIC, r"^/api/fhldu/status$": NEVER},
+    "factorrisk": {r"^/api/factor-risk$": PERSONAL},
     "nefin": {
         r"^/api/nefin$": PERSONAL,
     },

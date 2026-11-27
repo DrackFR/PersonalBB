@@ -34,6 +34,9 @@ Fields marked *unverified* were written from provider documentation or memory, n
 | `polygon` | Polygon.io (Massive) | key_required | personal_use | public | sqlite_cache | polygon | gap |
 | `yahoo` | Yahoo Finance (não oficial) | none | personal_use | public | sqlite_cache | yahoo | yahoo_qs |
 | `cboe` | Cboe índices de volatilidade | none | personal_use | public | sqlite_and_raw_cache | tests: test_optionsus.py | cboe |
+| `finra_regsho` | FINRA Reg SHO *(no panel row)* | none | personal_use | public | raw_file_cache | tests: test_posfactor.py | gap |
+| `edgar_nport` | SEC Form N-PORT *(no panel row)* | key_required | allowed | public | raw_file_cache | tests: test_posfactor.py | gap |
+| `fama_french` | Kenneth R. French Data Library *(no panel row)* | none | personal_use | public | raw_file_cache | tests: test_posfactor.py | gap |
 | `finra` | FINRA short interest | none | personal_use | public | sqlite_cache | tests: test_lending.py | finra |
 | `finra_trace_api` | FINRA TRACE monthly volume and Query API | key_required | personal_use | never | sqlite_and_raw_cache | tests: test_ratescredit.py | gap |
 | `bcb_ifdata` | BCB IF.data *(no panel row)* | none | allowed | public | sqlite_cache | tests: test_ratescredit.py | gap |
@@ -442,6 +445,66 @@ Fields marked *unverified* were written from provider documentation or memory, n
 - **Routes checked against ai_exposure**: `^/api/vxc$`
 - **Fixtures**: none; older tests: test_optionsus.py; gap: covered by test_optionsus.py
 - **Canary**: `cboe`
+- **Unverified**: nothing flagged
+
+## FINRA Reg SHO (`finra_regsho`)
+
+- **Kind**: market_data; read by the worker, no SOURCES panel row
+- **Endpoints**: `https://cdn.finra.org/equity/regsho/daily/{venue}shvol{day}.txt`
+- **Auth**: none — public daily volumes, no key
+- **Coverage**: NMS consolidated FINRA-reported off-exchange volume, individual FINRA facilities and OTC equity
+- **Delay**: eod — FINRA daily files after regular trading hours (basis: docs)
+- **Revisions**: Day files are refreshed when the cache expires
+- **Automatic fallback**: none — none
+- **Manual alternatives**: none
+- **Cache**: 7d `sources/finra_volume.py:TTL` (ttl)
+- **Rate limits**: none documented
+- **Storage / export / ASK**: raw_file_cache / personal_use / public — FINRA public data, personal use
+- **Declared exceptions**: none
+- **Declared gaps**: none
+- **Routes checked against ai_exposure**: `^/api/si/([A-Za-z0-9.\-]+)/volume$`
+- **Fixtures**: none; older tests: test_posfactor.py; gap: covered by test_posfactor.py
+- **Canary**: none — no scheduled canary
+- **Unverified**: nothing flagged
+
+## SEC Form N-PORT (`edgar_nport`)
+
+- **Kind**: filings; read by the worker, no SOURCES panel row
+- **Endpoints**: `https://www.sec.gov/data-research/sec-markets-data/form-n-port-data-sets`, `https://www.sec.gov/files/dera/data/form-n-port-data-sets/`
+- **Auth**: key_required — SEC_USER_AGENT identifying the requester, shared with EDGAR
+- **Coverage**: Publicly disseminated holdings filed by US registered funds and ETFs
+- **Delay**: scheduled — quarterly bulk release; dates are from each filing (basis: docs)
+- **Revisions**: Latest public snapshot by fund series within the release; amendments supersede originals
+- **Automatic fallback**: none — Ticker lookup uses the SEC Fails-to-Deliver mapping when holdings omit the ticker
+- **Manual alternatives**: none
+- **Cache**: 12h `sources/edgarnport.py:TTL` (release index)
+- **Rate limits**: 10 requests/second (SEC fair access); code gaps `SEC EDGAR` 0.11s
+- **Storage / export / ASK**: raw_file_cache / allowed / public — SEC public filings cached by release with a DuckDB index
+- **Declared exceptions**: none
+- **Declared gaps**: none
+- **Routes checked against ai_exposure**: `^/api/fhldu$`
+- **Fixtures**: none; older tests: test_posfactor.py; gap: covered by test_posfactor.py
+- **Canary**: none — no scheduled canary
+- **Unverified**: nothing flagged
+
+## Kenneth R. French Data Library (`fama_french`)
+
+- **Kind**: market_data; read by the worker, no SOURCES panel row
+- **Endpoints**: `https://mba.tuck.dartmouth.edu/pages/faculty/ken.french/ftp/`
+- **Auth**: none — public research files, no key
+- **Coverage**: US daily and monthly 3F, 5F and momentum; developed daily and emerging monthly factors
+- **Delay**: scheduled — current research returns released monthly; daily observations in separate files (basis: docs)
+- **Revisions**: Current research series can incorporate revised underlying return data
+- **Automatic fallback**: none — none
+- **Manual alternatives**: none
+- **Cache**: 1d `sources/fama_french.py:TTL` (ttl)
+- **Rate limits**: none documented
+- **Storage / export / ASK**: raw_file_cache / personal_use / public — local research with source attribution
+- **Declared exceptions**: none
+- **Declared gaps**: none
+- **Routes checked against ai_exposure**: `^/api/fama-french$`
+- **Fixtures**: none; older tests: test_posfactor.py; gap: covered by test_posfactor.py
+- **Canary**: none — no scheduled canary
 - **Unverified**: nothing flagged
 
 ## FINRA short interest (`finra`)

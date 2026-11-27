@@ -146,7 +146,8 @@ function drawHolders(v: View, d: any, hist: boolean) {
   v.tool.replaceChildren(
     ...(d.periods ?? []).map((p: string) => chip(p, p === d.period, () => keep([p, ...(hist ? ["HIST"] : [])]))),
     el("span", { class: "fd-gap" }),
-    chip(t("Histórico 13M", "13M history"), hist, () => keep([...(d.period && d.period !== d.periods?.[0] ? [d.period] : []), ...(hist ? [] : ["HIST"])])));
+    chip(t("Histórico 13M", "13M history"), hist, () => keep([...(d.period && d.period !== d.periods?.[0] ? [d.period] : []), ...(hist ? [] : ["HIST"])])),
+    el("button", { class: "btn sm", onclick: () => v.run("FHLDU AAPL") }, "FHLDU US"));
   const label = [d.code, d.label, d.isin].filter(Boolean).join(" · ");
   v.subtitle(label || d.query);
   if (d.loading || !d.summary) {

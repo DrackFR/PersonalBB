@@ -86,7 +86,8 @@ register({
           ["FACT", t("calcular", "compute"), t("Calcula o painel de fatores do FACT se não estiver em cache (20–60 s)", "Computes FACT's factor panel when not cached (20–60 s)")]]))),
       navSec(t("Classificação", "Classification"), st.select("cls", CLASSES.map(([id, , pt, en]) => [id, t(pt, en)]))),
       navSec(t("Relacionadas", "Related"), el("div", { class: "pf-nav-links" },
-        el("button", { class: "btn sm", onclick: () => v.run("FACT"), title: t("Pesquisa de fatores", "Factor research") }, "FACT"))),
+        el("button", { class: "btn sm", onclick: () => v.run("FACT"), title: t("Pesquisa de fatores", "Factor research") }, "FACT"),
+        el("button", { class: "btn sm", onclick: () => v.run("FRSK"), title: t("Risco fatorial", "Factor risk") }, "FRSK"))),
       st.foot));
     sh.into(() => loading(v, t("preços das posições, setores e betas", "holding prices, sectors and betas")));
     let d: any;

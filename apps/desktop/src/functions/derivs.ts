@@ -7,6 +7,7 @@ import { big, date, num, pct, signClass, t } from "../format";
 import type { View } from "../types";
 import { el, emptyState, fill, loading, showError, sourceBadge, table, tableExport, type Col } from "../ui";
 import { makeChart } from "./charts";
+import { siVolume } from "./sivolume";
 import { cssVar, onThemeChange } from "../design/theme";
 
 // Panel-local styles (this file has no stylesheet of its own): tokens only, one rule set for both themes.
@@ -379,16 +380,21 @@ register({
   async render(v) {
     ensureStyle();
     const top = v.ctx.tails.includes("TOP");
+    const security = v.ctx.security;
+    const us = !top && security?.endsWith(".US");
+    const position = us ? el("div") : v.body;
+    const positionView = us ? { ...v, body: position } : v;
+    if (us && security) v.body.replaceChildren(siVolume(v, security), position);
     const load = async (refresh = false) => {
-      loading(v, top ? t("B3 (ranking do mercado)", "B3 (market ranking)") : /\.US$/.test(v.ctx.security!) ? "FINRA" : "B3 BDI");
+      loading(positionView, top ? t("B3 (ranking do mercado)", "B3 (market ranking)") : us ? "FINRA" : "B3 BDI");
       try {
         const d = await api(top ? `/api/si?${qs({ refresh: refresh ? 1 : undefined })}`
           : `/api/si/${v.ctx.security}?${qs({ refresh: refresh ? 1 : undefined })}`, { signal: v.signal });
         if (top) renderSiTop(v, d);
-        else if (d.market === "US") renderSiUs(v, d);
+        else if (d.market === "US") renderSiUs(positionView, d);
         else renderSiBr(v, d);
       } catch (e) {
-        showError(v, e);
+        showError(positionView, e);
       }
     };
     v.tool.replaceChildren(el("span", { class: "chips" },

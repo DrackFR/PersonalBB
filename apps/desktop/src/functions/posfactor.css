@@ -1,0 +1,20 @@
+.posfactor-chart {
+  height: 220px;
+}
+
+.posfactor-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--pad);
+  align-items: end;
+}
+
+.posfactor-form label {
+  display: grid;
+  gap: calc(var(--pad) / 2);
+}
+
+.posfactor-form .field {
+  min-width: 8ch;
+  width: min(29ch, 100%);
+}

@@ -10,6 +10,7 @@ import type { View } from "../types";
 import { el, emptyState, fill, loading, showError, table, tableExport, type Col } from "../ui";
 import { pageTabs } from "../screen";
 import { makeChart } from "./charts";
+import { renderConstrained } from "./portopt-cvx";
 import { card, kpiCard, swatch as sw, themeChart } from "./portfolio";
 import "./portopt.css";
 // Layout of reference 3: KPI cards, chart cards and table cards (portfolio.ts helpers, portopt.css); every colour is a
@@ -323,8 +324,8 @@ register({
   name: "PORTOPT",
   aliases: ["OPTM"],
   title: ["Otimização de carteira", "Portfolio optimisation"],
-  tails: [...WINDOWS, "LW", "SAMPLE"],
-  usage: "PORTOPT [TICKER …] [1Y|2Y|3Y|5Y] [LW] [MAX<teto%>] [MIN<piso%>] [WARD] [BLMCAP] [V:<visão>…] [CASH<n>] [FRAC] [M:<método>]   (sem tickers: posições do LEDGER)",
+  tails: [...WINDOWS, "LW", "SAMPLE", "CVX"],
+  usage: "PORTOPT [TICKER …] [1Y|2Y|3Y|5Y] [CVX] [LW] [MAX<teto%>] [MIN<piso%>] [WARD] [BLMCAP] [V:<visão>…] [CASH<n>] [FRAC] [M:<método>]   (sem tickers: posições do LEDGER)",
   help: [
     "Otimização de carteira só compra (long-only) sobre uma lista de ativos — sem tickers, as posições atuais do LEDGER (com a carteira atual para comparação). Usa retornos diários de retorno total (proventos reinvestidos; ativos em USD convertidos pela PTAX) nas datas em que todos negociaram dentro da janela. Métodos: mínima variância, máximo Sharpe (taxa livre de risco = CDI médio da janela, SGS 12), paridade de risco (contribuições de risco iguais) e pesos iguais. Restrições: teto por ativo (padrão 30%, MAX<n>; elevado para 1/n se necessário) e piso opcional (MIN<n>). Covariância amostral ou com encolhimento de Ledoit–Wolf (LW, forma fechada; intensidade δ mostrada). Mostra pesos, retorno e volatilidade esperados, Sharpe, contribuições de risco (Euler) e a fronteira eficiente (20 pontos) com a linha do CDI ao portfólio de máximo Sharpe. Retorno esperado = média histórica: estimativa ruidosa — o máximo Sharpe é muito sensível a ela. Clique num método para fazer o back-test (BTST). Também: paridade de risco hierárquica (HRP, López de Prado: distância √(½(1−ρ)), ligação simples ou Ward — WARD —, ordem quase-diagonal e bissecção recursiva), Black–Litterman (prior de pesos iguais ou por valor de mercado — BLMCAP —, δ = 2,5, τ = 0,05; visões absolutas V:PETR4=15@60 = PETR4 rende 15% a.a. com 60% de confiança, ou relativas V:VALE3>ITUB4=3@50; confiança à la Idzorek; carteira = máximo Sharpe com os retornos a posteriori), mínima semivariância (exata: ponto fixo de Estrada), mínimo CVaR 95% e mínimo CDaR 95% (planos de corte de Kelley com simplex dual; a folga de otimalidade é mostrada) e a alocação discreta em lotes de 100 (FRAC: fracionário, 1 ação; EUA: 1) para um valor em caixa (CASH<n>, padrão R$ 100 mil) — escolha o método da alocação (M:<método>).",
     "Long-only portfolio optimisation over a list of securities — without tickers, the current LEDGER holdings (with the current portfolio for comparison). Uses daily total returns (proceeds reinvested; USD assets converted at PTAX) on the dates every asset traded inside the window. Methods: minimum variance, maximum Sharpe (risk-free = the window's average CDI, SGS 12), risk parity (equal risk contributions) and equal weight. Constraints: cap per asset (default 30%, MAX<n>; raised to 1/n when needed) and an optional floor (MIN<n>). Sample covariance or Ledoit–Wolf shrinkage (LW, closed form; intensity δ shown). Shows weights, expected return and volatility, Sharpe, risk contributions (Euler) and the efficient frontier (20 points) with the line from the CDI to the maximum-Sharpe portfolio. Expected return = historical mean: a noisy estimate — maximum Sharpe is very sensitive to it. Click a method to back-test it (BTST). Also: hierarchical risk parity (HRP, López de Prado: distance √(½(1−ρ)), single or Ward linkage — WARD —, quasi-diagonal order and recursive bisection), Black–Litterman (equal-weight or market-cap prior — BLMCAP —, δ = 2.5, τ = 0.05; absolute views V:PETR4=15@60 = PETR4 returns 15% p.a. with 60% confidence, or relative V:VALE3>ITUB4=3@50; Idzorek-style confidence; portfolio = maximum Sharpe on the posterior returns), minimum semivariance (exact: Estrada's fixed point), minimum CVaR 95% and minimum CDaR 95% (Kelley cutting planes with a dual simplex; the optimality gap is shown) and the discrete allocation in lots of 100 (FRAC: fractional, 1 share; US: 1) for a cash amount (CASH<n>, default R$ 100k) — pick the allocation's method (M:<method>).",
@@ -332,17 +333,19 @@ register({
   async render(v) {
     ensureStyle();
     const tails = v.ctx.tails;
-    const isOpt = (x: string) => WINDOWS.includes(x) || x === "LW" || x === "SAMPLE" || /^(MAX|MIN)\d/.test(x) || PO_FLAGS.includes(x)
+    const cvx = tails.includes("CVX");
+    const isOpt = (x: string) => WINDOWS.includes(x) || x === "CVX" || x === "LW" || x === "SAMPLE" || /^(MAX|MIN)\d/.test(x) || PO_FLAGS.includes(x)
       || /^(CASH\d|V:|M:)/.test(x);
     const tickers = tickersIn(tails, isOpt);
     const window = tails.find((x) => WINDOWS.includes(x)) ?? "3Y";
     const cov = tails.includes("LW") ? "LW" : "SAMPLE";
     const maxW = numTail(tails, "MAX"), minW = numTail(tails, "MIN");
     const po = poOptions(tails);
-    const go = (o: { tickers?: string[]; window?: string; cov?: string; max?: string; min?: string } & Partial<PoOpts>) => {
+    const go = (o: { tickers?: string[]; window?: string; cov?: string; max?: string; min?: string; cvx?: boolean } & Partial<PoOpts>) => {
       const mx = o.max ?? maxW, mn = o.min ?? minW;
       v.retail([...(o.tickers ?? tickers), o.window ?? window, ...((o.cov ?? cov) === "LW" ? ["LW"] : []),
-                ...(mx ? [`MAX${mx}`] : []), ...(mn && mn !== "0" ? [`MIN${mn}`] : []), ...poTails({ ...po, ...o })]);
+                ...(mx ? [`MAX${mx}`] : []), ...(mn && mn !== "0" ? [`MIN${mn}`] : []), ...poTails({ ...po, ...o }),
+                ...((o.cvx ?? cvx) ? ["CVX"] : [])]);
     };
     const input = el("input", { class: "wide", value: tickers.join(" "), placeholder: t("tickers (vazio = posições do LEDGER)", "tickers (empty = LEDGER holdings)") }) as HTMLInputElement;
     input.addEventListener("keydown", (e) => {
@@ -353,12 +356,14 @@ register({
       gap(),
       el("button", { class: `chip ${cov === "SAMPLE" ? "on" : ""}`, onclick: () => go({ cov: "SAMPLE" }) }, t("Cov. amostral", "Sample cov.")),
       el("button", { class: `chip ${cov === "LW" ? "on" : ""}`, onclick: () => go({ cov: "LW" }), title: "Ledoit–Wolf (2004)" }, "Ledoit–Wolf"),
-      gap(), lbl(t("teto %", "cap %")), numInput(maxW, "30", t("Peso máximo por ativo (%)", "Maximum weight per asset (%)"), (x) => go({ max: x })),
+      gap(), lbl(t("teto %", "cap %")), numInput(maxW, cvx ? "100" : "30", t("Peso máximo por ativo (%)", "Maximum weight per asset (%)"), (x) => go({ max: x })),
       lbl(t("piso %", "floor %")), numInput(minW, "0", t("Peso mínimo por ativo (%)", "Minimum weight per asset (%)"), (x) => go({ min: x })),
       input,
       el("button", { class: "btn sm", onclick: () => v.run(`BTST MINVAR ${tickers.join(" ")}`.trim()) }, "BTST"),
       el("button", { class: "btn sm", onclick: () => v.run("RISK") }, "RISK"),
-      gap(), el("span", { class: "po-lbl" }, "HRP"),
+      el("button", { class: `chip ${cvx ? "on" : ""}`, onclick: () => go({ cvx: !cvx }),
+        "aria-pressed": String(cvx) }, t("Restrições · CVXPY", "Constraints · CVXPY")),
+      ...(cvx ? [] : [gap(), el("span", { class: "po-lbl" }, "HRP"),
       ...(["SINGLE", "WARD"] as const).map((k) => el("button", { class: `chip ${po.linkage === k ? "on" : ""}`, onclick: () => go({ linkage: k }),
         title: t("Ligação do agrupamento hierárquico", "Hierarchical clustering linkage") }, k === "SINGLE" ? t("simples", "single") : "Ward")),
       el("span", { class: "po-lbl" }, "BL"),
@@ -366,7 +371,8 @@ register({
       el("button", { class: `chip ${po.prior === "MCAP" ? "on" : ""}`, onclick: () => go({ prior: "MCAP" }), title: t("Prior: valor de mercado (lista B3)", "Prior: market cap (B3 list)") }, t("valor de mercado", "market cap")),
       el("span", { class: "po-lbl" }, t("caixa R$", "cash R$")),
       numInput(po.cash, "100000", t("Caixa para a alocação em lotes", "Cash for the lot allocation"), (x) => go({ cash: x })),
-      el("button", { class: `chip ${po.frac ? "on" : ""}`, onclick: () => go({ frac: !po.frac }), title: t("Mercado fracionário (lote 1)", "Fractional market (lot 1)") }, "FRAC"));
+      el("button", { class: `chip ${po.frac ? "on" : ""}`, onclick: () => go({ frac: !po.frac }), title: t("Mercado fracionário (lote 1)", "Fractional market (lot 1)") }, "FRAC")]));
+    if (cvx) return renderConstrained(v, { tickers: tickers.join(","), window, cov, max: maxW, min: minW });
     loading(v, t("históricos de retorno total, CDI e PTAX", "total-return histories, CDI and PTAX"));
     try {
       const d = await api(`/api/portopt?${qs({ tickers: tickers.join(","), window, cov, max: maxW, min: minW, linkage: po.linkage.toLowerCase(),
@@ -697,7 +703,10 @@ register({
                               "Point-in-time universe: companies listed on each date per CVM, including those that left later") }, "PIT"),
       gap(),
       el("button", { class: "chip", onclick: () => v.run(`BTST VALUE${pit ? " PIT" : ""}`) }, "BTST VALUE"),
-      el("button", { class: "chip", onclick: () => v.run(`BTST MOM${pit ? " PIT" : ""}`) }, "BTST MOM"), el("button", { class: "chip", onclick: () => v.run("PORTOPT") }, "PORTOPT"));
+      el("button", { class: "chip", onclick: () => v.run(`BTST MOM${pit ? " PIT" : ""}`) }, "BTST MOM"),
+      el("button", { class: "chip", onclick: () => v.run("PORTOPT") }, "PORTOPT"),
+      el("button", { class: "chip", onclick: () => v.run("NEFIN") }, "NEFIN"),
+      el("button", { class: "chip", onclick: () => v.run("FAMA") }, "FAMA"));
     loading(v, pit ? t("universo ponto-no-tempo: arquivos da CVM e históricos de até 300 ações (primeira vez: vários minutos)",
                        "point-in-time universe: CVM files and up to 300 stock histories (first time: several minutes)")
                    : t("históricos das ações líquidas da B3 e arquivos da CVM (primeira vez: 1–3 min)", "liquid B3 stock histories and CVM files (first time: 1–3 min)"));
