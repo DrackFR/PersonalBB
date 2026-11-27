@@ -126,6 +126,12 @@ Fields marked *unverified* were written from provider documentation or memory, n
 | `anatel_acessos` | ANATEL (Acessos Móveis e Banda Larga Fixa) *(no panel row)* | none | allowed | public | sqlite_cache | tests: test_sectorkpi.py | gap |
 | `anp_prod` | ANP (Produção de Petróleo e Gás por Campo/Concessionário) *(no panel row)* | none | allowed | public | sqlite_cache | tests: test_sectorkpi.py | gap |
 | `conab_safras` | CONAB (Série Histórica de Safras de Grãos) *(no panel row)* | none | allowed | public | sqlite_cache | tests: test_sectorkpi.py | gap |
+| `openfigi` | OpenFIGI mapping API | key_optional | allowed | public | sqlite_cache | tests: test_dg4_ids.py | gap |
+| `gleif` | GLEIF API (LEI) *(no panel row)* | none | allowed | public | sqlite_cache | tests: test_dg4_ids.py | gap |
+| `cnpj_rf` | Receita Federal - Dados Abertos CNPJ *(no panel row)* | none | allowed | public | raw_file_cache | tests: test_dg4_cnpj.py | gap |
+| `transparencia` | Portal da Transparencia (CGU) - API de dados | key_required | allowed | public | sqlite_cache | tests: test_dg4_govc.py | gap |
+| `pncp` | PNCP - Portal Nacional de Contratacoes Publicas (busca) *(no panel row)* | none | allowed | public | sqlite_cache | tests: test_dg4_govc.py | gap |
+| `climatetrace` | Climate TRACE API (beta) *(no panel row)* | none | allowed | public | sqlite_cache | tests: test_dg4_co2.py | gap |
 
 ## CVM Dados Abertos (`cvm`)
 
@@ -2285,6 +2291,126 @@ Fields marked *unverified* were written from provider documentation or memory, n
 - **Routes checked against ai_exposure**: `^/api/skpi$`, `^/api/skpi/([A-Za-z0-9._\-]+)$`, `^/api/series/([A-Za-z0-9:%_.\-]+)$`
 - **Fixtures**: none; older tests: test_sectorkpi.py; gap: covered by fixture file in test_sectorkpi.py
 - **Canary**: none — no canary yet
+- **Unverified**: nothing flagged
+
+## OpenFIGI mapping API (`openfigi`)
+
+- **Kind**: internal; SOURCES panel connector
+- **Endpoints**: `https://api.openfigi.com/v3/mapping`
+- **Auth**: key_optional — OPENFIGI_API_KEY in the X-OPENFIGI-APIKEY header; without it 25 requests/min, 10 jobs per request
+- **Coverage**: ISIN / ticker+exchange / FIGI to composite and share-class FIGI, name, listings per exchange (IDS)
+- **Delay**: static — reference data, changes when a listing is created or retired (basis: docs)
+- **Revisions**: a refetch after the cache week replaces the answer
+- **Automatic fallback**: none — none: IDS shows the other identifiers and names the failure
+- **Manual alternatives**: none
+- **Cache**: 7d `secmaster.py:TTL` (ttl); kv secm:figi:<idType>:<value>:<exch>
+- **Rate limits**: 25 requests/min and 10 jobs/request without a key; 25 per 6 s and 100 jobs with one (OpenFIGI docs); code gaps `OpenFIGI` 2.5s
+- **Storage / export / ASK**: sqlite_cache / allowed / public — FIGI: padrão aberto (MIT)
+- **Declared exceptions**: none
+- **Declared gaps**: none
+- **Routes checked against ai_exposure**: `^/api/ids/([A-Za-z0-9.\-:]+)$`
+- **Fixtures**: none; older tests: test_dg4_ids.py; gap: tiny mapping answers inside test_dg4_ids.py
+- **Canary**: none — no canary yet
+- **Unverified**: nothing flagged
+
+## GLEIF API (LEI) (`gleif`)
+
+- **Kind**: internal; read by the worker, no SOURCES panel row
+- **Endpoints**: `https://api.gleif.org/api/v1`
+- **Auth**: none — keyless public API
+- **Coverage**: LEI records (legal name, registeredAs = CNPJ for BR entities, GEM id), ISIN-LEI map, Level 2 direct/ultimate parents with reporting exceptions, direct children (IDS tree)
+- **Delay**: scheduled — golden copy published several times a day (basis: docs)
+- **Revisions**: a refetch after the cache week replaces the record
+- **Automatic fallback**: none — none: IDS shows the other identifiers and names the failure
+- **Manual alternatives**: none
+- **Cache**: 7d `secmaster.py:TTL` (ttl); kv secm:gleif:...
+- **Rate limits**: 60 requests/min (GLEIF API terms); code gaps `GLEIF` 1.0s
+- **Storage / export / ASK**: sqlite_cache / allowed / public — CC0 1.0
+- **Declared exceptions**: none
+- **Declared gaps**: none
+- **Routes checked against ai_exposure**: `^/api/ids/([A-Za-z0-9.\-:]+)/tree$`
+- **Fixtures**: none; older tests: test_dg4_ids.py; gap: tiny lei-records answers inside test_dg4_ids.py
+- **Canary**: none — no canary yet
+- **Unverified**: nothing flagged
+
+## Receita Federal - Dados Abertos CNPJ (`cnpj_rf`)
+
+- **Kind**: filings; read by the worker, no SOURCES panel row
+- **Endpoints**: `https://arquivos.receitafederal.gov.br/public.php/webdav`
+- **Auth**: none — public Nextcloud share; HTTP Basic auth with the share token the Receita publishes (not a credential)
+- **Coverage**: monthly Empresas / Estabelecimentos / Socios zips (about 7.6 GB), filtered to listed companies and their legal-entity group; phones and e-mails never read; natural-person partners kept for listed roots only
+- **Delay**: scheduled — monthly snapshot (folder YYYY-MM) (basis: code)
+- **Revisions**: each month is a full snapshot: the next load replaces the local database
+- **Automatic fallback**: none — none: CNPJ panels say the base is not loaded
+- **Manual alternatives**: none
+- **Cache**: none declared; own file DATA_DIR/cnpj/cnpj.sqlite rebuilt by POST /api/cnpj/ingest; zips deleted after loading
+- **Rate limits**: none documented
+- **Storage / export / ASK**: raw_file_cache / allowed / public — dados abertos (Receita Federal); QSA de pessoas fisicas nunca vai para o ASK (/qsa: never)
+- **Declared exceptions**: none
+- **Declared gaps**: none
+- **Routes checked against ai_exposure**: `^/api/cnpj/([A-Za-z0-9.\-]+)$`
+- **Fixtures**: none; older tests: test_dg4_cnpj.py; gap: tiny latin-1 zips built inside test_dg4_cnpj.py
+- **Canary**: none — monthly multi-GB files
+- **Unverified**: nothing flagged
+
+## Portal da Transparencia (CGU) - API de dados (`transparencia`)
+
+- **Kind**: alt; SOURCES panel connector
+- **Endpoints**: `https://api.portaldatransparencia.gov.br/api-de-dados`
+- **Auth**: key_required — PORTAL_TRANSPARENCIA_KEY in the chave-api-dados header (free, e-mail sign-up)
+- **Coverage**: federal executive contracts by supplier CNPJ, payments (phase 3) by beneficiary and year (GOVC)
+- **Delay**: irregular — as agencies publish; payments daily (basis: docs)
+- **Revisions**: a refetch after the cache day replaces the rows
+- **Automatic fallback**: none — none: GOVC still shows PNCP and says the key is missing
+- **Manual alternatives**: none
+- **Cache**: 1d `govcontracts.py:TTL` (ttl); kv govc:<root>
+- **Rate limits**: 90 requests/min 06:00-23:59, 300 at night (CGU); code gaps `Portal da Transparência` 0.7s
+- **Storage / export / ASK**: sqlite_cache / allowed / public — dados abertos do governo federal
+- **Declared exceptions**: none
+- **Declared gaps**: none
+- **Routes checked against ai_exposure**: `^/api/govc/([A-Za-z0-9.\-]+)$`
+- **Fixtures**: none; older tests: test_dg4_govc.py; gap: tiny answers inside test_dg4_govc.py
+- **Canary**: none — needs a key
+- **Unverified**: nothing flagged
+
+## PNCP - Portal Nacional de Contratacoes Publicas (busca) (`pncp`)
+
+- **Kind**: alt; read by the worker, no SOURCES panel row
+- **Endpoints**: `https://pncp.gov.br/api/search/`
+- **Auth**: none — keyless; the portal's own search service (the consultation API has no supplier filter)
+- **Coverage**: contracts of every sphere published under Lei 14.133/2021, matched by supplier CNPJ root (GOVC)
+- **Delay**: irregular — as agencies publish (basis: docs)
+- **Revisions**: a refetch after the cache day replaces the rows
+- **Automatic fallback**: none — none: GOVC names the failure and shows the CGU half
+- **Manual alternatives**: none
+- **Cache**: 1d `govcontracts.py:TTL` (ttl); kv govc:<root>
+- **Rate limits**: none documented; code gaps `PNCP` 1.0s
+- **Storage / export / ASK**: sqlite_cache / allowed / public — dados abertos (PNCP)
+- **Declared exceptions**: none
+- **Declared gaps**: none
+- **Routes checked against ai_exposure**: `^/api/govc/([A-Za-z0-9.\-]+)$`
+- **Fixtures**: none; older tests: test_dg4_govc.py; gap: tiny search answers inside test_dg4_govc.py
+- **Canary**: none — unofficial search service
+- **Unverified**: delay
+
+## Climate TRACE API (beta) (`climatetrace`)
+
+- **Kind**: alt; read by the worker, no SOURCES panel row
+- **Endpoints**: `https://api.climatetrace.org/v6`
+- **Auth**: none — keyless beta API
+- **Coverage**: emitting assets with owners (GEM ids) and t CO2e, owner search, country totals and sectors (CO2)
+- **Delay**: scheduled — annual estimates; the record carries its year (basis: docs)
+- **Revisions**: model re-runs replace estimates; a refetch after the cache month picks them up
+- **Automatic fallback**: none — none: CO2 names the failure
+- **Manual alternatives**: none
+- **Cache**: 30d `co2.py:TTL` (ttl); kv co2:...
+- **Rate limits**: beta API: keep volume low (Climate TRACE); code gaps `Climate TRACE` 0.5s
+- **Storage / export / ASK**: sqlite_cache / allowed / public — CC BY 4.0 - cite Climate TRACE
+- **Declared exceptions**: none
+- **Declared gaps**: none
+- **Routes checked against ai_exposure**: `^/api/co2/([A-Za-z0-9.\-]+)$`
+- **Fixtures**: none; older tests: test_dg4_co2.py; gap: tiny answers inside test_dg4_co2.py
+- **Canary**: none — beta API
 - **Unverified**: nothing flagged
 
 ## Not data sources

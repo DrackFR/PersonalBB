@@ -42,6 +42,7 @@ export const FN_CATS: Readonly<Record<string, readonly [Cat, Pic]>> = {
   FFLD: ["company", "bands"], SCORE: ["company", "gauge"], RELS: ["company", "tree"], SI: ["company", "area"], SCREEN: ["company", "table"],
   GEQS: ["company", "table"], XSCR: ["company", "table"], DVDCAL: ["company", "calendar"], RATG: ["company", "list"], MNA: ["company", "list"],
   TEAR: ["company", "doc"], CACS: ["company", "calendar"], MGMT: ["company", "people"], FH: ["company", "table"], SETOR: ["company", "bars"], TRNS: ["company", "doc"], THEMIS: ["company", "gauge"], SKPI: ["company", "bars"],
+  IDS: ["company", "tree"], CNPJ: ["company", "table"], GOVC: ["company", "list"], CO2: ["company", "bars"],  // DG-4
   // Quant: statistics, factor research, back-tests
   BETA: ["quant", "scatter"], CORR: ["quant", "matrix"], REG: ["quant", "scatter"], STAT: ["quant", "table"], SDIAG: ["quant", "volhist"],
   HRH: ["quant", "hist"], FACT: ["quant", "line"], BENCH: ["quant", "bars"], NEFIN: ["quant", "line"], BTST: ["quant", "area"],
@@ -92,6 +93,7 @@ export const FN_FAMILY: readonly (readonly string[])[] = [
   ["PORT", "PERF", "RISK", "ATTR", "EXPO", "FRSK", "SCEN", "LEDGER"], ["PERP", "DOM", "TAS", "MT5", "CRYPTO", "DEFI", "PRED", "DVOL"],
   ["OPTUS", "VXC", "OPT", "OPTA", "OSTR", "IVS", "DVOL"], ["XSCR", "GEQS", "SCREEN", "TSCR", "DELPHI"],
   ["CHART", "G", "CGRID", "SEAS", "HP", "GD"], ["EE", "EEG", "EM", "EST", "ANR", "MODL", "ERN"], ["IB", "ALRT", "SALT", "NEWS"],
+  ["IDS", "CNPJ", "RELS", "MGMT", "HDS", "GOVC", "CO2"],
 ];
 
 /** The functions closest to `fn`: its family, then its category (the ones drawn like it first). */

@@ -104,6 +104,7 @@ Also: **Terminal** (amber on black, modern shapes), **Marinho** (navy) and **Esc
 | `GEQS` | Global equity screener on TradingView's scanner (~40 markets, presets, editable criteria; rows open SAP.DE / 7203.T / AAPL.US) — unofficial, personal use |
 | `MNA` | M&A deal scanner: SEC deal filings (S-4, merger proxies, tender offers, 13E-3, 425, 8-K, activist 13D) and CVM material facts (incorporação, fusão, OPA…), grouped into deals; keyword-based |
 | `MGMT` · `CACS` | Officers, board, committees and pay (CVM FRE; Yahoo / SEC Form 4 elsewhere); corporate-action calendar (earnings, dividends, events) |
+| `IDS` · `CNPJ` · `GOVC` · `CO2` | Identifier map (ticker ↔ ISIN ↔ FIGI ↔ LEI ↔ CNPJ ↔ CIK, source and confidence per link) and GLEIF LEI tree; Receita Federal CNPJ registry, partners and legal-entity group (monthly load, `bigdata` pack); government contracts and payments (PNCP, Portal da Transparência); Climate TRACE emitting assets |
 | `DS` · `DOCV` | Document search (EDGAR full text, CVM, local corpus) with trends, topics and excerpts; document viewer with bookmarks and annotations |
 | `DOCS` · `CN` · `ALRT` · `RATG` · `TRNS` | CVM filings with an as-filed viewer, company news, material-fact alerts, credit ratings, earnings-call transcripts |
 

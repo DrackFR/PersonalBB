@@ -786,6 +786,7 @@ ROUTE_MODULES = (
     "gdelt_api",  # GDELT DOC 2.0: global news volume, tone and titles/links (NSIG / NEWS global coverage)
     "deribit_api",  # DVOL + BTC/ETH IVS: Deribit public options, DVOL index, HV, futures curve & basis
     "attention",  # ATTN + NSIG: Wikimedia Pageviews attention proxy per company
+    "secmaster", "cnpjdb", "govcontracts", "co2",  # IDS identifier map + LEI tree, CNPJ registry/QSA/group, GOVC, CO2 (DG-4)
 )
 
 

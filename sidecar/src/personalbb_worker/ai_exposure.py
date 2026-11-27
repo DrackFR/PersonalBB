@@ -959,6 +959,29 @@ ROUTES: dict[str, dict[str, str]] = {
         r"^/api/attn/rank$": PERSONAL,
         r"^/api/attn/([A-Za-z0-9._^=\-]+)$": PUBLIC,
     },
+    # IDS (DG-4): identifier map and GLEIF LEI tree of a security — public registries (CVM, B3, OpenFIGI, GLEIF, SEC)
+    "secmaster": {
+        r"^/api/ids/([A-Za-z0-9.\-:]+)/tree$": PUBLIC,
+        r"^/api/ids/([A-Za-z0-9.\-:]+)$": PUBLIC,
+    },
+    # CNPJ (DG-4): Receita Federal open data of listed companies. Registry, branches and the legal-entity group are
+    # public; the QSA route lists natural persons (third parties' personal data, CPF masked by the Receita): shown only
+    # for the company the user views and never sent to the model, so it is never-class. status is the load job state.
+    "cnpjdb": {
+        r"^/api/cnpj/status$": PUBLIC,
+        r"^/api/cnpj/([A-Za-z0-9.\-]+)/qsa$": NEVER,
+        r"^/api/cnpj/([A-Za-z0-9.\-]+)/group$": PUBLIC,
+        r"^/api/cnpj/([A-Za-z0-9.\-]+)$": PUBLIC,
+    },
+    # GOVC (DG-4): public contracts and payments to a company (PNCP, Portal da Transparência)
+    "govcontracts": {
+        r"^/api/govc/([A-Za-z0-9.\-]+)$": PUBLIC,
+    },
+    # CO2 (DG-4): Climate TRACE assets and emissions by owner, country totals
+    "co2": {
+        r"^/api/co2/country/([A-Za-z]+)$": PUBLIC,
+        r"^/api/co2/([A-Za-z0-9.\-]+)$": PUBLIC,
+    },
 }
 
 # Personal routes that read no personal data when the query names it explicitly: {pattern: predicate(q, groups)}.
@@ -1541,6 +1564,8 @@ KV: dict[str, str] = {
     # BRDTH's state lists every ticker of the universes asked for (tickers= can be a W list); DVDCAL caches one key
     # per ticker of the user's portfolio / list (DVDCAL is a personal route)
     "brdth": PERSONAL, "dvdcal": PERSONAL,
+    # DG-4 caches keyed by the security / company the user opened (IDS, GOVC, CO2), like newspages:yrss
+    "secm": PERSONAL, "govc": PERSONAL, "co2": PERSONAL,
     # caches of the user's own designs: HYPO runs keep the hypothesis spec and its text, RBT keys carry the rule set
     "hypo": PERSONAL, "rbt": PERSONAL,
     # reading history: the document viewer's stamps (doc:<url>, with when each was fetched — ERN fetches every W-list
