@@ -465,12 +465,13 @@ register({
       if (v.signal.aborted) return;
       status();
       if (opts.auto) {
-        const timer = setInterval(() => void (async () => {
-          await spots();
-          eq = new Map([...eq, ...await yahooRows([...new Set(ccys.map((c) => EQUITY[c]).filter(Boolean))], v.signal)]);
-          if (!v.signal.aborted) drawTable();
-        })().catch(() => undefined), 60_000);
-        v.onDispose(() => clearInterval(timer));
+        v.every(60_000, async () => {
+          try {
+            await spots();
+            eq = new Map([...eq, ...await yahooRows([...new Set(ccys.map((c) => EQUITY[c]).filter(Boolean))], v.signal)]);
+            if (!v.signal.aborted) drawTable();
+          } catch { /* keep the previous quotes */ }
+        });
       }
     }
 
@@ -603,8 +604,7 @@ register({
         if (bars.length && !v.signal.aborted) { sparks.set(x, split2Day(bars, 92, 18, true)); drawX(); }
       });
       if (opts.auto) {
-        const timer = setInterval(() => void usdValues([c, ...others, "USD"]).then((m) => { if (!v.signal.aborted) { usd = m; drawX(); } }).catch(() => undefined), 60_000);
-        v.onDispose(() => clearInterval(timer));
+        v.every(60_000, () => usdValues([c, ...others, "USD"]).then((m) => { if (!v.signal.aborted) { usd = m; drawX(); } }).catch(() => undefined));
       }
       v.setExport(() => ({ name: `fxip_${c}`, header: ["item", "last", "change"], rows: [...others.map((x) => { const p = crossOf(usd, c, x); return [pairOf(c, x).join(""), p?.last ?? null, p?.prev ? p.last - p.prev : null]; }), ...KD.map(([k, pt, en]) => [t(pt, en), kv.get(k)?.last ?? null, kv.get(k)?.chg ?? null])] }));
     }

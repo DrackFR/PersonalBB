@@ -59,7 +59,7 @@ export async function api<T = any>(path: string, init: ApiInit = {}): Promise<T>
   const get = shareable(req);
   if (!get) lastMutation = Date.now(); // a write may change any GET answer: no cache reuse across it
   const view = get && signal ? views.get(signal) : undefined;
-  const raw = view ? await viewGet(url, req, signal!, timeoutMs, view)
+  const raw = view ? await timedView(view, viewGet(url, req, signal!, timeoutMs, view))
     : await attempt(url, req, signal, timeoutMs, get);
   return answer<T>(raw);
 }
@@ -100,6 +100,8 @@ export interface ViewHooks {
   stale(info: { savedAt: number; error?: string } | null): void;
   /** Fresh answers arrived for the last-good copies served while slow: re-render to show them. */
   reload(): void;
+  /** A request of the view starts; the returned function is called when it has its answer or failed (paneltiming.ts). */
+  request?(): (() => void) | undefined;
 }
 interface ViewState { hooks: ViewHooks; reuseMs: number; settled: boolean; waiting: number; stale: Map<string, { savedAt: number; error?: string }> }
 const views = new WeakMap<AbortSignal, ViewState>();
@@ -112,6 +114,11 @@ export function bindView(signal: AbortSignal, hooks: ViewHooks, opts: { reuseMs?
 export function viewSettled(signal: AbortSignal) {
   const v = views.get(signal);
   if (v) { v.settled = true; v.reuseMs = 0; }
+}
+
+async function timedView(v: ViewState, p: Promise<Raw>): Promise<Raw> {
+  const done = v.hooks.request?.();
+  try { return await p; } finally { done?.(); }
 }
 
 const STALE_AFTER_MS = 2_500;

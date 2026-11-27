@@ -34,6 +34,8 @@ use std::time::{Duration, Instant};
 
 use tauri::{Manager, RunEvent};
 
+#[cfg(windows)]
+mod lp_drag;
 mod updates;
 
 const DEFAULT_PORT: u16 = 18100; // the installed app's worker; release builds never use another one
@@ -596,7 +598,12 @@ fn main() {
         .invoke_handler(tauri::generate_handler![worker_status, open_external, updates::update_check, updates::update_state,
                                                  updates::update_install])
         // Every window of the app (main, popped-out panels, Launcher, settings) gets square corners once its page loads.
-        .on_page_load(|webview, _| square_corners(&webview.window()))
+        .on_page_load(|webview, _| {
+            let window = webview.window();
+            square_corners(&window);
+            #[cfg(windows)]
+            lp_drag::observe(window);
+        })
         // The app ends with the last window that stands alone (after_close): the Launcher and its windows outlive the
         // terminal, while the settings window, which only hides when closed, never keeps the app running.
         .on_window_event(|window, event| {

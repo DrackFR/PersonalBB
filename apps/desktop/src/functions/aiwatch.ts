@@ -203,11 +203,13 @@ async function screen(v: View, tab: Tab) {
     await S.refreshState();
     await ctl.reload(true);
   };
-  const timer = setInterval(() => void refresh(), 60_000);
-  const onVis = () => { if (document.visibilityState === "visible") void refresh(); };
-  window.addEventListener("focus", onVis);
-  document.addEventListener("visibilitychange", onVis);
-  v.onDispose(() => { clearInterval(timer); window.removeEventListener("focus", onVis); document.removeEventListener("visibilitychange", onVis); });
+  const refreshJob = v.every(60_000, refresh);
+  window.addEventListener("focus", refreshJob.request);
+  document.addEventListener("visibilitychange", refreshJob.request);
+  v.onDispose(() => {
+    window.removeEventListener("focus", refreshJob.request);
+    document.removeEventListener("visibilitychange", refreshJob.request);
+  });
 }
 
 // ------------------------------------------------------------------ Inbox

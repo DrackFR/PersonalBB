@@ -19,6 +19,7 @@ from . import (__version__, ai, aircraft, alerts, backup, bonds, cachegc, config
 from . import contracts  # C08: versioned response contracts, applied in Handler._run
 from . import manifest  # C12: execution manifests, attached in Handler._run
 from . import admission  # C13: HTTP lanes with bounded queues, 429/503 + Retry-After, cancellation tokens
+from . import pushserver  # PL-3: push channel — one broadcaster thread owns the long-lived stream sockets
 from .calendar_br import add_business_days
 from .net import SourceError, now_iso, raw_cache_usage
 from .sources import bcb, brapi, coingecko, cotahist, cvm, finnhub, fred, ipe_feed
@@ -598,7 +599,8 @@ def h_screen(q):
 
 
 def h_bars(q, ticker):
-    return intraday.bars(ticker, q.get("interval") or "5m", q.get("range") or "1d")
+    return intraday.bars(ticker, q.get("interval") or "5m", q.get("range") or "1d",
+                         stored=str(q.get("stored") or "").lower() in ("1", "true"))  # TSSTORE history (PL-1)
 
 
 def h_crypto_markets(q):
@@ -692,6 +694,7 @@ ROUTE_MODULES = (
     "cachegc",  # raw download / kv cache size limit
     "diag",  # /api/diag support bundle (zip, redacted), /api/app/info
     "settingsync",  # encrypted settings sync with the account
+    "tsmirror",  # PL-2: remote copy of the time-series store (docs/tsstore-mirror.md)
     "dvdcal", "sectorpanel",  # DVDCAL dividend calendar, SETOR sector panel
     "cvmfunds",  # FHLD, FFLOW, FIIM: CVM fund open data
     "iperatings", "nefin",  # RATG/TRNS (IPE), NEFIN factors
@@ -789,6 +792,8 @@ ROUTE_MODULES = (
     "secmaster", "cnpjdb", "govcontracts", "co2",  # IDS identifier map + LEI tree, CNPJ registry/QSA/group, GOVC, CO2 (DG-4)
     "pricing",  # CDSW, SWPM, /api/qlbond (BOND/YAS QuantLib engine, DEB), /api/ovx (OVML exotics) — pricing pack (DG-7)
     "pdfx",  # TBLX/DOCS tables, DDIS debt maturities, RATG layout parse (/api/ipe/parse) — pdf pack (DG-7)
+    "tsstore",  # TSSTORE: local time-series store and its collector — status, stored bars, settings (PL-1)
+    "pushserver",  # PL-3: /api/push/stream, /api/push/subs, /api/push/status — push channel (docs/push.md)
 )
 
 
@@ -915,11 +920,13 @@ class Server(HTTPServer):
     def __init__(self, address, handler, threads: int | None = None):
         self._admission = None
         self._threads: list[threading.Thread] = []  # set before binding: a failed bind calls server_close()
+        self.push = None  # PL-3: the push broadcaster (its thread starts with the first push connection)
         super().__init__(address, handler)
         self._admission = admission.Intake(self._serve_one, self.shutdown_request, threads or http_threads(),
                                            origins=ALLOWED_ORIGINS, idle_timeout=lambda: handler.timeout,
                                            on_thread_exit=store.close)
         self._threads = self._admission.threads
+        self.push = pushserver.Broadcaster()
 
     def process_request(self, request, client_address):
         self._admission.accept(request, client_address)
@@ -932,6 +939,8 @@ class Server(HTTPServer):
 
     def server_close(self):
         super().server_close()
+        if self.push is not None:
+            self.push.close()  # PL-3: bye to every push client, sockets closed, thread joined
         if self._admission is not None:
             self._admission.close()
 
@@ -1012,6 +1021,8 @@ class Handler(BaseHTTPRequestHandler):
     def _run(self, fn, *args):
         try:
             out = fn(*args)
+            if isinstance(out, pushserver.Attach):  # PL-3: the socket goes to the push broadcaster
+                return out.take(self)
             if isinstance(out, docviewer.Raw):
                 return self._send_raw(out)
             if isinstance(out, ai.Stream):
@@ -1159,6 +1170,10 @@ def _start_pollers():
     aiwatch.start()  # AF-5.4: filing digests and scheduled AI runs (nothing in a test/dev profile)
     from . import hermes
     hermes.start()  # HERMES: the daily KRNS brief in the inbox (no-op in fixtures mode)
+    from . import tsstore
+    tsstore.start_poller()  # TSSTORE (PL-1): scheduled capture into the local store (nothing in a test/dev profile)
+    from . import tsmirror
+    tsmirror.start_poller()  # PL-2: store mirror (off until the user turns it on; nothing in a dev/test profile)
 
 
 def main():

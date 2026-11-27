@@ -1707,8 +1707,7 @@ register({
     paintStrip();
     void paintFeed();
     await paint(true);
-    const timer = setInterval(() => paint(false), every * 1000);
-    v.onDispose(() => clearInterval(timer));
+    v.every(every * 1000, () => paint(false));
   },
 });
 
@@ -2179,8 +2178,7 @@ register({
       }
     };
     await paint(true);
-    const timer = setInterval(() => paint(false), 60_000);
-    v.onDispose(() => clearInterval(timer));
+    v.every(60_000, () => paint(false));
   },
 });
 
@@ -2259,7 +2257,6 @@ register({
       }
     };
     await paint(true);
-    const timer = setInterval(() => paint(false), 120_000);
-    v.onDispose(() => clearInterval(timer));
+    v.every(120_000, () => paint(false));
   },
 });

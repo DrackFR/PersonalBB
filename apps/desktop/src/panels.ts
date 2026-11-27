@@ -13,6 +13,7 @@
 // function's menu row, its tab strip (only with several or named tabs), the tool row, the body and the footer.
 import { showCommandError } from "./shell/cmderror";
 import { bindView, exportManifests, viewSettled } from "./api";
+import { ptArm, ptBegin, ptFail, ptRequest, ptSettle, ptStale } from "./paneltiming";
 import { quoteFor } from "./shell/quotecache";
 import { installSearch } from "./shell/search";
 import { ctxToCommand, lookup, parse, registry, retailCtx, secLabel, takesSecurity, usesSecurity, viewCtx } from "./command";
@@ -27,6 +28,7 @@ import type { Ctx, ExportData, StatusInfo, View } from "./types";
 import { downloadCsv, el, emptyState, flashTick, showError, sparkline, toast, toTsv } from "./ui";
 import { nextSteps } from "./nextsteps";
 import { warmOnHover } from "./prefetch";
+import { viewRefresh } from "./refresh";
 import { openRelated, type GalleryAsk } from "./relatedmenu";
 import { carry, relatedFor } from "./shell/relfns";
 import { subscribeQuote } from "./shell/quotestream";
@@ -38,8 +40,9 @@ import { pickFunction } from "./fnpicker";
 import type { SnapshotPayload } from "./functions/tools";
 import { canAskAbout, explainPanel, fxRedo, fxReopen, fxUndo } from "./panelfx";
 import { ClosedStack, LAYOUT_HISTORY_LIMIT, LayoutHistory, layoutSig, type LayoutSnap } from "./panelfx-core";
-import { WINDOW_ID, WINMODE_KEY, channel, closeThisWindow, componentFrame, componentRect, lockThisWindow, minimizeThisWindow, moveThisWindow, openPanelWindow, post, raiseThisWindow,
+import { WINDOW_ID, WINMODE_KEY, channel, closeThisWindow, lockThisWindow, minimizeThisWindow, openPanelWindow, post, raiseThisWindow,
          setMainWindowBar, toggleMaxThisWindow, windowRect, winModeOn, type WinMsg, type WinNav, type WinRect } from "./windows";
+import { componentRect, placeComponent, reportComponent } from "./lp-dock";
 import { isLpToken, parseLp } from "./lpwin-core";
 import { ask, dropComponent, newComponent, openLpWindow, openTerminal, screenArea } from "./lpwindows";
 import { isTauri } from "./api";
@@ -1279,14 +1282,17 @@ class Panel {
     this.paintQuote(def?.needsSecurity && !def.bare ? ctx.security : undefined);
     this.abort = new AbortController();
     const signal = this.abort.signal;
+    const timing = ptArm(this.reuseNext > 0); // panel timing (paneltiming.ts): the clock starts here
     // Retry once + last good answer for this render's GETs (api.ts); a stale refresh re-shows with reuse.
     bindView(signal, {
       stale: (info) => {
         if (signal.aborted) return;
+        if (info) ptStale(signal);
         this.staleInfo = info;
         this.setStatus(this.lastStatus ?? {});
       },
       reload: () => { if (!signal.aborted) { this.reuseNext = 15_000; this.show(ctx, false); } },
+      request: () => ptRequest(signal),
     }, { reuseMs: this.reuseNext });
     this.reuseNext = 0;
     const view: View = {
@@ -1308,6 +1314,7 @@ class Panel {
       setExport: (fn, o) => { this.exporter = fn; this.exportManifests = exportManifests(o); },
       exportCsv: () => this.exportCsv(),
       onDispose: (fn) => { this.disposers.push(fn); },
+      every: viewRefresh(this.root, signal),
       menu: this.menuEl,
       header: this.headEl,
       tabGear: (fn, title) => {
@@ -1327,6 +1334,7 @@ class Panel {
     // Optional Python packs (packs.ts, lazy): the install card replaces the function until its packs are there.
     const again = () => { if (!signal.aborted) this.show(ctx, false); };
     const packCard = async (id: string) => (await import("./packs")).showPackCard(view, id, again);
+    ptBegin(ctx.fn, signal, timing);
     const run = async () => {
       if (def.needs?.length) {
         const { missingFor } = await import("./packs");
@@ -1343,6 +1351,7 @@ class Panel {
         }
       }
       viewSettled(signal);
+      ptSettle(signal, !!this.bodyEl.firstElementChild?.matches("div.err[role=alert]")); // the function showed its own error card
     };
     run().catch(async (e) => {
       viewSettled(signal);
@@ -1350,6 +1359,7 @@ class Panel {
       const { isPackMissing, packOf } = await import("./packs-logic");
       const id = isPackMissing(e) ? packOf(e) ?? def.needs?.[0] : undefined;
       if (id) return packCard(id);
+      ptFail(signal);
       console.error(e);
       showError(view, e); // with a Retry button (ui.ts)
     });
@@ -1484,7 +1494,8 @@ export class PanelManager {
   // ---------------------------------------------------------------- separate windows
   postAlive() {
     if (this.solo && !this.lp) post({ type: "nav", token: this.solo, nav: this.navInfo() });
-    if (this.solo) post(this.lp ? { type: "alive", token: this.solo, rect: componentRect(), frame: componentFrame() } : { type: "alive", token: this.solo, rect: windowRect() });
+    if (this.solo && this.lp) reportComponent(this.solo);
+    else if (this.solo) post({ type: "alive", token: this.solo, rect: windowRect() });
   }
 
   /** This window's panel goes to the main window (opened first when it is closed) and the window closes once it is there: a
@@ -1593,7 +1604,7 @@ export class PanelManager {
     } else if ("token" in m && isLpToken(m.token) && !this.solo && m.type !== "adopt") {
       // the Launcher's windows are its own: never listed, restored or taken back here
     } else if (m.type === "move" && this.lp && this.solo === m.token) {
-      void moveThisWindow(m.rect).then(() => this.postAlive());
+      void placeComponent(m.rect, m.physical).then(() => this.postAlive());
     } else if (m.type === "lock" && this.lp && this.solo === m.token) {
       this.setLocked(m.on);
     } else if (m.type === "act" && this.solo === m.token && !this.lp) {

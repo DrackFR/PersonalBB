@@ -1,5 +1,6 @@
 // Launchpad component windows: LP / BLP lines, tokens, stored sessions and views, placement, tiling, undo. Run: pnpm test.
 import assert from "node:assert/strict";
+import { snapLpRect } from "../src/lp-dock-core.ts";
 import { type LpWin, LpHistory, areaBelow, cascadeRects, cleanSession, cleanViews, cleanWin, diffWins, fitIn, freshTokens, isLpToken, newLpToken, nextName, parseLp, placeNew,
          sameRect, tileRects, tokenTime } from "../src/lpwin-core.ts";
 
@@ -118,5 +119,63 @@ ok("what takes one arrangement to another: open, close, move", () => {
   const d = diffWins([win("lp-a-1"), win("lp-b-1", 100, 100)], [win("lp-b-1", 300, 100), win("lp-c-1")]);
   assert.deepEqual([d.open.map((w) => w.token), d.close, d.move.map((w) => w.token)], [["lp-c-1"], ["lp-a-1"], ["lp-b-1"]]);
   assert.ok(sameRect({ x: 0, y: 0, w: 10, h: 10 }, { x: 3, y: -3, w: 12, h: 8 }));
+});
+ok("moving aligns visible edges without changing size or leaving a gap", () => {
+  const peer = { x: 120, y: 100, w: 450, h: 350 };
+  const r = { x: 576, y: 104, w: 500, h: 320 };
+  const snapped = snapLpRect(r, [peer], [A], "move");
+  assert.deepEqual(snapped, { ...r, x: peer.x + peer.w, y: peer.y });
+  assert.deepEqual(snapLpRect(snapped, [peer], [A], "move"), snapped);
+});
+ok("moving snaps a corner to a work area or the facing corner of a peer", () => {
+  const r = { x: 7, y: 6, w: 450, h: 350 };
+  assert.deepEqual(snapLpRect(r, [], [A], "move"), { ...r, x: 0, y: 0 });
+  const peer = { x: 120, y: 100, w: 450, h: 350 };
+  assert.deepEqual(snapLpRect({ ...r, x: 575, y: 445 }, [peer], [A], "move"), { ...r, x: 570, y: 450 });
+});
+ok("a window with no nearby edges stays put", () => {
+  const r = { x: 470, y: 410, w: 450, h: 350 };
+  const distantPeer = { x: 474, y: 80, w: 450, h: 295 };
+  assert.deepEqual(snapLpRect(r, [distantPeer], [A], "move"), r);
+});
+ok("the closer of two valid edges wins, even when the peers are reordered", () => {
+  const peers = [{ x: 99, y: 100, w: 440, h: 350 }, { x: 109, y: 100, w: 440, h: 350 }];
+  const r = { x: 547, y: 120, w: 450, h: 350 };
+  assert.deepEqual(snapLpRect(r, peers, [A], "move"), { ...r, x: 549 });
+  assert.deepEqual(snapLpRect(r, [...peers].reverse(), [A], "move"), { ...r, x: 549 });
+});
+ok("magnets select the negative-coordinate monitor and use CSS reach at fractional scale", () => {
+  const left = { x: -1600, y: -240, w: 1600, h: 1120 };
+  const r = { x: -1591, y: -233, w: 650, h: 400 };
+  assert.deepEqual(snapLpRect(r, [], [A, left], "move", 1.25), { ...r, x: -1600, y: -240 });
+  assert.deepEqual(snapLpRect(r, [], [A, left], "move"), { ...r, y: -240 });
+  const peer = { x: 0, y: 100, w: 500, h: 500 };
+  const adjacent = { ...r, x: -656, y: 100 };
+  assert.deepEqual(snapLpRect(adjacent, [peer], [A, left], "move", 1.25), { ...adjacent, x: -650 });
+});
+ok("resizing adjusts only the dragged edges and anchors the opposite corner", () => {
+  const r = { x: 6, y: 7, w: 600, h: 500 };
+  assert.deepEqual(snapLpRect(r, [], [A], "nw"), { x: 0, y: 0, w: 606, h: 507 });
+  assert.deepEqual(snapLpRect(r, [], [A], "move"), { ...r, x: 0, y: 0 });
+  assert.deepEqual(snapLpRect(r, [], [A], "se"), r);
+  const peer = { x: 613, y: 100, w: 450, h: 350 };
+  assert.deepEqual(snapLpRect(r, [peer], [A], "e"), { ...r, w: 607 });
+});
+ok("invalid closest edges cannot shrink a resize below the minimum or push a move off-screen", () => {
+  const r = { x: 60, y: 100, w: 421, h: 301 };
+  const peers = [{ x: 478, y: 100, w: 450, h: 350 }, { x: 488, y: 100, w: 450, h: 350 }];
+  assert.deepEqual(snapLpRect(r, peers, [A], "e"), { ...r, w: 428 });
+  assert.deepEqual(snapLpRect(r, [{ x: 65, y: 104, w: 450, h: 350 }], [A], "nw"), r);
+  const edge = { ...r, x: 5 };
+  assert.deepEqual(snapLpRect(edge, [{ x: -1, y: 100, w: 450, h: 350 }], [A], "move"), { ...edge, x: 0 });
+});
+ok("undo and redo distinguish physical placements even within the CSS layout tolerance", () => {
+  const base = win("lp-a-1", -800, 100);
+  const a = { ...base, physical: { x: -1000, y: 125, w: 1025, h: 700 } };
+  const b = { ...base, physical: { ...a.physical, x: -999 } };
+  const history = new LpHistory();
+  history.push([a]);
+  assert.deepEqual(diffWins([b], history.undo([b])!).move, [a]);
+  assert.deepEqual(diffWins([a], history.redo([a])!).move, [b]);
 });
 console.log(`lpwin: ${n} ok`);

@@ -121,6 +121,5 @@ async function renderTable(v: View, spec: RootSpec, roots: RootSpec[]) {
     v.status({ source: d.source, event: d.asOf, ingested: d.ingested_at, base: `${unitText(spec.unit)} · ${d.delay}`, ...sourceBadge(d.source, d.ingested_at, 15, d.stale) });
   }
   await refresh(true);
-  const timer = setInterval(() => { if (!document.hidden) void refresh(false); }, 60_000);
-  v.onDispose(() => clearInterval(timer));
+  v.every(60_000, () => refresh(false));
 }

@@ -13,6 +13,7 @@ import { api, post, type ApiError } from "../api";
 import { parse, register, withMarket } from "../command";
 import { big, date, dateTime, num, t } from "../format";
 import { load, save } from "../state";
+import { viewRefresh } from "../refresh";
 import type { ExportData, View } from "../types";
 import { el, fill, loading, showError, toast } from "../ui";
 import { editInAsk, icon, md } from "./ai";
@@ -80,7 +81,8 @@ function scope(v: View): { view: View; dispose(): void } {
   let ds: (() => void)[] = [];
   const stop = () => ctl.abort();
   v.signal.addEventListener("abort", stop, { once: true });
-  const view: View = { ...v, signal: ctl.signal, onDispose: (fn) => { ds.push(fn); }, setExport: () => {}, status: () => {}, subtitle: () => {} };
+  const view: View = { ...v, signal: ctl.signal, every: viewRefresh(v.body, ctl.signal),
+    onDispose: (fn) => { ds.push(fn); }, setExport: () => {}, status: () => {}, subtitle: () => {} };
   const dispose = () => {
     if (ctl.signal.aborted && !ds.length) return;
     ctl.abort();

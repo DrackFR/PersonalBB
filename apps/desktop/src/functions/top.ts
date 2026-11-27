@@ -420,9 +420,6 @@ register({
     if (!listId) void loadSpot();
     await refresh(Math.min(FIRST_HOURS, hoursOf(st.dates)));
     if (!v.signal.aborted && hoursOf(st.dates) > FIRST_HOURS) void refresh();
-    let wait: ReturnType<typeof setTimeout>;
-    const tick = () => { wait = setTimeout(async () => { await refresh(); if (!v.signal.aborted) tick(); }, collecting(data?.meta) ? 8_000 : 60_000); };
-    tick();
-    v.onDispose(() => clearTimeout(wait));
+    v.every(() => collecting(data?.meta) ? 8_000 : 60_000, () => refresh());
   },
 });

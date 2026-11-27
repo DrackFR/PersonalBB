@@ -362,9 +362,6 @@ register({
     paintBar();
     paint();
     await refresh(true);
-    let wait: ReturnType<typeof setTimeout>;
-    const tick = () => { wait = setTimeout(async () => { await refresh(); if (!v.signal.aborted) tick(); }, (collecting(data?.meta) ? 8 : P.every) * 1000); };
-    if (!flagged) tick();
-    v.onDispose(() => clearTimeout(wait));
+    if (!flagged) v.every(() => (collecting(data?.meta) ? 8 : P.every) * 1000, () => refresh());
   },
 });

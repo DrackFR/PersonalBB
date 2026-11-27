@@ -132,6 +132,7 @@ Fields marked *unverified* were written from provider documentation or memory, n
 | `transparencia` | Portal da Transparencia (CGU) - API de dados | key_required | allowed | public | sqlite_cache | tests: test_dg4_govc.py | gap |
 | `pncp` | PNCP - Portal Nacional de Contratacoes Publicas (busca) *(no panel row)* | none | allowed | public | sqlite_cache | tests: test_dg4_govc.py | gap |
 | `climatetrace` | Climate TRACE API (beta) *(no panel row)* | none | allowed | public | sqlite_cache | tests: test_dg4_co2.py | gap |
+| `tsstore_collector` | TSSTORE (coletor local de séries / local time-series collector) *(no panel row)* | none | personal_use | personal | timeseries_store | tests: test_tsstore.py | gap |
 
 ## CVM Dados Abertos (`cvm`)
 
@@ -2413,6 +2414,27 @@ Fields marked *unverified* were written from provider documentation or memory, n
 - **Canary**: none — beta API
 - **Unverified**: nothing flagged
 
+## TSSTORE (coletor local de séries / local time-series collector) (`tsstore_collector`)
+
+- **Kind**: internal; read by the worker, no SOURCES panel row
+- **Endpoints**: none (local)
+- **Auth**: none — no source of its own: it calls intraday.fetch (1-minute bars: brapi with a token or Yahoo for B3, Yahoo with pre/post market for the US, Coinbase / Binance, perps, Yahoo for YF / FX / commodities) and quotes.py (end-of-day rows) — never MetaTrader 5 — so those sources' keys, throttles, breakers and the download cap apply
+- **Coverage**: for the securities the user follows (W lists synced to ALRT, open ledger positions, enabled SALT price rules, extra ids): 1-minute bars of each completed session (5 days back after an absence), end-of-day quote rows (B3, US, weekday markets); roll-ups to 5-minute and 1-hour bars; gaps recorded, never filled
+- **Delay**: scheduled — each security once per completed session (30 min after its capture window: B3 close + 15 min, US 20:00 New York), 24/7 markets every 6 h; the loop wakes every 5 min and yields to interactive downloads (basis: code)
+- **Revisions**: append-only: an open day takes the source's latest value for a bar; a closed day is immutable and rows it lacks make a new file version that supersedes it
+- **Automatic fallback**: none — none of its own: a failed fetch is retried with backoff (30 min doubling to 6 h) and the uncovered session becomes a gap with its reason when the day closes
+- **Manual alternatives**: none
+- **Cache**: 5min `tsstore.py:LOOP_SECONDS` (poll); 6h `tsstore.py:CRYPTO_EVERY` (poll (24/7 markets)); 30min `tsstore.py:SESSION_MARGIN` (delay after a capture window); files under DATA_DIR/tsstore (docs/tsstore.md), budget 8 GiB by default (settings:tsstore)
+- **Rate limits**: none documented
+- **Storage / export / ASK**: timeseries_store / personal_use / personal — uso pessoal: o arquivo guarda dados de fontes com licença de uso pessoal (Yahoo, brapi) e segue as listas do usuário; não distribuir
+- **Declared exceptions**: none
+- **Declared gaps**: none
+- **Routes checked against ai_exposure**: `^/api/tsstore$`, `^/api/tsstore/bars/([A-Za-z0-9._^=\-]+)$`
+- **Fixtures**: none; older tests: test_tsstore.py; gap: fake sources and a fake clock inside test_tsstore.py (no network)
+- **Canary**: none — no source of its own: the sources it calls have theirs
+- **Unverified**: nothing flagged
+
 ## Not data sources
 
 - license.py: Supabase project of the account backend (auth, licence, vault sync) — see docs/auth-v2.md
+- tsmirror.py: the same project's Storage bucket and Edge Function pbb-tsstore (remote copy of the time-series store) — see docs/tsstore-mirror.md

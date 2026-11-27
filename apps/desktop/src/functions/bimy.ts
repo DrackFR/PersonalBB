@@ -91,7 +91,7 @@ export function myPage(s: Screen, host: HTMLElement) {
   fill(editor, waitLine("My BI"));
   if (myNow()) paint();
   void reload();
-  s.setRefresh(() => void reload());
+  s.setRefresh(async () => { await reload(); });
   s.setExport(() => ({ name: "My_BI", header: [t("tipo", "kind"), "id", t("nome", "name"), t("valor", "value"), t("data", "date")], rows: (myNow()?.pins ?? []).map((p) => [p.kind, p.id, L(p), p.row?.value ?? null, p.row?.date ?? null]) }));
 }
 

@@ -416,8 +416,7 @@ register({
     await paint();
     if (mode === "new") (L.card.querySelector("input") as HTMLInputElement | null)?.focus();
     // prices and SALT states move: refresh the list and the open card every 2 min unless a form is open
-    const timer = setInterval(() => { if (L.root.isConnected && mode === "view" && !busy(L.card)) void paint(); }, 120_000);
-    v.onDispose(() => clearInterval(timer));
+    v.every(120_000, paint, { when: () => L.root.isConnected && mode === "view" && !busy(L.card) });
   },
 });
 
@@ -709,7 +708,6 @@ register({
     await paint();
     if (mode === "new") (L.card.querySelector("input[type=date]") as HTMLInputElement | null)?.focus();
     // the unreviewed card carries the review form: never refresh over text being typed
-    const timer = setInterval(() => { if (L.root.isConnected && mode === "view" && !busy(L.card)) void paint(); }, 120_000);
-    v.onDispose(() => clearInterval(timer));
+    v.every(120_000, paint, { when: () => L.root.isConnected && mode === "view" && !busy(L.card) });
   },
 });

@@ -4,6 +4,7 @@
 // "MNA AAPL US" = one company over a year. A row opens the deal (all its filings); a filing opens in the document viewer.
 // Every choice is a tail token (US|BR, D7…D365, ALTA|MEDIA, ticker), so the panel keeps it.
 import { api, qs } from "../api";
+import { refreshAfter } from "../refresh";
 import { register } from "../command";
 import { big, date, num, t } from "../format";
 import { head, kvStrip, numberKeys, redBar, subsRow, tabsRow } from "../screen";
@@ -207,13 +208,17 @@ register({
       v.setExport(() => tableExport(`mna_deal_${String(d.id).replace(/\W+/g, "_")}`, d.filings, fcols));
     }
 
-    let timer: ReturnType<typeof setTimeout> | null = null;
+    let stopRefresh: (() => void) | undefined;
+    let refreshSeq = 0;
     const load = async (first: boolean) => {
-      if (timer) clearTimeout(timer);
+      stopRefresh?.();
+      const seq = ++refreshSeq;
       if (first) loading(v, "SEC EDGAR · CVM IPE");
       try {
-        last = await api(`/api/mna?${qs({ market: market || undefined, days, q: company || undefined, confidence: conf[1] || undefined })}`,
+        const data = await api(`/api/mna?${qs({ market: market || undefined, days, q: company || undefined, confidence: conf[1] || undefined })}`,
           { signal: v.signal, timeoutMs: 60_000 });
+        if (v.signal.aborted || seq !== refreshSeq) return;
+        last = data;
         deals = last.deals ?? [];
         if (detail) {
           const again = deals.find((d) => d.id === detail.id);
@@ -225,13 +230,13 @@ register({
                    badge: last.us?.error || last.br?.error ? "stale" : "fresh",
                    badgeText: last.us?.refreshing ? t("lendo SEC…", "reading SEC…") : t("palavras-chave", "keyword-based") });
         // while the worker reads the SEC (or documents) in the background, poll quickly; otherwise every 5 min
-        timer = setTimeout(() => void load(false), last.us?.refreshing ? 6_000 : deals.some((d) => d.value_status === "pending") ? 45_000 : 300_000);
+        stopRefresh = refreshAfter(v.every, last.us?.refreshing ? 6_000 : deals.some((d) => d.value_status === "pending") ? 45_000 : 300_000, () => load(false));
       } catch (e) {
+        if (v.signal.aborted || seq !== refreshSeq) return;
         if (first) showError(v, e);
-        else timer = setTimeout(() => void load(false), 60_000);
+        else stopRefresh = refreshAfter(v.every, 60_000, () => load(false));
       }
     };
-    v.onDispose(() => { if (timer) clearTimeout(timer); });
     await load(true);
   },
 });

@@ -221,7 +221,6 @@ register({
       })) }));
     if (!ids().length) { paint(); return; }
     await refresh(true);
-    const timer = setInterval(() => void refresh(), EVERY);
-    v.onDispose(() => clearInterval(timer));
+    v.every(EVERY, refresh);
   },
 });

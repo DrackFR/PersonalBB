@@ -459,15 +459,16 @@ register({
         if (v.signal.aborted) return;
         paint();
         v.status({ source, ingested: fetched, base: t("atraso de minutos · nome = GP · número = DES", "minutes delay · name = GP · number = DES"), badge: "fresh", badgeText: "60 s" });
-        void fetchExtra().catch(() => undefined);
+        const extras = fetchExtra().catch(() => undefined);
+        if (!first) await extras;
       } catch (e) {
         if (first) showError(v, e);
         else if (!v.signal.aborted) v.status({ source, ingested: fetched, base: (e as Error).message, badge: "stale", badgeText: t("falha na atualização", "refresh failed") });
       }
     };
     await tick(true);
-    const timer = setInterval(() => void tick(false), 60_000);
-    v.onDispose(() => { clearInterval(timer); cancelAnimationFrame(raf); });
+    v.every(60_000, () => tick(false));
+    v.onDispose(() => cancelAnimationFrame(raf));
   },
 });
 
@@ -589,7 +590,6 @@ register({
       }
     };
     await paint(true);
-    const timer = setInterval(() => paint(false), 180_000);
-    v.onDispose(() => clearInterval(timer));
+    v.every(180_000, () => paint(false));
   },
 });

@@ -17,19 +17,19 @@ import { applyFonts } from "./fonts";
 import { t } from "./format";
 import { type Area, type LpPanel, type LpSession, type LpView, type LpWin, LpHistory, areaBelow, boxRect, cascadeRects, cleanSession, cleanViews, diffWins, firstPage,
          fitIn, freshTokens, isLpToken, newLpToken, nextName, parseLp, readViewFile, sameRect, tileRects, tokenTime, userChanged, viewFile } from "./lpwin-core";
-import { LP_DEFAULT, LP_POS_KEY, LP_SIZES_KEY, ask, componentPanel, dropComponent, newComponent, openLpWindow, openTerminal, screenArea, soloKey } from "./lpwindows";
+import { LP_DEFAULT, LP_DOCK_KEY, LP_LOCK_KEY, LP_POS_KEY, LP_SIZES_KEY, ask, componentPanel, dropComponent, lpDockOn, newComponent, openLpWindow, openTerminal, screenArea, soloKey } from "./lpwindows";
 import { type MenuItem } from "./menus";
 import { VIEWS, VIEW_LABELS, launchpadView, type ViewDef } from "./panels";
 import { SETTINGS_FNS, openSettings } from "./settingsdialog";
 import { createLpBar } from "./shell/lpbar";
 import { load, pushHistory, save, settings } from "./state";
 import { preset, rects } from "./tiling";
-import { channel, closeThisWindow, minimizeThisWindow, post, raiseThisWindow, windowRect, type Frame, type WinMsg, type WinRect } from "./windows";
+import { channel, closeThisWindow, minimizeThisWindow, post, raiseThisWindow, windowRect, type ComponentGeometry, type Frame, type WinMsg, type WinRect } from "./windows";
 import { migrateViews } from "./wsversion";
 
 const NO_FRAME: Frame = { l: 0, t: 0, w: 0, h: 0 };
 const SESSION = "pbb.lp.session", VIEWS_KEY = "pbb.lp.views", TOP_KEY = "pbb.lp.top", SEC_KEY = "pbb.lp.lastSecurity";
-const LOCK_KEY = "pbb.lp.locked", START_KEY = "pbb.lp.startView";
+const START_KEY = "pbb.lp.startView";
 /** User changes closer than this make one undo step. */
 const BURST_MS = 800;
 /** A window that said "closed" may only be reloading, or the whole app may be ending: it counts as closed after this. */
@@ -41,6 +41,9 @@ interface Open {
   /** Place asked for last (opening, tiling): a size other than this was chosen by the user. */
   asked: WinRect;
   frame: Frame;
+  geometry?: ComponentGeometry;
+  /** While an app-requested move is in flight, keep the requested rect for history and ignore queued heartbeats. */
+  placing?: { until: number; physical?: WinRect };
   at: number;
   alive: boolean;
   /** When it said it was closing (0: it did not). */
@@ -67,6 +70,8 @@ export function mountLauncherPage(): void {
     return o.win;
   }
   const now = (): LpWin[] => [...open.values()].map(refresh).map((w) => structuredClone(w));
+  const historyWin = (o: Open): LpWin => structuredClone({ ...o.win, physical: o.geometry?.physical ?? o.placing?.physical });
+  const historyNow = (): LpWin[] => [...open.values()].map((o) => { refresh(o); return historyWin(o); });
   const area = (): Area => areaBelow(screenArea(), barRect());
   const barRect = (): WinRect => ({ ...windowRect(), h: barH || LP_DEFAULT.h });
 
@@ -79,7 +84,8 @@ export function mountLauncherPage(): void {
     let blocked = 0;
     for (const w of list) {
       closing.delete(w.token);
-      open.set(w.token, { win: w, asked: w.rect, frame: NO_FRAME, at: Date.now(), alive: false, gone: 0 });
+      const { physical, ...win } = w;
+      open.set(w.token, { win, asked: win.rect, frame: NO_FRAME, at: Date.now(), alive: false, gone: 0 });
       let ok = await openLpWindow(w);
       if (!ok && isTauri) { // a window with this token may still be closing
         await new Promise((r) => setTimeout(r, 600));
@@ -117,25 +123,27 @@ export function mountLauncherPage(): void {
 
   /** The arrangement of an undo / redo: same windows, opened, closed and moved as needed. */
   function apply(want: LpWin[]) {
-    const d = diffWins(now(), want);
+    const d = diffWins(historyNow(), want);
     close(d.close);
-    for (const w of d.move) move(w.token, w.rect);
+    for (const w of d.move) move(w.token, w.rect, w.physical);
     dirty();
     void openAll(d.open);
   }
 
-  function move(token: string, rect: WinRect) {
+  function move(token: string, rect: WinRect, physical?: WinRect) {
     const o = open.get(token);
     if (!o) return;
     o.win.rect = o.asked = rect;
-    post({ type: "move", token, rect });
+    o.geometry = undefined;
+    if (isTauri) o.placing = { until: Date.now() + 2000, physical };
+    post({ type: "move", token, rect, physical });
   }
 
   function arrange(rectsOf: (n: number, a: Area) => WinRect[]) {
     if (!unlocked()) return;
     const tokens = [...open.keys()];
     if (!tokens.length) return bar.note(t("Nenhuma janela aberta", "No window open"));
-    hist.push(now());
+    hist.push(historyNow());
     rectsOf(tokens.length, area()).forEach((r, i) => {
       // `r` is what shows on the screen: without the app's invisible border, with a browser's own bars
       const f = open.get(tokens[i])!.frame;
@@ -151,11 +159,15 @@ export function mountLauncherPage(): void {
     if (m.type === "lp-ping") post({ type: "lp-alive" });
     else if (m.type === "lp-raise") void raiseThisWindow();
     else if (m.type === "lp-close") void leave();
-    else if (m.type === "alive" && isLpToken(m.token)) alive(m.token, m.rect, m.frame);
+    else if (m.type === "alive" && isLpToken(m.token)) alive(m);
     else if (m.type === "closed" && isLpToken(m.token)) closed(m.token);
+    else if (m.type === "lp-dock-peers" && !m.rects && isTauri && !locked() && lpDockOn() && open.has(m.token)) {
+      const rects = [...open.values()].flatMap((o) => o.win.token !== m.token && o.alive && !o.gone && o.geometry ? [o.geometry.visible] : []);
+      post({ ...m, rects });
+    }
   });
 
-  function alive(token: string, rect: WinRect, frame?: Frame) {
+  function alive({ token, rect, frame, geometry, change }: Extract<WinMsg, { type: "alive" }>) {
     if (closing.has(token)) return void post({ type: "close", token });
     let o = open.get(token);
     const known = !!o;
@@ -164,16 +176,28 @@ export function mountLauncherPage(): void {
       o = { win: { token, rect, panel: componentPanel(p?.ctx ?? null, p ?? {}) }, asked: rect, frame: NO_FRAME, at: 0, alive: true, gone: 0 };
       open.set(token, o);
     }
-    const moved = !sameRect(o.win.rect, rect), had = o.win.panel.ctx?.security, first = !known || !o.alive;
+    const pending = (o.placing?.until ?? 0) > Date.now() && !change;
+    const first = !known || !o.alive, had = o.win.panel.ctx?.security;
+    const was = o.win.rect, priorGeometry = o.geometry;
+    const moved = !pending && (geometry && priorGeometry
+      ? !sameRect(priorGeometry.physical, geometry.physical, 0)
+      : !sameRect(was, rect, geometry ? 0 : 4));
     // the arrangement before this report: the undo step of a change the user made in the window
-    const before = [...open.values()].map((x) => structuredClone(x.win));
+    const before = [...open.values()].map(historyWin);
     const cmdWas = o.win.panel.ctx ? ctxToCommand(o.win.panel.ctx) : null;
     Object.assign(o, { at: Date.now(), alive: true, gone: 0, frame: frame ?? o.frame });
     if (o.locked !== locked()) { o.locked = locked(); post({ type: "lock", token, on: o.locked }); }
-    const was = o.win.rect;
-    o.win.rect = rect;
+    if (!pending) {
+      o.win.rect = rect;
+      o.geometry = geometry;
+      o.placing = undefined;
+    }
     refresh(o);
-    if (userChanged({ rect: was, asked: o.asked, cmd: cmdWas }, rect, o.win.panel.ctx ? ctxToCommand(o.win.panel.ctx) : null, first)) userChange(before);
+    const cmd = o.win.panel.ctx ? ctxToCommand(o.win.panel.ctx) : null;
+    const finalGesture = change === "gesture" && moved;
+    // The native gesture reports only once, after docking, and even sub-CSS-pixel changes can be undone.
+    const reportedRect = pending || change === "placement" || (geometry && !priorGeometry) ? was : rect;
+    if (!first && (finalGesture || userChanged({ rect: was, asked: o.asked, cmd: cmdWas }, reportedRect, cmd, false))) userChange(before, finalGesture);
     const fn = o.win.panel.ctx?.fn;
     if (moved && fn && !sameRect({ ...o.asked, x: 0, y: 0 }, { ...rect, x: 0, y: 0 }, 8)) {
       save(LP_SIZES_KEY, { ...load<Record<string, unknown>>(LP_SIZES_KEY, {}), [fn]: { w: Math.round(rect.w), h: Math.round(rect.h) } });
@@ -191,7 +215,7 @@ export function mountLauncherPage(): void {
     const at = (o.gone = Date.now());
     setTimeout(() => {
       if (open.get(token)?.gone !== at) return; // it reloaded: it reported again
-      hist.push(now());
+      hist.push(historyNow());
       open.delete(token);
       dropComponent(token);
       dirty();
@@ -226,17 +250,17 @@ export function mountLauncherPage(): void {
   }
   /** A window the user moved, resized or changed: one undo step per burst of changes, and the view is modified. */
   let burst = 0;
-  function userChange(before: LpWin[]) {
-    if (!burst) hist.push(before);
+  function userChange(before: LpWin[], discrete = false) {
+    if (discrete || !burst) hist.push(before);
     clearTimeout(burst);
     burst = window.setTimeout(() => { burst = 0; }, BURST_MS);
     dirty();
   }
 
   // ---------------------------------------------------------------------------------------------- lock
-  const locked = (): boolean => load<boolean>(LOCK_KEY, false) === true;
+  const locked = (): boolean => load<boolean>(LP_LOCK_KEY, false) === true;
   function setLocked(on: boolean) {
-    save(LOCK_KEY, on);
+    save(LP_LOCK_KEY, on);
     for (const [token, o] of open) { o.locked = on; post({ type: "lock", token, on }); }
     bar.note(on ? t("View bloqueada: as janelas não se movem, não mudam de tamanho nem fecham", "View locked: its windows cannot be moved, resized or closed")
       : t("View desbloqueada", "View unlocked"));
@@ -319,7 +343,7 @@ export function mountLauncherPage(): void {
     const ctx = { ...p.ctx, ...(security ? { security } : {}) };
     if (p.ctx.security) save(SEC_KEY, p.ctx.security);
     pushHistory(ctxToCommand(ctx));
-    hist.push(now());
+    hist.push(historyNow());
     const win = newComponent(ctx, [...open.values()].map((o) => o.win.rect), area());
     void openAll([win]).then((n) => { if (n) dirty(); });
     return true;
@@ -490,13 +514,14 @@ export function mountLauncherPage(): void {
       { label: t("Importar views (arquivo)…", "Import Views (file)…"), run: () => importViews() },
       { label: `${t("Janelas abertas", "Open windows")} (${n}) ▸`, disabled: none, sep: true, head: t("Janelas", "Windows"),
         run: () => setTimeout(() => bar.menu(anchor, windowItems(anchor), { alignRight: true }), 0) },
+      ...(isTauri ? [{ label: t("Encaixar janelas", "Snap windows"), checked: lpDockOn(), run: () => save(LP_DOCK_KEY, !lpDockOn()) }] : []),
       { label: t("Lado a lado", "Tile"), disabled: none, run: () => arrange((k, a) => tileRects(k, a)) },
       { label: t("Organizar em 2 colunas", "Tile in 2 columns"), disabled: none, run: () => arrange((k, a) => tileRects(k, a, 2)) },
       { label: t("Organizar em 3 colunas", "Tile in 3 columns"), disabled: none, run: () => arrange((k, a) => tileRects(k, a, 3)) },
       { label: t("Cascata", "Cascade"), disabled: none, run: () => arrange(cascadeRects) },
       { label: t("Trazer todas para a frente", "Bring all to front"), disabled: none, run: () => { for (const k of open.keys()) post({ type: "raise", token: k }); setTimeout(() => void raiseThisWindow(), 250); } },
       ...(isTauri ? [{ label: t("Minimizar todas", "Minimize all"), disabled: none, run: () => { for (const k of open.keys()) post({ type: "minimize", token: k }); } }] : []),
-      { label: t("Fechar todas as janelas", "Close all windows"), disabled: none || locked(), run: () => { if (!unlocked()) return; hist.push(now()); close(open.keys()); dirty(); } },
+      { label: t("Fechar todas as janelas", "Close all windows"), disabled: none || locked(), run: () => { if (!unlocked()) return; hist.push(historyNow()); close(open.keys()); dirty(); } },
       ...(isTauri ? [{ label: t("Sempre à frente", "Always on top"), checked: load(TOP_KEY, false), sep: true, run: () => void setTop(!load(TOP_KEY, false)) }] : []),
       { label: t("Abrir o Terminal", "Open the Terminal"), sep: !isTauri, run: () => void openTerminal() },
       ...(isTauri ? [{ label: t("Configurações…", "Settings…"), run: () => openSettings({ fn: "GERAL", tails: [] }, (c) => void inTerminal(c)) }] : []),
@@ -623,8 +648,8 @@ export function mountLauncherPage(): void {
     optionItems,
     add,
     library: () => { add(registry.has("WLIB") ? "WLIB" : "WSL"); },
-    undo: () => { const to = hist.undo(now()); if (to) apply(to); },
-    redo: () => { const to = hist.redo(now()); if (to) apply(to); },
+    undo: () => { const to = hist.undo(historyNow()); if (to) apply(to); },
+    redo: () => { const to = hist.redo(historyNow()); if (to) apply(to); },
     canUndo: () => hist.canUndo,
     canRedo: () => hist.canRedo,
     pages: () => ({ cur: s.cur, names: s.pages.map((p) => p.name) }),
@@ -682,7 +707,7 @@ export function mountLauncherPage(): void {
     if (!inField && !e.ctrlKey && !e.altKey && !e.metaKey && /^[a-zA-Z0-9]$/.test(e.key)) bar.input.focus();
     else if (e.ctrlKey && !e.altKey && e.key.toLowerCase() === "z" && !inField) {
       e.preventDefault();
-      const to = e.shiftKey ? hist.redo(now()) : hist.undo(now());
+      const to = e.shiftKey ? hist.redo(historyNow()) : hist.undo(historyNow());
       if (to) apply(to);
     } else if (e.ctrlKey && e.key.toLowerCase() === "s") {
       e.preventDefault();

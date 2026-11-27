@@ -15,10 +15,12 @@ import { channel, onScreen, openPanelWindow, post, type WinMsg, type WinRect } f
 export const LAUNCHER_LABEL = "launcher";
 /** Where the Launcher was (CSS px), and the size a function's component had last. */
 export const LP_POS_KEY = "pbb.lp.pos", LP_SIZES_KEY = "pbb.lp.sizes";
+export const LP_LOCK_KEY = "pbb.lp.locked", LP_DOCK_KEY = "pbb.lp.dock";
 export const LP_DEFAULT = { w: 620, h: 58 };
 const COMPONENT = { w: 820, h: 560 };
 
 export const soloKey = (token: string) => `pbb.solo.${token}`;
+export const lpDockOn = () => load<boolean>(LP_DOCK_KEY, true) !== false;
 
 /** Forget a component: its panel and the security it used last. */
 export function dropComponent(token: string) {

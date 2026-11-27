@@ -106,8 +106,7 @@ register({
       v.setExport(() => ({ name: `b3_sectors_${index}`, header: ["sector", "ticker", "name", "weight", "change", "last"],
         rows: (d?.groups ?? []).flatMap((g) => [[t(g.name, g.name_en), "", "", g.weight, g.ret, null], ...g.members.map((m) => [t(g.name, g.name_en), m.ticker, m.name, m.weight, m.ret, m.last])]) }));
       await bget(true);
-      const every = setInterval(() => void bget(), 60_000);
-      v.onDispose(() => clearInterval(every));
+      v.every(60_000, bget);
       return;
     }
     let rows: Row[] = SECTORS.map(([id, pt, en]) => ({ id, ticker: shortId(id), sector: t(pt, en) }));
@@ -150,7 +149,6 @@ register({
     v.setExport(() => ({ name: "gics_sectors", header: ["Rank", "Ticker", "Sector", "Last", "Change %", "Date", "Source", "Live"],
       rows: rows.map((r, i) => [i + 1, r.ticker, r.sector, r.q?.last, r.q?.pct, r.q?.date, r.q?.source, r.q && marks(r.q).live ? "yes" : "no"]) }));
     await refresh(true);
-    const timer = setInterval(() => void refresh(), EVERY);
-    v.onDispose(() => clearInterval(timer));
+    v.every(EVERY, refresh);
   },
 });

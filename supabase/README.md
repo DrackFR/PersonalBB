@@ -32,6 +32,7 @@ same columns, indexes and constraints (see *Checking for drift*).
 | 20261101030152 | `pbb_vault_revoke_authenticated` | Revokes the vault functions from `authenticated`. |
 | 20261101033950 | `pbb_recovery_codes` | `recovery` (SHA-256 of a one-time code the operator inserts) and `pbb_recover_key`. |
 | 20261102180357 | `pbb_auth_v2` | **Accounts v2, not applied yet.** See below. |
+| 20261127120000 | `pbb_tsmirror` | **Not applied.** Remote copy of the time-series store (PL-2): `ts_config`, `ts_account`, `ts_object`, `pbb_ts_*`, service-role-only `pbb_ts_authorize` / `pbb_ts_purged` for the Edge Function `functions/pbb-tsstore`. Spec, go-live steps and rollback: [`docs/tsstore-mirror.md`](../docs/tsstore-mirror.md); tests `tests/test_tsmirror_sql.py`. |
 
 ### `pbb_auth_v2`
 

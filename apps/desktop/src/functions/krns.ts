@@ -19,6 +19,7 @@ import { date, num, t } from "../format";
 import { settings } from "../state";
 import { isLight, onThemeChange, tokens } from "../design/theme";
 import type { View } from "../types";
+import { refreshAfter } from "../refresh";
 import { el, fill, sparkline, toast } from "../ui";
 
 // ------------------------------------------------------------------ constants
@@ -267,10 +268,8 @@ register({
   async render(v: View) {
     v.tool.replaceChildren();
     const sig = v.signal;
-    const timers: number[] = [];
-    const every = (ms: number, fn: () => void) => timers.push(window.setInterval(() => { if (!sig.aborted && !document.hidden) fn(); }, ms));
     const blobs: string[] = [];
-    v.onDispose(() => { timers.forEach(clearInterval); blobs.forEach((u) => URL.revokeObjectURL(u)); });
+    v.onDispose(() => { blobs.forEach((u) => URL.revokeObjectURL(u)); });
     const open = (cmd: string) => { const [fn, ...tails] = cmd.split(" "); v.newTab?.({ fn, tails }); };
 
     // ---------------------------------------------------------------- state
@@ -1054,7 +1053,7 @@ register({
     const tries: Record<string, number> = {};
     const retry = (key: string, fn: () => void) => {
       const n = (tries[key] = (tries[key] ?? 0) + 1);
-      if (n <= 5) timers.push(window.setTimeout(() => { if (!sig.aborted) fn(); }, 30_000 * 2 ** (n - 1)));
+      if (n <= 5) refreshAfter(v.every, 30_000 * 2 ** (n - 1), fn);
     };
     const fine = (key: string) => { tries[key] = 0; };
     const paintLogistics = () => { paintOvTable(); paintLogCol(); paintBadges(); if (st.view === "news" && st.topic === "OIL") paintPage(); };
@@ -1092,7 +1091,7 @@ register({
           st.tone[key] = d; delete st.toneErr[key];
           if (st.view === "policy") paintPage();
           // older statements are read one by one in the background: look again while that runs
-          if (d.backfill?.state === "running") timers.push(window.setTimeout(() => { if (!sig.aborted && st.view === "policy" && toneKey() === key) loadTone(true); }, 20_000));
+          if (d.backfill?.state === "running") refreshAfter(v.every, 20_000, () => { if (st.view === "policy" && toneKey() === key) loadTone(true); });
         },
         (m) => { st.toneErr[key] = m; if (st.view === "policy") paintPage(); });
     };
@@ -1106,7 +1105,7 @@ register({
     const loadMap = () => {
       const routes = () => guard(api("/api/krns/routes", LONG), (d) => { st.routes = d; paintRoutes(); }, () => retry("routes", routes));
       const ports = () => guard(api("/api/krns/ports", LONG), (d) => { st.ports = d; paintPorts(); }, () => retry("ports", ports));
-      routes(); ports();
+      return Promise.all([routes(), ports()]);
     };
     const loadAis = async () => {
       if (st.aisKey === null) {  // an error leaves it unknown (asked again next tick), never "no key"
@@ -1115,7 +1114,7 @@ register({
         paintBadges();
       }
       if (!st.aisKey) return paintAis();
-      guard(api(`/api/ship/vessels?${qs({ bbox: SHA_BOX.join(",") })}`, { signal: sig }), (d) => { st.ais = d; paintAis(); }, () => paintAis());
+      await guard(api(`/api/ship/vessels?${qs({ bbox: SHA_BOX.join(",") })}`, { signal: sig }), (d) => { st.ais = d; paintAis(); }, () => paintAis());
     };
     const loadBrief = () => guard(api(`/api/krns/brief?${qs({ lang: settings.lang })}`, { signal: sig }), (d: any) => { if (d.brief) { st.brief = d.brief; paintBrief(); } }, () => { /* no brief yet */ });
     // PortWatch shares one request quota among all its users: its queries go out one after another, never as a burst.
@@ -1123,7 +1122,7 @@ register({
       for (const gid of PORT_ROWS) { if (sig.aborted) return; await loadGroup(gid); }
       await loadChoke();
       if (!sig.aborted) await loadSignals("logistics");
-      if (!sig.aborted) loadMap();
+      if (!sig.aborted) await loadMap();
     };
     const loadAll = () => {
       for (const gid of Object.keys(st.g)) if (st.g[gid]) st.g[gid].stale = true;  // "refresh" asks again; the cards keep showing what they have
@@ -1149,10 +1148,10 @@ register({
     }));
     requestAnimationFrame(paintLinks);
     loadAll();
-    every(5 * 60_000, () => { loadListener(); loadSignals("policy"); });
-    every(20_000, () => { if (st.view === "logistics") loadAis(); });
-    every(15 * 60_000, () => { for (const tp of TOPICS) loadNews(tp.id); });
-    every(30 * 60_000, () => loadSignals("macro"));
-    every(6 * 3600_000, () => { for (const gid of Object.keys(st.g)) if (st.g[gid]) st.g[gid].stale = true; loadPortWatch(); });
+    v.every(5 * 60_000, async () => { await Promise.all([loadListener(), loadSignals("policy")]); });
+    v.every(20_000, loadAis, { when: () => st.view === "logistics" });
+    v.every(15 * 60_000, async () => { await Promise.all(TOPICS.map((tp) => loadNews(tp.id))); });
+    v.every(30 * 60_000, () => loadSignals("macro"));
+    v.every(6 * 3600_000, () => { for (const gid of Object.keys(st.g)) if (st.g[gid]) st.g[gid].stale = true; return loadPortWatch(); });
   },
 });

@@ -432,6 +432,9 @@ ROUTES: dict[str, dict[str, str]] = {
     "settingsync": {
         r"^/api/settings/sync$": NEVER,
     },
+    "tsmirror": {
+        r"^/api/tsmirror/status$": NEVER,  # PL-2: account, budget and sync state of the store mirror
+    },
     "dvdcal": {
         r"^/api/dvdcal$": PERSONAL,
     },
@@ -935,6 +938,12 @@ ROUTES: dict[str, dict[str, str]] = {
     },
     # DG-7 pdfplumber: parses of public filings through the viewer (history-free for the model without permission);
     # DDIS lists carry the user's cached parses ("ddis"), dropped by REDACT
+    # tsstore.py (PL-1): the local time-series store. What it holds follows the watch lists, ledger and alerts
+    # (status lists them by count, stored bars exist only for followed securities): personal.
+    "tsstore": {
+        r"^/api/tsstore$": PERSONAL,
+        r"^/api/tsstore/bars/([A-Za-z0-9._^=\-]+)$": PERSONAL,
+    },
     "pdfx": {
         r"^/api/doc/tables$": PUBLIC,
         r"^/api/ddis/doc$": PUBLIC,
@@ -995,6 +1004,12 @@ ROUTES: dict[str, dict[str, str]] = {
     "co2": {
         r"^/api/co2/country/([A-Za-z]+)$": PUBLIC,
         r"^/api/co2/([A-Za-z0-9.\-]+)$": PUBLIC,
+    },
+    # PL-3 push channel: a live stream of what the user has on screen (and its connection state) — never for the
+    # assistant; the data it carries is reachable through the ordinary routes (/api/quotes) under their own class
+    "pushserver": {
+        r"^/api/push/stream$": NEVER,
+        r"^/api/push/status$": NEVER,
     },
 }
 
@@ -1352,6 +1367,9 @@ REDACT = {
 # Query parameters with which a public route adds the user's own data to its answer: removed from the query before
 # the handler runs unless the user allowed personal data (so no personal query runs at all — not even its timing).
 STRIP_UNLESS_PERSONAL = {
+    # CHART intraday: stored=1 extends the source's bars with the local store (TSSTORE), which holds only the
+    # securities the user follows
+    r"^/api/bars/([A-Za-z0-9._^=\-]+)$": ("stored",),
     r"^/api/nse$": ("personal",),
     r"^/api/nse/stats$": ("personal",),
     r"^/api/docsearch$": ("personal",),

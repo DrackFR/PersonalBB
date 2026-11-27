@@ -4,6 +4,7 @@
 // function's run() / link() may do; openCommand() is the usual answer for a click that asks to open a command.
 import { registry } from "../command";
 import { t } from "../format";
+import { viewRefresh } from "../refresh";
 import type { Badge, Ctx, ExportData, StatusInfo, View } from "../types";
 import { toast } from "../ui";
 
@@ -57,6 +58,7 @@ export function embedFunction(o: EmbedOpts): Embedded {
       link: (sec) => (o.link ? o.link(sec) : toast(t("Esta saída não tem grupo de vínculo — use Abrir", "This output has no link group — use Open"))),
       setExport: (fn) => { exporter = fn; },
       onDispose: (fn) => { disposers.push(fn); },
+      every: viewRefresh(o.body, ctl.signal),
     };
     return Promise.resolve(def.render(view));
   };

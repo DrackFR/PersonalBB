@@ -80,11 +80,10 @@ register({
           : { badge: "stale" as const, badgeText: t(`há ${num(q.age_s ?? 0, 0)} s`, `${num(q.age_s ?? 0, 0)} s old`) }) });
     };
 
-    let timer = 0;
-    v.onDispose(() => clearTimeout(timer));
+    let next = EVERY_MS * 5;
     const tick = async (first: boolean) => {
       if (v.signal.aborted) return;
-      let next = EVERY_MS * 5;
+      next = EVERY_MS * 5;
       if (!document.hidden) {
         const s = await mt5Status(first);
         if (v.signal.aborted) return;
@@ -101,8 +100,8 @@ register({
           quoteBox.replaceChildren();
         }
       }
-      timer = window.setTimeout(() => void tick(false), next);
     };
     await tick(true);
+    v.every(() => next, () => tick(false));
   },
 });

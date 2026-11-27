@@ -1,6 +1,7 @@
 // BI's other pages: the research list, and an industry's companies, events, deals, themes, sources and authors, news and AI reports; and
 // for all of BI the coverage matrix and the list of collections.
 import { api, post, qs } from "../api";
+import { refreshAfter } from "../refresh";
 import { big, bilingual, date, dateTime, num, t } from "../format";
 import type { MenuItem } from "../menus";
 import { settings } from "../state";
@@ -64,9 +65,11 @@ export function researchPage(s: Screen, host: HTMLElement) {
     } finally { if (my === token) busy = false; }
     if (my === token && !done && near()) void more();
   }
-  let timer: ReturnType<typeof setTimeout> | null = null, polls = 30;
-  s.v.onDispose(() => { if (timer) clearTimeout(timer); });
-  const later = () => { if (timer) clearTimeout(timer); if (polls-- > 0) timer = setTimeout(() => { if (s.alive()) restart(true); }, 6000); };
+  let stopRefresh: (() => void) | undefined, polls = 30;
+  const later = () => {
+    stopRefresh?.();
+    if (polls-- > 0) stopRefresh = refreshAfter(s.v.every, 6000, () => { if (s.alive()) return restart(true); });
+  };
   const near = () => page.isConnected && page.scrollHeight > 0 && page.scrollTop + page.clientHeight > page.scrollHeight - 500 && page.scrollHeight > page.clientHeight;
   page.addEventListener("scroll", () => { if (near()) void more(); }, { passive: true });
   function restart(keep = false) {
@@ -76,7 +79,7 @@ export function researchPage(s: Screen, host: HTMLElement) {
     if (!keep) { rows = []; total = 0; draw(); void more(); return; }
     // quiet refresh: the same number of rows again
     const my = token;
-    api<any>(`/api/bi/research?${query(0, Math.max(SIZE, Math.min(200, rows.length)))}`, { signal: s.v.signal }).then((d) => {
+    return api<any>(`/api/bi/research?${query(0, Math.max(SIZE, Math.min(200, rows.length)))}`, { signal: s.v.signal }).then((d) => {
       if (!s.alive() || my !== token) return;
       rows = d.items;
       total = d.total;
@@ -311,11 +314,10 @@ export function dealsPage(s: Screen, host: HTMLElement) {
     return api<any>(`/api/mna?${qs({ days: st.days })}`, { signal: s.v.signal, timeoutMs: 90_000 });
   }
   let token = 0, left = 20;
-  let timer: ReturnType<typeof setTimeout> | null = null;
-  s.v.onDispose(() => { if (timer) clearTimeout(timer); });
+  let stopRefresh: (() => void) | undefined;
   async function run(quiet: boolean) {
     const my = ++token;
-    if (timer) clearTimeout(timer);
+    stopRefresh?.();
     if (!quiet) fill(body, waitLine("SEC EDGAR · CVM IPE"));
     try {
       const d = await fetchAll();
@@ -330,7 +332,7 @@ export function dealsPage(s: Screen, host: HTMLElement) {
           : emptyLine(t(`Nenhum dos ${all.length} negócios do período cita as empresas ou as palavras desta indústria.`, `None of the period's ${all.length} deals names this industry's companies or words.`)),
         note(t("Classificação por formulário e palavras-chave (MNA), sem valores de bancos de dados pagos: há falsos positivos. Um clique abre o documento mais recente do negócio.", "Classified by form and keywords (MNA), with no paid deal database: expect false positives. A click opens the deal's newest filing.")));
       s.status({ source: "SEC EDGAR · CVM IPE (MNA)", ingested: d.us?.coverage?.fetched_at ?? d.br?.fetched_at ?? null, base: t(`${rows.length} de ${all.length} negócios em ${st.days} dias`, `${rows.length} of ${all.length} deals in ${st.days} days`), badge: errs.length ? "stale" : "fresh", badgeText: d.us?.refreshing ? t("lendo SEC…", "reading SEC…") : t("palavras-chave", "keyword-based") });
-      if (d.us?.refreshing && left-- > 0) timer = setTimeout(() => { if (s.alive()) void run(true); }, 8000);
+      if (d.us?.refreshing && left-- > 0) stopRefresh = refreshAfter(s.v.every, 8000, () => { if (s.alive()) return run(true); });
     } catch (e: any) {
       if (e?.name === "AbortError" || !s.alive() || my !== token) return;
       fill(body, errLine(e, () => void run(false)));
@@ -348,7 +350,7 @@ export function dealsPage(s: Screen, host: HTMLElement) {
   const paintBar = () => fill(bar, seg([30, 90, 180].map((n) => ({ label: t(`${n} dias`, `${n} days`), on: st.days === n, run: () => { st.days = n; paintBar(); void run(false); } })), t("Período", "Period")),
     el("button", { type: "button", class: "btn sm", onclick: () => s.v.exportCsv?.() }, t("Exportar", "Export")));
   paintBar();
-  s.setRefresh(() => void run(true));
+  s.setRefresh(() => run(true));
   s.setExport(() => tableExport(`BI_deals_${node}`, rows, cols));
   void run(false);
 }
@@ -528,7 +530,7 @@ export function newsPage(s: Screen, host: HTMLElement) {
       draw();
     }, (e) => { if (e?.name !== "AbortError" && s.alive()) fill(en, errLine(e, () => void run())); });
   };
-  s.setRefresh(() => void run());
+  s.setRefresh(run);
   s.setExport(() => ({ name: `BI_news_${node}`, header: [t("Data", "Date"), t("Veículo", "Publisher"), t("Título", "Title"), "Link"], rows: [...a, ...b].map((g) => [g.published_at ?? g.latest ?? null, g.publisher, g.title, g.url]) }));
   void run();
 }
@@ -553,7 +555,7 @@ export function reportsPage(s: Screen, host: HTMLElement) {
     } catch (e: any) { if (e?.name !== "AbortError" && s.alive()) { fill(body, errLine(e, () => void run())); failed(s, e); } }
   };
   s.setNumbers((n) => (rows[n - 1] ? (s.v.run(`RPT ${rows[n - 1].id}`), true) : false));
-  s.setRefresh(() => void run());
+  s.setRefresh(run);
   s.setExport(() => ({ name: "BI_reports", header: ["id", t("título", "title"), t("ativo", "security"), "status", t("atualizado", "updated")], rows: rows.map((r) => [r.id, r.title, r.security, r.status, r.updated]) }));
   void run();
 }

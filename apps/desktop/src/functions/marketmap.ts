@@ -823,6 +823,6 @@ async function renderMap(v: View, imap: boolean) {
   });
   ro.observe(stage);
   await paint(true);
-  const timer = setInterval(() => paint(false), 60_000);
-  v.onDispose(() => { clearInterval(timer); ro.disconnect(); cancelAnimationFrame(raf); });
+  v.every(60_000, () => paint(false));
+  v.onDispose(() => { ro.disconnect(); cancelAnimationFrame(raf); });
 }

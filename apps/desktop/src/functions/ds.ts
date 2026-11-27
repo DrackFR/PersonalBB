@@ -630,8 +630,7 @@ register({
       }
       if (!v.signal.aborted && landing()) draw();
     }
-    const watchTimer = setInterval(() => void checkSaved(), WATCH_MS);
-    v.onDispose(() => clearInterval(watchTimer));
+    v.every(WATCH_MS, checkSaved);
 
     async function alertDialog() {
       const name = input(nameOf(st));

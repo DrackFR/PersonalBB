@@ -117,8 +117,7 @@ register({
     drawForm();
     fill(main, el("div", { class: "skeleton", "aria-busy": "true" }, el("div"), el("div", { style: { width: "70%" } })));
     await refresh();
-    const timer = setInterval(() => { if (!document.hidden && !form.contains(document.activeElement)) void refresh(); }, 60_000);
-    v.onDispose(() => clearInterval(timer));
+    v.every(60_000, refresh, { when: () => !form.contains(document.activeElement) });
   },
 });
 
@@ -189,8 +188,7 @@ register({
     }
     fill(main, el("div", { class: "skeleton", "aria-busy": "true" }, el("div"), el("div", { style: { width: "70%" } })));
     await get();
-    const timer = setInterval(() => { if (!document.hidden) void get(); }, 60_000);
-    v.onDispose(() => clearInterval(timer));
+    v.every(60_000, get);
   },
 });
 

@@ -903,7 +903,7 @@ export function attachDrawings(opts: {
   });
   loadAlerts();
   // Pick up triggers (grey) and rules edited in SALT; the worker evaluates every 60 s.
-  const alertTimer = alertsOn ? window.setInterval(loadAlerts, 60_000) : 0;
+  const stopAlerts = alertsOn ? v.every(60_000, loadAlerts) : undefined;
 
   // ---------------------------------------------------------------- lifecycle
   const onRange = () => render();
@@ -915,7 +915,7 @@ export function attachDrawings(opts: {
   ro.observe(box);
   v.onDispose(() => {
     ro.disconnect();
-    clearInterval(alertTimer);
+    stopAlerts?.();
 
     chart.timeScale().unsubscribeVisibleLogicalRangeChange(onRange);
     chart.timeScale().unsubscribeSizeChange(onRange);

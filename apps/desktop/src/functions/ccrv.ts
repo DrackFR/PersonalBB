@@ -365,10 +365,7 @@ async function renderCurve(v: View, spec: RootSpec, roots: RootSpec[]) {
   draw();
   addEntry(spec.root, addDays(live.data.asOf ?? today(), -PERIODS["1M"]), "1M");
   // The live curve follows the market while it is shown.
-  let busy = false;
-  const timer = setInterval(async () => {
-    if (!live.on || busy || document.hidden) return;
-    busy = true;
+  v.every(60_000, async () => {
     try {
       const d = await commCurve(spec.root, null, v.signal);
       if (v.signal.aborted || d.points.length < 2) return;
@@ -378,7 +375,6 @@ async function renderCurve(v: View, spec: RootSpec, roots: RootSpec[]) {
       draw();
       if (range) chart.timeScale().setVisibleLogicalRange(range);
       feedHead();
-    } catch { /* the next tick asks again; the note keeps the time of the data shown */ } finally { busy = false; }
-  }, 60_000);
-  v.onDispose(() => clearInterval(timer));
+    } catch { /* the next tick asks again; the note keeps the time of the data shown */ }
+  }, { when: () => live.on });
 }

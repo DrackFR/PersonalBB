@@ -948,7 +948,6 @@ function renderVolumes(v: View) {
   // every const above is set: paint and load
   fill(body, el("div", { class: "skeleton", "aria-busy": "true" }, el("div"), el("div", { style: { width: "70%" } })));
   paintTabs();
-  const timer = window.setInterval(() => { if (!document.hidden && set.auto === "intraday") void autoLoad(); }, AUTO_EVERY);
-  v.onDispose(() => window.clearInterval(timer));
+  v.every(AUTO_EVERY, autoLoad, { when: () => set.auto === "intraday" });
   return start();
 }

@@ -294,8 +294,7 @@ register({
     }
     await paint();
     if (tk0) tkIn.focus();
-    const timer = setInterval(() => { if (holder.isConnected) void paint(); }, 60_000);
-    v.onDispose(() => clearInterval(timer));
+    v.every(60_000, paint, { when: () => holder.isConnected });
   },
 });
 

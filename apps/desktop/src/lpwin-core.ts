@@ -39,7 +39,13 @@ export function parseLp(input: string): LpCommand | null {
 // ------------------------------------------------------------------------------------------------------------ windows
 /** A component's panel as stored under pbb.solo.<token> (panels.ts PanelState; what else it holds travels untouched). */
 export interface LpPanel { id: number; group: string | null; pinned: boolean; ctx: Ctx | null; back: Ctx[]; [k: string]: unknown }
-export interface LpWin { token: string; panel: LpPanel; rect: WinRect }
+export interface LpWin {
+  token: string;
+  panel: LpPanel;
+  rect: WinRect;
+  /** Exact native placement in undo history only. Saved views still use CSS coordinates. */
+  physical?: WinRect;
+}
 export interface LpPage { name: string; windows: LpWin[] }
 /** A saved view: its pages and the one open. */
 export interface LpView { cur: number; pages: LpPage[] }
@@ -171,7 +177,11 @@ export const sameRect = (a: WinRect, b: WinRect, tol = 4) =>
 export function diffWins(now: LpWin[], want: LpWin[]): { open: LpWin[]; close: string[]; move: LpWin[] } {
   const cur = new Map(now.map((w) => [w.token, w])), wanted = new Set(want.map((w) => w.token));
   return { open: want.filter((w) => !cur.has(w.token)), close: now.filter((w) => !wanted.has(w.token)).map((w) => w.token),
-           move: want.filter((w) => { const c = cur.get(w.token); return !!c && !sameRect(c.rect, w.rect); }) };
+           move: want.filter((w) => {
+             const c = cur.get(w.token);
+             if (!c) return false;
+             return c.physical && w.physical ? !sameRect(c.physical, w.physical, 0) : !sameRect(c.rect, w.rect, w.physical ? 0 : 4);
+           }) };
 }
 
 /** Window arrangements before the last changes: push the arrangement about to be left; undo / redo take the one now. */

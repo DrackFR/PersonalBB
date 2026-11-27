@@ -98,7 +98,6 @@ register({
       fit();
     };
     await load();
-    const timer = window.setInterval(() => { void load(); }, REFRESH_MS);
-    v.onDispose(() => clearInterval(timer));
+    v.every(REFRESH_MS, load);
   },
 });

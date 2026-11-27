@@ -72,7 +72,7 @@ export const FN_CATS: Readonly<Record<string, readonly [Cat, Pic]>> = {
   ATHENA: ["news", "chat"], DELPHI: ["news", "chat"], AIR: ["news", "map"], SHIP: ["news", "map"], KRNS: ["news", "map"],
   // Ferramentas / Sistema
   HELP: ["tools", "doc"], LAST: ["tools", "list"], FAV: ["tools", "list"], RTN: ["tools", "list"], LP: ["tools", "grid"],
-  IMPORT: ["tools", "code"], FONTS: ["tools", "doc"], STATUS: ["tools", "gauge"], SOURCES: ["tools", "list"], USERS: ["tools", "people"],
+  IMPORT: ["tools", "code"], FONTS: ["tools", "doc"], STATUS: ["tools", "gauge"], PTIM: ["tools", "gauge"], SOURCES: ["tools", "list"], USERS: ["tools", "people"], TSDB: ["tools", "gauge"],
   FLDS: ["tools", "table"], XL: ["tools", "grid"], QL: ["tools", "code"], SNAP: ["tools", "doc"], APIDOC: ["tools", "code"],
   MCP: ["tools", "code"], CLOCK: ["tools", "clock"],
   BANKS: ["company", "table"], FEDM: ["macro", "table"], TRACE: ["macro", "table"],

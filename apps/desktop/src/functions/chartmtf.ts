@@ -175,7 +175,7 @@ export async function renderMtf(v: View, frames: string[]): Promise<void> {
     // aborts a fetch in flight when the panel moves on, so neither paint nor the status line runs after that.
     const liveIntra = ok.filter((f) => f.intraday);
     if (liveIntra.length) {
-      const timer = setInterval(async () => {
+      v.every(60_000, async () => {
         for (const f of liveIntra) {
           if (v.signal.aborted) return;
           try {
@@ -191,8 +191,7 @@ export async function renderMtf(v: View, frames: string[]): Promise<void> {
         }
         if (!v.signal.aborted) status();
 
-      }, 60_000);
-      v.onDispose(() => clearInterval(timer));
+      });
     }
 
     function paint(f: Frame) {

@@ -21,6 +21,7 @@ import { session } from "./login";
 import { notifyToggle } from "./notify";
 import { load, settings } from "./state";
 import { setTitlebarLabel } from "./titlebar";
+import { viewRefresh } from "./refresh";
 import type { Ctx, View } from "./types";
 import { el } from "./ui";
 import { winModeOn } from "./windows";
@@ -206,6 +207,7 @@ function build(ctx: Ctx, mode: "modal" | "page", host: BuildHost) {
       link: () => {},
       setExport: () => {},
       onDispose: (fn) => { disposers.push(fn); },
+      every: viewRefresh(root, abort.signal),
     };
     const def = registry.get(tab.fn);
     if (!def) { body.append(el("div", { class: "err" }, `${tab.fn}?`)); return; }

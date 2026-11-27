@@ -370,12 +370,13 @@ register({
         else if ((e as any)?.name !== "AbortError") v.status({ source: "GMM", badge: "error", badgeText: t("falha na atualização", "refresh failed") });
       }
     };
-    let timer = 0;
+    let stopRefresh: (() => void) | undefined;
+    let activeRefresh: Promise<void> | undefined;
+    const refreshLive = () => activeRefresh ??= paint(false).finally(() => { activeRefresh = undefined; });
     function arm() {
-      window.clearInterval(timer);
-      if (!v.signal.aborted) timer = window.setInterval(() => void paint(false), opts.every * 1000);
+      stopRefresh?.();
+      stopRefresh = v.every(opts.every * 1000, refreshLive);
     }
-    v.onDispose(() => window.clearInterval(timer));
     await paint(true);
     arm();
   },

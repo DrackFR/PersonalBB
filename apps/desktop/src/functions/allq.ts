@@ -326,19 +326,21 @@ register({
         paint();
         v.status({ source: srcText([...new Set((q?.rows ?? []).map((r) => r.source))].slice(0, 6).join(" · ") || p.source), event: day ?? p.date, ingested: q?.fetched_at ?? p.ingested, base: t("só fontes reais; corretoras: hora da leitura", "real sources only; brokers: time read"),
                    badge: p.fixture ? "fixture" : qErr ? "stale" : "fresh", badgeText: p.fixture ? "FIXTURE" : day ? t("histórico", "historic") : qErr ? t("desatualizado", "stale") : t("ao vivo", "live") });
-        void side();
+        const slowerPanes = side().catch(() => undefined);
+        if (!first) await slowerPanes;
       } catch (e) {
         if ((e as Error)?.name === "AbortError" || v.signal.aborted || my !== seq || !first) return;
         fill(v.body, el("div", { class: "err", role: "alert" }, el("strong", {}, t(`Sem cotação para ${a}${b}`, `No price for ${a}${b}`)), el("div", {}, (e as Error).message), el("button", { type: "button", class: "btn sm", onclick: () => void refresh(true) }, t("Tentar de novo", "Retry"))));
         v.status({ badge: "error", badgeText: t("erro", "error") });
       }
     };
-    let timer: ReturnType<typeof setInterval> | null = null;
+    let stopRefresh: (() => void) | undefined;
+    let activeRefresh: Promise<void> | undefined;
+    const refreshLive = () => activeRefresh ??= refresh(false).finally(() => { activeRefresh = undefined; });
     function schedule() {
-      if (timer) clearInterval(timer);
-      timer = every ? setInterval(() => { if (!day && !document.hidden) void refresh(false); }, every * 1000) : null;
+      stopRefresh?.();
+      stopRefresh = every ? v.every(every * 1000, refreshLive, { when: () => !day }) : undefined;
     }
-    v.onDispose(() => { if (timer) clearInterval(timer); });
     schedule();
     await refresh(true);
   },

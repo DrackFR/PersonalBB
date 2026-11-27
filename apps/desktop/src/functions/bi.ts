@@ -57,7 +57,7 @@ register({
     const want = parseTails(v.ctx.tails);
     let exportFn: (() => ExportData) | null = null;
     let numbers: ((n: number) => boolean) | null = null;
-    let refresh: (() => void) | null = null;
+    let refresh: (() => void | Promise<void>) | null = null;
     let sel: Selection = null;
     let closeReader: (() => void) | null = null;
     let node: TaxNode | null = null; // the industry typed (also when its page belongs to all of BI)
@@ -191,14 +191,11 @@ register({
 
     // refresh while the panel is on screen
     let last = Date.now();
-    const tick = setInterval(() => {
-      if (document.hidden || !main.isConnected || !main.getClientRects().length || closeReader) return;
+    v.every(30_000, async () => {
       if (Date.now() - last < (prefs().refresh_min ?? 10) * 60_000) return;
       last = Date.now();
-      refresh?.();
-      void loadMy(v.signal).catch(() => { /* the next tick tries again */ });
-    }, 30_000);
-    v.onDispose(() => clearInterval(tick));
+      await Promise.allSettled([refresh?.(), loadMy(v.signal)]);
+    }, { when: () => main.isConnected && !!main.getClientRects().length && !closeReader });
 
     // ---------------------------------------------------------------- several industries match what was typed
     function choose(q: string, list: TaxNode[]) {

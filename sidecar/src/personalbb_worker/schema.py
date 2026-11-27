@@ -147,6 +147,9 @@ CATALOGUE: dict[str, Obj] = {
     **_on("memory", "thirteenf", "f13_agg", "f13_agg"),  # scratch table, only during a build
     # nport.py — one re-downloadable DuckDB cache file per SEC release, outside the state database
     "nport_filings": Obj("memory", "nport", "nport_filings"),
+    # tsmirror.py (PL-2) — the store mirror's own file STATE_DIR/tsmirror.sqlite (settings, outbox / remote list, log)
+    **_on("memory", "tsmirror", "mirror_setting", "mirror_setting", "mirror_log"),
+    **_on("memory", "tsmirror", "mirror_object", "mirror_object", "ix_mirror_object_path"),
     "nport_holdings": Obj("memory", "nport", "nport_holdings"),
     "nport_holding_ids": Obj("memory", "nport", "nport_holding_ids"),
     **_tables("pitshares", "pit_shares", "pit_fund", "pit_company", "pit_listing", "pit_loaded"),

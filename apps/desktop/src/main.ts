@@ -8,9 +8,10 @@ import "./screen.css";
 import { installTitlebar, mountTitlebarContent, setTitlebarLabel, setTitlebarMenu } from "./titlebar";
 import "./functions";
 import { api, isTauri, linkHealth, onLinkHealth, post as apiPost } from "./api";
-import { minimizeThisWindow, trackComponent } from "./windows";
+import { minimizeThisWindow } from "./windows";
+import { trackComponent } from "./lp-dock";
 import { type LpCommand, isLpToken } from "./lpwin-core";
-import { closeLauncher, dropComponent, newComponent, openLauncher, openLpWindow, screenArea } from "./lpwindows";
+import { LP_LOCK_KEY, closeLauncher, dropComponent, lpDockOn, newComponent, openLauncher, openLpWindow, screenArea } from "./lpwindows";
 import { migrateViews, saveViewSafe, canUndoWorkspace, undoWorkspacePatch, type Workspace } from "./wsversion";
 import { mapIds, prune } from "./tiling";
 import { applyFonts, FONTS_CHANGED } from "./fonts";
@@ -672,7 +673,7 @@ if (settingsCmd) {
       document.body.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
       (document.activeElement as HTMLElement | null)?.blur?.();
     }, true);
-    void trackComponent(() => mgr.postAlive()).catch((e) => console.warn("component window:", e));
+    void trackComponent(solo!, () => !mgr.locked && !load<boolean>(LP_LOCK_KEY, false) && lpDockOn()).catch((e) => console.warn("component window:", e));
     void import("@tauri-apps/api/window").then(async ({ getCurrentWindow }) => {
       const w = getCurrentWindow();
       const sync = async () => {

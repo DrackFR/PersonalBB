@@ -236,9 +236,7 @@ register({
         r.mark != null && r.ref?.price ? (r.mark / r.ref.price - 1) * 100 : null, r.oracle, r.funding_1h, r.oi_usd, r.vol24_usd])),
     });
 
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    let disposed = false;
-    v.onDispose(() => { disposed = true; clearTimeout(timer); });
+    let next = POLL;
     const paint = async (first: boolean) => {
       if (first) loading(v, "Hyperliquid · Polymarket Perps");
       let pending = 0;
@@ -255,8 +253,9 @@ register({
       } catch (e) {
         if (first) showError(v, e);
       }
-      if (!disposed) timer = setTimeout(() => paint(false), pending ? POLL_FILLING : POLL);
+      next = pending ? POLL_FILLING : POLL;
     };
     await paint(true);
+    v.every(() => next, () => paint(false));
   },
 });

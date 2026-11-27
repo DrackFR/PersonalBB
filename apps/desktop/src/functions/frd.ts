@@ -818,8 +818,7 @@ register({
       }
     };
     await reload(true);
-    const timer = setInterval(() => { if (auto && !isPast() && !time) void reload(false); }, 60_000);
-    v.onDispose(() => clearInterval(timer));
+    v.every(60_000, () => reload(false), { when: () => auto && !isPast() && !time });
   },
 });
 

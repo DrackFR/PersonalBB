@@ -204,6 +204,14 @@ def body_consumed() -> None:
         req.body_done = True
 
 
+def detach() -> None:
+    """The handler handed its connection to another owner (PL-3: pushserver's broadcaster thread keeps the push
+    stream open): when the handler returns, the lane thread is freed but must not close the socket."""
+    req = getattr(_local, "request", None)
+    if req is not None:
+        req.detached = True
+
+
 def answered() -> None:
     """The HTTP layer is about to write the complete answer (or finished a stream): the work is over, so the client
     closing its side from now on is the normal end of an HTTP/1.0 exchange, not a cancellation. Without this a
@@ -538,9 +546,10 @@ FAST, GENERAL, STREAM, CPU = "fast", "general", "stream", "cpu"
 
 # Fast lane: answered from memory, never from the network or a long query. Health keeps the shell from restarting
 # a busy worker; job polling and cancel keep "cancel confirmed within 2 s" true while the other lanes are full.
-FAST_PATHS = frozenset({"/api/health", "/api/admission", "/api/algo/jobs"})
+FAST_PATHS = frozenset({"/api/health", "/api/admission", "/api/algo/jobs",
+                        "/api/push/stream", "/api/push/status"})  # PL-3: the stream GET only hands its socket over
 FAST_PREFIXES = ("/api/algo/job/",)
-FAST_POST = frozenset({"/api/algo/cancel"})
+FAST_POST = frozenset({"/api/algo/cancel", "/api/push/subs"})
 # Stream lane: every POST under /api/ai/ calls a model (ask, sear, optimize, doc summary / Q&A, news brief, SQL,
 # workflow render / distill) except the bookkeeping ones below.
 STREAM_PREFIX = "/api/ai/"
@@ -639,13 +648,14 @@ class _Request:
     """The request a lane thread is serving: its token, and the disconnect watch (started on the first
     current_token() call once the body was read)."""
 
-    __slots__ = ("intake", "sock", "token", "body_done", "dup", "finished")
+    __slots__ = ("intake", "sock", "token", "body_done", "dup", "finished", "detached")
 
     def __init__(self, intake, sock, body_done: bool):
         self.intake, self.sock, self.body_done = intake, sock, body_done
         self.token = CancelToken()
         self.dup = None
         self.finished = False
+        self.detached = False  # PL-3: detach() — the socket now belongs to someone else
 
     def arm(self) -> None:
         if self.dup is not None or not self.body_done or self.finished:
@@ -950,7 +960,8 @@ class Intake:
                     finally:
                         _local.request = None
                         req.disarm()  # before the socket closes: the client hanging up now is not a cancellation
-                        self._discard(conn.sock)
+                        if not req.detached:
+                            self._discard(conn.sock)
                         lane.served += 1
                 finally:
                     with self._lock:

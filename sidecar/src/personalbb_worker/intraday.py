@@ -116,7 +116,25 @@ def _brazil(sec: str, interval: str, range_: str) -> tuple[list, str, str | None
     return data, yahoo.LABEL, DELAYED + (f" (brapi: {err})" if err else "")
 
 
-def bars(sec_id: str, interval: str, range_: str) -> dict:
+# TSSTORE (PL-1) read hook: with `stored=True` (GET /api/bars/<id>?stored=1) the source's bars are extended with older
+# bars kept by the local time-series store (tsstore.extend_intraday: source first, store only for what the source no
+# longer serves, each bar labelled `origin`). STORE_HOOK = False, or the TSSTORE setting read_hook off, disables it.
+STORE_HOOK = True
+
+
+def bars(sec_id: str, interval: str, range_: str, stored: bool = False) -> dict:
+    out = fetch(sec_id, interval, range_)
+    if stored and STORE_HOOK:
+        from . import tsstore
+        if tsstore.settings().get("read_hook", True):
+            ext = out.get("range", range_).lower().rstrip("x")
+            return tsstore.extend_intraday(out, RANGES.get(ext, 86400))
+    return out
+
+
+def fetch(sec_id: str, interval: str, range_: str, mt5: bool = True, keep: bool = True) -> dict:
+    """The source's bars. mt5=False skips the user's MetaTrader 5 terminal; keep=False reads the kv cache but never
+    writes it (the TSSTORE collector: its answers go to the store, not into personalbb.sqlite)."""
     range_ = range_.lower()
     ext = range_.endswith("x")
     range_ = range_[:-1] if ext else range_
@@ -125,7 +143,7 @@ def bars(sec_id: str, interval: str, range_: str) -> dict:
     if range_ not in RANGES:
         raise ValueError(f"range intraday deve ser um de {', '.join(RANGES)} / intraday range must be one of {', '.join(RANGES)}")
     from . import mt5feed  # B3: the user's MetaTrader 5 first (real time, longer history); never stored in kv
-    mt = None if ext else mt5feed.intraday(sec_id, interval, RANGES[range_])
+    mt = None if ext or not mt5 else mt5feed.intraday(sec_id, interval, RANGES[range_])
     if mt:
         return {**mt, "range": range_}
     key = f"intraday:{sec_id}:{interval}:{range_}{'x' if ext else ''}"
@@ -185,5 +203,6 @@ def bars(sec_id: str, interval: str, range_: str) -> dict:
         raise LookupError(f"intraday não disponível para {r.id} ({r.market}) — use o gráfico diário ({r.id} CHART) / intraday not available for {r.id} ({r.market}) — use the daily chart ({r.id} CHART)")
     out = {"security": sec_id, "interval": interval, "range": range_, "bars": data, "source": source, "note": note,
            "fetched_at": time.time()}
-    store.kv_set(key, json.dumps({"epoch": time.time(), "ttl": ttl, "data": out}))
+    if keep:
+        store.kv_set(key, json.dumps({"epoch": time.time(), "ttl": ttl, "data": out}))
     return out

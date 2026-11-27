@@ -1,6 +1,7 @@
 // BI's home (reference #40): Featured Research and the Spotlight chart, the four amber drop-downs, then Key Data and the research of
 // the view in one scrolling list, numbered through ("<n> <GO>"). An industry's Home tab is the same page for its node.
 import { api, qs } from "../api";
+import { refreshAfter } from "../refresh";
 import { dateTime, t } from "../format";
 import { type MenuItem } from "../menus";
 import { settings } from "../state";
@@ -142,11 +143,10 @@ export function homePage(s: Screen, host: HTMLElement) {
 
   // ---------------------------------------------------------------- loads
   let homeToken = 0, listToken = 0, polls = 40;
-  let timer: ReturnType<typeof setTimeout> | null = null;
-  s.v.onDispose(() => { if (timer) clearTimeout(timer); });
+  let stopRefresh: (() => void) | undefined;
   async function loadHome(quiet: boolean) {
     const my = ++homeToken;
-    if (timer) clearTimeout(timer);
+    stopRefresh?.();
     if (!quiet) { home = null; homeErr = null; paint(); }
     try {
       const d = await api<Home>(`/api/bi/home?${qs({ node: node(), region: st.region, coverage: st.coverage, lang: researchLang() })}`, { signal: s.v.signal });
@@ -159,7 +159,10 @@ export function homePage(s: Screen, host: HTMLElement) {
       const used = [...new Set([...d.featured, ...d.best].map((x) => x.publisher))];
       s.status({ ...feedStatus(d.meta, lang(), used), base: [nodeName(s, node()) || t("todas as indústrias", "all industries"), d.meta.keydata?.failed ? t(`${d.meta.keydata.failed} séries com erro`, `${d.meta.keydata.failed} series failing`) : ""].filter(Boolean).join(" · ") });
       translate(s, d.featured, paint);
-      if (collecting(d.meta) && polls-- > 0) timer = setTimeout(() => { if (s.alive()) { void loadHome(true); if (d.meta.status?.state !== "ready") void loadList(true); } }, 5000);
+      if (collecting(d.meta) && polls-- > 0) stopRefresh = refreshAfter(s.v.every, 5000, async () => {
+        if (!s.alive()) return;
+        await Promise.all([loadHome(true), d.meta.status?.state !== "ready" ? loadList(true) : undefined]);
+      });
     } catch (e: any) {
       if (e?.name === "AbortError" || !s.alive() || my !== homeToken) return;
       if (quiet && home) { s.status({ source: "BI", base: String(e?.message ?? e), badge: "error", badgeText: t("atualização falhou", "refresh failed") }); return; }
@@ -246,7 +249,7 @@ export function homePage(s: Screen, host: HTMLElement) {
     const pad = (xs: (string | number | null)[]) => [...xs, ...new Array(Math.max(0, e.header.length - xs.length)).fill("")];
     return { ...e, rows: [...k.map((x) => pad([x.date, x.src, "Key Data", kdText(x), x.id, "", "", nodeName(s, x.node)])), ...e.rows] };
   });
-  s.setRefresh(() => { polls = 40; void loadHome(true); void loadList(true); });
+  s.setRefresh(async () => { polls = 40; await Promise.all([loadHome(true), loadList(true)]); });
   onMy(s.v, () => { if (!s.alive()) return; if (st.view === "saved") void loadList(true); else if (home || rows) paint(); });
   paintBar();
   paint();

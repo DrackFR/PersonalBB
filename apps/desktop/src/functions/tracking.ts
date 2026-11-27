@@ -174,14 +174,17 @@ function dedupe(ms = 4000) {
 }
 
 /** Poll while the panel lives: every `ms`, on map moves (debounced) and when the window becomes visible again. */
-function poller(v: View, host: MapHost, ms: number, fn: () => void) {
+function poller(v: View, host: MapHost, ms: number, fn: () => Promise<void>) {
   let deb = 0;
   const onMove = () => { clearTimeout(deb); deb = window.setTimeout(fn, 700); };
   host.map.on("moveend", onMove);
-  const timer = window.setInterval(() => { if (!document.hidden) fn(); }, ms);
-  const vis = () => { if (!document.hidden) fn(); };
-  document.addEventListener("visibilitychange", vis);
-  v.onDispose(() => { clearInterval(timer); clearTimeout(deb); document.removeEventListener("visibilitychange", vis); });
+  const refresh = v.every(ms, fn);
+  document.addEventListener("visibilitychange", refresh.request);
+  v.onDispose(() => {
+    clearTimeout(deb);
+    host.map.off("moveend", onMove);
+    document.removeEventListener("visibilitychange", refresh.request);
+  });
 }
 
 // ------------------------------------------------------------------ AIR

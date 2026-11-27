@@ -234,6 +234,5 @@ async function renderMatrix(v: View) {
   }
   await refresh(true);
   if (day) return;
-  const timer = setInterval(() => { if (!document.hidden && !v.tool.querySelector(":focus")) void refresh(false); }, 60_000);
-  v.onDispose(() => clearInterval(timer));
+  v.every(60_000, () => refresh(false), { when: () => !v.tool.querySelector(":focus") });
 }

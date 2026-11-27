@@ -1,5 +1,6 @@
 // What BNEF's screen (bnef.ts) and its pages (bnefpages.ts) share: the screen handle, loading and error lines, source lines.
 import { api } from "../api";
+import { refreshAfter } from "../refresh";
 import { date, srcText, t } from "../format";
 import type { ExportData, StatusInfo, View } from "../types";
 import { el, fill, toast } from "../ui";
@@ -57,8 +58,7 @@ export function load<T = any>(s: Screen, host: HTMLElement, path: string, what: 
       const busy = d?.status === "loading" || (Array.isArray(d?.pending) ? d.pending.length > 0 : d?.pending > 0)
         || (d?.meta?.status?.state === "collecting" && (d.total ?? 0) < 60);
       if (busy && tries < 60) {
-        const timer = setTimeout(run, 4000);
-        s.v.onDispose(() => clearTimeout(timer));
+        refreshAfter(s.v.every, 4000, run);
       }
     } catch (e) {
       if ((e as any)?.name === "AbortError" || !mine()) return;

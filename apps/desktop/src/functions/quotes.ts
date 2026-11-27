@@ -231,8 +231,6 @@ register({
     }));
 
     await refresh();
-    if (v.signal.aborted) return;   // closed or replaced during the first load: no timer (its disposer would leak)
-    const timer = setInterval(() => refresh(), EVERY);
-    v.onDispose(() => clearInterval(timer));
+    v.every(EVERY, refresh);
   },
 });

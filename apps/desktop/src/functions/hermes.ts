@@ -225,7 +225,6 @@ register({
       addonTop("Hermes", ["o resumo do KRNS na caixa de entrada, uma vez por dia", "the KRNS brief in your inbox, once a day"], familyNav("HERMES", v)),
       el("div", { class: "hrm-body" }, kpis, el("div", { class: "hrm-main" }, left, right))));
     void load();
-    const timer = setInterval(() => { if (!st.busy && !st.saving && document.visibilityState === "visible") void load(); }, 120_000);
-    v.onDispose(() => clearInterval(timer));
+    v.every(120_000, load, { when: () => !st.busy && !st.saving });
   },
 });

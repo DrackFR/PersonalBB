@@ -918,14 +918,13 @@ async function renderDaily(v: View, id: string) {
 /** A field whose statements the worker is still reading: asks again every few seconds and redraws when they are in. */
 function reloadWhenReady(v: View, id: string, field: FieldDef, value: FieldData, from: string) {
   let left = 60;
-  const timer = window.setInterval(async () => {
-    if (v.signal.aborted || !left--) return window.clearInterval(timer);
+  const stop = v.every(5000, async () => {
     try {
       const h = await loadHist(id, field.code, value.tenor, from <= "0001" ? "2010-01-01" : from, v.signal);
-      if (!h.loading && !v.signal.aborted) { window.clearInterval(timer); v.retail(v.ctx.tails); }
+      if (!h.loading && !v.signal.aborted) { stop(); v.retail(v.ctx.tails); }
     } catch { /* asked again on the next turn */ }
-  }, 5000);
-  v.onDispose(() => window.clearInterval(timer));
+    if (--left === 0) stop();
+  });
 }
 
 /** GARCH bands (study tail GARCH): the worker's GARCH(1,1) fit over at least the 10 years the GARCH function uses (more
@@ -1201,14 +1200,13 @@ async function renderIntraday(v: View, iv: (typeof INTERVALS)[number]) {
     ui.snapshot = () => void import("./tools").then((m) => m.saveSnapshot(v, { data: ui.exportData!(), status: { source: srcText(data.source) }, manifests: [] }));
     // The view's signal aborts a fetch still in flight when the panel moves on, so a late answer never paints here or writes
     // this chart's status over the next function's.
-    const timer = setInterval(async () => {
+    v.every(60_000, async () => {
       try {
         const [nd, nc, ...ne] = await Promise.all([barsOf(id), vs ? barsOf(vs).catch(() => null) : null, ...extraAsk.map((a) => barsOf(a.id).catch(() => null))]);
         const cd = converted(nd, mainFx);
         if (!v.signal.aborted && cd.bars?.length) paint(cd, nc ? converted(nc, comparisonFx) : cmpData, ne.map((x, i) => x ?? extraData[i]));
       } catch { /* keep last data */ }
-    }, 60_000);
-    v.onDispose(() => clearInterval(timer));
+    });
   } catch (e) {
     if ((e as Error)?.name !== "AbortError") {
       ui = chartBar(v, { ...opts });

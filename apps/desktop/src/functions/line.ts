@@ -9,6 +9,7 @@ import { date as fmtDate, dateTime, num, signClass, t } from "../format";
 import type { MenuItem } from "../menus";
 import { actBtn, head, menuAct, numberKeys, pickField, redBar, tabsRow } from "../screen";
 import type { View } from "../types";
+import { refreshAfter } from "../refresh";
 import { el, fill, sourceBadge, table, tableExport, type Col } from "../ui";
 import { makeChart } from "./charts";
 import { band, dateKind, flowText, graphBoxes, gridBoxes, hubRows, lanes, pairBoxes, seasonal, segment, strokeOf, type Box, type FlowEdge, type FlowNode, type Label } from "./line-core";
@@ -71,8 +72,7 @@ function renderFlows(v: View) {
     return false;
   });
   v.onDispose(onThemeChange(() => { if (hist) drawHist(); else draw(); }));
-  const timer = setInterval(() => { if (!document.hidden && !asked && !hist && layer.hidden && page && "DH".includes(page.freq)) void load(true); }, REFRESH_MS);
-  v.onDispose(() => clearInterval(timer));
+  v.every(REFRESH_MS, () => load(true), { when: () => !asked && !hist && layer.hidden && !!page && "DH".includes(page.freq) });
   v.setExport(() => (hist?.data ? { name: `line_${hist.edge.replace(/[^A-Za-z0-9]+/g, "_")}_${hist.data.dates[hist.data.dates.length - 1] ?? ""}`, header: [t("Data", "Date"), L(hist.data.unit)], rows: hist.data.dates.map((d, i) => [d, hist!.data!.values[i]]) }
     : page ? tableExport(`line_${page.id}_${page.source.split(" ")[0]}_${page.date}`.replace(/[^A-Za-z0-9_-]+/g, "_"), rowsOf(page), colsOf(page)) : { name: "line", header: [], rows: [] }));
   // charts are rebuilt on every redraw: each one is released before the next, and all of them with the panel
@@ -430,7 +430,7 @@ function renderFlows(v: View) {
       h.data = d;
       drawHist();
       v.status({ source: d.source, event: d.dates[d.dates.length - 1], ingested: d.ingested_at, base: L(d.unit), ...sourceBadge(d.source, d.ingested_at, 60 * 24, d.stale) });
-      if (d.pending.length && retry < 6) setTimeout(() => { if (hist === h && !v.signal.aborted) void loadHist(retry + 1); }, 6000);
+      if (d.pending.length && retry < 6) refreshAfter(v.every, 6000, () => { if (hist === h) return loadHist(retry + 1); });
     } catch (e) {
       if ((e as any)?.name === "AbortError" || my !== seq || hist !== h) return;
       fill(stage, el("div", { class: "err", role: "alert" }, el("strong", {}, t("O histórico não carregou", "The history did not load")), el("div", {}, e instanceof Error ? e.message : String(e)), el("button", { type: "button", class: "btn sm primary", onclick: () => void loadHist() }, t("Tentar de novo", "Retry"))));

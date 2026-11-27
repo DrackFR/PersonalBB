@@ -354,6 +354,6 @@ export function searchPage(s: Screen, host: HTMLElement) {
   void more();
   s.setNumbers(open);
   s.setExport(() => itemsExport(s, "BI_search", rows));
-  s.setRefresh(() => { rows = []; void more(); });
+  s.setRefresh(() => { rows = []; return more(); });
   onMy(s.v, () => { if (s.alive() && rows.length) draw(); });
 }

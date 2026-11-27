@@ -24,7 +24,7 @@ State after C13. "Before" is given where C13 changed it.
 |---|---|---|---|---|---|
 | `app.Server` accept loop | TCP connections | kernel backlog 128 (before: 5) | — | the OS refuses | — |
 | `admission.Intake` (thread `http-intake`) | connections that have not sent a request yet | 128 at once, no thread held (before: each held a pool thread for up to 60 s) | — | 503 + Retry-After | closed after `Handler.timeout` (60 s) of silence |
-| fast lane (`http-fast-N`) | `/api/health`, `/api/admission`, `/api/algo/jobs`, `/api/algo/job/<id>`, `POST /api/algo/cancel`, every `OPTIONS` | 2 threads | 32 | 503, Retry-After 1 | answered from memory in milliseconds |
+| fast lane (`http-fast-N`) | `/api/health`, `/api/admission`, `/api/algo/jobs`, `/api/algo/job/<id>`, `POST /api/algo/cancel`, every `OPTIONS`; PL-3: `/api/push/stream` (only until its socket is handed over), `/api/push/status`, `POST /api/push/subs` | 2 threads | 32 | 503, Retry-After 1 | answered from memory in milliseconds |
 | stream lane (`http-stream-N`) | `POST /api/ai/*` that call a model: ask, sear, optimize, doc summary / Q&A, news brief / rank, SQL, workflow render / distill / sync | 6 threads (before: any of the 16) | 6 | 503, Retry-After 5 | client disconnect → `Stream.cancel()` within milliseconds, also while nothing is being written |
 | cpu lane (`http-cpu-N`) | simulations, optimisers, model fits: `/api/portopt`, `/api/btst`, `/api/obt/*`, `/api/rbt/*`, `/api/dcfmc/*`, `/api/plan/run`, `/api/garch/*`, `/api/vols/*`, `/api/regm/*`, `/api/rmap`, `/api/fcst`, `/api/reg`, `/api/pair/scan`, `/api/hypo/run`, `/api/tscr`, `/api/fact`, `/api/vtgt` | 1 thread (before: any of the 16) | 12 | 503, Retry-After 5 | request token (downloads stop); the computation itself runs to its end |
 | general lane (`http-N`) | everything else | 16 threads (`PERSONALBB_HTTP_THREADS`) | 64 (before: unbounded) | 503, Retry-After 2 | request token: client disconnect stops the next download |
@@ -41,10 +41,14 @@ State after C13. "Before" is given where C13 changed it.
 | `vessels` (`ais-collector`) | AIS websocket | 1 | — | — | `vessels.stop()` |
 | pollers started once in `app._start_pollers` (news, alerts, aircraft, ivhist, debentures, salt, backup, cache-gc, surprise, manifest warm-up, universe warm-up) and `net` side-writes | their own timers | 1 thread each, fixed | — | — | daemon threads; their downloads go through the download cap |
 | `manifest` / `research` (`git` child) | one short `git` call | `timeout=10` | — | — | — |
+| `pushserver.Broadcaster` (`push-broadcast`, PL-3, docs/push.md) | long-lived push streams, handed over by a fast-lane thread (`admission.detach()`) | 32 connections (`PERSONALBB_PUSH_CONNS`), 512 topics each, 2 MB queued each | — (conflated in the hub) | 503, Retry-After 10, `lane: "push"` | client close → released at once; not reading for 30 s or 2 MB queued → dropped; `server_close` → `bye` and closed |
+| `pushproducers.OnDemand` (`push-sys`, `push-quote` + 4 `push-quote_N` pool threads per round) | refresh of followed topics | 1 thread per family, alive only while the family is followed | — | — | ends when the last follower leaves |
 | `ai.py` tool batch (`ThreadPoolExecutor(4)`) | tools of one ASK step | 4 per stream, so at most 6 x 4 | — | — | `Stream.cancelled` (owned by ai.py) |
 
 Thread ceiling of the HTTP side: 1 intake + 2 + 6 + 1 + 16 = 26 lane threads, fixed from start to stop (measured:
-28 threads in the test worker's process at rest, under every load of the test, and afterwards).
+28 threads in the test worker's process at rest, under every load of the test, and afterwards). PL-3 adds one thread,
+`push-broadcast`, from the first push connection on, whatever the number of push connections (measured: 29 with 0
+to 30 connections, plus one `push-<family>` thread per followed producer family).
 
 ## Design
 
@@ -199,6 +203,17 @@ from a slow one before running it needs per-route knowledge the worker does not 
   The stream lane (6 answers at once, 6 waiting, then 503) is the admission limit for answers; `ai.py` needs no
   slot of its own.
 - A new route that computes for seconds: add its path to `admission.CPU_PATHS` / `CPU_PREFIXES`.
+
+## Push streams (PL-3)
+
+A push stream (`GET /api/push/stream`, docs/push.md) would hold a lane thread for its whole life if it were served
+like an ASK stream; a Launchpad of ten windows would exhaust the stream lane. Instead it is classified to the fast
+lane, and its handler reserves a place under the push connection cap, writes the response headers, calls
+`admission.detach()` and gives the socket to the server's `pushserver.Broadcaster`. `detach()` sets
+`_Request.detached`; `Intake._work` then frees the lane thread without discarding (closing) the socket — the only
+change to the lane machinery. The broadcaster's one thread owns every push socket (non-blocking writes, one
+selector). `test_push_http` asserts that 50 open push connections create no thread but `push-broadcast`, leave
+every lane idle, and that `/api/health` still answers at once; `Server.server_close` closes the broadcaster too.
 
 ## Not done
 

@@ -175,7 +175,6 @@ register({
     drawCtl();
     fill(main, el("div", { class: "skeleton", "aria-busy": "true" }, el("div"), el("div", { style: { width: "70%" } })));
     await refresh();
-    const timer = setInterval(() => { if (!document.hidden) void refresh(); }, 60_000);
-    v.onDispose(() => clearInterval(timer));
+    v.every(60_000, refresh);
   },
 });

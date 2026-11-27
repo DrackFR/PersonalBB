@@ -3,6 +3,7 @@ import { api, qs } from "../api";
 import { register } from "../command";
 import { big, num, pct, reco, recoText, signClass, t } from "../format";
 import type { View } from "../types";
+import { refreshAfter } from "../refresh";
 import { el, emptyState, fill, loading, showError, sourceBadge, table, tableExport, toast, type Col } from "../ui";
 import { load as loadPref, save as savePref } from "../state";
 import type { MenuItem } from "../menus";
@@ -127,8 +128,7 @@ register({
         draw();
         // Filings that did not finish in the request's time keep loading in the worker: ask once more.
         if (d.pending?.length) {
-          const id = setTimeout(() => void load(), 6000);
-          v.onDispose(() => clearTimeout(id));
+          refreshAfter(v.every, 6000, () => load());
         }
         // FactSet consensus (when a key is saved): forward multiples merged in the browser, display only.
         if (d.rows?.length && !d.fixture && !d.basis && await fsConfigured()) {

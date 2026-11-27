@@ -17,6 +17,7 @@ import { actBtn, boxHead, menuAct, numberKeys, pickField, redBar } from "../scre
 import { secBox } from "../shell/secbox";
 import { load, save } from "../state";
 import type { ExportData, View } from "../types";
+import { refreshAfter } from "../refresh";
 import { el, fill, toast } from "../ui";
 import { cssVar, makeChart } from "./charts";
 import { ccy, CCYS, fxQuoteHead, isCcy, iso, loadPair, pairFromTails, pairOf, pairScale, regionOf, suggestedBar, type PairData } from "./frd";
@@ -286,7 +287,7 @@ function renderForecasts(v: View) {
         data = await api(url, { signal: v.signal, timeoutMs: 90_000 });
         if (v.signal.aborted) return;
         draw();
-        if (data!.pending.length) { const timer = setTimeout(() => void fetchIt(), 4_000); v.onDispose(() => clearTimeout(timer)); }
+        if (data!.pending.length) refreshAfter(v.every, 4_000, fetchIt);
       } catch (e) { fail(e, () => { skeleton(); void fetchIt(); }); }
     };
     drawFilters();
@@ -474,7 +475,7 @@ function renderForecasts(v: View) {
           if (v.signal.aborted) return;
           period = reg!.period;
           draw();
-          if (reg!.pending.length) { const timer = setTimeout(() => void load0(), 4_000); v.onDispose(() => clearTimeout(timer)); }
+          if (reg!.pending.length) refreshAfter(v.every, 4_000, load0);
         } catch (e) { bad(e, () => void load0()); }
       };
       await load0();

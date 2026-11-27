@@ -67,14 +67,14 @@ export interface Feed {
   /** The header line's stream toggle (live ↔ paused). */
   button: HTMLButtonElement;
   readonly paused: boolean;
-  /** First request (awaited by render), then one every `every` seconds while live and the window is visible. */
+  /** First request (awaited by render), then one every `every` seconds while live and the panel is visible. */
   start(): Promise<void>;
 }
 
 /** The poll loop of a live panel: one request at a time (the next is scheduled when the previous answers), nothing
- *  while paused or while the window is hidden, stopped when the panel moves on. `tick(first)` paints. */
+ *  while paused or while the panel is hidden, stopped when the panel moves on. `tick(first)` paints. */
 export function feed(v: View, every: number, startPaused: boolean, tick: (first: boolean) => Promise<boolean>): Feed {
-  let timer = 0;
+  let refresh: ReturnType<View["every"]> | undefined;
   let paused = startPaused;
   let alive = true;
   const button = el("button", { type: "button", class: "ibtn on lb-stream" }) as HTMLButtonElement;
@@ -87,20 +87,11 @@ export function feed(v: View, every: number, startPaused: boolean, tick: (first:
     button.replaceChildren(streamIcon(paused));
     button.closest(".lb")?.classList.toggle("paused", paused);
   };
-  const loop = async () => {
-    if (!alive || v.signal.aborted) return;
-    if (!paused && !document.hidden) {
-      try { alive = await tick(false); } catch { /* the tick shows its own errors */ }
-    }
-    if (alive && !v.signal.aborted) timer = window.setTimeout(loop, every * 1000);
-  };
   button.addEventListener("click", () => {
     paused = !paused;
     paint();
-    clearTimeout(timer);
-    if (!paused) void loop();
+    if (!paused) refresh?.request();
   });
-  v.onDispose(() => { alive = false; clearTimeout(timer); });
   paint();
   return {
     button,
@@ -108,7 +99,11 @@ export function feed(v: View, every: number, startPaused: boolean, tick: (first:
     async start() {
       alive = await tick(true);
       paint();
-      if (alive && !paused && !v.signal.aborted) timer = window.setTimeout(loop, every * 1000);
+      if (!alive) return;
+      refresh = v.every(() => every * 1000, async () => {
+        try { alive = await tick(false); } catch { /* the tick shows its own errors */ }
+        if (!alive) refresh?.();
+      }, { when: () => !paused });
     },
   };
 }

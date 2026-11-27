@@ -243,6 +243,5 @@ function renderCatalog(v: View, first: Catalog) {
   }
   draw();
   status();
-  const timer = setInterval(() => { if (!document.hidden && document.activeElement !== input) void refresh(false); }, 60_000);
-  v.onDispose(() => clearInterval(timer));
+  v.every(60_000, () => refresh(false), { when: () => document.activeElement !== input });
 }

@@ -290,14 +290,14 @@ export function attachPaper(opts: {
   host.addEventListener("pointermove", onPointer);
   host.addEventListener("pointerup", onPointer);
   host.addEventListener("wheel", onPointer, { passive: true });
-  const poll = window.setInterval(() => { if (!replay()) void load(); }, POLL_MS);
+  const stopPolling = v.every(POLL_MS, load, { when: () => !replay() });
 
   function dispose() {
     if (disposed) return;
     disposed = true;
     tagLayer?.remove(TAG_KEY);
     ro.disconnect();
-    clearInterval(poll);
+    stopPolling();
     disarm();
     cancelAnimationFrame(raf);
     chart.timeScale().unsubscribeVisibleLogicalRangeChange(onRange);

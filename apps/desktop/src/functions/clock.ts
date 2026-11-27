@@ -333,8 +333,6 @@ register({
     };
     paintWeather();
     await loadWeather();
-    if (v.signal.aborted) return; // panel re-rendered meanwhile: its disposers already ran
-    const wxTimer = window.setInterval(() => { void loadWeather(); }, REFRESH_MS);
-    v.onDispose(() => clearInterval(wxTimer));
+    v.every(REFRESH_MS, loadWeather);
   },
 });

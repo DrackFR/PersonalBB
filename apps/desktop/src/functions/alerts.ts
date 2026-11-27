@@ -185,7 +185,6 @@ register({
       first = false;
     };
     await paint();
-    const timer = setInterval(() => { if (v.body.querySelector("table.grid, .empty")) void paint(); }, 60_000);
-    v.onDispose(() => clearInterval(timer));
+    v.every(60_000, paint, { when: () => !!v.body.querySelector("table.grid, .empty") });
   },
 });

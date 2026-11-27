@@ -10,7 +10,7 @@ Quotes, fundamentals, rates, macro, quant tools and an AI analyst, all in one de
 ![Tauri](https://img.shields.io/badge/Tauri-2-24C8DB?logo=tauri&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-UI-3178C6?logo=typescript&logoColor=white)
 ![Python](https://img.shields.io/badge/Python-3.11%2B%20·%20stdlib%20core%20%2B%20optional%20packs-3776AB?logo=python&logoColor=white)
-![Functions](https://img.shields.io/badge/functions-243-ff9800)
+![Functions](https://img.shields.io/badge/functions-245-ff9800)
 ![Tests](https://img.shields.io/badge/tests-3500%2B-2ea44f)
 ![Supabase](https://img.shields.io/badge/accounts-Supabase-3ECF8E?logo=supabase&logoColor=white)
 
@@ -68,7 +68,7 @@ Also: **Terminal** (amber on black, modern shapes), **Marinho** (navy) and **Esc
 
 ## 🧭 Functions
 
-243 functions, each opened by a mnemonic. Every one has `HELP <FN>`. Click a group to expand it.
+245 functions, each opened by a mnemonic. Every one has `HELP <FN>`. Click a group to expand it.
 
 <details open>
 <summary><b>📈 Markets and monitors</b></summary>
@@ -171,7 +171,8 @@ Also: **Terminal** (amber on black, modern shapes), **Marinho** (navy) and **Esc
 | `RTN` | Command routines: scripts of terminal commands and exports with variables, B3-calendar dates and foreach over W lists, with run history |
 | `AIR` · `SHIP` | Aircraft (adsb.lol) and vessels at Brazilian ports (AISStream) |
 | `LP` · `BLP` | Launcher: opens functions as loose windows outside the terminal; saved views and pages |
-| `SOURCES` · `IMPORT` · `STATUS` · `USERS` · `FONTS` · `HELP` · `LAST` | Data connectors and key vault, manual B3 COTAHIST import, worker status, account admin, fonts and theme, help, history |
+| `SOURCES` · `IMPORT` · `STATUS` · `PTIM` · `USERS` · `FONTS` · `HELP` · `LAST` | Data connectors and key vault, manual B3 COTAHIST import, worker status, panel timing (render time and long tasks per function, local), account admin, fonts and theme, help, history |
+| `TSDB` | Local time-series store: what the collector keeps of the securities you follow (1-minute bars, closing quotes, roll-ups), space against the budget, retention, recorded gaps |
 
 </details>
 

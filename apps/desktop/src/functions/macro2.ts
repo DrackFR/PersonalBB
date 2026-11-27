@@ -131,8 +131,7 @@ register({
       }
     };
     await paint(true);
-    const timer = setInterval(() => paint(false), 60_000);
-    v.onDispose(() => clearInterval(timer));
+    v.every(60_000, () => paint(false));
   },
 });
 

@@ -36,7 +36,7 @@ Entry fields (all required unless marked optional)
 Policy vocabulary
   storage  sqlite_cache (kv / macro_obs / price_bar… rebuilt by a refetch) | raw_file_cache | sqlite_and_raw_cache |
            user_import (the user supplied the file) | live_stream (memory, trail rows) | memory_only (never persisted) |
-           none
+           timeseries_store (tsstore.py: append-only local partitions kept under a byte budget, not rebuilt) | none
   export   allowed | personal_use (licence says personal use / do not redistribute: the export carries the note) |
            forbidden (never exported) | not_applicable
   ai       the class ai_exposure gives the source's routes: public | personal | never; ai_routes are route patterns
@@ -1884,11 +1884,33 @@ INVENTORY: dict[str, dict] = {
         policy=_p("sqlite_cache", "allowed", PUBLIC, [r"^/api/co2/([A-Za-z0-9.\-]+)$"], "CC BY 4.0 - cite Climate TRACE"),
         existing_tests=["test_dg4_co2.py"], fixtures_gap="tiny answers inside test_dg4_co2.py", canary_gap="beta API",
         unverified=[]),
+
+    # ---------------- PL-1: the collector that keeps what the sources above will not serve again
+    "tsstore_collector": dict(
+        name="TSSTORE (coletor local de séries / local time-series collector)", kind="internal", registered=False,
+        modules=["tsstore.py"],
+        endpoints=[],
+        auth="none", auth_note="no source of its own: it calls intraday.fetch (1-minute bars: brapi with a token or Yahoo for B3, Yahoo with pre/post market for the US, Coinbase / Binance, perps, Yahoo for YF / FX / commodities) and quotes.py (end-of-day rows) — never MetaTrader 5 — so those sources' keys, throttles, breakers and the download cap apply",
+        coverage="for the securities the user follows (W lists synced to ALRT, open ledger positions, enabled SALT price rules, extra ids): 1-minute bars of each completed session (5 days back after an absence), end-of-day quote rows (B3, US, weekday markets); roll-ups to 5-minute and 1-hour bars; gaps recorded, never filled",
+        delay=_d("scheduled", "each security once per completed session (30 min after its capture window: B3 close + 15 min, US 20:00 New York), 24/7 markets every 6 h; the loop wakes every 5 min and yields to interactive downloads", "code"),
+        revision="append-only: an open day takes the source's latest value for a bar; a closed day is immutable and rows it lacks make a new file version that supersedes it",
+        fallback=[], fallback_note="none of its own: a failed fetch is retried with backoff (30 min doubling to 6 h) and the uncovered session becomes a gap with its reason when the day closes",
+        cache=[_c("tsstore.py:LOOP_SECONDS", 300, "poll"), _c("tsstore.py:CRYPTO_EVERY", 21600, "poll (24/7 markets)"),
+               _c("tsstore.py:SESSION_MARGIN", 1800, "delay after a capture window")],
+        cache_note="files under DATA_DIR/tsstore (docs/tsstore.md), budget 8 GiB by default (settings:tsstore)",
+        rate=_r(None, code=[_c("tsstore.py:REQUEST_GAP", 1.0, "seconds between two collector fetches"),
+                            _c("tsstore.py:US_PER_HOUR", 30, "US end-of-day rows per hour")]),
+        policy=_p("timeseries_store", "personal_use", PERSONAL, [r"^/api/tsstore$", r"^/api/tsstore/bars/([A-Za-z0-9._^=\-]+)$"],
+                  "uso pessoal: o arquivo guarda dados de fontes com licença de uso pessoal (Yahoo, brapi) e segue as listas do usuário; não distribuir"),
+        existing_tests=["test_tsstore.py"], fixtures_gap="fake sources and a fake clock inside test_tsstore.py (no network)",
+        canary_gap="no source of its own: the sources it calls have theirs",
+        unverified=[]),
 }
 
 # Hosts the worker talks to that are not data sources and so have no entry: the account backend (license.py,
 # settingsync.py), listed so a reader does not look for them here.
-NOT_DATA_SOURCES = ["license.py: Supabase project of the account backend (auth, licence, vault sync) — see docs/auth-v2.md"]
+NOT_DATA_SOURCES = ["license.py: Supabase project of the account backend (auth, licence, vault sync) — see docs/auth-v2.md",
+                    "tsmirror.py: the same project's Storage bucket and Edge Function pbb-tsstore (remote copy of the time-series store) — see docs/tsstore-mirror.md"]
 
 # Sources the canary reaches, mapped to the inventory entry that explains a failure (canary check id -> entry id).
 CANARY_TO_ENTRY = {

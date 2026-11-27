@@ -1,6 +1,7 @@
 // What BI's screen (bi.ts) and its pages share: the screen handle, the taxonomy and My BI (one copy for every BI panel), loading and
 // error lines, research rows and their menus.
 import { api, post } from "../api";
+import { refreshAfter } from "../refresh";
 import { bilingual, dateTime, srcText, t } from "../format";
 import { openMenu, type MenuItem } from "../menus";
 import { settings } from "../state";
@@ -99,7 +100,7 @@ export interface Screen {
   /** Numbered rows of the page ("<n> <GO>"). */
   setNumbers(fn: ((n: number) => boolean) | null): void;
   /** What the refresh timer and Actions → Refresh run (without the loading lines). */
-  setRefresh(fn: (() => void) | null): void;
+  setRefresh(fn: (() => void | Promise<void>) | null): void;
   open(rows: Item[], i: number): void;
   select(x: Selection): void;
   play(e: Episode): void;
@@ -129,23 +130,22 @@ let loads = 0;
 export interface LoadOpts<T> { again?: (d: T) => boolean; everyMs?: number; tries?: number; timeoutMs?: number; side?: boolean }
 /** Fetch into `host`: a loading line, then draw(d), or an error line with Retry. While again(d) is true the answer is asked for once
  *  more every few seconds. Returns a quiet reload (no loading line; an error leaves what is on screen and says so in the status). */
-export function load<T = any>(s: Screen, host: HTMLElement, path: string | (() => string), what: string, draw: (d: T) => void, o: LoadOpts<T> = {}): () => void {
+export function load<T = any>(s: Screen, host: HTMLElement, path: string | (() => string), what: string, draw: (d: T) => void, o: LoadOpts<T> = {}): () => Promise<void> {
   let left = o.tries ?? 40;
-  let timer: ReturnType<typeof setTimeout> | null = null;
+  let stopRefresh: (() => void) | undefined;
   let drawn = false;
-  s.v.onDispose(() => { if (timer) clearTimeout(timer); });
   const run = async (quiet: boolean) => {
     const id = ++loads;
     newest.set(host, id);
     const mine = () => s.alive() && newest.get(host) === id;
-    if (timer) clearTimeout(timer);
+    stopRefresh?.();
     if (!quiet) fill(host, waitLine(what));
     try {
       const d = await api<T>(typeof path === "function" ? path() : path, { signal: s.v.signal, timeoutMs: o.timeoutMs ?? 60_000 });
       if (!mine()) return;
       draw(d);
       drawn = true;
-      if (o.again?.(d) && left-- > 0) timer = setTimeout(() => { if (mine()) void run(true); }, o.everyMs ?? 5000);
+      if (o.again?.(d) && left-- > 0) stopRefresh = refreshAfter(s.v.every, o.everyMs ?? 5000, () => { if (mine()) return run(true); });
     } catch (e) {
       if ((e as any)?.name === "AbortError" || !mine()) return;
       const kept = quiet && drawn;
@@ -154,7 +154,7 @@ export function load<T = any>(s: Screen, host: HTMLElement, path: string | (() =
     }
   };
   void run(false);
-  return () => void run(drawn);
+  return () => run(drawn);
 }
 
 /** "Fonte: … · dado … · lido …" under a block. */

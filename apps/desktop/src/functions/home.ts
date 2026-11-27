@@ -439,7 +439,7 @@ register({
           { kind: "screen", ref, label: "HOME" })).catch((e) => toast(errText(e)));
       },
     }, `✦ ${t("Resumo com IA", "AI summary")}`);
-    const refreshAll = (silent = false) => { for (const k of NAMES) void loaders[k](silent); };
+    const refreshAll = async (silent = false) => { await Promise.allSettled(NAMES.map((k) => loaders[k](silent))); };
     v.body.replaceChildren(el("div", { class: "home-root" },
       el("div", { class: "home-head" },
         el("div", { class: "home-greet" }, el("h2", {}, greeting()),
@@ -456,9 +456,8 @@ register({
       hint.title = t("ASK → Ajustes → Permitir acesso à carteira", "ASK → Settings → Allow portfolio access");
     }).catch(() => undefined);
 
-    refreshAll();
-    const timer = setInterval(() => { if (document.visibilityState === "visible") refreshAll(true); }, REFRESH_MS);
-    v.onDispose(() => clearInterval(timer));
+    void refreshAll();
+    v.every(REFRESH_MS, () => refreshAll(true));
     v.status({ source: "LEDGER · ALRT · SALT · CAL · ERN · NEWS", badge: "fresh", badgeText: t("atual", "fresh"), ingested: new Date().toISOString() });
   },
 });

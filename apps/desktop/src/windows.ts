@@ -8,6 +8,12 @@ export const channel: BroadcastChannel | null = "BroadcastChannel" in window ? n
 
 /** A window's place on the screens (CSS px, the virtual desktop's coordinates: other monitors may be negative). */
 export interface WinRect { x: number; y: number; w: number; h: number }
+export interface ComponentGeometry {
+  /** Client area in physical desktop pixels. */
+  visible: WinRect;
+  /** Outer origin and inner size, in physical desktop pixels, for undo / redo. */
+  physical: WinRect;
+}
 
 export type WinMsg =
   | { type: "link"; from: string; group: string; security: string }
@@ -16,7 +22,7 @@ export type WinMsg =
   | { type: "adopt"; token: string; state: any }     // window → main: move this panel into the main grid
   | { type: "ping" }                                 // main → windows: say where you are
   /** window → main / Launcher: still open, here (every few seconds); a component also says what its window adds (Frame). */
-  | { type: "alive"; token: string; rect: WinRect; frame?: Frame }
+  | { type: "alive"; token: string; rect: WinRect; frame?: Frame; geometry?: ComponentGeometry; change?: "gesture" | "placement" }
   | { type: "focus"; token: string }                 // window → main: the user is working in this window
   | { type: "run"; token: string; cmd: string }      // main (bar) → window: run this command line
   | { type: "raise"; token: string }                 // main (bar) → window: come to the front
@@ -27,7 +33,8 @@ export type WinMsg =
   /** main (the bar) → window: do this to your panel. */
   | { type: "act"; token: string; act: "back" | "fwd" | "related" | "fn" | "sec" | "export" | "print" | "help" | "popout" }
   | { type: "lock"; token: string; on: boolean }     // Launcher → component: the view is locked (no moving, resizing or closing)
-  | { type: "move"; token: string; rect: WinRect }   // Launcher → component: go to this place (tile, cascade, undo)
+  | { type: "move"; token: string; rect: WinRect; physical?: WinRect } // Launcher → component (tile, cascade, undo)
+  | { type: "lp-dock-peers"; token: string; id: number; rects?: WinRect[] } // component requests, Launcher supplies
   | { type: "minimize"; token: string }              // Launcher → component
   | { type: "lp-ping" }                              // any window → Launcher: are you open?
   | { type: "lp-alive" }                             // Launcher → all: yes (also when it opens)
@@ -47,35 +54,12 @@ export const post = (m: WinMsg) => channel?.postMessage(m);
 /** What a component's window has beyond its rect (componentRect): `l`, `t` where its inside starts (the app's windows have an
  *  invisible resize border), `w`, `h` a browser pop-up's own bars. */
 export interface Frame { l: number; t: number; w: number; h: number }
-let border = { l: 0, t: 0 };
-let outer: { x: number; y: number } | null = null;
+/** Browser pop-up coordinates, where the popup chrome sits outside the client size. */
+export const browserComponentRect = (): WinRect => ({ x: window.screenX, y: window.screenY, w: window.innerWidth, h: window.innerHeight });
+export const browserComponentFrame = (): Frame => ({
+  l: 0, t: 0, w: Math.max(0, window.outerWidth - window.innerWidth), h: Math.max(0, window.outerHeight - window.innerHeight),
+});
 
-/** A component's rect: the corner of the window and the size of its inside — what opening and moving one set. */
-export const componentRect = (): WinRect => ({ x: outer?.x ?? window.screenX, y: outer?.y ?? window.screenY, w: window.innerWidth, h: window.innerHeight });
-export const componentFrame = (): Frame => (isTauri ? { ...border, w: 0, h: 0 }
-  : { l: 0, t: 0, w: Math.max(0, window.outerWidth - window.innerWidth), h: Math.max(0, window.outerHeight - window.innerHeight) });
-
-/** Follow the place of this component's window (the app; a browser pop-up knows its own). */
-export async function trackComponent(moved: () => void) {
-  if (!isTauri) return;
-  const { getCurrentWindow } = await import("@tauri-apps/api/window");
-  const w = getCurrentWindow();
-  const look = async () => {
-    const [o, i, k] = await Promise.all([w.outerPosition(), w.innerPosition(), w.scaleFactor()]);
-    if (o.x < -30_000 || await w.isMaximized()) return; // minimised windows report -32000
-    border = { l: (i.x - o.x) / k, t: (i.y - o.y) / k };
-    outer = { x: o.x / k, y: o.y / k };
-  };
-  await look();
-  moved();
-  let timer = 0;
-  const later = () => {
-    clearTimeout(timer);
-    timer = window.setTimeout(() => void look().then(moved), 150);
-  };
-  await w.onMoved(later);
-  await w.onResized(later);
-}
 
 export const windowRect = (): WinRect => ({ x: window.screenX, y: window.screenY, w: window.outerWidth, h: window.outerHeight });
 
@@ -96,25 +80,25 @@ export async function raiseThisWindow() {
   } else window.focus();
 }
 
-/** Put this window at `rect` (what componentRect() reports): the Launcher's tile / cascade / undo. */
-export async function moveThisWindow(rect: WinRect) {
+/** Put this window at an outer origin with an inner size (the Launcher's tile / cascade / undo). */
+export async function moveThisWindow(rect: WinRect, physical?: WinRect) {
   const w = Math.max(420, Math.round(rect.w)), h = Math.max(300, Math.round(rect.h)), x = Math.round(rect.x), y = Math.round(rect.y);
   if (!isTauri) {
     try {
       window.moveTo(x, y);
-      const f = componentFrame();
+      const f = browserComponentFrame();
       window.resizeTo(w + f.w, h + f.h);
     } catch { /* the browser refuses to move it */ }
     return;
   }
   try {
     const { getCurrentWindow } = await import("@tauri-apps/api/window");
-    const { LogicalPosition, LogicalSize } = await import("@tauri-apps/api/dpi");
+    const { LogicalPosition, LogicalSize, PhysicalPosition, PhysicalSize } = await import("@tauri-apps/api/dpi");
     const win = getCurrentWindow();
     if (await win.isMaximized()) await win.toggleMaximize();
     await win.unminimize();
-    await win.setPosition(new LogicalPosition(x, y));
-    await win.setSize(new LogicalSize(w, h));
+    await win.setPosition(physical ? new PhysicalPosition(physical.x, physical.y) : new LogicalPosition(x, y));
+    await win.setSize(physical ? new PhysicalSize(physical.w, physical.h) : new LogicalSize(w, h));
   } catch (e) {
     console.warn("window move:", e);
   }
@@ -145,7 +129,7 @@ export async function toggleMaxThisWindow() {
   }
   const sc = window.screen as Screen & { availLeft?: number; availTop?: number };
   const to = { x: sc.availLeft ?? 0, y: sc.availTop ?? 0, w: sc.availWidth, h: sc.availHeight };
-  const f = componentFrame(), here = componentRect();
+  const f = browserComponentFrame(), here = browserComponentRect();
   await moveThisWindow(beforeMax ?? { ...to, w: to.w - f.w, h: to.h - f.h });
   beforeMax = beforeMax ? null : here;
 }

@@ -1,4 +1,5 @@
 import type { MenuItem } from "./menus";
+import type { ViewRefresh } from "./refresh";
 
 export interface Ctx {
   fn: string;
@@ -50,6 +51,8 @@ export interface View {
   /** Downloads the table set with setExport as CSV (the panel menu's Export CSV), for an in-screen button. */
   exportCsv?(): void;
   onDispose(fn: () => void): void;
+  /** Schedule a refresh while this view is visible. The returned function stops it early. */
+  every: ViewRefresh;
   /** Menu row above the panel's tab strip ("Criar feed | Opções ▾ | Abrir busca"); hidden while empty. Panels only. */
   menu?: HTMLElement;
   /** Slot of the shared security header (shell/sechead.ts securityHeader mounts its strip here, above the function's

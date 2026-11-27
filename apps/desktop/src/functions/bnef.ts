@@ -5,6 +5,7 @@
 // subscription research is not available and "NEF" marks only its public posts. The other pages are in bnefpages.ts, the pure part
 // (pages, calculators, scales) in bnef-core.ts, the charts in bnefchart.ts.
 import { api, post, qs } from "../api";
+import { refreshAfter } from "../refresh";
 import { register } from "../command";
 import { settings } from "../state";
 import { date, t } from "../format";
@@ -148,13 +149,11 @@ register({
       let offset = 0;
       const my = ++token;
       let again = 0;
-      let timer: ReturnType<typeof setTimeout> | null = null;
-      v.onDispose(() => { if (timer) clearTimeout(timer); });
       const run = (quiet = false) => {
         const q = { region: preset.region || filters.region, sector: preset.sector || filters.sector, type: preset.type || filters.type, q: preset.q || filters.q,
                     days: preset.days ?? 45, limit: size, offset };
         if (!quiet) fill(host, loadingLine(t("a pesquisa", "research")));
-        api<any>(`/api/bnef/research?${qs(q)}`, { signal: v.signal }).then((d) => {
+        return api<any>(`/api/bnef/research?${qs(q)}`, { signal: v.signal }).then((d) => {
           if (!s.alive() || my !== token) return;
           facets = d;
           paintBar();
@@ -171,7 +170,7 @@ register({
           exportFn = () => exportRows(rows);
           s.status(feedStatus(d, d.total));
           if (d.meta?.status?.state === "collecting" && d.total < 60 && offset === 0 && again++ < 40) {
-            timer = setTimeout(() => { if (s.alive() && my === token) run(true); }, 6000); // BI's first collection is running
+            refreshAfter(v.every, 6000, () => { if (s.alive() && my === token) return run(true); }); // BI's first collection is running
           }
         }).catch((e) => {
           if (e?.name === "AbortError" || !s.alive() || my !== token) return;
