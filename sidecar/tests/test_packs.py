@@ -547,24 +547,59 @@ class GuardTest(unittest.TestCase):
 
 
 class RealLockTest(unittest.TestCase):
+    def test_manifest_pack_contracts(self):
+        man = packs.manifest()
+        expected = {
+            "schema": ("pydantic", []),
+            "analysis": ("numpy", []),
+            "plots": ("matplotlib", ["analysis"]),
+            "realtime": ("MetaTrader5", ["analysis"]),
+            "bigdata": ("duckdb", []),
+            "pricing": ("QuantLib", []),
+            "pdf": ("pdfplumber", []),
+            "optim": ("cvxpy", ["analysis"]),
+            "panel": ("linearmodels", ["analysis"]),
+        }
+        self.assertEqual(set(man["packs"]), set(expected))
+        order = packs._order(man)
+        for pid, (import_name, requires) in expected.items():
+            with self.subTest(pack=pid):
+                p = man["packs"][pid]
+                self.assertEqual(p["requires"], requires)
+                for req in requires:
+                    self.assertLess(order.index(req), order.index(pid))
+                self.assertIn(import_name, p["imports"])
+                pins = {_n(d["name"]): d["version"] for d in p["dists"]}
+                for name, spec in p["imports"].items():
+                    self.assertTrue(packs._in_range(pins[_n(name)], spec), (name, spec))
+                for label in ("title", "enables"):
+                    self.assertEqual(len(p[label]), 2)
+                    self.assertTrue(all(isinstance(value, str) and value.strip() for value in p[label]))
+                self.assertTrue(all(d["license"] for d in p["dists"]))
+                self.assertGreater(p["size_mb"]["download"], 0)
+                self.assertGreaterEqual(p["size_mb"]["disk"], p["size_mb"]["download"])
+
     def test_lock_matches_manifest(self):
         man = json.loads((REPO / "sidecar" / "packs" / "packs.json").read_text(encoding="utf-8"))
         text = (REPO / "sidecar" / "packs" / "packs.lock").read_text(encoding="utf-8")
         lk = packs.parse_lock(text)
-        self.assertEqual(set(lk), {"schema", "analysis", "plots", "pip"})
-        for pid in ("analysis", "plots", "schema"):
-            want = sorted((_n(d["name"]), d["version"]) for d in man["packs"][pid]["dists"])
+        self.assertEqual(set(lk), {*man["packs"], "pip"})
+        shared = {}
+        for pid, p in man["packs"].items():
+            want = sorted((_n(d["name"]), d["version"]) for d in p["dists"])
             got = sorted((_n(n), v) for n, v, _ in lk[pid])
             self.assertEqual(got, want, pid)
             self.assertEqual(len({_n(n) for n, _, _ in lk[pid]}), len(lk[pid]), f"{pid}: a dist appears twice")
             section = text.split(f"# pack: {pid}\n")[1].split("\n# ")[0]
             for line in re.findall(r"^[A-Za-z0-9._-]+==\S+.*$", section, re.M):
                 self.assertEqual(line.count("--hash=sha256:"), 1, line)
-        self.assertNotIn("numpy", {_n(n) for n, _, _ in lk["plots"]})
+            inherited = {_n(n) for req in p["requires"] for n, _, _ in lk[req]}
+            self.assertFalse(inherited.intersection(n for n, _ in got), pid)
+            for n, v, h in lk[pid]:
+                self.assertEqual(shared.setdefault(_n(n), (v, h)), (v, h), f"{pid}: {n} differs across packs")
         self.assertEqual(lk["pip"][0][:2], ("pip", man["tool"]["pip"]))
         self.assertIn("typing-extensions", {_n(n) for n, _, _ in lk["schema"]})
         self.assertIn("typing-extensions", {_n(n) for n, _, _ in lk["analysis"]})
-        self.assertEqual(man["packs"]["plots"]["requires"], ["analysis"])
 
     def test_dependency_closure_of_the_wheels(self):
         """Every (non-extra) Requires-Dist of every locked wheel is satisfied by the pack itself or a pack it requires,

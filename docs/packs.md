@@ -9,6 +9,15 @@ missing, the UI shows an install card instead of the panel. Rule and approvals: 
 | `schema` | pydantic | strict validation of external data | 2.8 / 11 MB |
 | `analysis` | numpy, pandas, scipy, statsmodels | REG, PAIR (Johansen/Granger), SDIAG | 72.8 / ≈ 310–330 MB |
 | `plots` (needs `analysis`) | matplotlib | statistical charts rendered in the worker | 19.6 / 66 MB |
+| `realtime` (needs `analysis`) | MetaTrader5 | ticks and bars from a separately installed MetaTrader 5 terminal on Windows | 48 / 153 kB |
+| `bigdata` | DuckDB | analytical SQL over local data and Parquet | 16.1 / 47 MB |
+| `pricing` | QuantLib | curves, market calendars and instrument pricing | 13.3 / 41 MB |
+| `pdf` | pdfplumber | text, tables and layout from PDF documents | 22.4 / 48 MB |
+| `optim` (needs `analysis`) | CVXPY, Clarabel, OSQP, SCS, HiGHS | constrained portfolio optimization | 14.9 / 59 MB |
+| `panel` (needs `analysis`) | linearmodels | fixed- and random-effects panel regressions and clustered inference | 2.1 / 9 MB |
+
+Sizes are per pack and exclude prerequisites. Native wheels use either the CPython 3.13 tag or a compatible
+Windows x64 ABI tag. See [dependencies](dependencies.md) for the wheel inventory.
 
 ## Where they live
 - Installed app: `%LOCALAPPDATA%\PersonalBB\packs\cp313-win_amd64\<pack>\` (one pip `--target` folder per pack, with a
@@ -16,7 +25,7 @@ missing, the UI shows an install card instead of the panel. Rule and approvals: 
   so backups do not carry them. The packs target the installer's Python 3.13 (`cp313-win_amd64`).
 - Dev profile (`dev.ps1`, test workers): `%LOCALAPPDATA%\PersonalBB-Dev\packs`. `PERSONALBB_PACKS_DIR` overrides; with a
   profile set the worker refuses a folder inside the real `%LOCALAPPDATA%\PersonalBB`.
-- Wheels (offline source): installer folder `<app>\wheelhouse\` (25 wheels, 92.7 MB, plus `THIRD-PARTY-LICENSES.txt`);
+- Wheels (offline source): installer folder `<app>\wheelhouse\` (48 wheels, 151.1 MiB, plus `THIRD-PARTY-LICENSES.txt`);
   source checkout `apps/desktop/src-tauri/wheelhouse/` (git-ignored, built by `scripts\build-wheelhouse.ps1`).
   `PERSONALBB_WHEELHOUSE` overrides.
 
@@ -53,7 +62,8 @@ uses it (`_isolation.py` otherwise pins a fresh empty packs dir).
 - **"needs <pack>" card keeps showing:** `GET /api/packs` (or `dev.ps1 packs status`) says why: `outdated` (installed version
   outside the manifest range: install again), `broken` (marker present but an import is missing: remove, then install),
   `error` (last job's message, with the log tail).
-- **Install refused:** the Python is not 3.13 (see above), a required pack is missing (`plots` needs `analysis`), another
+- **Install refused:** the Python is not 3.13 (see above), a required pack is missing (`plots`, `realtime`, `optim`
+  and `panel` need `analysis`), another
   install is running, or the wheelhouse is incomplete (use PyPI or rebuild it).
 - **Hash mismatch:** the wheel is not the one in `sidecar/packs/packs.lock`; do not work around it. Rebuild the wheelhouse
   (it removes and refetches wrong files); if PyPI itself changed a file, stop and report.

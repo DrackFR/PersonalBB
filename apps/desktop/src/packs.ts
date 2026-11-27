@@ -34,7 +34,11 @@ export async function missingFor(needs: string[]): Promise<string[]> {
 
 type CardView = { body: HTMLElement; signal?: AbortSignal };
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-const mb = (n: number | null | undefined) => (n == null ? "?" : n >= 100 ? `${Math.round(n)} MB` : `${n.toFixed(1)} MB`);
+const mb = (n: number | null | undefined) => {
+  if (n == null) return "?";
+  if (n < 1) return `${Math.round(n * 1000)} kB`;
+  return `${n.toFixed(n >= 100 ? 0 : 1)} MB`;
+};
 
 /** The install card for `packId` (or, when it requires another missing pack, for that one first). `onReady` runs once
  *  the requested pack is usable, so the caller re-renders the function. */

@@ -9,7 +9,7 @@
   env      prints the resolved profile, ports and folders (KEY=VALUE lines) and starts nothing
   packs    third-party Python libraries ("packs", docs\packs.md) in the dev profile's own folder:
              dev.ps1 packs status
-             dev.ps1 packs install <analysis|plots|schema> [-Source wheelhouse|pypi]   (asks you to type y first)
+             dev.ps1 packs install <pack> [-Source wheelhouse|pypi]   (asks you to type y first)
              dev.ps1 packs remove <pack>                                                 (asks you to type y first)
            PERSONALBB_PACKS_DIR defaults to %LOCALAPPDATA%\PersonalBB-Dev\packs (never the installed app's packs folder).
            The packs are built for the installer's Python 3.13 (cp313-win_amd64). A source checkout running another
@@ -40,7 +40,7 @@
 param(
   [Parameter(Mandatory = $true, Position = 0)][ValidateSet('worker', 'web', 'desktop', 'test', 'env', 'packs')][string]$Mode,
   [Parameter(Position = 1)][ValidateSet('', 'status', 'install', 'remove')][string]$Action = '',
-  [Parameter(Position = 2)][ValidateSet('', 'analysis', 'plots', 'schema')][string]$Pack = '',
+  [Parameter(Position = 2)][string]$Pack = '',
   [ValidateSet('wheelhouse', 'pypi')][string]$Source = 'wheelhouse',
   [ValidateRange(1, 2)][int]$Slot = 1,
   [ValidateSet('live', 'fixtures')][string]$Data = 'live'
@@ -131,7 +131,7 @@ switch ($Mode) {
     if (-not $Action) { throw 'Usage: dev.ps1 packs status | install <pack> [-Source wheelhouse|pypi] | remove <pack>' }
     Write-Host "packs dir: $env:PERSONALBB_PACKS_DIR"
     if ($Action -eq 'status') { python -m personalbb_worker.packs status; exit $LASTEXITCODE }
-    if (-not $Pack) { throw "Name the pack: dev.ps1 packs $Action <analysis|plots|schema>" }
+    if (-not $Pack) { throw "Name the pack: dev.ps1 packs $Action <pack>" }
     $what = if ($Action -eq 'install') { "Install pack '$Pack' from $Source into $env:PERSONALBB_PACKS_DIR" + $(if ($Source -eq 'pypi') { ' (downloads from pypi.org)' }) }
             else { "Remove pack '$Pack' from $env:PERSONALBB_PACKS_DIR" }
     if ((Read-Host "$what. Type y to confirm") -ne 'y') { Write-Host 'Cancelled.'; exit 1 }

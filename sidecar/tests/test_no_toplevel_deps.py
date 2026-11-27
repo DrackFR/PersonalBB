@@ -6,6 +6,7 @@ ImportError imports every route module."""
 import _isolation  # noqa: F401  (must precede personalbb_worker imports)
 
 import ast
+import json
 import os
 import subprocess
 import sys
@@ -22,7 +23,9 @@ ALLOW_LIST: dict[str, set[str]] = {}
 ALLOW_DYNAMIC: dict[str, set[str]] = {}
 # LEAN algorithm scripts (QuantConnect's AlgorithmImports): files shipped as data and run by LEAN, never imported by the worker.
 EXCLUDED_DIRS = ("lean/strategies/", "lean/examples/")
-BLOCKED = ("numpy", "pandas", "scipy", "statsmodels", "patsy", "pydantic", "pydantic_core", "matplotlib", "formulaic")
+MANIFEST = json.loads((SRC.parent / "packs" / "packs.json").read_text(encoding="utf-8"))
+BLOCKED = tuple(sorted({name for pack in MANIFEST["packs"].values() for name in pack["imports"]}
+                       | {"patsy", "pydantic_core", "formulaic"}))
 
 
 def module_level_imports(tree: ast.AST):

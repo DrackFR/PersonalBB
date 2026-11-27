@@ -146,7 +146,7 @@ jobs:
           TAURI_CONFIG: '{"bundle":{"resources":{"python":null}}}'
         run: cargo test --locked
 
-  # The same worker suite with the three packs installed from the hashed lock (sidecar/packs/packs.lock) by the worker's
+  # The same worker suite with the packs installed from the hashed lock (sidecar/packs/packs.lock) by the worker's
   # own installer, so every skipUnless(packs.available(...)) test runs. PyPI is the source (no wheelhouse in CI).
   packs:
     name: Worker with packs (Python 3.13, Windows)
@@ -170,7 +170,7 @@ jobs:
           $env:PERSONALBB_PACKS_DIR = Join-Path $root 'packs'
           $env:PERSONALBB_STATE_DIR = Join-Path $root 'state'
           $env:PERSONALBB_DATA_DIR = Join-Path $root 'data'
-          foreach ($pack in 'analysis', 'plots', 'schema') {
+          foreach ($pack in 'schema', 'analysis', 'plots', 'realtime', 'bigdata', 'pricing', 'pdf', 'optim', 'panel') {
             python -m personalbb_worker.packs install $pack --source pypi --yes
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
           }

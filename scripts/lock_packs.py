@@ -1,6 +1,6 @@
 """Regenerate sidecar/packs/packs.lock from sidecar/packs/packs.json (stdlib only; never imports personalbb_worker).
 
-    python scripts/lock_packs.py [--cache DIR] [--offline-cache-only]
+    python scripts/lock_packs.py [--cache DIR]
 
 For every pack, the pins in packs.json ("dists": name + version) are downloaded as wheels for the target (cp313-win_amd64)
 with `pip download --only-binary=:all:`, hashed (sha256), and every hash is cross-checked against PyPI's JSON API
@@ -55,6 +55,12 @@ LICENCE_SPDX = {
     "matplotlib": "LicenseRef-Matplotlib (PSF-based)",
     "cycler": "BSD-3-Clause",
     "kiwisolver": "BSD-3-Clause",
+    "cvxpy": "Apache-2.0",
+    "duckdb": "MIT",
+    "jinja2": "BSD-3-Clause",
+    "pdfplumber": "MIT",
+    "pypdfium2": "(Apache-2.0 OR BSD-3-Clause) AND BSD-3-Clause (PDFium; see bundled notices)",
+    "scs": "MIT (see bundled-library notices)",
 }
 
 
@@ -111,8 +117,8 @@ def main() -> int:
         for pid, pins, deps in sections:
             dest = td / pid
             dest.mkdir()
-            # With deps (schema, analysis) pip's resolver must reach exactly the pinned closure; plots / pip are a
-            # plain list of its own wheels (--no-deps) because numpy & co. come from analysis.
+            # For a standalone pack, pip must resolve exactly the listed closure. Dependent packs list only their
+            # own wheels; test_packs checks their closure against the required packs. pip is a standalone tool.
             download([f"{n}=={v}" for n, v in pins], dest, cache, deps)
             got = {norm(p.name.split("-")[0]) for p in dest.glob("*.whl")}
             if got != {norm(n) for n, _ in pins}:
@@ -146,8 +152,10 @@ def main() -> int:
     for p in man["packs"].values():
         for d in p["dists"]:
             d["license"] = meta[(d["name"], d["version"])]["license"]
-        p["size_mb"] = {"download": round(sum(meta[(d["name"], d["version"])]["size"] for d in p["dists"]) / 1e6, 1),
-                        "disk": round(sum(meta[(d["name"], d["version"])]["disk"] for d in p["dists"]) / 1e6)}
+        download_mb = sum(meta[(d["name"], d["version"])]["size"] for d in p["dists"]) / 1e6
+        disk_mb = sum(meta[(d["name"], d["version"])]["disk"] for d in p["dists"]) / 1e6
+        p["size_mb"] = {"download": round(download_mb, 3 if download_mb < 1 else 1),
+                        "disk": round(disk_mb, 3 if disk_mb < 1 else 0)}
     man["tool"]["wheel"] = meta[("pip", man["tool"]["pip"])]["file"]
     MANIFEST.write_text(json.dumps(man, ensure_ascii=False, indent=1) + "\n", encoding="utf-8", newline="\n")
     print(f"wrote {LOCK} and {MANIFEST}", file=sys.stderr)

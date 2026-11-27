@@ -9,17 +9,15 @@ it in a conversation. The Tauri shell's own crates (`apps/desktop/src-tauri/Carg
 Approved by the user on **2026-11-09** (decisions **D1** bundle the wheels in the installer, **D2** scipy and statsmodels
 included, **D4** the charting library is matplotlib; `docs/openbb-implementation-plan.md` §1, rule in `CLAUDE.md` §3).
 Libraries are **packs**: optional, installed per user into `%LOCALAPPDATA%\PersonalBB\packs`, imported lazily through
-`packs.require("<pack>")`, never at worker boot (guide: `docs/packs.md`). Versions below are the OB-0.1 spike's
-(`docs/packs-spike-ob01.md`), target `cp313-win_amd64` (the installer's embedded Python 3.13.17). Wheel MB / unpacked MB
-are measured. **Why not stdlib:** each of these is a large numerical or typing code base (BLAS/LAPACK kernels, the OLS /
-cointegration / distribution tests, the plotting stack) that cannot reasonably be rewritten; the formulas that are short
-stay in stdlib (ADF, GARCH, optimiser).
+`packs.require("<pack>")`, never at worker boot (guide: `docs/packs.md`). The original pins came from the OB-0.1 spike
+(`docs/packs-spike-ob01.md`). The target is `cp313-win_amd64` (the installer's embedded Python 3.13.17). Wheel MB /
+unpacked MB are measured. **Why not stdlib:** the original libraries provide BLAS/LAPACK kernels, regression and
+distribution tests, plotting and validation. Short formulas such as ADF and GARCH remain in the standard library code.
 
-**Approval record.** 2026-11-10 — the user approved the libraries this work needs (in conversation: 'Eu explicitamente
-aprovo as bibliotecas que você precisar para cumprir suas tarefas'). That covers the 25 distributions below, i.e. the
-resolved closure of the approved libraries (pydantic, numpy, pandas, scipy, statsmodels, matplotlib) plus pip as the
-installer tool; the SPDX identifiers were checked against the licence file each wheel ships (`THIRD-PARTY-LICENSES.txt`
-is generated from those files), not only against PyPI classifiers (several still say just "BSD License").
+**Approval record.** On 2026-11-10 the user approved the resolved closure of pydantic, numpy, pandas, scipy, statsmodels
+and matplotlib plus pip as the installer tool. On 2026-11-26 the user approved MetaTrader5, DuckDB, QuantLib, pdfplumber,
+CVXPY and linearmodels with their required wheels. Licences were checked against the target wheels' licence files.
+`THIRD-PARTY-LICENSES.txt` collects those texts and the supplemental notices specified below.
 
 **`schema`** (2.8 MB download, ≈ 11 MB on disk): strict validation of external data in the functions that use it.
 
@@ -68,6 +66,86 @@ charting; the SVG the UI draws by hand cannot render these panels.
 | pillow | 13.0.0 | MIT-CMU (HPND) | 7.3 / 14.9 | matplotlib image output |
 | pyparsing | 3.3.3 | MIT | 0.1 / 0.5 | matplotlib |
 
+**`realtime`** (requires `analysis`, 48 kB download and approximately 153 kB installed). The standard library provides
+no protocol for retrieving ticks and bars from the MetaTrader 5 terminal.
+
+| Distribution | Version | Licence | Wheel / unpacked MB | Why it is there |
+|---|---|---|---|---|
+| MetaTrader5 | 5.0.6231 | MIT | 0.048 / 0.135 | Windows client bindings, requiring `numpy>=1.7` from `analysis` |
+
+The Windows wheel contains MetaQuotes' MIT licence that permits redistribution with its notice. The MetaTrader 5
+terminal is installed separately by the user. [MetaQuotes wheel](https://pypi.org/project/MetaTrader5/5.0.6231/).
+
+**`bigdata`** (16.1 MB download and approximately 47 MB installed). The standard library has no columnar SQL engine
+that can query Parquet directly.
+
+| Distribution | Version | Licence | Wheel / unpacked MB | Why it is there |
+|---|---|---|---|---|
+| duckdb | 2.0.1 | MIT | 16.139 / 46.331 | embedded analytical SQL and Parquet reads, Windows x64 stable ABI |
+
+The wheel includes the Apache-2.0 notices for its Spark interface. The supplemental notices include the native
+source tree's vendored components, including Mbed TLS under its Apache-2.0 option. [DuckDB wheel](https://pypi.org/project/duckdb/2.0.1/).
+
+**`pricing`** (13.3 MB download and approximately 41 MB installed). The standard library has no term structures,
+market calendars or calibrated pricing engines.
+
+| Distribution | Version | Licence | Wheel / unpacked MB | Why it is there |
+|---|---|---|---|---|
+| QuantLib | 1.44 | BSD-3-Clause | 13.291 / 39.005 | official Python bindings, Windows x64 stable ABI |
+
+The wheel ships the QuantLib licence under `.data/data/share/doc/quantlib/LICENSE.TXT`. [QuantLib wheel](https://pypi.org/project/QuantLib/1.44/).
+
+**`pdf`** (22.4 MB download and approximately 48 MB installed). The standard library cannot parse PDF text,
+reconstruct table geometry or render pages.
+
+| Distribution | Version | Licence | Wheel / unpacked MB | Why it is there |
+|---|---|---|---|---|
+| pdfplumber | 0.11.11 | MIT | 0.060 / 0.196 | position-aware text and table extraction |
+| pdfminer.six | 20260107 | MIT | 6.592 / 8.553 | PDF parsing and text layout |
+| pypdfium2 | 5.15.2 | Apache-2.0 OR BSD-3-Clause, with PDFium BSD-3-Clause and bundled notices | 4.188 / 8.488 | Windows rendering through bundled PDFium |
+| pillow | 13.0.0 | MIT-CMU | 7.285 / 14.882 | image processing, same pin as `plots` |
+| charset-normalizer | 3.5.3 | MIT | 0.214 / 0.580 | charset decoding for pdfminer.six |
+| cryptography | 50.0.2 | Apache-2.0 OR BSD-3-Clause | 3.825 / 10.463 | encrypted PDF support in pdfminer.six, statically linked OpenSSL 4.0.3 (Apache-2.0) |
+| cffi | 2.1.1 | MIT-0, with libffi under MIT | 0.186 / 0.567 | C interface for cryptography, same pin as `optim` |
+| pycparser | 3.12 | BSD-3-Clause | 0.063 / 0.262 | C declaration parsing for cffi, same pin as `optim` |
+
+The PDFium notices include FreeType under the permissive FreeType License and separate notices for other
+platforms, such as the GCC runtimes from the Linux musl build. Pillow's XZ component is `liblzma` (0BSD).
+[pdfplumber wheel](https://pypi.org/project/pdfplumber/0.11.11/), [PDFium licensing](https://pypdfium2.readthedocs.io/en/stable/readme.html#licensing).
+
+**`optim`** (requires `analysis`, 14.9 MB download and approximately 59 MB installed). The standard library has no
+convex modeling and solver stack for constrained portfolio optimization.
+
+| Distribution | Version | Licence | Wheel / unpacked MB | Why it is there |
+|---|---|---|---|---|
+| cvxpy | 1.8.2 | Apache-2.0 | 1.297 / 4.371 | convex modeling, with numpy and scipy from `analysis` |
+| clarabel | 0.11.1 | Apache-2.0 | 0.887 / 2.226 | conic solver |
+| osqp | 1.1.3 | Apache-2.0 | 0.317 / 0.897 | quadratic solver |
+| scs | 3.3.1 | MIT, with supplemental notices | 7.632 / 28.735 | conic solver, bundles OpenBLAS 0.3.33 on Windows |
+| highspy | 1.16.0 | MIT | 3.118 / 9.171 | HiGHS linear and mixed-integer solver, with native notices in the wheel |
+| cffi | 2.1.1 | MIT-0, with libffi under MIT | 0.186 / 0.567 | C interface for Clarabel, same pin as `pdf` |
+| pycparser | 3.12 | BSD-3-Clause | 0.063 / 0.262 | cffi, same pin as `pdf` |
+| jinja2 | 3.1.6 | BSD-3-Clause | 0.135 / 0.497 | OSQP code generation |
+| markupsafe | 3.0.4 | BSD-3-Clause | 0.014 / 0.036 | Jinja2 |
+| setuptools | 84.2.1 | MIT | 0.876 / 3.003 | OSQP runtime dependency, includes its vendored notices |
+| joblib | 1.6.0 | BSD-3-Clause | 0.306 / 0.922 | OSQP |
+| cloudpickle | 3.1.3 | BSD-3-Clause | 0.022 / 0.069 | joblib serialization |
+
+CVXPY 1.8.2 provides all four default solvers before the additional differentiation dependencies of the 1.9 line.
+SCS 3.3.1 uses the conda-forge OpenBLAS build with LLVM Flang, whose notices ship alongside the BSD and Apache notices
+for BLAS/LAPACK, AMD and QDLDL. [CVXPY wheel](https://pypi.org/project/cvxpy/1.8.2/), [SCS Windows build](https://github.com/bodono/scs-python/blob/3.3.1/.github/workflows/build.yml).
+
+**`panel`** (requires `analysis`, 2.1 MB download and approximately 9 MB installed). The standard library does not
+implement fixed- and random-effects panel regressions or clustered covariance estimators.
+
+| Distribution | Version | Licence | Wheel / unpacked MB | Why it is there |
+|---|---|---|---|---|
+| linearmodels | 7.1 | NCSA | 2.082 / 5.702 | panel estimators, reuses numpy, pandas, scipy, statsmodels, formulaic and packaging from `analysis` |
+| mypy-extensions | 1.2.0 | MIT | 0.005 / 0.012 | typing primitives used by linearmodels |
+| pyhdfe | 0.2.1 | MIT | 0.020 / 0.068 | absorption of high-dimensional fixed effects |
+
+[linearmodels wheel](https://pypi.org/project/linearmodels/7.1/).
+
 **Installer tool** (lock section `# tool: pip`, not a pack, never installed into a packs folder):
 
 | Distribution | Version | Licence | Wheel / unpacked MB | Why it is there |
@@ -77,19 +155,17 @@ charting; the SVG the UI draws by hand cannot render these panels.
 With `package.ps1 -NoPacks` the wheelhouse shipped is only this wheel (+ its licence texts), staged by
 `build-wheelhouse.ps1 -PipOnly` in `apps/desktop/src-tauri/wheelhouse-pip`; the PyPI fallback needs it.
 
-**Distribution check:** schema 5 (pydantic, pydantic-core, annotated-types, typing-extensions, typing-inspection) +
-analysis 13 incl. typing-extensions (numpy, pandas, scipy, statsmodels, patsy, python-dateutil, tzdata, packaging,
-formulaic, interface-meta, narwhals, wrapt) + plots 7 (matplotlib, contourpy, cycler, fonttools, kiwisolver, pillow,
-pyparsing) + pip = 25 distinct wheels.
+**Distribution check.** The wheelhouse has 48 distinct wheels including pip. It deduplicates the shared pins for
+typing-extensions (`schema` and `analysis`), Pillow (`plots` and `pdf`), cffi and pycparser (`pdf` and `optim`).
 
-**Microsoft runtime DLLs.** The numpy and pandas wheels contain `msvcp140-*.dll` (Visual C++ runtime) in `numpy.libs/` and
-`pandas.libs/`. They are redistributed exactly as shipped inside the PyPI wheels, under Microsoft's Visual C++ runtime
-redistribution terms; `THIRD-PARTY-LICENSES.txt` names the files found in each wheel. numpy also bundles OpenBLAS
+**Microsoft runtime DLLs.** The numpy, pandas and highspy wheels contain `msvcp140-*.dll` (Visual C++ runtime) under
+their `*.libs/` folders. The installer redistributes them as shipped under Microsoft's Visual C++ runtime
+redistribution terms. `THIRD-PARTY-LICENSES.txt` names the files found in each wheel. numpy also bundles OpenBLAS
 (BSD-3-Clause) and its licence texts; matplotlib bundles the DejaVu and STIX fonts (`LICENSE_DEJAVU`, `LICENSE_STIX`),
 and scipy bundles further libraries (`LICENSE_DOP` and the list in its licence file); all of these texts are included.
 
-Totals: wheelhouse 25 wheels, 92.7 MB (97.2 MB in the spike estimate); installer estimate about 110 MB (alarm threshold
-150 MB, `package.ps1` warns); all packs installed use about 295 MB under the user's packs folder.
+The wheel files total 158.5 MB (151.1 MiB), up 61.3 MB (58.5 MiB). Adding the wheel delta to the previous installer
+estimate gives about 169 MiB, above the 150 MiB warning in `package.ps1`. The exact size depends on NSIS compression.
 
 ### How the lock, the wheelhouse and the checks work
 - `sidecar/packs/packs.json` is the manifest (packs, import names with version ranges, sizes, licences);
@@ -100,7 +176,8 @@ Totals: wheelhouse 25 wheels, 92.7 MB (97.2 MB in the spike estimate); installer
   --no-deps`, explicit `--index-url https://pypi.org/simple`, `--isolated`) into the git-ignored
   `apps/desktop/src-tauri/wheelhouse/`, then verifies the folder: no extra file, every SHA-256 equal to the lock. It
   writes `THIRD-PARTY-LICENSES.txt` (every wheel's `.dist-info` licence files plus any `LICENSE*`/`LICENCE*`/`COPYING*`/`NOTICE*`
-  file inside the wheel, identical texts printed once, and the list of bundled Microsoft runtime DLLs) into the same folder.
+  file inside the wheel, identical wheel texts printed once, and the list of bundled Microsoft runtime DLLs) into the
+  same folder. It appends any supplemental native-component notices in `sidecar/packs/notices/<wheel-basename>.txt`.
 - `scripts/package.ps1` runs it, verifies again (`-VerifyOnly`) and adds the folder as the installer resource
   `wheelhouse` through a temporary `--config` merge file (not in `tauri.conf.json`), and verifies it a third time right
   after `tauri build` (and the copy next to the release exe, when Tauri placed one). `-NoPacks` ships only the pip wheel
@@ -114,7 +191,7 @@ Totals: wheelhouse 25 wheels, 92.7 MB (97.2 MB in the spike estimate); installer
 ### Updating a version
 1. Edit the version in `sidecar/packs/packs.json` (and the import range if it changes), run
    `python scripts/lock_packs.py` (rewrites the lock and the manifest's sizes and licences).
-2. `powershell -File scriptsuild-wheelhouse.ps1` (stale wheels are removed, new ones downloaded and verified).
+2. Update any supplemental notice tied to the old wheel, then run `powershell -File scripts/build-wheelhouse.ps1`.
 3. Run the suite with packs (`docs/packs.md`), update the tables above (versions, licences, sizes), and note the new
    approval if a distribution was added: **a new distribution needs the user's explicit yes first** (`CLAUDE.md` §3).
 
