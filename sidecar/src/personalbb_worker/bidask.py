@@ -112,6 +112,10 @@ def _iso_ms(x) -> str | None:
 
 
 def bidask(sec: str, now: float | None = None) -> dict:
+    from . import mt5feed  # B3 symbols from the user's MetaTrader 5 first, when it is open and logged in
+    mt = mt5feed.bidask(sec)
+    if mt:
+        return mt
     kind, sym = kind_of(sec)
     t0 = time.time() if now is None else now
     key = sec.strip().upper()

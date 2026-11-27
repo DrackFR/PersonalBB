@@ -166,6 +166,12 @@ CONNECTORS = [
     {"id": "anthropic", "name": "Anthropic (Claude)", "region": "GLOBAL", "kinds": "IA: ASK, resumos de documentos e notícias, perguntas a filings, SQL em linguagem natural",
      "source": "Anthropic", "secret": "ANTHROPIC_API_KEY", "required": True, "licence": "termos comerciais Anthropic (pago por uso; o worker limita o gasto diário)",
      "url": "https://console.anthropic.com/settings/keys", "hint": "chave da API (sk-ant-…)"},
+    {"id": "mt5", "name": "MetaTrader 5 (sua corretora)", "region": "BR",
+     "kinds": "B3 em tempo real: cotação, livro de ofertas (DOM), negócios (TAS) e barras intraday longas (CHART) — abra o "
+              "MetaTrader 5 da sua corretora e faça login; o PersonalBB só lê cotações (nunca ordens, posições ou conta). "
+              "Precisa do pacote “realtime” (SOURCES → Packs)",
+     "source": "MT5", "secret": None, "licence": "dados de mercado da sua corretora: uso pessoal, não distribuir",
+     "url": "https://www.metatrader5.com/pt"},
 ]
 
 
@@ -372,6 +378,12 @@ def test(cid: str) -> dict:
             if r.get("permission_required"):
                 raise SourceError("OpenSky", "registre a referência da permissão por escrito antes de usar / record the written permission reference before using")
             msg = f"{r.get('count', 0)} aeronaves na área de São Paulo"
+        elif cid == "mt5":
+            from . import mt5feed
+            st = mt5feed.status()
+            if not st["available"]:
+                raise SourceError("MT5", st["message"] or st["state"])
+            msg = f"conectado ao MetaTrader 5 ({st['broker'] or 'corretora'}), só leitura de cotações"
         elif c.get("module"):  # connectors ported from FinceptTerminal: sources/<module>.py has test()
             import importlib
             if c.get("required") and c["secret"] and not secrets.lookup(c["secret"])[1]:

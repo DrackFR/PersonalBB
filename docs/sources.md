@@ -111,6 +111,7 @@ Fields marked *unverified* were written from provider documentation or memory, n
 | `ishares_ca` | iShares Canada (carteiras de ETF) *(no panel row)* | none | personal_use | public | raw_file_cache | tests: test_wsboards.py | gap |
 | `bidask` | Bid / ask do cabeçalho (Coinbase, AwesomeAPI, Hyperliquid) *(no panel row)* | none | personal_use | public | memory_only | tests: test_bidask.py | gap |
 | `world_news` | Imprensa internacional e opinião (RSS: TOP / FIRS) *(no panel row)* | none | personal_use | public | sqlite_cache | tests: test_newspages.py | gap |
+| `mt5` | MetaTrader 5 da corretora (B3 tempo real) | none | personal_use | public | memory_only | tests: test_mt5feed.py | gap |
 
 ## CVM Dados Abertos (`cvm`)
 
@@ -1971,6 +1972,26 @@ Fields marked *unverified* were written from provider documentation or memory, n
 - **Fixtures**: none; older tests: test_newspages.py; gap: captured Yahoo RSS in tests/fixtures/newspages_yahoo_aapl.xml
 - **Canary**: none — no canary yet
 - **Unverified**: nothing flagged
+
+## MetaTrader 5 da corretora (B3 tempo real) (`mt5`)
+
+- **Kind**: market_data; SOURCES panel connector
+- **Endpoints**: none (local)
+- **Auth**: none — no key: the MetaTrader5 package (pack realtime) attaches to the terminal the user opened and logged in; PersonalBB never logs in, never stores broker credentials and never reads the account
+- **Coverage**: B3 (and whatever the broker lists) from the user's MetaTrader 5: last / bid / ask (header), market depth as the broker sends it (DOM), prints with the aggressor side from the tick flags (TAS), M1…H1 bars with up to SPAN_MAX days per request (CHART intraday, /api/mt5/bars); no orders, positions, deals, history or account data
+- **Delay**: realtime — as the terminal receives it from the broker; quote and book memo 0.5 s in memory (basis: code)
+- **Revisions**: none: each read overwrites; bars as the terminal holds them
+- **Automatic fallback**: none — when MT5 is not installed, closed, logged out or switched off, bidask / DOM / TAS / CHART keep their own sources (B3 header and book stay '—', intraday goes to brapi or Yahoo); a failing MT5 read of a served symbol answers its error
+- **Manual alternatives**: none
+- **Cache**: 0s `mt5feed.py:QUOTE_TTL` (ttl (memory)); 0s `mt5feed.py:BOOK_TTL` (ttl (memory)); 10s `mt5feed.py:STATUS_TTL` (ttl (memory)); nothing is persisted: no kv, no sqlite (intraday.py returns MT5 bars before its kv cache)
+- **Rate limits**: none documented
+- **Storage / export / ASK**: memory_only / personal_use / public — dados da corretora do usuário — uso pessoal, não distribuir; /api/mt5/status é diagnóstico (never)
+- **Declared exceptions**: none
+- **Declared gaps**: none
+- **Routes checked against ai_exposure**: `^/api/mt5/quote/([A-Za-z0-9._$@#\-]{1,24})$`, `^/api/mt5/book/([A-Za-z0-9._$@#\-]{1,24})$`, `^/api/mt5/ticks/([A-Za-z0-9._$@#\-]{1,24})$`, `^/api/mt5/bars/([A-Za-z0-9._$@#\-]{1,24})$`
+- **Fixtures**: none; older tests: test_mt5feed.py; gap: a fake MetaTrader5 module with recorded-shape answers inside test_mt5feed.py (no terminal in CI)
+- **Canary**: none — needs the user's own logged-in terminal; never run unattended
+- **Unverified**: coverage
 
 ## Not data sources
 

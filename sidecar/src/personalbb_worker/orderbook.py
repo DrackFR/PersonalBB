@@ -315,10 +315,16 @@ def _int(raw, default: int, lo: int, hi: int) -> int:
 def h_dom(q, sym):
     g = (q.get("group") or "").strip()
     sig = None if g in ("", "0", "full") else _int(g, 0, 0, 99)
+    from . import mt5feed  # B3 symbols: the book of the user's MetaTrader 5 when it is open and logged in
+    if not is_fixture(sym) and mt5feed.serves(sym):
+        return mt5feed.book(sym, _int(q.get("depth"), DEPTH_MAX, 1, DEPTH_MAX), strict=True)
     return dom(sym, _int(q.get("depth"), DEPTH_MAX, 1, DEPTH_MAX), sig)
 
 
 def h_tas(q, sym):
+    from . import mt5feed  # B3 symbols: the prints of the user's MetaTrader 5 when it is open and logged in
+    if not is_fixture(sym) and mt5feed.serves(sym):
+        return mt5feed.tas(sym, _int(q.get("limit"), 200, 1, TAPE_MAX), strict=True)
     return tas(sym, _int(q.get("limit"), 200, 1, TAPE_MAX))
 
 

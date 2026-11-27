@@ -763,6 +763,7 @@ ROUTE_MODULES = (
     "bidask",  # security header: best bid / ask of public sources (Coinbase, Hyperliquid book, AwesomeAPI)
     "compfree",  # COMP without brapi Pro: TradingView peers, TTM or filings basis
     "mgmt",  # MGMT: officers, board, committees and pay (CVM FRE; Yahoo / SEC Form 4 elsewhere)
+    "mt5feed",  # MT5: B3 quote / book / ticks / bars from the user's own MetaTrader 5 terminal (pack realtime, read-only)
 )
 
 

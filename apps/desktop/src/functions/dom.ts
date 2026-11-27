@@ -3,8 +3,10 @@
 // VENUE, bids left (price green), asks right (price red), each level's size drawn as a bar behind the figure (bids grow
 // from the right edge of their size cell toward the centre, asks from the left) so the walls stand out.
 // Data: the worker's /api/dom/<symbol> (orderbook.py → Hyperliquid's public l2Book, every perp of the main DEX and the
-// HIP-3 DEXes; DEMO3 = a synthetic FIXTURE book). The UI never calls the provider; the worker caches the book 1 s and
-// shares one request among every panel that polls the same contract.
+// HIP-3 DEXes; DEMO3 = a synthetic FIXTURE book). B3 symbols (PETR4, WIN, WINZ26, DOL…) come from the user's own
+// MetaTrader 5 when it is open and logged in (mt5feed.py: the depth the broker sends; answers carry mt5: true and the
+// source "MT5 (<broker>)"). The UI never calls the provider; the worker caches the book 1 s (MT5: 0.5 s) and shares one
+// request among every panel that polls the same contract.
 // This module also holds the pieces TAS (tas.ts) shares: the poll loop, the refresh control, the stream icon, the
 // number formats and the empty state.
 import { api, ApiError, qs } from "../api";
@@ -127,7 +129,12 @@ export function links(v: View, items: [label: string, cmd: () => string, title: 
       el("span", { class: "mn" }, label), " ›"))];
 }
 
-export const EXAMPLES = (fn: string) => [`HL-BTC.PERP ${fn}`, `XYZ-NVDA.PERP ${fn}`, `ETH CRYPTO ${fn}`, `DEMO3 ${fn}`];
+export const EXAMPLES = (fn: string) => [`HL-BTC.PERP ${fn}`, `XYZ-NVDA.PERP ${fn}`, `ETH CRYPTO ${fn}`, `PETR4 ${fn}`, `WIN ${fn}`, `DEMO3 ${fn}`];
+
+/** The ticker line's tooltip: the contract and where it comes from. */
+export const contractTitle = (d: any) => d.fixture ? d.contract
+  : d.mt5 ? [d.contract, d.description, d.source].filter(Boolean).join(" · ")
+  : `${d.contract} · Hyperliquid ${d.hip3 ? `HIP-3 ${d.dex}` : t("principal", "main DEX")}`;
 
 /** True for the worker's refusal of a symbol it cannot serve (no book exists for it): an empty state, no polling. */
 export const refused = (e: unknown) => e instanceof ApiError && e.status === 400;
@@ -136,8 +143,8 @@ export function unsupported(v: View, fn: string, e: unknown) {
   v.body.replaceChildren(el("div", { class: "empty" },
     el("div", {}, (e as Error).message),
     el("div", { class: "muted" }, t(
-      `${fn} mostra perpétuos da Hyperliquid (DEX principal e HIP-3: cripto e ações, índices e commodities sintéticos). Nenhuma outra fonte do PersonalBB publica livro de ofertas ou negócios — um livro nunca é inventado.`,
-      `${fn} covers Hyperliquid perpetuals (main DEX and HIP-3: crypto plus synthetic stocks, indices and commodities). No other PersonalBB source publishes an order book or prints — a book is never made up.`)),
+      `${fn} mostra perpétuos da Hyperliquid (DEX principal e HIP-3: cripto e ações, índices e commodities sintéticos) e, com o MetaTrader 5 da sua corretora aberto e logado (pacote “realtime”), ações e futuros da B3 (PETR4, WIN, WINZ26, DOL) — veja MT5. Nenhuma outra fonte do PersonalBB publica livro de ofertas ou negócios — um livro nunca é inventado.`,
+      `${fn} covers Hyperliquid perpetuals (main DEX and HIP-3: crypto plus synthetic stocks, indices and commodities) and, with your broker's MetaTrader 5 open and logged in (“realtime” pack), B3 stocks and futures (PETR4, WIN, WINZ26, DOL) — see MT5. No other PersonalBB source publishes an order book or prints — a book is never made up.`)),
     el("div", { class: "ex" }, EXAMPLES(fn).map((x) => el("button", { type: "button", class: "chip", onclick: () => v.run(x) }, x)))));
   v.status({ badge: "error", badgeText: t("sem livro", "no book") });
 }
@@ -146,7 +153,7 @@ export function unsupported(v: View, fn: string, e: unknown) {
 export function statusOf(v: View, d: any, every: number, what: string) {
   const live = !d.fixture && !d.stale;
   v.status({
-    source: d.fixture ? d.source : `${d.source}${d.hip3 ? ` · HIP-3 ${d.dex}` : ""}`,
+    source: d.fixture || d.mt5 ? d.source : `${d.source}${d.hip3 ? ` · HIP-3 ${d.dex}` : ""}`,
     base: `${d.contract} · ${what}`,
     ...(live ? { badge: "fresh", badgeText: t(`ao vivo · ${every}s`, `live · ${every}s`) } : sourceBadge(d.source, d.ingested_at, 1, d.stale)),
   });
@@ -170,10 +177,10 @@ register({
   aliases: ["DEPTH", "BOOK"],
   tails: [...EVERY_TAILS, "D10", "D20", "G5", "G4", "G3", "G2"],
   usage: "<PERP> DOM [1S|2S|5S] [D10|D20] [G5|G4|G3|G2]",
-  examples: ["HL-BTC.PERP DOM", "XYZ-NVDA.PERP DOM", "ETH CRYPTO DOM", "DEMO3 DOM"],
+  examples: ["HL-BTC.PERP DOM", "XYZ-NVDA.PERP DOM", "ETH CRYPTO DOM", "PETR4 DOM", "WIN DOM", "DEMO3 DOM"],
   help: [
-    "Livro de ofertas ao vivo de um contrato perpétuo da Hyperliquid (API pública, sem conta): compras à esquerda (preço em verde), vendas à direita (preço em vermelho), o tamanho de cada nível desenhado como barra atrás do número — as barras são proporcionais ao maior nível visível dos dois lados, então as paredes saltam aos olhos. No alto, o spread (passe o mouse: em pontos-base do meio) e o tamanho total de cada lado nos níveis exibidos (passe o mouse: desequilíbrio). Símbolos: HL-BTC.PERP ou BTC (DEX principal), XYZ-NVDA.PERP (DEX HIP-3 xyz: ações, índices e commodities sintéticos — fora do pregão do ativo o preço é dos traders do perpétuo), ETH CRYPTO (o perpétuo do ativo na Hyperliquid, não o livro à vista); DEMO3 é um livro sintético (FIXTURE). A Polymarket Perps e os demais ativos não têm livro disponível aqui. Atualiza a cada 1, 2 ou 5 s (o worker consulta a Hyperliquid no máximo uma vez por segundo por contrato); o ícone de transmissão à direita pausa e retoma. D10/D20 = níveis por lado; G5…G2 agrupa os preços em 5…2 algarismos significativos. Um tamanho que mudou pisca na direção da mudança. Exporta (CSV) os níveis exibidos.",
-    "Live order book of a Hyperliquid perpetual (public API, no account): bids on the left (price green), asks on the right (price red), each level's size drawn as a bar behind the figure — bars are proportional to the largest level shown on either side, so the walls stand out. Across the top, the spread (hover: in basis points of the mid) and the total size on each side over the levels shown (hover: imbalance). Symbols: HL-BTC.PERP or BTC (main DEX), XYZ-NVDA.PERP (HIP-3 DEX xyz: synthetic stocks, indices and commodities — outside the underlying's session the price is set by perp traders), ETH CRYPTO (the asset's Hyperliquid perp, not the spot book); DEMO3 is a synthetic book (FIXTURE). Polymarket Perps and other securities have no book available here. Refreshes every 1, 2 or 5 s (the worker asks Hyperliquid at most once a second per contract); the stream icon at the right pauses and resumes. D10/D20 = levels per side; G5…G2 groups prices to 5…2 significant figures. A size that changed flashes in the direction of the change. Exports (CSV) the levels shown.",
+    "Livro de ofertas ao vivo de um contrato perpétuo da Hyperliquid (API pública, sem conta): compras à esquerda (preço em verde), vendas à direita (preço em vermelho), o tamanho de cada nível desenhado como barra atrás do número — as barras são proporcionais ao maior nível visível dos dois lados, então as paredes saltam aos olhos. No alto, o spread (passe o mouse: em pontos-base do meio) e o tamanho total de cada lado nos níveis exibidos (passe o mouse: desequilíbrio). Símbolos: HL-BTC.PERP ou BTC (DEX principal), XYZ-NVDA.PERP (DEX HIP-3 xyz: ações, índices e commodities sintéticos — fora do pregão do ativo o preço é dos traders do perpétuo), ETH CRYPTO (o perpétuo do ativo na Hyperliquid, não o livro à vista); DEMO3 é um livro sintético (FIXTURE). Ações e futuros da B3 (PETR4, WIN = contrato contínuo do mini-índice, WINZ26, DOL) vêm do MetaTrader 5 da sua corretora quando ele está aberto e logado (pacote “realtime”; o PersonalBB só lê cotações, nunca a conta): o livro que a corretora envia, com a fonte “MT5 (corretora)”; sem o MT5 a B3 não tem livro aqui. A Polymarket Perps e os demais ativos não têm livro disponível aqui. Atualiza a cada 1, 2 ou 5 s (o worker consulta a Hyperliquid no máximo uma vez por segundo por contrato); o ícone de transmissão à direita pausa e retoma. D10/D20 = níveis por lado; G5…G2 agrupa os preços em 5…2 algarismos significativos. Um tamanho que mudou pisca na direção da mudança. Exporta (CSV) os níveis exibidos.",
+    "Live order book of a Hyperliquid perpetual (public API, no account): bids on the left (price green), asks on the right (price red), each level's size drawn as a bar behind the figure — bars are proportional to the largest level shown on either side, so the walls stand out. Across the top, the spread (hover: in basis points of the mid) and the total size on each side over the levels shown (hover: imbalance). Symbols: HL-BTC.PERP or BTC (main DEX), XYZ-NVDA.PERP (HIP-3 DEX xyz: synthetic stocks, indices and commodities — outside the underlying's session the price is set by perp traders), ETH CRYPTO (the asset's Hyperliquid perp, not the spot book); DEMO3 is a synthetic book (FIXTURE). B3 stocks and futures (PETR4, WIN = the mini-index continuous contract, WINZ26, DOL) come from your broker's MetaTrader 5 while it is open and logged in (“realtime” pack; PersonalBB only reads quotes, never the account): the depth the broker sends, sourced as “MT5 (broker)”; without MT5, B3 has no book here. Polymarket Perps and other securities have no book available here. Refreshes every 1, 2 or 5 s (the worker asks Hyperliquid at most once a second per contract); the stream icon at the right pauses and resumes. D10/D20 = levels per side; G5…G2 groups prices to 5…2 significant figures. A size that changed flashes in the direction of the change. Exports (CSV) the levels shown.",
   ],
   async render(v) {
     const sec = v.ctx.security!;
@@ -238,14 +245,14 @@ register({
     const paint = (d: any, first: boolean) => {
       last = d;
       perpId = d.perp_id ?? null;
-      sym.title = d.fixture ? d.contract : `${d.contract} · Hyperliquid ${d.hip3 ? `HIP-3 ${d.dex}` : t("principal", "main DEX")}`;
+      sym.title = contractTitle(d);
       spread.textContent = d.spread == null ? "—" : num(d.spread, d.px_decimals);
       spread.title = d.spread_bps == null ? "" : `${num(d.spread_bps, 2)} bp · ${t("meio", "mid")} ${num(d.mid, d.px_decimals + 1)}`;
       bidTot.textContent = trim(d.bid_total, Math.min(3, d.sz_decimals));
       askTot.textContent = trim(d.ask_total, Math.min(3, d.sz_decimals));
       const imb = d.imbalance == null ? "" : `${t("Desequilíbrio", "Imbalance")} ${d.imbalance > 0 ? "+" : ""}${num(d.imbalance * 100, 1)}% (${t("compra − venda", "bid − ask")})`;
       bidTot.title = askTot.title = imb;
-      noteBox.replaceChildren(...[staleNote(d), d.crossed ? el("div", { class: "note warn lb-note" },
+      noteBox.replaceChildren(...[staleNote(d), d.note ? el("div", { class: "note lb-note" }, d.note) : null, d.crossed ? el("div", { class: "note warn lb-note" },
         t("Livro cruzado (bid ≥ ask) neste instante.", "Crossed book (bid ≥ ask) at this instant.")) : null].filter(Boolean) as HTMLElement[]);
       const rows: HTMLElement[] = [];
       const n = Math.max(d.bids.length, d.asks.length);
@@ -280,7 +287,7 @@ register({
     }));
 
     st = feed(v, every, tails.includes("PAUSE"), async (first) => {
-      if (first) loading(v, "Hyperliquid · l2Book");
+      if (first) loading(v, t("Livro de ofertas (Hyperliquid / MT5)", "Order book (Hyperliquid / MT5)"));
       try {
         const d = await api(`/api/dom/${encodeURIComponent(sec)}?${qs({ depth, group: group ?? undefined })}`, { signal: v.signal });
         if (!built) {

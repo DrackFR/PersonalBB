@@ -1,0 +1,4 @@
+/* MT5 (mt5.ts): terminal status, live quote and the how-to steps. Kit classes do the rest: .scr-box, .scr-kv, .note. */
+.mt5 { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: var(--pad); padding: var(--pad); align-content: start; }
+.mt5-steps { margin: 6px 0 4px; padding-left: 20px; color: var(--text-secondary); line-height: 1.5; }
+.mt5-steps li + li { margin-top: 4px; }

@@ -124,6 +124,10 @@ def bars(sec_id: str, interval: str, range_: str) -> dict:
         raise ValueError(f"interval deve ser um de {', '.join(INTERVALS)} / interval must be one of {', '.join(INTERVALS)}")
     if range_ not in RANGES:
         raise ValueError(f"range intraday deve ser um de {', '.join(RANGES)} / intraday range must be one of {', '.join(RANGES)}")
+    from . import mt5feed  # B3: the user's MetaTrader 5 first (real time, longer history); never stored in kv
+    mt = None if ext else mt5feed.intraday(sec_id, interval, RANGES[range_])
+    if mt:
+        return {**mt, "range": range_}
     key = f"intraday:{sec_id}:{interval}:{range_}{'x' if ext else ''}"
     cached = store.kv_get(key)
     if cached:

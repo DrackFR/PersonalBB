@@ -1553,6 +1553,27 @@ INVENTORY: dict[str, dict] = {
         policy=_p("sqlite_cache", "personal_use", PUBLIC, [r"^/api/top$", r"^/api/firs$"], "só título, link e lead; paywalled outlets are linked, never fetched"),
         existing_tests=["test_newspages.py"], fixtures_gap="captured Yahoo RSS in tests/fixtures/newspages_yahoo_aapl.xml", canary_gap="no canary yet",
         unverified=[]),
+
+    "mt5": dict(
+        name="MetaTrader 5 da corretora (B3 tempo real)", kind="market_data", registered=True,
+        modules=["mt5feed.py", "bidask.py", "orderbook.py", "intraday.py"],
+        endpoints=[],
+        auth="none", auth_note="no key: the MetaTrader5 package (pack realtime) attaches to the terminal the user opened and logged in; PersonalBB never logs in, never stores broker credentials and never reads the account",
+        coverage="B3 (and whatever the broker lists) from the user's MetaTrader 5: last / bid / ask (header), market depth as the broker sends it (DOM), prints with the aggressor side from the tick flags (TAS), M1…H1 bars with up to SPAN_MAX days per request (CHART intraday, /api/mt5/bars); no orders, positions, deals, history or account data",
+        delay=_d("realtime", "as the terminal receives it from the broker; quote and book memo 0.5 s in memory", "code"),
+        revision="none: each read overwrites; bars as the terminal holds them",
+        fallback=[], fallback_note="when MT5 is not installed, closed, logged out or switched off, bidask / DOM / TAS / CHART keep their own sources (B3 header and book stay '—', intraday goes to brapi or Yahoo); a failing MT5 read of a served symbol answers its error",
+        cache=[_c("mt5feed.py:QUOTE_TTL", 0.5, "ttl (memory)"), _c("mt5feed.py:BOOK_TTL", 0.5, "ttl (memory)"),
+               _c("mt5feed.py:STATUS_TTL", 10.0, "ttl (memory)")],
+        cache_note="nothing is persisted: no kv, no sqlite (intraday.py returns MT5 bars before its kv cache)",
+        rate=_r(None),
+        policy=_p("memory_only", "personal_use", PUBLIC,
+                  [r"^/api/mt5/quote/([A-Za-z0-9._$@#\-]{1,24})$", r"^/api/mt5/book/([A-Za-z0-9._$@#\-]{1,24})$",
+                   r"^/api/mt5/ticks/([A-Za-z0-9._$@#\-]{1,24})$", r"^/api/mt5/bars/([A-Za-z0-9._$@#\-]{1,24})$"],
+                  "dados da corretora do usuário — uso pessoal, não distribuir; /api/mt5/status é diagnóstico (never)"),
+        existing_tests=["test_mt5feed.py"], fixtures_gap="a fake MetaTrader5 module with recorded-shape answers inside test_mt5feed.py (no terminal in CI)",
+        canary_gap="needs the user's own logged-in terminal; never run unattended",
+        unverified=["coverage"]),
 }
 
 # Hosts the worker talks to that are not data sources and so have no entry: the account backend (license.py,

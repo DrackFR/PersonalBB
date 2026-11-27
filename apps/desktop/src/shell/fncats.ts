@@ -24,7 +24,7 @@ export const FN_CATS: Readonly<Record<string, readonly [Cat, Pic]>> = {
   // Mercado: monitors, movers, listed instruments, commodities
   W: ["market", "table"], WLIB: ["market", "list"], WSL: ["market", "list"], MKT: ["market", "grid"], GICS: ["market", "bars"],
   MOST: ["market", "bars"], WEI: ["market", "table"], MMAP: ["market", "tree"], IMAP: ["market", "tree"], GMM: ["market", "heat"],
-  BRDTH: ["market", "area"], CRYPTO: ["market", "list"], PERP: ["market", "quotes"], DOM: ["market", "bars"], TAS: ["market", "list"],
+  BRDTH: ["market", "area"], CRYPTO: ["market", "list"], PERP: ["market", "quotes"], DOM: ["market", "bars"], TAS: ["market", "list"], MT5: ["market", "quotes"],
   PRED: ["market", "bars"], DEFI: ["market", "bars"], GLCO: ["market", "heat"], COMM: ["market", "list"], CT: ["market", "table"],
   CCRV: ["market", "curve"], CFVL: ["market", "bands"], LINE: ["market", "map"], DSET: ["market", "table"], CFTC: ["market", "gauge"],
   COTR: ["market", "bars"], FUT: ["market", "curve"], OPT: ["market", "table"], OPTA: ["market", "bars"], OPTUS: ["market", "table"],
@@ -88,7 +88,7 @@ export const FN_FAMILY: readonly (readonly string[])[] = [
   ["BI", "BNEF", "DS", "DOCV", "TOP", "FIRS", "NSE"], ["TOP", "FIRS", "NEWS", "BI", "NSIG", "DS", "TV"],
   ["W", "WLIB", "WSL", "CGRID", "COT", "MOST"], ["WEI", "MOST", "IMAP", "MMAP", "GMM", "GICS", "MKT", "BRDTH"],
   ["SDRV", "SWAP", "CURVE", "AUCT", "CRED", "DEB"], ["CAL", "ECON", "FOCUS", "SURP", "NOWC", "INFL"],
-  ["PORT", "PERF", "RISK", "ATTR", "EXPO", "SCEN", "LEDGER"], ["PERP", "DOM", "TAS", "CRYPTO", "DEFI", "PRED"],
+  ["PORT", "PERF", "RISK", "ATTR", "EXPO", "SCEN", "LEDGER"], ["PERP", "DOM", "TAS", "MT5", "CRYPTO", "DEFI", "PRED"],
   ["OPTUS", "VXC", "OPT", "OPTA", "OSTR"], ["XSCR", "GEQS", "SCREEN", "TSCR", "DELPHI"],
   ["CHART", "G", "CGRID", "SEAS", "HP", "GD"], ["EE", "EEG", "EM", "EST", "ANR", "MODL", "ERN"], ["IB", "ALRT", "SALT", "NEWS"],
 ];

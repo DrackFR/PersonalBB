@@ -916,6 +916,15 @@ ROUTES: dict[str, dict[str, str]] = {
     "mgmt": {
         r"^/api/mgmt/([A-Za-z0-9._\-]+)$": PUBLIC,
     },
+    # mt5feed.py: B3 market data read from the user's own MetaTrader 5 terminal (quotes, book, prints, bars — no account
+    # is ever read). Status names the terminal / broker the user runs and its connection state: diagnostics, never.
+    "mt5feed": {
+        r"^/api/mt5/status$": NEVER,
+        r"^/api/mt5/quote/([A-Za-z0-9._$@#\-]{1,24})$": PUBLIC,
+        r"^/api/mt5/book/([A-Za-z0-9._$@#\-]{1,24})$": PUBLIC,
+        r"^/api/mt5/ticks/([A-Za-z0-9._$@#\-]{1,24})$": PUBLIC,
+        r"^/api/mt5/bars/([A-Za-z0-9._$@#\-]{1,24})$": PUBLIC,
+    },
 }
 
 # Personal routes that read no personal data when the query names it explicitly: {pattern: predicate(q, groups)}.
