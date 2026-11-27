@@ -200,7 +200,10 @@ class BuildIdTest(unittest.TestCase):
         for p in patches:
             p.start()
             self.addCleanup(p.stop)
-        with mock.patch.object(manifest, "warm") as warm:
+        # threading.Thread is patched too: the pollers not named above (bi-poller, newspages, nse-boot, aiwatch, hermes…)
+        # must not really start here — a live bi-poller thread kept running for the rest of the suite and, every
+        # minute, opened whatever database file a later test had put in store._DB_PATH (test_schema_compat's).
+        with mock.patch.object(manifest, "warm") as warm, mock.patch.object(threading, "Thread"):
             app._start_pollers()
         warm.assert_called_once_with()
 
