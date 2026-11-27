@@ -199,6 +199,8 @@ async function detail(v: View, ticker: string, src: string) {
   const co = s?.cooccurrence;
   const chartBox = el("div", { class: "ns-chart" });
   const hourly = hourBars(d.hourly);
+  const globalBox = el("div", { class: "ns-sec" }, el("div", { class: "ns-sh" }, t("Cobertura global & tom (GDELT) · Atenção (Wikipédia)", "Global coverage & tone (GDELT) · Attention (Wikipedia)")),
+    el("div", { class: "ns-muted" }, t("Carregando GDELT e Wikimedia…", "Loading GDELT and Wikimedia…")));
   fill(v.body, el("div", { class: "ns-root" },
     el("div", { class: "ns-cards" },
       el("div", { class: "ns-card" }, el("div", { class: "ns-h" }, t("ATIVO", "SECURITY")), el("b", {}, d.ticker),
@@ -211,6 +213,7 @@ async function detail(v: View, ticker: string, src: string) {
     s ? coLine(co, s.pending) : null,
     el("div", { class: "ns-sh" }, t("Últimas 48 h por hora (barras) × perfil habitual da hora (linha, média dos 28 dias)", "Last 48 h by hour (bars) × usual hourly profile (line, 28-day mean)")),
     hourly,
+    globalBox,
     el("div", { class: "ns-two" },
       el("div", { class: "ns-sec" }, el("div", { class: "ns-sh" }, t("Eventos do ativo", "The security's events")),
         eventList(v, d.events.slice(0, 25), d.events.slice(0, 25).map((e: any) => e.story), prefs, open)),
@@ -218,6 +221,7 @@ async function detail(v: View, ticker: string, src: string) {
         themeList(v, d.themes, prefs, open))),
     notes(d)));
   if (s) drawChart(v, chartBox, s.rows); // the box is in the panel already (fill); autoSize follows its width
+  void loadGlobalAndAttn(v, globalBox, d.ticker);
   v.subtitle(`${d.ticker} · 24h ${d.acceleration["24"].recent} ${t("artigos", "articles")}`);
   v.setExport(() => ({ name: `nsig_${d.ticker}`, header: ["date", "covered", "articles", "events", "feed_items", "close", "ret", "traded", "relvol", "abnormal"],
     rows: (s?.rows ?? []).map((r: any) => [r.date, r.covered ? 1 : 0, r.articles, r.stories, r.feed_items, r.close, r.ret, r.traded, r.relvol, r.abnormal ? 1 : 0]) }));
@@ -298,4 +302,49 @@ function hourBars(hours: any[]): HTMLElement {
   }
   add("text", { x: W - pad, y: 12, class: "ns-htick", "text-anchor": "end" }, `max ${max < 10 ? num(max, 1) : Math.round(max)}`);
   return el("div", { class: "ns-hwrap" }, svg);
+}
+
+/** Lazy GDELT global volume/tone + Wikimedia attention cards for NSIG ticker detail (never blocks local NSIG). */
+async function loadGlobalAndAttn(v: View, host: HTMLElement, ticker: string) {
+  const [gdRes, artRes, atRes] = await Promise.all([
+    api(`/api/gdelt/timeline?${qs({ ticker, timespan: "3m" })}`, { signal: v.signal }).then((d) => ({ d }), (e) => ({ e })),
+    api(`/api/gdelt/articles?${qs({ ticker, limit: 8 })}`, { signal: v.signal }).then((d) => ({ d }), (e) => ({ e })),
+    api(`/api/attn/${encodeURIComponent(ticker)}?${qs({ days: 90, prices: 0 })}`, { signal: v.signal }).then((d) => ({ d }), (e) => ({ e })),
+  ]);
+  if (v.signal.aborted || !host.isConnected) return;
+  const gd = "d" in gdRes ? gdRes.d : null;
+  const arts = "d" in artRes ? (artRes.d.items ?? []) : [];
+  const at = "d" in atRes ? atRes.d : null;
+  const card = (h: string, val: string, sub?: string, cls = "") =>
+    el("div", { class: `ns-card ${cls}`.trim() }, el("div", { class: "ns-h" }, h), el("b", {}, val), sub ? el("div", { class: "ns-sub" }, sub) : null);
+
+  const cards = el("div", { class: "ns-cards" },
+    gd ? card("GDELT VOL 7D", gd.vol_7d != null ? num(gd.vol_7d, 4) : "—",
+              `${t("base", "base")} ${gd.vol_mean != null ? num(gd.vol_mean, 4) : "—"} · z ${gd.vol_z != null ? num(gd.vol_z, 2) : "—"}`,
+              gd.signal ? "ns-card-on" : "")
+       : card("GDELT VOL", "—", "e" in gdRes ? String(gdRes.e?.message ?? gdRes.e).slice(0, 80) : ""),
+    gd ? card(t("GDELT TOM 7D", "GDELT TONE 7D"), gd.tone_7d != null ? num(gd.tone_7d, 2) : "—",
+              `${t("base", "base")} ${gd.tone_mean != null ? num(gd.tone_mean, 2) : "—"} · Δ ${gd.tone_delta != null ? `${gd.tone_delta > 0 ? "+" : ""}${num(gd.tone_delta, 2)}` : "—"}`)
+       : null,
+    at ? el("div", { class: `ns-card ${at.spike ? "ns-card-on" : ""}` },
+            el("div", { class: "ns-h" }, t("ATENÇÃO WIKIPÉDIA (7D)", "WIKIPEDIA ATTENTION (7D)")),
+            el("b", {}, at.avg_7d != null ? `${big(at.avg_7d)}/d` : "—"),
+            el("div", { class: "ns-sub" }, `z ${at.z_7d != null ? num(at.z_7d, 2) : "—"} · ${at.ratio_7d != null ? `${num(at.ratio_7d, 2)}×` : "—"} · `,
+               el("button", { type: "button", class: "ns-tk", onclick: () => v.run(`ATTN ${ticker}`) }, "ATTN")))
+       : card(t("ATENÇÃO WIKIPÉDIA", "WIKIPEDIA ATTENTION"), "—", "e" in atRes ? String(atRes.e?.message ?? atRes.e).slice(0, 80) : ""));
+
+  const hlList = arts.length
+    ? el("div", { class: "ns-list" }, ...arts.map((a: any) => el("div", { class: "ns-ev" },
+        el("a", { href: a.url, target: "_blank", rel: "noopener noreferrer", class: "ns-ev-t" }, a.title),
+        el("div", { class: "ns-ev-s" },
+          el("span", { class: "ns-pub" }, a.domain ?? "GDELT"),
+          a.published_at ? el("span", { class: "ns-tm" }, dateTime(a.published_at)) : null,
+          a.tone != null ? el("span", { class: `ns-tm ${signClass(a.tone)}` }, `tom ${num(a.tone, 2)}`) : null))))
+    : null;
+
+  fill(host,
+    el("div", { class: "ns-sh" }, t("Cobertura global & tom (GDELT) · Atenção (Wikipédia)", "Global coverage & tone (GDELT) · Attention (Wikipedia)")),
+    cards,
+    hlList ? el("div", { class: "ns-sh" }, t("Manchetes globais recentes (GDELT — apenas títulos e links)", "Recent global headlines (GDELT — titles and links only)")) : null,
+    hlList);
 }

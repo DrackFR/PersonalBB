@@ -479,6 +479,22 @@ def h_news(q):
                            "category": n["source"], "subject": n["headline"], "link": n["link"], "alert": False, "src": "Finnhub"}
                           for n in rows if newsfeed.matches({"title": n["headline"], "tickers": [n["related"] or ""]}, terms)]
                          [: int(q.get("limit") or 80)], "meta": {"source": "Finnhub"}}
+    if region == "GLOBAL":  # GDELT DOC 2.0 global coverage (titles + links only; no full text)
+        if config.MODE == "fixtures":
+            return {"items": [{"delivered": "2026-11-25", "time": "2026-11-25T14:00:00Z", "company": "Global",
+                               "ticker": None, "category": "GDELT", "subject": "Global markets headline (fixture)",
+                               "link": "https://example.com/gdelt", "alert": False, "src": "example.com"}],
+                    "meta": {"source": fixtures.SOURCE}}
+        from .sources import gdelt
+        raw_q = (q.get("q") or "").replace(";", " ").replace("|", " OR ").strip() or None
+        res = gdelt.articles(raw_q, timespan=q.get("timespan") or "1m", maxrecords=int(q.get("limit") or 60),
+                             country=(q.get("country") or "").strip() or None)
+        return {"items": [{"delivered": x.get("date") or "", "time": x.get("published_at") or x.get("date") or "",
+                           "company": x.get("country") or "", "ticker": None, "category": x.get("country") or "Global",
+                           "subject": x["title"], "link": x["url"], "alert": False, "src": x["domain"],
+                           "tone": x.get("tone")}
+                          for x in res["items"]],
+                "meta": {"source": gdelt.SOURCE, "ingested_at": res.get("ingested_at"), "stale": res.get("stale")}}
     if region == "DOCS":  # CVM IPE filings of every listed company (fatos relevantes as alerts)
         if config.MODE == "fixtures":
             return {"items": [{**f, "company": fixtures.SECURITY["name"], "ticker": fixtures.TICKER,
@@ -766,6 +782,9 @@ ROUTE_MODULES = (
     "mt5feed",  # MT5: B3 quote / book / ticks / bars from the user's own MetaTrader 5 terminal (pack realtime, read-only)
     "sectorkpi",  # SKPI: Brazilian regulator sector KPIs (SUSEP, ANAC, ANS, ANATEL, ANP E&P, CONAB)
     "ratescredit",  # BANKS, FEDM, TRACE
+    "gdelt_api",  # GDELT DOC 2.0: global news volume, tone and titles/links (NSIG / NEWS global coverage)
+    "deribit_api",  # DVOL + BTC/ETH IVS: Deribit public options, DVOL index, HV, futures curve & basis
+    "attention",  # ATTN + NSIG: Wikimedia Pageviews attention proxy per company
 )
 
 

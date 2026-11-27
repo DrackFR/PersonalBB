@@ -1941,7 +1941,10 @@ register({
 // NEWS tails: regions (BR, US, CRYPTO, DOCS; none = BR), OFICIAL or IMPRENSA, T:<topic> and P:<outlet> (several of
 // each = any of them), FONTES, and one Q:<term> per search term ("_" stands for a space, "|" for "or"). Regions,
 // kinds, topics and outlets are multiple choices in Opções. A feed ("Criar feed") is a named panel tab holding such tails.
-const NEWS_REGIONS: [id: string, pt: string, en: string][] = [["BR", "Brasil", "Brazil"], ["US", "EUA", "US"], ["CRYPTO", "Cripto", "Crypto"], ["DOCS", "Docs CVM", "CVM filings"]];
+const NEWS_REGIONS: [id: string, pt: string, en: string][] = [
+  ["BR", "Brasil", "Brazil"], ["US", "EUA", "US"], ["CRYPTO", "Cripto", "Crypto"],
+  ["GLOBAL", "Cobertura global (GDELT)", "Global coverage (GDELT)"], ["DOCS", "Docs CVM", "CVM filings"],
+];
 const REGION_IDS = NEWS_REGIONS.map(([r]) => r);
 const KINDS: [id: string, pt: string, en: string][] = [["oficial", "Oficiais", "Official"], ["imprensa", "Imprensa", "Press"]];
 const qTail = (word: string) => (word.trim() ? `Q:${word.trim().replace(/\s*\|\s*/g, "|").replace(/\s+/g, "_")}` : "");
@@ -1957,8 +1960,8 @@ register({
   name: "NEWS",
   title: ["Notícias do mercado", "Market news"],
   aliases: ["N"],
-  tails: ["BR", "US", "CRYPTO", "DOCS", "OFICIAL", "IMPRENSA", "FONTES"],
-  usage: "NEWS [BR] [US] [CRYPTO] [DOCS] [FONTES] [OFICIAL|IMPRENSA] [Q:termo]",
+  tails: ["BR", "US", "CRYPTO", "GLOBAL", "DOCS", "OFICIAL", "IMPRENSA", "FONTES"],
+  usage: "NEWS [BR] [US] [CRYPTO] [GLOBAL] [DOCS] [FONTES] [OFICIAL|IMPRENSA] [Q:termo]",
   help: [
     "Brasil: releases oficiais (IBGE, BCB — incluindo comunicados e atas do Copom em vermelho —, CVM) e manchetes de 11 veículos por RSS, coletados a cada 5–15 min. Conteúdo patrocinado, esporte, loteria, entretenimento, ciência/saúde, estilo de vida, carreira e variedades ficam fora (filtro de tema do Soar). Matérias sobre o mesmo fato são agrupadas: a primeira publicação aparece e '+N' mostra os outros veículos. Temas e tickers por dicionário; clique no ticker para carregá-lo no grupo. Só título, link e lead — a matéria abre no site do veículo. EUA/Cripto: Finnhub. Docs CVM: documentos IPE. Opções: escolha várias regiões (aparecem juntas, por hora), tipos, temas e fontes — o menu fica aberto enquanto você marca; tipo, tema e fonte filtram o feed Brasil. Barra de busca: busca nas manchetes (Enter adiciona um termo; use | para OU) e os filtros ativos (× remove). Criar feed: abre a busca atual numa aba nova com nome (a engrenagem da aba renomeia ou limpa o feed). IA (Claude Haiku 5.5, effort médio, requer ANTHROPIC_API_KEY): cada manchete recebe relevância de 1 a 5 (barras; 4–5 em negrito, 5 em vermelho) e tradução ('Tradução:') só quando está em outro idioma que o do terminal — o idioma é conferido antes, sem reescrever manchetes que já estão em português; ordenar por relevância e ocultar as pouco relevantes ficam em Opções. Resumo IA: resumo por tema das manchetes das últimas 24 h deste feed.",
     "Brazil: official releases (IBGE, BCB — Copom statements and minutes in red —, CVM) and headlines from 11 outlets via RSS, polled every 5–15 min. Sponsored, sports, lottery, entertainment, science/health, lifestyle, careers and miscellany are filtered out (Soar topic filter). Stories about the same event are grouped: the first publication shows and '+N' lists the other outlets. Topics and tickers by dictionary; click a ticker to load it into the group. Title, link and lead only — the story opens on the outlet's site. US/Crypto: Finnhub. CVM Docs: IPE filings. Options: pick several regions (shown together, by time), kinds, topics and outlets — the menu stays open while you tick; kind, topic and outlet filter the Brazil feed. Search bar: search the headlines (Enter adds a term; | means or) and the active filters (× removes). Create feed: opens the current search in a new named tab (the tab's gear renames or clears the feed). AI (Claude Haiku 5.5, medium effort, needs ANTHROPIC_API_KEY): each headline gets a 1–5 relevance (bars; 4–5 in bold, 5 in red) and a translation ('Translation:') only when it is in another language than the terminal's — the language is checked first, and headlines already in English are never rewritten; sorting by relevance and hiding minor stories are in Options. AI summary: a by-theme summary of this feed's last 24 h of headlines.",
@@ -2161,7 +2164,7 @@ register({
         ? `${t("Fora do tema", "Off-topic")}: ${Object.entries(br.hidden as Record<string, number>).map(([k, n]) => `${offReason(k)} ${n}`).join(", ")}` : "");
       const counts = ok.map(({ r, d }) => `${regionLabel(r)} ${r === "BR" ? d.total_groups : d.items.length}`);
       v.status({ source: [...new Set([br ? t(`${br.sources.filter((s: any) => s.enabled).length} fontes`, `${br.sources.filter((s: any) => s.enabled).length} sources`) : "",
-                          ...ok.filter((x) => x.r !== "BR").map((x) => (x.r === "DOCS" ? "CVM IPE" : "Finnhub"))])].filter(Boolean).join(" + "),
+                          ...ok.filter((x) => x.r !== "BR").map((x) => (x.r === "DOCS" ? "CVM IPE" : x.r === "GLOBAL" ? "GDELT" : "Finnhub"))])].filter(Boolean).join(" + "),
                  base: [regions.length > 1 ? counts.join(" · ") : br ? `${br.total_groups} ${t("notícias", "stories")} · ${br.items} ${t("matérias", "items")}` : `${all.length} ${t("notícias", "stories")}`,
                         br ? `${hiddenTotal} ${t("fora do tema", "off-topic")}` : "",
                         ...failed.map((x) => `${regionLabel(x.r)}: ${t("erro", "error")} — ${String(x.e?.message ?? x.e)}`)].filter(Boolean).join(" · "),

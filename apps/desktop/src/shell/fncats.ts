@@ -49,7 +49,7 @@ export const FN_CATS: Readonly<Record<string, readonly [Cat, Pic]>> = {
   ALGO: ["quant", "code"], FCST: ["quant", "cone"], TSCR: ["quant", "table"], GARCH: ["quant", "volhist"], VOLS: ["quant", "phase"],
   REGM: ["quant", "regime"], VCON: ["quant", "cone"], RMAP: ["quant", "lanes"], RRG: ["quant", "quadrant"], CORM: ["quant", "matrix"],
   ANOM: ["quant", "table"], DRAW: ["quant", "gauge"], PAIR: ["quant", "bands"], HYPO: ["quant", "hist"], RBT: ["quant", "area"],
-  IVS: ["quant", "heat"], FCTR: ["quant", "line"], REIA: ["quant", "bands"], PLUTO: ["quant", "list"],
+  IVS: ["quant", "heat"], DVOL: ["quant", "bands"], FCTR: ["quant", "line"], REIA: ["quant", "bands"], PLUTO: ["quant", "list"],
   // Risco e Carteira
   PORT: ["risk", "donut"], LEDGER: ["risk", "list"], PERF: ["risk", "area"], RISK: ["risk", "gauge"], ATTR: ["risk", "waterfall"],
   EXPO: ["risk", "bars"], SCEN: ["risk", "waterfall"], VTGT: ["risk", "bars"], TESE: ["risk", "doc"], DECI: ["risk", "list"],
@@ -65,7 +65,7 @@ export const FN_CATS: Readonly<Record<string, readonly [Cat, Pic]>> = {
   SDRV: ["macro", "bars"], BNEF: ["macro", "bars"], ALT: ["macro", "line"], ATLAS: ["macro", "tree"],
   // Notícias e IA (and alternative data)
   NEWS: ["news", "news"], TOP: ["news", "news"], FIRS: ["news", "news"], CN: ["news", "news"], BI: ["news", "doc"], DS: ["news", "doc"],
-  DOCV: ["news", "doc"], NSE: ["news", "doc"], SEAR: ["news", "chat"], NSIG: ["news", "gauge"], TV: ["news", "big"], ALRT: ["news", "news"],
+  DOCV: ["news", "doc"], NSE: ["news", "doc"], SEAR: ["news", "chat"], NSIG: ["news", "gauge"], ATTN: ["news", "area"], TV: ["news", "big"], ALRT: ["news", "news"],
   SALT: ["news", "gauge"], WATCH: ["news", "gauge"], IB: ["news", "chat"], ASK: ["news", "chat"], ASKV: ["news", "line"], AIP: ["news", "grid"],
   RPT: ["news", "doc"], HERMES: ["news", "doc"], CLIO: ["news", "doc"], GAIA: ["news", "doc"], PHEME: ["news", "gauge"], MNEME: ["news", "bands"],
   ATHENA: ["news", "chat"], DELPHI: ["news", "chat"], AIR: ["news", "map"], SHIP: ["news", "map"], KRNS: ["news", "map"],
@@ -86,11 +86,11 @@ export const catLabel = (c: Cat): [string, string] => { const x = CATS.find(([k]
 export const FN_FAMILY: readonly (readonly string[])[] = [
   ["FXIP", "FXFC", "FXFM", "FRD", "ALLQ", "FXCA", "WCR", "DMMV", "OVML", "CRPR", "CROSS", "USD", "SDRV"],
   ["COMM", "CT", "CCRV", "CFVL", "LINE", "DSET", "GLCO", "CFTC", "COTR", "FUT", "BNEF"],
-  ["BI", "BNEF", "DS", "DOCV", "TOP", "FIRS", "NSE"], ["TOP", "FIRS", "NEWS", "BI", "NSIG", "DS", "TV"],
+  ["BI", "BNEF", "DS", "DOCV", "TOP", "FIRS", "NSE"], ["TOP", "FIRS", "NEWS", "BI", "NSIG", "ATTN", "DS", "TV"],
   ["W", "WLIB", "WSL", "CGRID", "COT", "MOST"], ["WEI", "MOST", "IMAP", "MMAP", "GMM", "GICS", "MKT", "BRDTH"],
   ["SDRV", "SWAP", "CURVE", "AUCT", "CRED", "DEB"], ["CAL", "ECON", "FOCUS", "SURP", "NOWC", "INFL"],
-  ["PORT", "PERF", "RISK", "ATTR", "EXPO", "SCEN", "LEDGER"], ["PERP", "DOM", "TAS", "MT5", "CRYPTO", "DEFI", "PRED"],
-  ["OPTUS", "VXC", "OPT", "OPTA", "OSTR"], ["XSCR", "GEQS", "SCREEN", "TSCR", "DELPHI"],
+  ["PORT", "PERF", "RISK", "ATTR", "EXPO", "SCEN", "LEDGER"], ["PERP", "DOM", "TAS", "MT5", "CRYPTO", "DEFI", "PRED", "DVOL"],
+  ["OPTUS", "VXC", "OPT", "OPTA", "OSTR", "IVS", "DVOL"], ["XSCR", "GEQS", "SCREEN", "TSCR", "DELPHI"],
   ["CHART", "G", "CGRID", "SEAS", "HP", "GD"], ["EE", "EEG", "EM", "EST", "ANR", "MODL", "ERN"], ["IB", "ALRT", "SALT", "NEWS"],
 ];
 

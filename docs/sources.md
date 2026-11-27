@@ -20,99 +20,102 @@ Fields marked *unverified* were written from provider documentation or memory, n
 |---|---|---|---|---|---|---|---|
 | `cvm` | CVM Dados Abertos | none | allowed | public | sqlite_and_raw_cache | cvm | cvm_cad |
 | `bcb` | Banco Central SGS | none | allowed | public | sqlite_cache | bcb | bcb_sgs |
-| `news` | Notícias Brasil | none | personal_use | public | sqlite_cache | tests: test_newsfeed.py | gap |
+| `news` | Notícias Brasil | none | personal_use | public | sqlite_cache | tests: test_newsfeed.py | news_rss |
 | `brapi` | brapi | key_optional | allowed | public | sqlite_and_raw_cache | tests: test_brapi_options_hist.py, test_comps_brapi_pro.py, test_market_sources.py | brapi |
 | `b3` | B3 COTAHIST (manual) | none | allowed | public | user_import | tests: test_cotahist_screen.py | gap |
 | `b3bdi` | B3 Boletim Diário | none | personal_use | public | sqlite_and_raw_cache | tests: test_lending.py, test_debentures.py | b3_bdi |
-| `anbima` | ANBIMA debêntures | none | personal_use | public | sqlite_cache | tests: test_debentures.py, test_tesouro.py | gap |
-| `snd` | debentures.com.br (SND) | none | personal_use | public | sqlite_cache | tests: test_debentures.py | gap |
+| `anbima` | ANBIMA debêntures | none | personal_use | public | sqlite_cache | tests: test_debentures.py, test_tesouro.py | anbima |
+| `snd` | debentures.com.br (SND) | none | personal_use | public | sqlite_cache | tests: test_debentures.py | snd |
 | `fred` | FRED (St. Louis Fed) | key_required | allowed | public | sqlite_cache | fred | fred |
 | `edgar` | SEC EDGAR | key_required | allowed | public | raw_file_cache | edgar | sec |
 | `tiingo` | Tiingo | key_required | personal_use | public | sqlite_cache | tests: test_market_sources.py | gap |
 | `finnhub` | Finnhub | key_required | personal_use | public | sqlite_cache | gap | gap |
 | `alpaca` | Alpaca Market Data | key_required | personal_use | public | memory_only | tests: test_bidask.py | gap |
 | `polygon` | Polygon.io (Massive) | key_required | personal_use | public | sqlite_cache | polygon | gap |
-| `yahoo` | Yahoo Finance (não oficial) | none | personal_use | public | sqlite_cache | yahoo | gap |
-| `cboe` | Cboe índices de volatilidade | none | personal_use | public | sqlite_and_raw_cache | tests: test_optionsus.py | gap |
-| `finra` | FINRA short interest | none | personal_use | public | sqlite_cache | tests: test_lending.py | gap |
+| `yahoo` | Yahoo Finance (não oficial) | none | personal_use | public | sqlite_cache | yahoo | yahoo_qs |
+| `cboe` | Cboe índices de volatilidade | none | personal_use | public | sqlite_and_raw_cache | tests: test_optionsus.py | cboe |
+| `finra` | FINRA short interest | none | personal_use | public | sqlite_cache | tests: test_lending.py | finra |
 | `finra_trace_api` | FINRA TRACE monthly volume and Query API | key_required | personal_use | never | sqlite_and_raw_cache | tests: test_ratescredit.py | gap |
 | `bcb_ifdata` | BCB IF.data *(no panel row)* | none | allowed | public | sqlite_cache | tests: test_ratescredit.py | gap |
 | `bls` | BLS (Bureau of Labor Statistics) | key_optional | allowed | public | sqlite_cache | bls | gap |
 | `bea` | BEA (Bureau of Economic Analysis) | key_required | allowed | public | sqlite_cache | gap | gap |
 | `eia` | EIA (Energy Information Administration) | key_required | allowed | public | sqlite_cache | eia | gap |
 | `fiscaldata` | US Treasury FiscalData | none | allowed | public | sqlite_cache | fiscaldata | fiscaldata |
-| `cftc` | CFTC Commitments of Traders | none | allowed | public | sqlite_cache | tests: test_cotscreen.py | gap |
+| `cftc` | CFTC Commitments of Traders | none | allowed | public | sqlite_cache | tests: test_cotscreen.py | cftc |
 | `worldbank` | Banco Mundial (WDI) | none | allowed | public | sqlite_cache | worldbank | worldbank |
-| `dbnomics` | DBnomics | none | allowed | public | sqlite_cache | tests: test_wb_dbn.py | gap |
-| `eurostat` | Eurostat | none | allowed | public | sqlite_cache | tests: test_sdmx_agencies.py | gap |
-| `oecd` | OCDE (SDMX) | none | allowed | public | sqlite_cache | tests: test_sdmx_agencies.py | gap |
-| `bis` | BIS (Banco de Compensações Internacionais) | none | allowed | public | sqlite_cache | tests: test_sdmx_agencies.py | gap |
+| `dbnomics` | DBnomics | none | allowed | public | sqlite_cache | tests: test_wb_dbn.py | dbnomics |
+| `eurostat` | Eurostat | none | allowed | public | sqlite_cache | tests: test_sdmx_agencies.py | eurostat |
+| `oecd` | OCDE (SDMX) | none | allowed | public | sqlite_cache | tests: test_sdmx_agencies.py | oecd |
+| `bis` | BIS (Banco de Compensações Internacionais) | none | allowed | public | sqlite_cache | tests: test_sdmx_agencies.py | bis |
 | `coingecko` | CoinGecko | key_optional | personal_use | public | sqlite_cache | tests: test_market_sources.py | gap |
 | `coinbase` | Coinbase Exchange | none | allowed | public | sqlite_cache | crypto_exchanges | coinbase |
 | `binance` | Binance | none | allowed | public | sqlite_cache | crypto_exchanges | gap |
 | `kraken` | Kraken | none | allowed | public | sqlite_cache | kraken | kraken |
 | `defillama` | DefiLlama | none | allowed | public | sqlite_cache | defillama | defillama |
 | `altme` | alternative.me Fear & Greed | none | allowed | public | sqlite_cache | altme | altme |
-| `kalshi` | Kalshi | none | allowed | public | sqlite_cache | kalshi | gap |
-| `polymarket` | Polymarket (previsões) | none | allowed | public | sqlite_cache | polymarket | gap |
-| `pmperps` | Polymarket Perps | none | allowed | public | sqlite_cache | tests: test_perps.py | gap |
-| `hyperliquid` | Hyperliquid | none | allowed | public | sqlite_cache | hyperliquid | gap |
-| `forexfactory` | ForexFactory (não oficial) | none | personal_use | public | sqlite_cache | forexfactory | gap |
-| `tradingview` | TradingView (não oficial) | none | personal_use | public | sqlite_cache | tradingview | gap |
-| `adsblol` | adsb.lol | none | allowed | public | live_stream | tests: test_aircraft.py | gap |
+| `kalshi` | Kalshi | none | allowed | public | sqlite_cache | kalshi | kalshi |
+| `polymarket` | Polymarket (previsões) | none | allowed | public | sqlite_cache | polymarket | polymarket |
+| `pmperps` | Polymarket Perps | none | allowed | public | sqlite_cache | tests: test_perps.py | pmperps |
+| `hyperliquid` | Hyperliquid | none | allowed | public | sqlite_cache | hyperliquid | hyperliquid |
+| `forexfactory` | ForexFactory (não oficial) | none | personal_use | public | sqlite_cache | forexfactory | forexfactory |
+| `tradingview` | TradingView (não oficial) | none | personal_use | public | sqlite_cache | tradingview | tradingview_cal |
+| `adsblol` | adsb.lol | none | allowed | public | live_stream | tests: test_aircraft.py | adsblol |
 | `aisstream` | AISStream | key_required | allowed | public | live_stream | tests: test_vessels.py | gap |
 | `opensky` | OpenSky Network | key_required | personal_use | public | live_stream | tests: test_aircraft.py | gap |
 | `factset` | FactSet (Overview Report Builder) | key_required | forbidden | never | memory_only | factset | gap |
 | `anthropic` | Anthropic (Claude) | key_required | not_applicable | never | sqlite_cache | tests: test_ai.py, test_ai_exposure.py | gap |
 | `ecb` | ECB (câmbio de referência e curva de juros) *(no panel row)* | none | allowed | public | sqlite_cache | ecb | ecb |
-| `wikipedia_gics` | Wikipedia (GICS do S&P 500) *(no panel row)* | none | allowed | public | sqlite_cache | tests: test_marketmap_us.py | gap |
+| `wikipedia_gics` | Wikipedia (GICS do S&P 500) *(no panel row)* | none | allowed | public | sqlite_cache | tests: test_marketmap_us.py | wikipedia_gics |
 | `ust` | US Treasury par yield curve *(no panel row)* | none | allowed | public | sqlite_cache | ust | ust |
 | `bcb_olinda` | BCB Olinda (PTAX, Focus, leilões) *(no panel row)* | none | allowed | public | sqlite_cache | tests: test_focus.py, test_auctions.py | bcb_focus |
-| `bcb_site` | bcb.gov.br (Copom) *(no panel row)* | none | allowed | public | sqlite_cache | tests: test_cbank.py | gap |
+| `bcb_site` | bcb.gov.br (Copom) *(no panel row)* | none | allowed | public | sqlite_cache | tests: test_cbank.py | bcb_site |
 | `ibge` | IBGE (calendário de divulgações) *(no panel row)* | none | allowed | public | sqlite_cache | tests: test_econcal.py | ibge |
 | `ons` | ONS (carga de energia) *(no panel row)* | none | allowed | public | raw_file_cache | tests: test_altdata.py | gap |
 | `anp` | ANP (preços de combustíveis) *(no panel row)* | none | allowed | public | raw_file_cache | tests: test_altdata.py | gap |
 | `comexstat` | Comex Stat (MDIC) *(no panel row)* | none | allowed | public | sqlite_cache | tests: test_altdata.py | gap |
-| `nyfed` | NY Fed (ACM and Markets API) *(no panel row)* | none | allowed | public | sqlite_and_raw_cache | tests: test_nyfed.py, test_ratescredit.py | gap |
-| `nefin` | NEFIN-USP (fatores de risco) *(no panel row)* | none | allowed | personal | raw_file_cache | tests: test_nefin.py | gap |
-| `jgb_boe` | MoF Japan e Bank of England (curvas) *(no panel row)* | none | allowed | public | sqlite_cache | tests: test_curves.py | gap |
-| `tesouro_transparente` | Tesouro Transparente (Tesouro Direto) *(no panel row)* | none | allowed | public | raw_file_cache | tests: test_tesouro.py, test_altdata.py | gap |
+| `nyfed` | NY Fed (ACM and Markets API) *(no panel row)* | none | allowed | public | sqlite_and_raw_cache | tests: test_nyfed.py, test_ratescredit.py | nyfed |
+| `nefin` | NEFIN-USP (fatores de risco) *(no panel row)* | none | allowed | personal | raw_file_cache | tests: test_nefin.py | nefin |
+| `jgb_boe` | MoF Japan e Bank of England (curvas) *(no panel row)* | none | allowed | public | sqlite_cache | tests: test_curves.py | jgb_boe |
+| `tesouro_transparente` | Tesouro Transparente (Tesouro Direto) *(no panel row)* | none | allowed | public | raw_file_cache | tests: test_tesouro.py, test_altdata.py | tesouro_transparente |
 | `cix` | CIX (índices personalizados) *(no panel row)* | none | not_applicable | personal | sqlite_cache | tests: test_plan_cix.py | gap |
 | `b3_listed` | B3 sistemaswebb3 e arquivos (composições, fluxo, liquidez) *(no panel row)* | none | personal_use | public | sqlite_cache | tests: test_members.py, test_liquidity_flow.py | gap |
-| `ibge_sidra` | IBGE SIDRA *(no panel row)* | none | allowed | public | sqlite_cache | tests: test_cycles_inflation.py | gap |
+| `ibge_sidra` | IBGE SIDRA *(no panel row)* | none | allowed | public | sqlite_cache | tests: test_cycles_inflation.py | ibge_sidra |
 | `ipea_imf` | IPEADATA e IMF (ECON) *(no panel row)* | none | allowed | public | sqlite_cache | tests: test_ecst.py, test_ratescredit.py | gap |
 | `sec_search` | SEC full-text search e feeds (M&A, alertas, eventos) *(no panel row)* | none | allowed | public | sqlite_cache | tests: test_events.py | gap |
 | `krns_misc` | KRNS (logística, notícias, tendências) *(no panel row)* | none | personal_use | public | sqlite_cache | gap | gap |
-| `owid` | Our World in Data (grapher) *(no panel row)* | none | allowed | public | raw_file_cache | tests: test_bnef.py | gap |
+| `owid` | Our World in Data (grapher) *(no panel row)* | none | allowed | public | raw_file_cache | tests: test_bnef.py | owid |
 | `ember` | Ember (monthly generation, European prices) *(no panel row)* | none | allowed | public | sqlite_cache | tests: test_bnef.py | gap |
 | `ccee` | CCEE (PLD horário) *(no panel row)* | none | allowed | public | sqlite_cache | tests: test_bnef.py | gap |
 | `aneel` | ANEEL (SIGA) *(no panel row)* | none | allowed | public | sqlite_cache | tests: test_bnef.py | gap |
 | `ons_power` | ONS (reservatórios, CMO, balanço, cortes) *(no panel row)* | none | allowed | public | sqlite_and_raw_cache | tests: test_bnef.py | gap |
 | `eia_outlook` | EIA outlooks (STEO, AEO) *(no panel row)* | none | allowed | public | sqlite_cache | tests: test_bnef.py | gap |
 | `bi_research` | BI research feeds and podcasts *(no panel row)* | none | personal_use | public | sqlite_cache | tests: test_bi.py | gap |
-| `ice_futures` | ICE (páginas públicas de futuros) *(no panel row)* | none | personal_use | public | sqlite_cache | tests: test_commcurve.py | gap |
-| `entsog` | ENTSOG Transparency Platform *(no panel row)* | none | allowed | public | sqlite_cache | tests: test_gasflows.py | gap |
+| `ice_futures` | ICE (páginas públicas de futuros) *(no panel row)* | none | personal_use | public | sqlite_cache | tests: test_commcurve.py | ice_futures |
+| `entsog` | ENTSOG Transparency Platform *(no panel row)* | none | allowed | public | sqlite_cache | tests: test_gasflows.py | entsog |
 | `eia_bulk` | EIA (bulk e planilhas, sem chave) *(no panel row)* | none | allowed | public | sqlite_and_raw_cache | tests: test_gasflows.py, test_datasets.py | gap |
-| `comtrade` | UN Comtrade (prévia pública) *(no panel row)* | none | allowed | public | sqlite_cache | tests: test_gasflows.py | gap |
+| `comtrade` | UN Comtrade (prévia pública) *(no panel row)* | none | allowed | public | sqlite_cache | tests: test_gasflows.py | comtrade |
 | `comexdest` | Comex Stat por país *(no panel row)* | none | allowed | public | sqlite_cache | tests: test_gasflows.py | gap |
-| `energycharts` | energy-charts.info e Elexon *(no panel row)* | none | allowed | public | sqlite_cache | tests: test_gasflows.py | gap |
-| `estatgas` | Eurostat (gás) *(no panel row)* | none | allowed | public | sqlite_cache | tests: test_gasflows.py | gap |
+| `energycharts` | energy-charts.info e Elexon *(no panel row)* | none | allowed | public | sqlite_cache | tests: test_gasflows.py | energycharts |
+| `estatgas` | Eurostat (gás) *(no panel row)* | none | allowed | public | sqlite_cache | tests: test_gasflows.py | estatgas |
 | `jodi` | JODI *(no panel row)* | none | allowed | public | sqlite_and_raw_cache | tests: test_datasets.py | gap |
 | `usda_psd` | USDA FAS PSD *(no panel row)* | none | allowed | public | sqlite_and_raw_cache | tests: test_datasets.py | gap |
 | `wbpink` | Banco Mundial (Pink Sheet) *(no panel row)* | none | allowed | public | sqlite_and_raw_cache | tests: test_datasets.py | gap |
-| `damodaran` | Damodaran Online (NYU Stern) *(no panel row)* | none | personal_use | public | raw_file_cache | tests: test_gmm.py | gap |
-| `imfweo` | FMI (WEO DataMapper) *(no panel row)* | none | allowed | public | sqlite_cache | tests: test_datasets.py | gap |
+| `damodaran` | Damodaran Online (NYU Stern) *(no panel row)* | none | personal_use | public | raw_file_cache | tests: test_gmm.py | damodaran |
+| `imfweo` | FMI (WEO DataMapper) *(no panel row)* | none | allowed | public | sqlite_cache | tests: test_datasets.py | imfweo |
 | `eexeua` | EEX (leilões de EUA) *(no panel row)* | none | personal_use | public | sqlite_and_raw_cache | tests: test_datasets.py | gap |
-| `gscpi` | NY Fed (GSCPI) *(no panel row)* | none | allowed | public | sqlite_and_raw_cache | tests: test_datasets.py | gap |
-| `fxfeeds` | Cotações de câmbio ao vivo e fixings *(no panel row)* | none | personal_use | public | sqlite_cache | tests: test_fx_screens.py | gap |
+| `gscpi` | NY Fed (GSCPI) *(no panel row)* | none | allowed | public | sqlite_and_raw_cache | tests: test_datasets.py | gscpi |
+| `fxfeeds` | Cotações de câmbio ao vivo e fixings *(no panel row)* | none | personal_use | public | sqlite_cache | tests: test_fx_screens.py | fxfeeds |
 | `fxsurveys` | Pesquisas e projeções de câmbio (BCE, BCRA, OCDE, FMI) *(no panel row)* | none | allowed | public | sqlite_cache | tests: test_fx_screens.py | gap |
-| `etf_options` | Opções de ETFs (Cboe → Yahoo → Nasdaq) *(no panel row)* | none | personal_use | public | sqlite_cache | tests: test_fx_screens.py | gap |
-| `sovereign_ratings` | Ratings soberanos (Wikipedia, countryeconomy.com) *(no panel row)* | none | personal_use | public | sqlite_cache | tests: test_fx_screens.py | gap |
+| `etf_options` | Opções de ETFs (Cboe → Yahoo → Nasdaq) *(no panel row)* | none | personal_use | public | sqlite_cache | tests: test_fx_screens.py | etf_options |
+| `sovereign_ratings` | Ratings soberanos (Wikipedia, countryeconomy.com) *(no panel row)* | none | personal_use | public | sqlite_cache | tests: test_fx_screens.py | sovereign_ratings |
 | `dtcc_sdr` | DTCC SDR (divulgação pública CFTC/SEC) *(no panel row)* | none | allowed | public | sqlite_cache | tests: test_sdr.py | gap |
-| `ofac` | OFAC Sanctions List Service *(no panel row)* | none | allowed | public | raw_file_cache | tests: test_wsboards.py | gap |
-| `ishares_ca` | iShares Canada (carteiras de ETF) *(no panel row)* | none | personal_use | public | raw_file_cache | tests: test_wsboards.py | gap |
-| `bidask` | Bid / ask do cabeçalho (Coinbase, AwesomeAPI, Hyperliquid) *(no panel row)* | none | personal_use | public | memory_only | tests: test_bidask.py | gap |
-| `world_news` | Imprensa internacional e opinião (RSS: TOP / FIRS) *(no panel row)* | none | personal_use | public | sqlite_cache | tests: test_newspages.py | gap |
+| `ofac` | OFAC Sanctions List Service *(no panel row)* | none | allowed | public | raw_file_cache | tests: test_wsboards.py | ofac |
+| `ishares_ca` | iShares Canada (carteiras de ETF) *(no panel row)* | none | personal_use | public | raw_file_cache | tests: test_wsboards.py | ishares_ca |
+| `bidask` | Bid / ask do cabeçalho (Coinbase, AwesomeAPI, Hyperliquid) *(no panel row)* | none | personal_use | public | memory_only | tests: test_bidask.py | bidask |
+| `world_news` | Imprensa internacional e opinião (RSS: TOP / FIRS) *(no panel row)* | none | personal_use | public | sqlite_cache | tests: test_newspages.py | world_news |
+| `gdelt` | GDELT DOC 2.0 | none | personal_use | public | sqlite_cache | tests: test_dg5_sources.py | gdelt |
+| `deribit` | Deribit (opções e vol cripto) | none | allowed | public | sqlite_cache | tests: test_dg5_sources.py | deribit |
+| `wikimedia` | Wikimedia Pageviews | none | allowed | public | sqlite_cache | tests: test_dg5_sources.py | wikimedia |
 | `mt5` | MetaTrader 5 da corretora (B3 tempo real) | none | personal_use | public | memory_only | tests: test_mt5feed.py | gap |
 | `susep_ses` | SUSEP SES (Estatísticas de Seguros) *(no panel row)* | none | allowed | public | sqlite_cache | tests: test_sectorkpi.py | gap |
 | `anac_air` | ANAC (Dados Estatísticos do Transporte Aéreo) *(no panel row)* | none | allowed | public | sqlite_cache | tests: test_sectorkpi.py | gap |
@@ -178,7 +181,7 @@ Fields marked *unverified* were written from provider documentation or memory, n
 - **Declared gaps**: none
 - **Routes checked against ai_exposure**: `^/api/news$`
 - **Fixtures**: none; older tests: test_newsfeed.py; gap: 11 RSS dialects; parsing covered by test_newsfeed.py, no 4-case fixture yet
-- **Canary**: none — 14 feeds: a single check would not say which one broke (the SOURCES test reports per-feed notes)
+- **Canary**: `news_rss`
 - **Unverified**: delay, revision, cache
 
 ## brapi (`brapi`)
@@ -258,7 +261,7 @@ Fields marked *unverified* were written from provider documentation or memory, n
 - **Declared gaps**: none
 - **Routes checked against ai_exposure**: `^/api/deb$`, `^/api/vna$`
 - **Fixtures**: none; older tests: test_debentures.py, test_tesouro.py; gap: covered by the existing tests
-- **Canary**: none — no canary yet; the page layout is scraped, so it is the likeliest to break (unverified)
+- **Canary**: `anbima`
 - **Unverified**: delay, revision
 
 ## debentures.com.br (SND) (`snd`)
@@ -278,7 +281,7 @@ Fields marked *unverified* were written from provider documentation or memory, n
 - **Declared gaps**: none
 - **Routes checked against ai_exposure**: `^/api/deb/([A-Za-z0-9]+)$`
 - **Fixtures**: none; older tests: test_debentures.py; gap: covered by test_debentures.py
-- **Canary**: none — no canary yet
+- **Canary**: `snd`
 - **Unverified**: delay
 
 ## FRED (St. Louis Fed) (`fred`)
@@ -418,7 +421,7 @@ Fields marked *unverified* were written from provider documentation or memory, n
 - **Declared gaps**: none
 - **Routes checked against ai_exposure**: `^/api/prices/([A-Za-z0-9._^=\-]+)$`, `^/api/perps$`, `^/api/eeg/([A-Za-z0-9.\-]+)$`
 - **Fixtures**: `yahoo` (success, empty, revision, error)
-- **Canary**: none — unofficial endpoint: a nightly automated call from CI is the use its terms restrict
+- **Canary**: `yahoo_qs`
 - **Unverified**: delay
 
 ## Cboe índices de volatilidade (`cboe`)
@@ -438,7 +441,7 @@ Fields marked *unverified* were written from provider documentation or memory, n
 - **Declared gaps**: none
 - **Routes checked against ai_exposure**: `^/api/vxc$`
 - **Fixtures**: none; older tests: test_optionsus.py; gap: covered by test_optionsus.py
-- **Canary**: none — no canary yet
+- **Canary**: `cboe`
 - **Unverified**: nothing flagged
 
 ## FINRA short interest (`finra`)
@@ -458,7 +461,7 @@ Fields marked *unverified* were written from provider documentation or memory, n
 - **Declared gaps**: none
 - **Routes checked against ai_exposure**: `^/api/si/([A-Za-z0-9.\-]+)$`
 - **Fixtures**: none; older tests: test_lending.py; gap: covered by test_lending.py
-- **Canary**: none — no canary yet
+- **Canary**: `finra`
 - **Unverified**: delay, revision
 
 ## FINRA TRACE monthly volume and Query API (`finra_trace_api`)
@@ -598,7 +601,7 @@ Fields marked *unverified* were written from provider documentation or memory, n
 - **Declared gaps**: none
 - **Routes checked against ai_exposure**: `^/api/cftc/screen$`, `^/api/cftc/cot$`
 - **Fixtures**: none; older tests: test_cotscreen.py; gap: covered by test_cotscreen.py
-- **Canary**: none — no canary yet
+- **Canary**: `cftc`
 - **Unverified**: rate
 
 ## Banco Mundial (WDI) (`worldbank`)
@@ -638,7 +641,7 @@ Fields marked *unverified* were written from provider documentation or memory, n
 - **Declared gaps**: none
 - **Routes checked against ai_exposure**: `^/api/series/([A-Za-z0-9:%_.\-]+)$`
 - **Fixtures**: none; older tests: test_wb_dbn.py; gap: id resolution is network driven; covered by test_wb_dbn.py
-- **Canary**: none — no canary yet
+- **Canary**: `dbnomics`
 - **Unverified**: nothing flagged
 
 ## Eurostat (`eurostat`)
@@ -658,7 +661,7 @@ Fields marked *unverified* were written from provider documentation or memory, n
 - **Declared gaps**: none
 - **Routes checked against ai_exposure**: `^/api/series/([A-Za-z0-9:%_.\-]+)$`
 - **Fixtures**: none; older tests: test_sdmx_agencies.py; gap: covered by test_sdmx_agencies.py
-- **Canary**: none — no canary yet
+- **Canary**: `eurostat`
 - **Unverified**: nothing flagged
 
 ## OCDE (SDMX) (`oecd`)
@@ -678,7 +681,7 @@ Fields marked *unverified* were written from provider documentation or memory, n
 - **Declared gaps**: none
 - **Routes checked against ai_exposure**: `^/api/series/([A-Za-z0-9:%_.\-]+)$`
 - **Fixtures**: none; older tests: test_sdmx_agencies.py; gap: covered by test_sdmx_agencies.py
-- **Canary**: none — no canary yet: 20/min limit, 60/h
+- **Canary**: `oecd`
 - **Unverified**: nothing flagged
 
 ## BIS (Banco de Compensações Internacionais) (`bis`)
@@ -698,7 +701,7 @@ Fields marked *unverified* were written from provider documentation or memory, n
 - **Declared gaps**: none
 - **Routes checked against ai_exposure**: `^/api/series/([A-Za-z0-9:%_.\-]+)$`
 - **Fixtures**: none; older tests: test_sdmx_agencies.py; gap: covered by test_sdmx_agencies.py
-- **Canary**: none — no canary yet
+- **Canary**: `bis`
 - **Unverified**: nothing flagged
 
 ## CoinGecko (`coingecko`)
@@ -838,7 +841,7 @@ Fields marked *unverified* were written from provider documentation or memory, n
 - **Declared gaps**: none
 - **Routes checked against ai_exposure**: `^/api/pred/markets$`
 - **Fixtures**: `kalshi` (success, empty, revision, error); older tests: test_pred.py
-- **Canary**: none — no canary yet
+- **Canary**: `kalshi`
 - **Unverified**: rate
 
 ## Polymarket (previsões) (`polymarket`)
@@ -858,7 +861,7 @@ Fields marked *unverified* were written from provider documentation or memory, n
 - **Declared gaps**: none
 - **Routes checked against ai_exposure**: `^/api/pred/markets$`
 - **Fixtures**: `polymarket` (success, empty, revision, error); older tests: test_pred.py
-- **Canary**: none — no canary yet
+- **Canary**: `polymarket`
 - **Unverified**: rate
 
 ## Polymarket Perps (`pmperps`)
@@ -878,7 +881,7 @@ Fields marked *unverified* were written from provider documentation or memory, n
 - **Declared gaps**: none
 - **Routes checked against ai_exposure**: `^/api/perps$`
 - **Fixtures**: none; older tests: test_perps.py; gap: covered by test_perps.py
-- **Canary**: none — no canary yet
+- **Canary**: `pmperps`
 - **Unverified**: rate
 
 ## Hyperliquid (`hyperliquid`)
@@ -898,7 +901,7 @@ Fields marked *unverified* were written from provider documentation or memory, n
 - **Declared gaps**: none
 - **Routes checked against ai_exposure**: `^/api/perps$`, `^/api/dom/([A-Za-z0-9._\-]+)$`, `^/api/tas/([A-Za-z0-9._\-]+)$`
 - **Fixtures**: `hyperliquid` (success, empty, revision, error); older tests: test_hyperliquid.py, test_orderbook.py
-- **Canary**: none — no canary yet
+- **Canary**: `hyperliquid`
 - **Unverified**: nothing flagged
 
 ## ForexFactory (não oficial) (`forexfactory`)
@@ -918,7 +921,7 @@ Fields marked *unverified* were written from provider documentation or memory, n
 - **Declared gaps**: none
 - **Routes checked against ai_exposure**: `^/api/calendar$`
 - **Fixtures**: `forexfactory` (success, empty, revision, error)
-- **Canary**: none — rate-limited unofficial feed: a nightly call risks the hourly allowance
+- **Canary**: `forexfactory`
 - **Unverified**: nothing flagged
 
 ## TradingView (não oficial) (`tradingview`)
@@ -938,7 +941,7 @@ Fields marked *unverified* were written from provider documentation or memory, n
 - **Declared gaps**: none
 - **Routes checked against ai_exposure**: `^/api/calendar$`, `^/api/geqs/meta$`, `^/api/mmap$`
 - **Fixtures**: `tradingview` (success, empty, revision, error); older tests: test_global_calendar.py, test_geqs.py, test_marketmap_us.py, test_wsboards.py
-- **Canary**: none — unofficial endpoint
+- **Canary**: `tradingview_cal`
 - **Unverified**: delay, rate, cache
 
 ## adsb.lol (`adsblol`)
@@ -958,7 +961,7 @@ Fields marked *unverified* were written from provider documentation or memory, n
 - **Declared gaps**: none
 - **Routes checked against ai_exposure**: `^/api/air/aircraft$`
 - **Fixtures**: none; older tests: test_aircraft.py; gap: covered by test_aircraft.py
-- **Canary**: none — no canary yet
+- **Canary**: `adsblol`
 - **Unverified**: nothing flagged
 
 ## AISStream (`aisstream`)
@@ -1078,7 +1081,7 @@ Fields marked *unverified* were written from provider documentation or memory, n
 - **Declared gaps**: none
 - **Routes checked against ai_exposure**: `^/api/mmap$`
 - **Fixtures**: none; older tests: test_marketmap_us.py; gap: wikitext table parsing covered by test_marketmap_us.py, no 4-case fixture yet
-- **Canary**: none — community-edited page; a nightly call would only test Wikipedia's uptime
+- **Canary**: `wikipedia_gics`
 - **Unverified**: delay
 
 ## US Treasury par yield curve (`ust`)
@@ -1138,7 +1141,7 @@ Fields marked *unverified* were written from provider documentation or memory, n
 - **Declared gaps**: none
 - **Routes checked against ai_exposure**: `^/api/cenb$`
 - **Fixtures**: none; older tests: test_cbank.py; gap: covered by test_cbank.py
-- **Canary**: none — no canary yet; the FOMC page is scraped
+- **Canary**: `bcb_site`
 - **Unverified**: nothing flagged
 
 ## IBGE (calendário de divulgações) (`ibge`)
@@ -1238,7 +1241,7 @@ Fields marked *unverified* were written from provider documentation or memory, n
 - **Declared gaps**: none
 - **Routes checked against ai_exposure**: `^/api/termp$`, `^/api/fedm$`
 - **Fixtures**: none; older tests: test_nyfed.py, test_ratescredit.py; gap: covered by test_nyfed.py
-- **Canary**: none — no canary yet
+- **Canary**: `nyfed`
 - **Unverified**: nothing flagged
 
 ## NEFIN-USP (fatores de risco) (`nefin`)
@@ -1258,7 +1261,7 @@ Fields marked *unverified* were written from provider documentation or memory, n
 - **Declared gaps**: none
 - **Routes checked against ai_exposure**: `^/api/nefin$`
 - **Fixtures**: none; older tests: test_nefin.py; gap: covered by test_nefin.py
-- **Canary**: none — no canary yet
+- **Canary**: `nefin`
 - **Unverified**: delay
 
 ## MoF Japan e Bank of England (curvas) (`jgb_boe`)
@@ -1278,7 +1281,7 @@ Fields marked *unverified* were written from provider documentation or memory, n
 - **Declared gaps**: none
 - **Routes checked against ai_exposure**: `^/api/curve/([A-Za-z]{2})$`
 - **Fixtures**: none; older tests: test_curves.py; gap: covered by test_curves.py
-- **Canary**: none — no canary yet
+- **Canary**: `jgb_boe`
 - **Unverified**: delay, revision
 
 ## Tesouro Transparente (Tesouro Direto) (`tesouro_transparente`)
@@ -1298,7 +1301,7 @@ Fields marked *unverified* were written from provider documentation or memory, n
 - **Declared gaps**: none
 - **Routes checked against ai_exposure**: `^/api/td/history$`, `^/api/tesouro$`
 - **Fixtures**: none; older tests: test_tesouro.py, test_altdata.py; gap: covered by test_tesouro.py
-- **Canary**: none — no canary yet
+- **Canary**: `tesouro_transparente`
 - **Unverified**: delay
 
 ## CIX (índices personalizados) (`cix`)
@@ -1358,7 +1361,7 @@ Fields marked *unverified* were written from provider documentation or memory, n
 - **Declared gaps**: none
 - **Routes checked against ai_exposure**: `^/api/infl$`
 - **Fixtures**: none; older tests: test_cycles_inflation.py; gap: covered by test_cycles_inflation.py
-- **Canary**: none — no canary yet
+- **Canary**: `ibge_sidra`
 - **Unverified**: cache
 
 ## IPEADATA e IMF (ECON) (`ipea_imf`)
@@ -1438,7 +1441,7 @@ Fields marked *unverified* were written from provider documentation or memory, n
 - **Declared gaps**: none
 - **Routes checked against ai_exposure**: `^/api/bnef/series$`, `^/api/bnef/data$`
 - **Fixtures**: none; older tests: test_bnef.py; gap: covered by test_bnef.py
-- **Canary**: none — no canary yet
+- **Canary**: `owid`
 - **Unverified**: delay
 
 ## Ember (monthly generation, European prices) (`ember`)
@@ -1578,7 +1581,7 @@ Fields marked *unverified* were written from provider documentation or memory, n
 - **Declared gaps**: none
 - **Routes checked against ai_exposure**: `^/api/comm/curve/([A-Za-z0-9.=_\-]+)$`
 - **Fixtures**: none; older tests: test_commcurve.py; gap: parsing covered by small real cuts in test_commcurve.py
-- **Canary**: none — unofficial endpoint with a strict request limit
+- **Canary**: `ice_futures`
 - **Unverified**: delay
 
 ## ENTSOG Transparency Platform (`entsog`)
@@ -1598,7 +1601,7 @@ Fields marked *unverified* were written from provider documentation or memory, n
 - **Declared gaps**: none
 - **Routes checked against ai_exposure**: `^/api/line/page/([A-Za-z0-9]{2,12})$`
 - **Fixtures**: none; older tests: test_gasflows.py; gap: captured rows in tests/fixtures/flows
-- **Canary**: none — no canary yet
+- **Canary**: `entsog`
 - **Unverified**: nothing flagged
 
 ## EIA (bulk e planilhas, sem chave) (`eia_bulk`)
@@ -1638,7 +1641,7 @@ Fields marked *unverified* were written from provider documentation or memory, n
 - **Declared gaps**: none
 - **Routes checked against ai_exposure**: `^/api/line/page/([A-Za-z0-9]{2,12})$`
 - **Fixtures**: none; older tests: test_gasflows.py; gap: captured rows in tests/fixtures/flows
-- **Canary**: none — no canary yet
+- **Canary**: `comtrade`
 - **Unverified**: nothing flagged
 
 ## Comex Stat por país (`comexdest`)
@@ -1678,7 +1681,7 @@ Fields marked *unverified* were written from provider documentation or memory, n
 - **Declared gaps**: none
 - **Routes checked against ai_exposure**: `^/api/line/page/([A-Za-z0-9]{2,12})$`
 - **Fixtures**: none; older tests: test_gasflows.py; gap: captured rows in tests/fixtures/flows
-- **Canary**: none — no canary yet
+- **Canary**: `energycharts`
 - **Unverified**: nothing flagged
 
 ## Eurostat (gás) (`estatgas`)
@@ -1698,7 +1701,7 @@ Fields marked *unverified* were written from provider documentation or memory, n
 - **Declared gaps**: none
 - **Routes checked against ai_exposure**: `^/api/dset/([A-Za-z0-9]{2,12})$`
 - **Fixtures**: none; older tests: test_gasflows.py; gap: JSON-stat sample inside test_gasflows.py
-- **Canary**: none — no canary yet
+- **Canary**: `estatgas`
 - **Unverified**: nothing flagged
 
 ## JODI (`jodi`)
@@ -1778,7 +1781,7 @@ Fields marked *unverified* were written from provider documentation or memory, n
 - **Declared gaps**: none
 - **Routes checked against ai_exposure**: `^/api/gmm$`
 - **Fixtures**: none; older tests: test_gmm.py; gap: cells shaped like the real sheet inside test_gmm.py
-- **Canary**: none — no canary yet
+- **Canary**: `damodaran`
 - **Unverified**: nothing flagged
 
 ## FMI (WEO DataMapper) (`imfweo`)
@@ -1798,7 +1801,7 @@ Fields marked *unverified* were written from provider documentation or memory, n
 - **Declared gaps**: none
 - **Routes checked against ai_exposure**: `^/api/dset/([A-Za-z0-9]{2,12})$`
 - **Fixtures**: none; older tests: test_datasets.py; gap: sample inside test_datasets.py
-- **Canary**: none — no canary yet
+- **Canary**: `imfweo`
 - **Unverified**: nothing flagged
 
 ## EEX (leilões de EUA) (`eexeua`)
@@ -1838,7 +1841,7 @@ Fields marked *unverified* were written from provider documentation or memory, n
 - **Declared gaps**: none
 - **Routes checked against ai_exposure**: `^/api/dset/([A-Za-z0-9]{2,12})$`
 - **Fixtures**: none; older tests: test_datasets.py; gap: sample inside test_datasets.py
-- **Canary**: none — no canary yet
+- **Canary**: `gscpi`
 - **Unverified**: nothing flagged
 
 ## Cotações de câmbio ao vivo e fixings (`fxfeeds`)
@@ -1858,7 +1861,7 @@ Fields marked *unverified* were written from provider documentation or memory, n
 - **Declared gaps**: none
 - **Routes checked against ai_exposure**: `^/api/fx/quotes/([A-Za-z]{6})$`
 - **Fixtures**: none; older tests: test_fx_screens.py; gap: covered by test_fx_screens.py
-- **Canary**: none — no canary yet
+- **Canary**: `fxfeeds`
 - **Unverified**: nothing flagged
 
 ## Pesquisas e projeções de câmbio (BCE, BCRA, OCDE, FMI) (`fxsurveys`)
@@ -1898,7 +1901,7 @@ Fields marked *unverified* were written from provider documentation or memory, n
 - **Declared gaps**: none
 - **Routes checked against ai_exposure**: `^/api/fxvol/([A-Za-z]{6})$`
 - **Fixtures**: none; older tests: test_fx_screens.py; gap: covered by test_fx_screens.py
-- **Canary**: none — no canary yet
+- **Canary**: `etf_options`
 - **Unverified**: delay
 
 ## Ratings soberanos (Wikipedia, countryeconomy.com) (`sovereign_ratings`)
@@ -1918,7 +1921,7 @@ Fields marked *unverified* were written from provider documentation or memory, n
 - **Declared gaps**: none
 - **Routes checked against ai_exposure**: `^/api/sovereign/ratings$`
 - **Fixtures**: none; older tests: test_fx_screens.py; gap: covered by test_fx_screens.py
-- **Canary**: none — no canary yet
+- **Canary**: `sovereign_ratings`
 - **Unverified**: nothing flagged
 
 ## DTCC SDR (divulgação pública CFTC/SEC) (`dtcc_sdr`)
@@ -1958,7 +1961,7 @@ Fields marked *unverified* were written from provider documentation or memory, n
 - **Declared gaps**: none
 - **Routes checked against ai_exposure**: `^/api/w/sanctions$`
 - **Fixtures**: none; older tests: test_wsboards.py; gap: lines copied from the real files inside test_wsboards.py
-- **Canary**: none — no canary yet
+- **Canary**: `ofac`
 - **Unverified**: delay
 
 ## iShares Canada (carteiras de ETF) (`ishares_ca`)
@@ -1978,7 +1981,7 @@ Fields marked *unverified* were written from provider documentation or memory, n
 - **Declared gaps**: none
 - **Routes checked against ai_exposure**: `^/api/wei/breadth$`
 - **Fixtures**: none; older tests: test_wsboards.py; gap: trimmed copy of the real file inside test_wsboards.py
-- **Canary**: none — no canary yet
+- **Canary**: `ishares_ca`
 - **Unverified**: nothing flagged
 
 ## Bid / ask do cabeçalho (Coinbase, AwesomeAPI, Hyperliquid) (`bidask`)
@@ -1998,7 +2001,7 @@ Fields marked *unverified* were written from provider documentation or memory, n
 - **Declared gaps**: none
 - **Routes checked against ai_exposure**: `^/api/bidask/([A-Za-z0-9._\-=^]{1,40})$`
 - **Fixtures**: none; older tests: test_bidask.py; gap: captured answers in tests/fixtures/bidask
-- **Canary**: none — no canary yet
+- **Canary**: `bidask`
 - **Unverified**: nothing flagged
 
 ## Imprensa internacional e opinião (RSS: TOP / FIRS) (`world_news`)
@@ -2018,7 +2021,67 @@ Fields marked *unverified* were written from provider documentation or memory, n
 - **Declared gaps**: none
 - **Routes checked against ai_exposure**: `^/api/top$`, `^/api/firs$`
 - **Fixtures**: none; older tests: test_newspages.py; gap: captured Yahoo RSS in tests/fixtures/newspages_yahoo_aapl.xml
-- **Canary**: none — no canary yet
+- **Canary**: `world_news`
+- **Unverified**: nothing flagged
+
+## GDELT DOC 2.0 (`gdelt`)
+
+- **Kind**: news; SOURCES panel connector
+- **Endpoints**: `https://api.gdeltproject.org/api/v2/doc/doc`
+- **Auth**: none — open API, no key
+- **Coverage**: Global news volume intensity (timelinevol) and average tone (timelinetone) back to 2017; recent headlines (~3 months, artlist: titles, links and metadata only — no full text)
+- **Delay**: realtime — GDELT indexes monitored web coverage continuously (~15 min updates) (basis: docs)
+- **Revisions**: timeline buckets and article list are refetched when cache expires
+- **Automatic fallback**: none — stale cache on failure; local NEWS Brazil feed is independent
+- **Manual alternatives**: none
+- **Cache**: 6h `sources/gdelt.py:TIMELINE_TTL` (ttl); 15min `sources/gdelt.py:ARTLIST_TTL` (ttl)
+- **Rate limits**: polite pacing: at most 1 request every 5 s per process; code gaps `GDELT` 5.0s
+- **Storage / export / ASK**: sqlite_cache / personal_use / public — titles, links, volume and tone only (no full text); watch-list signals (/api/gdelt/signals?tickers=) are personal
+- **Declared exceptions**: none
+- **Declared gaps**: none
+- **Routes checked against ai_exposure**: `^/api/gdelt/timeline$`, `^/api/gdelt/articles$`
+- **Fixtures**: none; older tests: test_dg5_sources.py; gap: pure parsers covered by fixtures in test_dg5_sources.py
+- **Canary**: `gdelt`
+- **Unverified**: nothing flagged
+
+## Deribit (opções e vol cripto) (`deribit`)
+
+- **Kind**: market_data; SOURCES panel connector
+- **Endpoints**: `https://www.deribit.com/api/v2/public`
+- **Auth**: none — public JSON-RPC over HTTP, read-only, no key
+- **Coverage**: BTC and ETH option chains (mark_iv, bid/ask/mark, OI, volume), DVOL 30d implied vol index history, historical volatility, perpetual and dated futures term structure / basis
+- **Delay**: realtime — live exchange mark/book snapshots cached 2 min; DVOL daily candles cached 15 min (basis: code)
+- **Revisions**: live book snapshots overwrite on refresh; closed DVOL daily candles are stable
+- **Automatic fallback**: none — stale cache on failure; if Deribit HV is empty, 30d realized vol is computed from spot candles
+- **Manual alternatives**: none
+- **Cache**: 2min `sources/deribit.py:BOOK_TTL` (ttl); 15min `sources/deribit.py:DVOL_TTL` (ttl); 30min `sources/deribit.py:HV_TTL` (ttl)
+- **Rate limits**: public REST rate limit ~20 req/s (paced to 4/s in code); code gaps `Deribit` 0.25s
+- **Storage / export / ASK**: sqlite_cache / allowed / public — public market data, read-only
+- **Declared exceptions**: none
+- **Declared gaps**: none
+- **Routes checked against ai_exposure**: `^/api/deribit/overview/([A-Za-z0-9.\-]+)$`, `^/api/deribit/chain/([A-Za-z0-9.\-]+)$`, `^/api/deribit/ivs/([A-Za-z0-9.\-]+)$`
+- **Fixtures**: none; older tests: test_dg5_sources.py; gap: pure parsers covered by fixtures in test_dg5_sources.py
+- **Canary**: `deribit`
+- **Unverified**: nothing flagged
+
+## Wikimedia Pageviews (`wikimedia`)
+
+- **Kind**: alt; SOURCES panel connector
+- **Endpoints**: `https://wikimedia.org/api/rest_v1/metrics/pageviews/per-article`
+- **Auth**: none — open REST API; sends a descriptive User-Agent without personal data
+- **Coverage**: Daily human (agent=user) Wikipedia pageviews per explicitly mapped company article (curated B3/US/crypto table + S&P 500 wikitext links)
+- **Delay**: eod — daily pageview counts published for completed UTC days (basis: docs)
+- **Revisions**: daily counts are stable once published; cached 12 h
+- **Automatic fallback**: none — stale cache on failure; unmapped tickers fail explicitly without guessing
+- **Manual alternatives**: none
+- **Cache**: 12h `sources/wikimedia.py:TTL` (ttl); 7d `sources/wikimedia.py:MAP_TTL` (ttl)
+- **Rate limits**: polite pacing (0.2 s gap in code); code gaps `Wikimedia` 0.2s
+- **Storage / export / ASK**: sqlite_cache / allowed / public — CC0 1.0; watch-list ranking (/api/attn/rank?tickers=) is personal
+- **Declared exceptions**: none
+- **Declared gaps**: none
+- **Routes checked against ai_exposure**: `^/api/attn/([A-Za-z0-9._^=\-]+)$`
+- **Fixtures**: none; older tests: test_dg5_sources.py; gap: pure parsers covered by fixtures in test_dg5_sources.py
+- **Canary**: `wikimedia`
 - **Unverified**: nothing flagged
 
 ## MetaTrader 5 da corretora (B3 tempo real) (`mt5`)

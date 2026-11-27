@@ -936,6 +936,24 @@ ROUTES: dict[str, dict[str, str]] = {
         r"^/api/skpi/series/([A-Za-z0-9:_.\-]+)$": PUBLIC,
         r"^/api/skpi/([A-Za-z0-9._\-]+)$": PUBLIC,
     },
+    # GDELT DOC 2.0 (DG-5): public timelines/articles; signals with tickers= is watch-list driven (PERSONAL, PUBLIC_WHEN)
+    "gdelt_api": {
+        r"^/api/gdelt/timeline$": PUBLIC,
+        r"^/api/gdelt/articles$": PUBLIC,
+        r"^/api/gdelt/themes$": PUBLIC,
+        r"^/api/gdelt/signals$": PERSONAL,
+    },
+    # Deribit public API (DG-5): BTC/ETH options, DVOL, futures term structure & IVS (all public market data)
+    "deribit_api": {
+        r"^/api/deribit/overview/([A-Za-z0-9.\-]+)$": PUBLIC,
+        r"^/api/deribit/chain/([A-Za-z0-9.\-]+)$": PUBLIC,
+        r"^/api/deribit/ivs/([A-Za-z0-9.\-]+)$": PUBLIC,
+    },
+    # ATTN / Wikimedia Pageviews (DG-5): single ticker is public; rank with tickers= is watch-list driven (PERSONAL, PUBLIC_WHEN)
+    "attention": {
+        r"^/api/attn/rank$": PERSONAL,
+        r"^/api/attn/([A-Za-z0-9._^=\-]+)$": PUBLIC,
+    },
 }
 
 # Personal routes that read no personal data when the query names it explicitly: {pattern: predicate(q, groups)}.
@@ -1002,12 +1020,19 @@ PUBLIC_WHEN = {
     r"^/api/monitor$": lambda q, g: not str(q.get("formulas") or "").strip(),
     # CHART: public unless the field needs HIVG's stored IV or the id is a custom index (chartfields.personal_query)
     r"^/api/chart/hist/([A-Za-z0-9._^=:%\-]+)$": lambda q, g: not _chart_personal(q, g),
+    # GDELT signals / ATTN rank: public when no user watch-list tickers= are supplied
+    r"^/api/gdelt/signals$": lambda q, g: not str(q.get("tickers") or "").strip(),
+    r"^/api/attn/rank$": lambda q, g: not str(q.get("tickers") or "").strip(),
 }
 
 # Refusal text for a PUBLIC_WHEN route whose predicate failed, when the default one does not fit.
 PUBLIC_WHEN_REASON = {
     r"^/api/nsig$": ("NSIG com 'tickers' restringe o ranking a uma lista do W do usuário (dados pessoais, desativado em "
                      "ASK → Ajustes): use /api/nsig sem tickers (feed inteiro) ou /api/nsig/<TICKER>"),
+    r"^/api/gdelt/signals$": ("GDELT signals com 'tickers' consulta uma lista de acompanhamento do usuário (dados pessoais, "
+                              "desativado em ASK → Ajustes): omita tickers para temas públicos ou use /api/gdelt/timeline"),
+    r"^/api/attn/rank$": ("ATTN rank com 'tickers' consulta uma lista de acompanhamento do usuário (dados pessoais, "
+                          "desativado em ASK → Ajustes): omita tickers para a cesta padrão ou use /api/attn/<TICKER>"),
     r"^/api/obt/([A-Za-z0-9.\-]+)$": ("vol=iv num ativo da B3 usa as séries de IV gravadas pelo HIVG (dados pessoais do "
                                       "usuário, desativado em ASK → Ajustes): use vol=hv, ou TICKER.US nos EUA"),
     r"^/api/ffld/([A-Za-z0-9.\-]+)$": ("cases=1 usa os casos DCF salvos pelo usuário (dados pessoais, desativado em "
@@ -1062,6 +1087,15 @@ SIDE_EFFECT_WHEN = {
     r"^/api/breadth$": lambda q, g: str(q.get("refresh") or "").strip() not in ("", "0"),
     # NSE: refresh=1 forces a reindex (reads every cached source, writes the index)
     r"^/api/nse/stats$": lambda q, g: str(q.get("refresh") or "").strip() not in ("", "0"),
+    # DG-5: refresh=1 bypasses caches on GDELT (5s paced), Deribit and Wikimedia
+    r"^/api/gdelt/timeline$": lambda q, g: str(q.get("refresh") or "").strip() not in ("", "0"),
+    r"^/api/gdelt/articles$": lambda q, g: str(q.get("refresh") or "").strip() not in ("", "0"),
+    r"^/api/gdelt/signals$": lambda q, g: str(q.get("refresh") or "").strip() not in ("", "0"),
+    r"^/api/deribit/overview/([A-Za-z0-9.\-]+)$": lambda q, g: str(q.get("refresh") or "").strip() not in ("", "0"),
+    r"^/api/deribit/chain/([A-Za-z0-9.\-]+)$": lambda q, g: str(q.get("refresh") or "").strip() not in ("", "0"),
+    r"^/api/deribit/ivs/([A-Za-z0-9.\-]+)$": lambda q, g: str(q.get("refresh") or "").strip() not in ("", "0"),
+    r"^/api/attn/rank$": lambda q, g: str(q.get("refresh") or "").strip() not in ("", "0"),
+    r"^/api/attn/([A-Za-z0-9._^=\-]+)$": lambda q, g: str(q.get("refresh") or "").strip() not in ("", "0"),
 }
 
 # Saved CIX custom indices are personal, but any market route reads one by name: NAME.CIX (markets.route) or

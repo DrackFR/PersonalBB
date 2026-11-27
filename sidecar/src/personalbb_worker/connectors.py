@@ -178,6 +178,18 @@ CONNECTORS = [
               "Precisa do pacote “realtime” (SOURCES → Packs)",
      "source": "MT5", "secret": None, "licence": "dados de mercado da sua corretora: uso pessoal, não distribuir",
      "url": "https://www.metatrader5.com/pt"},
+    {"id": "gdelt", "module": "gdelt", "name": "GDELT DOC 2.0", "region": "GLOBAL",
+     "kinds": "volume e tom de notícias globais desde 2017 (timelinevol / timelinetone) e cobertura global no NEWS / NSIG (só títulos e links)",
+     "source": "GDELT", "secret": None, "licence": "dados abertos GDELT — apenas títulos, links, volume e tom (sem texto completo); uso pessoal",
+     "url": "https://blog.gdeltproject.org/gdelt-doc-2-0-api-debuts/"},
+    {"id": "deribit", "module": "deribit", "name": "Deribit (opções e vol cripto)", "region": "CRYPTO",
+     "kinds": "cadeias de opções BTC/ETH (mark_iv, OI), índice DVOL 30d, vol histórica, curva de futuros e basis (DVOL / IVS)",
+     "source": "Deribit", "secret": None, "licence": "API pública de dados de mercado Deribit (somente leitura)",
+     "url": "https://docs.deribit.com/"},
+    {"id": "wikimedia", "module": "wikimedia", "name": "Wikimedia Pageviews", "region": "GLOBAL",
+     "kinds": "visualizações diárias de artigos da Wikipédia por empresa — proxy de atenção pública (ATTN / NSIG)",
+     "source": "Wikimedia", "secret": None, "licence": "CC0 1.0 (Wikimedia Pageviews REST API)",
+     "url": "https://pageviews.wmcloud.org/"},
 ]
 
 
@@ -234,7 +246,7 @@ def status() -> list[dict]:
             st = {**st, "rows": n}
         elif c["secret"] and c.get("required") and not origin:
             state = "needs_key"
-        elif st.get("last_error_at") and (not st.get("last_ok") or st["last_error_at"] > st["last_ok"]):
+        elif st.get("last_failed") or (st.get("last_error_at") and (not st.get("last_ok") or st["last_error_at"] > st["last_ok"])):
             state = "error"
         elif st.get("last_ok"):
             state = "ok"
@@ -335,19 +347,43 @@ def test(cid: str) -> dict:
             ev = polymarket_gamma.top_events("fed-rates", 5)[0]
             msg = f"{len(ev)} eventos em fed-rates"
         elif cid == "forexfactory":
-            from .sources import forexfactory
-            msg = f"{len(forexfactory.week())} eventos nesta semana"
+            from . import canaries
+            msg = canaries.run_forexfactory()
         elif cid == "tradingview":
-            from datetime import date as _d, timedelta as _td
-            from .sources import tradingview_calendar
-            ev = tradingview_calendar.events(_d.today(), _d.today() + _td(days=7), ["US", "EU", "BR"])
-            msg = f"{len(ev)} eventos (EUA, zona do euro, Brasil) nos próximos 7 dias"
+            from . import canaries
+            cal = canaries.run_tradingview_cal()
+            scan = canaries.run_tradingview_scan()
+            msg = f"calendário: {cal} · screener: {scan}"
         elif cid == "kraken":
             from .sources import kraken
             msg = kraken.test()
         elif cid == "yahoo":
+            from . import canaries
             from .sources import yahoo
-            msg = yahoo.test()
+            msg = f"{yahoo.test()} · {canaries.run_yahoo_qs()}"
+        elif cid == "b3bdi":
+            from .sources import b3_bdi
+            day = b3_bdi.workday()
+            out = b3_bdi.table("InstrumentsEquities", day, code="PETR4", max_pages=1)
+            msg = f"PETR4 em {day} ({len(out.get('columns') or [])} colunas)"
+        elif cid == "anbima":
+            from . import canaries
+            msg = canaries.run_anbima()
+        elif cid == "snd":
+            from . import canaries
+            msg = canaries.run_snd()
+        elif cid == "cboe":
+            from . import canaries
+            msg = canaries.run_cboe()
+        elif cid == "finra":
+            from . import canaries
+            msg = canaries.run_finra()
+        elif cid == "pmperps":
+            from . import canaries
+            msg = canaries.run_pmperps()
+        elif cid == "hyperliquid":
+            from . import canaries
+            msg = canaries.run_hyperliquid()
         elif cid == "polygon":
             from .sources import polygon
             msg = polygon.test()
@@ -399,5 +435,8 @@ def test(cid: str) -> dict:
         else:
             msg = "sem teste"
         return {"ok": True, "message": msg}
-    except SourceError as e:
+    except (SourceError, AssertionError, ValueError, KeyError) as e:
+        if not isinstance(e, SourceError):
+            from . import net
+            net.record_error(c["source"], str(e))
         return {"ok": False, "message": str(e)}

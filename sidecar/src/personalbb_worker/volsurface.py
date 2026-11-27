@@ -386,8 +386,11 @@ def _pick_expiries(exps: list[str], ref: str, p: dict) -> list[str]:
 def surface(underlying: str, q: dict | None = None) -> dict:
     q = q or {}
     u = underlying.upper()
+    if u in ("BTC", "ETH", "BTC.CRYPTO", "ETH.CRYPTO", "BTC.CR", "ETH.CR", "BTC-USD.CRYPTO", "ETH-USD.CRYPTO"):
+        from . import deribit_api
+        return deribit_api.deribit_surface(u, params(q))
     if markets.route(u) is not None:
-        raise LookupError("IVS: só opções listadas da B3 — a fonte de opções (brapi) não cobre EUA, cripto ou índices macro / IVS: only B3-listed options — the options source (brapi) does not cover US, crypto or macro indices")
+        raise LookupError("IVS: só opções listadas da B3 (ou BTC/ETH via Deribit) — a fonte de opções não cobre EUA ou índices macro / IVS: only B3-listed options (or BTC/ETH via Deribit)")
     p = params(q)
     errors: list[str] = []
     fixture = u == fixtures.TICKER or config.MODE == "fixtures"

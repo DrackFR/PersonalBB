@@ -178,7 +178,7 @@ _monotonic = time.monotonic
 def _stats(source: str) -> dict:
     """STATS row of a source (caller holds _lock)."""
     return STATS.setdefault(source, {"calls": 0, "errors": 0, "retries": 0, "short_circuited": 0, "last_ok": None,
-                                     "last_error": None, "last_error_at": None, "circuit": "closed",
+                                     "last_error": None, "last_error_at": None, "last_failed": False, "circuit": "closed",
                                      "failures_in_row": 0, "circuit_open_until": None})
 
 
@@ -188,9 +188,21 @@ def _stat(source: str, ok: bool, error: str | None = None) -> None:
         s["calls"] += 1
         if ok:
             s["last_ok"] = now_iso()
+            s["last_failed"] = False
         else:
             s["errors"] += 1
             s["last_error"], s["last_error_at"] = error, now_iso()
+            s["last_failed"] = True
+
+
+def record_error(source: str, error: str) -> None:
+    """Record a post-fetch failure (e.g. canary/schema mismatch after HTTP 200) so SOURCES surfaces state='error'."""
+    with _lock:
+        s = _stats(source)
+        s["errors"] += 1
+        s["last_error"] = str(error)[:300]
+        s["last_error_at"] = now_iso()
+        s["last_failed"] = True
 
 
 def _throttle(source: str) -> None:

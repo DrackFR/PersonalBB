@@ -210,6 +210,15 @@ def fiscaldata():
     return f"dívida US$ {obs[-1]['value']:.0f} bi em {obs[-1]['date']}"
 
 
+def _lazy(fn_name: str):
+    """Late-import runner from personalbb_worker.canaries (worker package is only importable after _isolate())."""
+    def _run():
+        from personalbb_worker import canaries
+        return getattr(canaries, fn_name)()
+    _run.__name__ = fn_name
+    return _run
+
+
 CHECKS = [  # (id, label, environment variable that must be set, function)
     ("cvm_cad", "CVM cadastro", None, cvm_cadastro),
     ("cvm_ipe", "CVM IPE", None, cvm_ipe),
@@ -229,6 +238,53 @@ CHECKS = [  # (id, label, environment variable that must be set, function)
     ("altme", "alternative.me Medo & Ganância", None, altme),
     ("worldbank", "Banco Mundial (PIB Brasil)", None, worldbank),
     ("fiscaldata", "US Treasury FiscalData", None, fiscaldata),
+    # Fragile / unofficial / scraped and keyless canaries (DG-5)
+    ("yahoo_qs", "Yahoo quoteSummary (EE/ANR)", None, _lazy("run_yahoo_qs")),
+    ("yahoo_chart", "Yahoo chart (preços)", None, _lazy("run_yahoo_chart")),
+    ("forexfactory", "ForexFactory calendário", None, _lazy("run_forexfactory")),
+    ("tradingview_cal", "TradingView calendário", None, _lazy("run_tradingview_cal")),
+    ("tradingview_scan", "TradingView screener", None, _lazy("run_tradingview_scan")),
+    ("ice_futures", "ICE futuros (Brent)", None, _lazy("run_ice_futures")),
+    ("sovereign_ratings", "Ratings soberanos (Wiki)", None, _lazy("run_sovereign_ratings")),
+    ("etf_options", "Opções de ETFs (FXE)", None, _lazy("run_etf_options")),
+    ("fxfeeds", "FX feeds (Swissquote)", None, _lazy("run_fxfeeds")),
+    ("news_rss", "Notícias Brasil (RSS)", None, _lazy("run_news_rss")),
+    ("world_news", "Imprensa internacional (RSS)", None, _lazy("run_world_news")),
+    ("cboe", "Cboe futuros VX", None, _lazy("run_cboe")),
+    ("finra", "FINRA short interest", None, _lazy("run_finra")),
+    ("anbima", "ANBIMA debêntures", None, _lazy("run_anbima")),
+    ("snd", "debentures.com.br (SND)", None, _lazy("run_snd")),
+    ("cftc", "CFTC COT", None, _lazy("run_cftc")),
+    ("dbnomics", "DBnomics", None, _lazy("run_dbnomics")),
+    ("eurostat", "Eurostat", None, _lazy("run_eurostat")),
+    ("oecd", "OCDE (SDMX)", None, _lazy("run_oecd")),
+    ("bis", "BIS", None, _lazy("run_bis")),
+    ("kalshi", "Kalshi", None, _lazy("run_kalshi")),
+    ("polymarket", "Polymarket", None, _lazy("run_polymarket")),
+    ("pmperps", "Polymarket Perps", None, _lazy("run_pmperps")),
+    ("hyperliquid", "Hyperliquid", None, _lazy("run_hyperliquid")),
+    ("adsblol", "adsb.lol", None, _lazy("run_adsblol")),
+    ("wikipedia_gics", "Wikipedia GICS (S&P 500)", None, _lazy("run_wikipedia_gics")),
+    ("bcb_site", "Calendário BC (FOMC)", None, _lazy("run_bcb_site")),
+    ("nyfed", "NY Fed ACM term premia", None, _lazy("run_nyfed")),
+    ("nefin", "NEFIN-USP fatores", None, _lazy("run_nefin")),
+    ("jgb_boe", "MoF Japan (JGB)", None, _lazy("run_jgb_boe")),
+    ("tesouro_transparente", "Tesouro Transparente", None, _lazy("run_tesouro_transparente")),
+    ("ibge_sidra", "IBGE SIDRA (IPCA)", None, _lazy("run_ibge_sidra")),
+    ("owid", "Our World in Data", None, _lazy("run_owid")),
+    ("entsog", "ENTSOG gas flows", None, _lazy("run_entsog")),
+    ("comtrade", "UN Comtrade", None, _lazy("run_comtrade")),
+    ("energycharts", "energy-charts.info", None, _lazy("run_energycharts")),
+    ("estatgas", "Eurostat (gás)", None, _lazy("run_estatgas")),
+    ("imfweo", "FMI WEO DataMapper", None, _lazy("run_imfweo")),
+    ("damodaran", "Damodaran CDS", None, _lazy("run_damodaran")),
+    ("gscpi", "NY Fed GSCPI", None, _lazy("run_gscpi")),
+    ("ofac", "OFAC Sanctions", None, _lazy("run_ofac")),
+    ("ishares_ca", "iShares Canada (XIC)", None, _lazy("run_ishares_ca")),
+    ("bidask", "Bid/Ask cabeçalho", None, _lazy("run_bidask")),
+    ("gdelt", "GDELT DOC 2.0", None, _lazy("run_gdelt")),
+    ("deribit", "Deribit (DVOL/futuros)", None, _lazy("run_deribit")),
+    ("wikimedia", "Wikimedia Pageviews", None, _lazy("run_wikimedia")),
 ]
 
 

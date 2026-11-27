@@ -157,7 +157,7 @@ INVENTORY: dict[str, dict] = {
         rate=_r(None),
         policy=_p("sqlite_cache", "personal_use", PUBLIC, [r"^/api/news$"], "title, link and lead only; personal use (connectors licence)"),
         existing_tests=["test_newsfeed.py"], fixtures_gap="11 RSS dialects; parsing covered by test_newsfeed.py, no 4-case fixture yet",
-        canary_gap="14 feeds: a single check would not say which one broke (the SOURCES test reports per-feed notes)",
+        canary="news_rss",
         unverified=["delay", "revision", "cache"]),
 
     "brapi": dict(
@@ -236,7 +236,7 @@ INVENTORY: dict[str, dict] = {
         rate=_r(None),
         policy=_p("sqlite_cache", "personal_use", PUBLIC, [r"^/api/deb$", r"^/api/vna$"], "dados públicos ANBIMA"),
         existing_tests=["test_debentures.py", "test_tesouro.py"], fixtures_gap="covered by the existing tests",
-        canary_gap="no canary yet; the page layout is scraped, so it is the likeliest to break (unverified)",
+        canary="anbima",
         unverified=["delay", "revision"]),
 
     "snd": dict(
@@ -252,7 +252,7 @@ INVENTORY: dict[str, dict] = {
         rate=_r(None),
         policy=_p("sqlite_cache", "personal_use", PUBLIC, [r"^/api/deb/([A-Za-z0-9]+)$"], "dados públicos SND"),
         existing_tests=["test_debentures.py"], fixtures_gap="covered by test_debentures.py",
-        canary_gap="no canary yet",
+        canary="snd",
         unverified=["delay"]),
 
     # ---------------- United States
@@ -364,7 +364,7 @@ INVENTORY: dict[str, dict] = {
         cache=[_c("sources/yahoo.py:HIST_TTL", 21600), _c("sources/yahoo.py:RECENT_TTL", 900), _c("sources/yahoo.py:SEARCH_TTL", 86400), _c("sources/yahoo.py:SUMMARY_TTL", 21600), _c("sources/yahoo.py:CRUMB_TTL", 3600)],
         rate=_r("none documented (unofficial); 0.3 s gap in code", min_interval={"Yahoo Finance": 0.3}),
         policy=_p("sqlite_cache", "personal_use", PUBLIC, [PRICES, r"^/api/perps$", r"^/api/eeg/([A-Za-z0-9.\-]+)$"], "API não oficial; termos do Yahoo restringem uso automatizado; só uso pessoal"),
-        fixtures="yahoo", canary_gap="unofficial endpoint: a nightly automated call from CI is the use its terms restrict",
+        fixtures="yahoo", canary="yahoo_qs",
         unverified=["delay"]),
 
     "cboe": dict(
@@ -381,7 +381,7 @@ INVENTORY: dict[str, dict] = {
         rate=_r(None),
         policy=_p("sqlite_and_raw_cache", "personal_use", PUBLIC, [r"^/api/vxc$"], "dados públicos Cboe; uso pessoal"),
         existing_tests=["test_optionsus.py"], fixtures_gap="covered by test_optionsus.py",
-        canary_gap="no canary yet",
+        canary="cboe",
         unverified=[]),
 
     "finra": dict(
@@ -397,7 +397,7 @@ INVENTORY: dict[str, dict] = {
         rate=_r(None),
         policy=_p("sqlite_cache", "personal_use", PUBLIC, [r"^/api/si/([A-Za-z0-9.\-]+)$"], "termos FINRA (dados públicos)"),
         existing_tests=["test_lending.py"], fixtures_gap="covered by test_lending.py",
-        canary_gap="no canary yet",
+        canary="finra",
         unverified=["delay", "revision"]),
 
     "finra_trace_api": dict(
@@ -505,7 +505,7 @@ INVENTORY: dict[str, dict] = {
         cache=[_c("sources/cftc.py:TTL", 43200)],
         rate=_r("Socrata throttles anonymous clients (unverified)"),
         policy=_p("sqlite_cache", "allowed", PUBLIC, [r"^/api/cftc/screen$", r"^/api/cftc/cot$"], "domínio público (governo dos EUA)"),
-        existing_tests=["test_cotscreen.py"], fixtures_gap="covered by test_cotscreen.py", canary_gap="no canary yet",
+        existing_tests=["test_cotscreen.py"], fixtures_gap="covered by test_cotscreen.py", canary="cftc",
         unverified=["rate"]),
 
     # ---------------- global macro (SERIES providers)
@@ -536,7 +536,7 @@ INVENTORY: dict[str, dict] = {
         cache=[_c("sources/dbnomics.py:TTL", 21600, key="D"), _c("sources/dbnomics.py:TTL", 43200, key="M")],
         rate=_r(None),
         policy=_p("sqlite_cache", "allowed", PUBLIC, [SERIES], "licence of each original provider; cite the source"),
-        existing_tests=["test_wb_dbn.py"], fixtures_gap="id resolution is network driven; covered by test_wb_dbn.py", canary_gap="no canary yet",
+        existing_tests=["test_wb_dbn.py"], fixtures_gap="id resolution is network driven; covered by test_wb_dbn.py", canary="dbnomics",
         unverified=[]),
 
     "eurostat": dict(
@@ -551,7 +551,7 @@ INVENTORY: dict[str, dict] = {
         cache=[_c("sources/sdmx.py:TTL", 21600, key="D"), _c("sources/sdmx.py:TTL", 604800, key="A")],
         rate=_r(None),
         policy=_p("sqlite_cache", "allowed", PUBLIC, [SERIES], "reuse with citation (Decisão 2011/833/UE)"),
-        existing_tests=["test_sdmx_agencies.py"], fixtures_gap="covered by test_sdmx_agencies.py", canary_gap="no canary yet",
+        existing_tests=["test_sdmx_agencies.py"], fixtures_gap="covered by test_sdmx_agencies.py", canary="eurostat",
         unverified=[]),
 
     "oecd": dict(
@@ -566,7 +566,7 @@ INVENTORY: dict[str, dict] = {
         cache=[_c("sources/sdmx.py:TTL", 43200, key="M")],
         rate=_r("about 20 queries/minute and 60/hour (OECD)", min_interval={"OECD": 3.0}),
         policy=_p("sqlite_cache", "allowed", PUBLIC, [SERIES], "CC BY 4.0 on most data"),
-        existing_tests=["test_sdmx_agencies.py"], fixtures_gap="covered by test_sdmx_agencies.py", canary_gap="no canary yet: 20/min limit, 60/h",
+        existing_tests=["test_sdmx_agencies.py"], fixtures_gap="covered by test_sdmx_agencies.py", canary="oecd",
         unverified=[]),
 
     "bis": dict(
@@ -581,7 +581,7 @@ INVENTORY: dict[str, dict] = {
         cache=[_c("sources/sdmx.py:TTL", 43200, key="Q")],
         rate=_r(None),
         policy=_p("sqlite_cache", "allowed", PUBLIC, [SERIES], "free reuse with attribution"),
-        existing_tests=["test_sdmx_agencies.py"], fixtures_gap="covered by test_sdmx_agencies.py", canary_gap="no canary yet",
+        existing_tests=["test_sdmx_agencies.py"], fixtures_gap="covered by test_sdmx_agencies.py", canary="bis",
         unverified=[]),
 
     # ---------------- crypto and prediction markets
@@ -696,7 +696,7 @@ INVENTORY: dict[str, dict] = {
                _c("sources/kalshi.py:HIST_TTL", 300), _c("sources/kalshi.py:BOOK_TTL", 60)],
         rate=_r("unverified"),
         policy=_p("sqlite_cache", "allowed", PUBLIC, [r"^/api/pred/markets$"], "API pública de dados de mercado"),
-        existing_tests=["test_pred.py"], fixtures="kalshi", canary_gap="no canary yet",
+        existing_tests=["test_pred.py"], fixtures="kalshi", canary="kalshi",
         unverified=["rate"]),
 
     "polymarket": dict(
@@ -712,7 +712,7 @@ INVENTORY: dict[str, dict] = {
                _c("sources/polymarket_gamma.py:HIST_TTL", 300), _c("sources/polymarket_gamma.py:BOOK_TTL", 60)],
         rate=_r("unverified"),
         policy=_p("sqlite_cache", "allowed", PUBLIC, [r"^/api/pred/markets$"], "API pública Gamma/CLOB (negociação restrita em algumas jurisdições)"),
-        existing_tests=["test_pred.py"], fixtures="polymarket", canary_gap="no canary yet",
+        existing_tests=["test_pred.py"], fixtures="polymarket", canary="polymarket",
         unverified=["rate"]),
 
     "pmperps": dict(
@@ -727,7 +727,7 @@ INVENTORY: dict[str, dict] = {
         cache=[_c("sources/pmperps.py:INSTR_TTL", 3600), _c("sources/pmperps.py:TICK_TTL", 20), _c("sources/pmperps.py:BARS_TTL", 120)],
         rate=_r("unverified"),
         policy=_p("sqlite_cache", "allowed", PUBLIC, [r"^/api/perps$"], "API pública de dados de mercado"),
-        existing_tests=["test_perps.py"], fixtures_gap="covered by test_perps.py", canary_gap="no canary yet",
+        existing_tests=["test_perps.py"], fixtures_gap="covered by test_perps.py", canary="pmperps",
         unverified=["rate"]),
 
     "hyperliquid": dict(
@@ -744,7 +744,7 @@ INVENTORY: dict[str, dict] = {
         rate=_r("1200 weight per minute per IP (Hyperliquid docs)", code=[_c("sources/hyperliquid.py:LIMIT_PER_MIN", 1200, "rate")]),
         policy=_p("sqlite_cache", "allowed", PUBLIC, [r"^/api/perps$", r"^/api/dom/([A-Za-z0-9._\-]+)$", r"^/api/tas/([A-Za-z0-9._\-]+)$"],
                   "API pública (info); livro e negócios só em memória"),
-        existing_tests=["test_hyperliquid.py", "test_orderbook.py"], fixtures="hyperliquid", canary_gap="no canary yet",
+        existing_tests=["test_hyperliquid.py", "test_orderbook.py"], fixtures="hyperliquid", canary="hyperliquid",
         unverified=[]),
 
     # ---------------- calendars
@@ -760,7 +760,7 @@ INVENTORY: dict[str, dict] = {
         cache=[_c("globalcal.py:FF_TTL", 3600)],
         rate=_r("hard request limit: at most once an hour, no polling (globalcal.py comment)"),
         policy=_p("sqlite_cache", "personal_use", PUBLIC, [r"^/api/calendar$"], "feed não oficial — uso pessoal, não distribuir"),
-        fixtures="forexfactory", canary_gap="rate-limited unofficial feed: a nightly call risks the hourly allowance",
+        fixtures="forexfactory", canary="forexfactory",
         unverified=[]),
 
     "tradingview": dict(
@@ -776,7 +776,7 @@ INVENTORY: dict[str, dict] = {
         cache=[], cache_note="calendar weeks cached in sqlite by globalcal.py; TTL not a constant here (unverified)",
         rate=_r("unverified"),
         policy=_p("sqlite_cache", "personal_use", PUBLIC, [r"^/api/calendar$", r"^/api/geqs/meta$", r"^/api/mmap$"], "endpoints não oficiais — uso pessoal, não distribuir"),
-        existing_tests=["test_global_calendar.py", "test_geqs.py", "test_marketmap_us.py", "test_wsboards.py"], fixtures="tradingview", canary_gap="unofficial endpoint",
+        existing_tests=["test_global_calendar.py", "test_geqs.py", "test_marketmap_us.py", "test_wsboards.py"], fixtures="tradingview", canary="tradingview_cal",
         unverified=["delay", "rate", "cache"]),
 
     # ---------------- alternative data (live feeds)
@@ -792,7 +792,7 @@ INVENTORY: dict[str, dict] = {
         cache=[_c("aircraft.py:TRAIL_GAP", 600, "trail spacing")],
         rate=_r("4/s, 60/min, 500/day (x-ratelimit headers, module docstring)"),
         policy=_p("live_stream", "allowed", PUBLIC, [r"^/api/air/aircraft$"], "ODbL 1.0: attribution; a watched flag is dropped by REDACT"),
-        existing_tests=["test_aircraft.py"], fixtures_gap="covered by test_aircraft.py", canary_gap="no canary yet",
+        existing_tests=["test_aircraft.py"], fixtures_gap="covered by test_aircraft.py", canary="adsblol",
         unverified=[]),
 
     "aisstream": dict(
@@ -908,7 +908,7 @@ INVENTORY: dict[str, dict] = {
         rate=_r(None),
         policy=_p("sqlite_cache", "allowed", PUBLIC, [r"^/api/mmap$"], "CC BY-SA"),
         existing_tests=["test_marketmap_us.py"], fixtures_gap="wikitext table parsing covered by test_marketmap_us.py, no 4-case fixture yet",
-        canary_gap="community-edited page; a nightly call would only test Wikipedia's uptime",
+        canary="wikipedia_gics",
         unverified=["delay"]),
 
     "ust": dict(
@@ -954,7 +954,7 @@ INVENTORY: dict[str, dict] = {
         cache=[_c("cbank.py:TTL", 21600), _c("cbank.py:DOC_TTL", 2592000)],
         rate=_r(None),
         policy=_p("sqlite_cache", "allowed", PUBLIC, [r"^/api/cenb$"], "dados públicos"),
-        existing_tests=["test_cbank.py"], fixtures_gap="covered by test_cbank.py", canary_gap="no canary yet; the FOMC page is scraped",
+        existing_tests=["test_cbank.py"], fixtures_gap="covered by test_cbank.py", canary="bcb_site",
         unverified=[]),
 
     "ibge": dict(
@@ -1030,7 +1030,7 @@ INVENTORY: dict[str, dict] = {
         cache=[_c("sources/nyfed.py:TTL", 86400), _c("sources/nyfed.py:MARKETS_TTL", 3600)],
         rate=_r(None),
         policy=_p("sqlite_and_raw_cache", "allowed", PUBLIC, [r"^/api/termp$", r"^/api/fedm$"], "dados públicos"),
-        existing_tests=["test_nyfed.py", "test_ratescredit.py"], fixtures_gap="covered by test_nyfed.py", canary_gap="no canary yet",
+        existing_tests=["test_nyfed.py", "test_ratescredit.py"], fixtures_gap="covered by test_nyfed.py", canary="nyfed",
         unverified=[]),
 
     "nefin": dict(
@@ -1045,7 +1045,7 @@ INVENTORY: dict[str, dict] = {
         cache=[_c("sources/nefin.py:TTL", 86400)],
         rate=_r(None),
         policy=_p("raw_file_cache", "allowed", PERSONAL, [r"^/api/nefin$"], "the route is personal because ticker=PORT regresses the ledger"),
-        existing_tests=["test_nefin.py"], fixtures_gap="covered by test_nefin.py", canary_gap="no canary yet",
+        existing_tests=["test_nefin.py"], fixtures_gap="covered by test_nefin.py", canary="nefin",
         unverified=["delay"]),
 
     "jgb_boe": dict(
@@ -1061,7 +1061,7 @@ INVENTORY: dict[str, dict] = {
         cache=[], cache_note="cached by curves.py / gmm.py",
         rate=_r(None),
         policy=_p("sqlite_cache", "allowed", PUBLIC, [r"^/api/curve/([A-Za-z]{2})$"], "dados públicos"),
-        existing_tests=["test_curves.py"], fixtures_gap="covered by test_curves.py", canary_gap="no canary yet",
+        existing_tests=["test_curves.py"], fixtures_gap="covered by test_curves.py", canary="jgb_boe",
         unverified=["delay", "revision"]),
 
     "tesouro_transparente": dict(
@@ -1076,7 +1076,7 @@ INVENTORY: dict[str, dict] = {
         cache=[_c("sources/tesouro_transparente.py:TTL", 43200), _c("tesouro.py:DATA_TTL", 43200)],
         rate=_r(None),
         policy=_p("raw_file_cache", "allowed", PUBLIC, [r"^/api/td/history$", r"^/api/tesouro$"], "dados abertos"),
-        existing_tests=["test_tesouro.py", "test_altdata.py"], fixtures_gap="covered by test_tesouro.py", canary_gap="no canary yet",
+        existing_tests=["test_tesouro.py", "test_altdata.py"], fixtures_gap="covered by test_tesouro.py", canary="tesouro_transparente",
         unverified=["delay"]),
 
     "cix": dict(
@@ -1122,7 +1122,7 @@ INVENTORY: dict[str, dict] = {
         cache=[], cache_note="unverified",
         rate=_r(None),
         policy=_p("sqlite_cache", "allowed", PUBLIC, [r"^/api/infl$"], "dados públicos"),
-        existing_tests=["test_cycles_inflation.py"], fixtures_gap="covered by test_cycles_inflation.py", canary_gap="no canary yet",
+        existing_tests=["test_cycles_inflation.py"], fixtures_gap="covered by test_cycles_inflation.py", canary="ibge_sidra",
         unverified=["cache"]),
 
     "ipea_imf": dict(
@@ -1183,7 +1183,7 @@ INVENTORY: dict[str, dict] = {
         cache=[_c("sources/owid.py:TTL", 604800), _c("sources/owid.py:META_TTL", 2592000)],
         rate=_r(None),
         policy=_p("raw_file_cache", "allowed", PUBLIC, [r"^/api/bnef/series$", r"^/api/bnef/data$"], "CC BY 4.0: cite Our World in Data and the original source"),
-        existing_tests=["test_bnef.py"], fixtures_gap="covered by test_bnef.py", canary_gap="no canary yet",
+        existing_tests=["test_bnef.py"], fixtures_gap="covered by test_bnef.py", canary="owid",
         unverified=["delay"]),
 
     "ember": dict(
@@ -1293,7 +1293,7 @@ INVENTORY: dict[str, dict] = {
         rate=_r("undocumented; about 70 requests in a minute answered HTTP 429 with Retry-After ~45 min", min_interval={"ICE": 0.6}),
         policy=_p("sqlite_cache", "personal_use", PUBLIC, [r"^/api/comm/curve/([A-Za-z0-9.=_\-]+)$"], "páginas públicas não oficiais; só uso pessoal"),
         existing_tests=["test_commcurve.py"], fixtures_gap="parsing covered by small real cuts in test_commcurve.py",
-        canary_gap="unofficial endpoint with a strict request limit",
+        canary="ice_futures",
         unverified=["delay"]),
 
     "entsog": dict(
@@ -1308,7 +1308,7 @@ INVENTORY: dict[str, dict] = {
         cache=[_c("gasflows.py:PAGE_TTL", 1800, "ttl (page window)")], cache_note="closed years of a history: 30 days (inline)",
         rate=_r(None),
         policy=_p("sqlite_cache", "allowed", PUBLIC, [r"^/api/line/page/([A-Za-z0-9]{2,12})$"], "uso livre com citação da ENTSOG TP"),
-        existing_tests=["test_gasflows.py"], fixtures_gap="captured rows in tests/fixtures/flows", canary_gap="no canary yet", unverified=[]),
+        existing_tests=["test_gasflows.py"], fixtures_gap="captured rows in tests/fixtures/flows", canary="entsog", unverified=[]),
 
     "eia_bulk": dict(
         name="EIA (bulk e planilhas, sem chave)", kind="macro", registered=False,
@@ -1336,7 +1336,7 @@ INVENTORY: dict[str, dict] = {
         cache=[_c("sources/comtrade.py:TTL", 604800)],
         rate=_r("answers 429 above about one call every 2 s", {"UN Comtrade": 2.0}, [_c("sources/comtrade.py:CAP", 500, "row cap of the preview")]),
         policy=_p("sqlite_cache", "allowed", PUBLIC, [r"^/api/line/page/([A-Za-z0-9]{2,12})$"], "uso com citação (UN Comtrade)"),
-        existing_tests=["test_gasflows.py"], fixtures_gap="captured rows in tests/fixtures/flows", canary_gap="no canary yet", unverified=[]),
+        existing_tests=["test_gasflows.py"], fixtures_gap="captured rows in tests/fixtures/flows", canary="comtrade", unverified=[]),
 
     "comexdest": dict(
         name="Comex Stat por país", kind="alt", registered=False,
@@ -1364,7 +1364,7 @@ INVENTORY: dict[str, dict] = {
         cache=[_c("sources/energycharts.py:TTL", 1800)],
         rate=_r("answers 429 to bursts", {"energy-charts.info": 2.0}),
         policy=_p("sqlite_cache", "allowed", PUBLIC, [r"^/api/line/page/([A-Za-z0-9]{2,12})$"], "CC BY 4.0 (energy-charts); licença BMRS (Elexon)"),
-        existing_tests=["test_gasflows.py"], fixtures_gap="captured rows in tests/fixtures/flows", canary_gap="no canary yet", unverified=[]),
+        existing_tests=["test_gasflows.py"], fixtures_gap="captured rows in tests/fixtures/flows", canary="energycharts", unverified=[]),
 
     "estatgas": dict(
         name="Eurostat (gás)", kind="macro", registered=False,
@@ -1378,7 +1378,7 @@ INVENTORY: dict[str, dict] = {
         cache=[_c("sources/estatgas.py:TTL", 43200)],
         rate=_r(None),
         policy=_p("sqlite_cache", "allowed", PUBLIC, [r"^/api/dset/([A-Za-z0-9]{2,12})$"], "reutilização com citação (Decisão 2011/833/UE)"),
-        existing_tests=["test_gasflows.py"], fixtures_gap="JSON-stat sample inside test_gasflows.py", canary_gap="no canary yet", unverified=[]),
+        existing_tests=["test_gasflows.py"], fixtures_gap="JSON-stat sample inside test_gasflows.py", canary="estatgas", unverified=[]),
 
     "jodi": dict(
         name="JODI", kind="macro", registered=False,
@@ -1434,7 +1434,7 @@ INVENTORY: dict[str, dict] = {
         cache=[_c("sources/damodaran.py:TTL", 604800)], cache_note="net.cached_file; a stale copy is used when the refresh fails",
         rate=_r(None),
         policy=_p("raw_file_cache", "personal_use", PUBLIC, [r"^/api/gmm$"], "dados públicos de Aswath Damodaran (NYU Stern) — uso pessoal, citar a fonte"),
-        existing_tests=["test_gmm.py"], fixtures_gap="cells shaped like the real sheet inside test_gmm.py", canary_gap="no canary yet",
+        existing_tests=["test_gmm.py"], fixtures_gap="cells shaped like the real sheet inside test_gmm.py", canary="damodaran",
         unverified=[]),
 
     "imfweo": dict(
@@ -1449,7 +1449,7 @@ INVENTORY: dict[str, dict] = {
         cache=[_c("sources/imfweo.py:TTL", 604800)],
         rate=_r(None),
         policy=_p("sqlite_cache", "allowed", PUBLIC, [r"^/api/dset/([A-Za-z0-9]{2,12})$"], "uso com citação (FMI)"),
-        existing_tests=["test_datasets.py"], fixtures_gap="sample inside test_datasets.py", canary_gap="no canary yet", unverified=[]),
+        existing_tests=["test_datasets.py"], fixtures_gap="sample inside test_datasets.py", canary="imfweo", unverified=[]),
 
     "eexeua": dict(
         name="EEX (leilões de EUA)", kind="alt", registered=False,
@@ -1477,7 +1477,7 @@ INVENTORY: dict[str, dict] = {
         cache=[_c("sources/gscpi.py:TTL", 86400)],
         rate=_r(None),
         policy=_p("sqlite_and_raw_cache", "allowed", PUBLIC, [r"^/api/dset/([A-Za-z0-9]{2,12})$"], "uso com citação (NY Fed)"),
-        existing_tests=["test_datasets.py"], fixtures_gap="sample inside test_datasets.py", canary_gap="no canary yet", unverified=[]),
+        existing_tests=["test_datasets.py"], fixtures_gap="sample inside test_datasets.py", canary="gscpi", unverified=[]),
 
     "fxfeeds": dict(
         name="Cotações de câmbio ao vivo e fixings", kind="market_data", registered=False, modules=["sources/fxfeeds.py"],
@@ -1486,7 +1486,7 @@ INVENTORY: dict[str, dict] = {
         delay=_d("realtime", "broker feeds carry no quote time: the time shown is the read", "code"), revision="none", fallback=[], fallback_note="a source that fails is left out and named",
         cache=[], cache_note="live answer shared 8 s in memory; fixings in kv (fxquotes.py)", rate=_r(None),
         policy=_p("sqlite_cache", "personal_use", PUBLIC, [r"^/api/fx/quotes/([A-Za-z]{6})$"], "TradingView/Swissquote: personal use, never redistributed"),
-        existing_tests=["test_fx_screens.py"], fixtures_gap="covered by test_fx_screens.py", canary_gap="no canary yet", unverified=[]),
+        existing_tests=["test_fx_screens.py"], fixtures_gap="covered by test_fx_screens.py", canary="fxfeeds", unverified=[]),
     "fxsurveys": dict(
         name="Pesquisas e projeções de câmbio (BCE, BCRA, OCDE, FMI)", kind="macro", registered=False, modules=["sources/fxsurveys.py"],
         endpoints=["https://www.ecb.europa.eu/stats/prices/indic/forecast/shared/files/SPF_individual_forecasts.zip", "https://data-api.ecb.europa.eu/service/data/MPD/", "https://www.bcra.gob.ar/archivos/Pdfs/PublicacionesEstadisticas/informes/relevamiento-expectativas-mercado-historico.xlsx", "https://sdmx.oecd.org/public/rest/data/OECD.ECO.MAD", "https://api.imf.org/external/sdmx/2.1/data/IMF.RES"],
@@ -1500,14 +1500,14 @@ INVENTORY: dict[str, dict] = {
         coverage="whole chain of one ETF (FXE, FXY, GLD…): strike, side, bid, ask, open interest", delay=_d("delayed", "about 15 minutes", "docs"), revision="none",
         fallback=[], fallback_note="inside the module: Cboe, else Yahoo, else Nasdaq", cache=[_c("sources/etf_options.py:TTL", 900)], rate=_r(None),
         policy=_p("sqlite_cache", "personal_use", PUBLIC, [r"^/api/fxvol/([A-Za-z]{6})$"], "personal use"),
-        existing_tests=["test_fx_screens.py"], fixtures_gap="covered by test_fx_screens.py", canary_gap="no canary yet", unverified=["delay"]),
+        existing_tests=["test_fx_screens.py"], fixtures_gap="covered by test_fx_screens.py", canary="etf_options", unverified=["delay"]),
     "sovereign_ratings": dict(
         name="Ratings soberanos (Wikipedia, countryeconomy.com)", kind="alt", registered=False, modules=["sources/sovereign_ratings.py"],
         endpoints=["https://en.wikipedia.org/w/api.php", "https://countryeconomy.com/ratings/"], auth="none", auth_note="keyless",
         coverage="S&P, Fitch and Moody's long-term ratings, outlook and action date; history per country", delay=_d("irregular", "volunteer-edited", "code"), revision="replaced",
         fallback=[], fallback_note="per agency the newer of the two is shown and named", cache=[], cache_note="1 day / 3 days in kv (fxratings.py)", rate=_r(None),
         policy=_p("sqlite_cache", "personal_use", PUBLIC, [r"^/api/sovereign/ratings$"], "CC BY-SA / personal use"),
-        existing_tests=["test_fx_screens.py"], fixtures_gap="covered by test_fx_screens.py", canary_gap="no canary yet", unverified=[]),
+        existing_tests=["test_fx_screens.py"], fixtures_gap="covered by test_fx_screens.py", canary="sovereign_ratings", unverified=[]),
 
     "dtcc_sdr": dict(
         name="DTCC SDR (divulgação pública CFTC/SEC)", kind="market_data", registered=False,
@@ -1536,7 +1536,7 @@ INVENTORY: dict[str, dict] = {
         cache=[_c("sources/ofac.py:TTL", 86400)], cache_note="net.cached_file, parsed index memoised per file version",
         rate=_r(None),
         policy=_p("raw_file_cache", "allowed", PUBLIC, [r"^/api/w/sanctions$"], "domínio público (governo dos EUA)"),
-        existing_tests=["test_wsboards.py"], fixtures_gap="lines copied from the real files inside test_wsboards.py", canary_gap="no canary yet",
+        existing_tests=["test_wsboards.py"], fixtures_gap="lines copied from the real files inside test_wsboards.py", canary="ofac",
         unverified=["delay"]),
 
     "ishares_ca": dict(
@@ -1551,7 +1551,7 @@ INVENTORY: dict[str, dict] = {
         cache=[_c("sources/ishares_ca.py:TTL", 86400)], cache_note="net.cached_file; a stale copy is used when the refresh fails",
         rate=_r(None),
         policy=_p("raw_file_cache", "personal_use", PUBLIC, [r"^/api/wei/breadth$"], "arquivo público do site da BlackRock — uso pessoal"),
-        existing_tests=["test_wsboards.py"], fixtures_gap="trimmed copy of the real file inside test_wsboards.py", canary_gap="no canary yet",
+        existing_tests=["test_wsboards.py"], fixtures_gap="trimmed copy of the real file inside test_wsboards.py", canary="ishares_ca",
         unverified=[]),
 
     "bidask": dict(
@@ -1566,7 +1566,7 @@ INVENTORY: dict[str, dict] = {
         cache=[_c("bidask.py:MEMO_S", 15, "ttl (memory)")],
         rate=_r(None),
         policy=_p("memory_only", "personal_use", PUBLIC, [r"^/api/bidask/([A-Za-z0-9._\-=^]{1,40})$"], "endpoints públicos; só uso pessoal"),
-        existing_tests=["test_bidask.py"], fixtures_gap="captured answers in tests/fixtures/bidask", canary_gap="no canary yet",
+        existing_tests=["test_bidask.py"], fixtures_gap="captured answers in tests/fixtures/bidask", canary="bidask",
         unverified=[]),
 
     "world_news": dict(
@@ -1584,7 +1584,57 @@ INVENTORY: dict[str, dict] = {
         cache=[], cache_note="items kept with the BI research store (bi_feed.RETENTION_DAYS)",
         rate=_r(None),
         policy=_p("sqlite_cache", "personal_use", PUBLIC, [r"^/api/top$", r"^/api/firs$"], "só título, link e lead; paywalled outlets are linked, never fetched"),
-        existing_tests=["test_newspages.py"], fixtures_gap="captured Yahoo RSS in tests/fixtures/newspages_yahoo_aapl.xml", canary_gap="no canary yet",
+        existing_tests=["test_newspages.py"], fixtures_gap="captured Yahoo RSS in tests/fixtures/newspages_yahoo_aapl.xml", canary="world_news",
+        unverified=[]),
+
+    # ---------------- DG-5: GDELT, Deribit, Wikimedia
+    "gdelt": dict(
+        name="GDELT DOC 2.0", kind="news", registered=True,
+        modules=["sources/gdelt.py", "gdelt_api.py"],
+        endpoints=["https://api.gdeltproject.org/api/v2/doc/doc"],
+        auth="none", auth_note="open API, no key",
+        coverage="Global news volume intensity (timelinevol) and average tone (timelinetone) back to 2017; recent headlines (~3 months, artlist: titles, links and metadata only — no full text)",
+        delay=_d("realtime", "GDELT indexes monitored web coverage continuously (~15 min updates)", "docs"),
+        revision="timeline buckets and article list are refetched when cache expires",
+        fallback=[], fallback_note="stale cache on failure; local NEWS Brazil feed is independent",
+        cache=[_c("sources/gdelt.py:TIMELINE_TTL", 21600), _c("sources/gdelt.py:ARTLIST_TTL", 900)],
+        rate=_r("polite pacing: at most 1 request every 5 s per process", min_interval={"GDELT": 5.0}),
+        policy=_p("sqlite_cache", "personal_use", PUBLIC, [r"^/api/gdelt/timeline$", r"^/api/gdelt/articles$"],
+                  "titles, links, volume and tone only (no full text); watch-list signals (/api/gdelt/signals?tickers=) are personal"),
+        existing_tests=["test_dg5_sources.py"], fixtures_gap="pure parsers covered by fixtures in test_dg5_sources.py", canary="gdelt",
+        unverified=[]),
+
+    "deribit": dict(
+        name="Deribit (opções e vol cripto)", kind="market_data", registered=True,
+        modules=["sources/deribit.py", "deribit_api.py"],
+        endpoints=["https://www.deribit.com/api/v2/public"],
+        auth="none", auth_note="public JSON-RPC over HTTP, read-only, no key",
+        coverage="BTC and ETH option chains (mark_iv, bid/ask/mark, OI, volume), DVOL 30d implied vol index history, historical volatility, perpetual and dated futures term structure / basis",
+        delay=_d("realtime", "live exchange mark/book snapshots cached 2 min; DVOL daily candles cached 15 min", "code"),
+        revision="live book snapshots overwrite on refresh; closed DVOL daily candles are stable",
+        fallback=[], fallback_note="stale cache on failure; if Deribit HV is empty, 30d realized vol is computed from spot candles",
+        cache=[_c("sources/deribit.py:BOOK_TTL", 120), _c("sources/deribit.py:DVOL_TTL", 900), _c("sources/deribit.py:HV_TTL", 1800)],
+        rate=_r("public REST rate limit ~20 req/s (paced to 4/s in code)", min_interval={"Deribit": 0.25}),
+        policy=_p("sqlite_cache", "allowed", PUBLIC,
+                  [r"^/api/deribit/overview/([A-Za-z0-9.\-]+)$", r"^/api/deribit/chain/([A-Za-z0-9.\-]+)$", r"^/api/deribit/ivs/([A-Za-z0-9.\-]+)$"],
+                  "public market data, read-only"),
+        existing_tests=["test_dg5_sources.py"], fixtures_gap="pure parsers covered by fixtures in test_dg5_sources.py", canary="deribit",
+        unverified=[]),
+
+    "wikimedia": dict(
+        name="Wikimedia Pageviews", kind="alt", registered=True,
+        modules=["sources/wikimedia.py", "attention.py"],
+        endpoints=["https://wikimedia.org/api/rest_v1/metrics/pageviews/per-article"],
+        auth="none", auth_note="open REST API; sends a descriptive User-Agent without personal data",
+        coverage="Daily human (agent=user) Wikipedia pageviews per explicitly mapped company article (curated B3/US/crypto table + S&P 500 wikitext links)",
+        delay=_d("eod", "daily pageview counts published for completed UTC days", "docs"),
+        revision="daily counts are stable once published; cached 12 h",
+        fallback=[], fallback_note="stale cache on failure; unmapped tickers fail explicitly without guessing",
+        cache=[_c("sources/wikimedia.py:TTL", 43200), _c("sources/wikimedia.py:MAP_TTL", 604800)],
+        rate=_r("polite pacing (0.2 s gap in code)", min_interval={"Wikimedia": 0.2}),
+        policy=_p("sqlite_cache", "allowed", PUBLIC, [r"^/api/attn/([A-Za-z0-9._^=\-]+)$"],
+                  "CC0 1.0; watch-list ranking (/api/attn/rank?tickers=) is personal"),
+        existing_tests=["test_dg5_sources.py"], fixtures_gap="pure parsers covered by fixtures in test_dg5_sources.py", canary="wikimedia",
         unverified=[]),
 
     "mt5": dict(
@@ -1714,6 +1764,20 @@ CANARY_TO_ENTRY = {
     "ibge": "ibge", "b3_bdi": "b3bdi", "ust": "ust", "ecb": "ecb", "brapi": "brapi", "fred": "fred", "sec": "edgar",
     "coinbase": "coinbase", "kraken": "kraken", "defillama": "defillama", "altme": "altme", "worldbank": "worldbank",
     "fiscaldata": "fiscaldata",
+    # Fragile / unofficial / scraped and keyless canaries (DG-5)
+    "yahoo_qs": "yahoo", "yahoo_chart": "yahoo", "forexfactory": "forexfactory",
+    "tradingview_cal": "tradingview", "tradingview_scan": "tradingview",
+    "ice_futures": "ice_futures", "sovereign_ratings": "sovereign_ratings", "etf_options": "etf_options",
+    "fxfeeds": "fxfeeds", "news_rss": "news", "world_news": "world_news", "cboe": "cboe", "finra": "finra",
+    "anbima": "anbima", "snd": "snd", "cftc": "cftc", "dbnomics": "dbnomics", "eurostat": "eurostat",
+    "oecd": "oecd", "bis": "bis", "kalshi": "kalshi", "polymarket": "polymarket", "pmperps": "pmperps",
+    "hyperliquid": "hyperliquid", "adsblol": "adsblol", "wikipedia_gics": "wikipedia_gics",
+    "bcb_site": "bcb_site", "nyfed": "nyfed", "nefin": "nefin", "jgb_boe": "jgb_boe",
+    "tesouro_transparente": "tesouro_transparente", "ibge_sidra": "ibge_sidra", "owid": "owid",
+    "entsog": "entsog", "comtrade": "comtrade", "energycharts": "energycharts", "estatgas": "estatgas",
+    "imfweo": "imfweo", "damodaran": "damodaran", "gscpi": "gscpi", "ofac": "ofac",
+    "ishares_ca": "ishares_ca", "bidask": "bidask",
+    "gdelt": "gdelt", "deribit": "deribit", "wikimedia": "wikimedia",
 }
 
 

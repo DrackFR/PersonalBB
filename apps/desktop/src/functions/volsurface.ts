@@ -58,7 +58,7 @@ register({
   title: ["Superfície de volatilidade implícita", "Implied volatility surface"],
   needsSecurity: true,
   usage: "<TICKER> IVS",
-  examples: ["PETR4 IVS", "VALE3 IVS", "BOVA11 IVS"],
+  examples: ["PETR4 IVS", "VALE3 IVS", "BOVA11 IVS", "BTC-USD.CRYPTO IVS", "ETH-USD.CRYPTO IVS"],
   help: [
     "Superfície de volatilidade implícita de um ativo da B3 com opções listadas (cadeias da brapi Pro; sem token só PETR4): sorriso por vencimento (IV × K/F, × strike ou × delta da call), estrutura a termo da IV no dinheiro (com variância total, vol a termo entre vencimentos e alerta quando a variância total cai), risk reversal e butterfly de 25Δ, a superfície em 3D (arraste para girar, roda para zoom, duplo clique para voltar; cor = IV; pontos = cotações reais) e a tabela das cotações com o motivo de cada exclusão. IV: a da fonte (brapi: dias corridos/365, binomial nas americanas) quando existe; senão Black-Scholes europeu próprio com T = dias úteis/252 e r = DI1 interpolado no vencimento (CDI se faltar). Dividendos ignorados (q = 0) — ou, em Forward: paridade, o carrego implícito pela paridade put-call nos strikes perto do dinheiro (todas as IVs passam a ser próprias). Sorriso = lado fora do dinheiro (puts abaixo do forward, calls acima). Filtros: sem negócio nem livro, livro cruzado, último negócio antigo, prêmio abaixo de R$ 0,05, spread acima de 50% do meio, IV que não inverte. Nada é extrapolado nem suavizado. Opções dos EUA: a fonte de opções não cobre.",
     "Implied volatility surface of a B3 underlying with listed options (brapi Pro chains; without a token only PETR4): smile per expiry (IV × K/F, × strike or × call delta), ATM IV term structure (with total variance, forward vol between expiries and a flag when total variance falls), 25Δ risk reversal and butterfly, the 3D surface (drag to rotate, wheel to zoom, double-click to reset; colour = IV; dots = real quotes) and the quotes table with the reason for each exclusion. IV: the source's (brapi: calendar days/365, binomial for American series) when present; else our European Black-Scholes with T = business days/252 and r = DI1 interpolated at the expiry (CDI as fallback). Dividends ignored (q = 0) — or, with Forward: parity, the carry implied by put-call parity on the strikes nearest the money (all IVs are then our own). Smile = out-of-the-money side (puts below the forward, calls above). Filters: no trade nor book, crossed book, older last trade, premium below R$ 0.05, spread above 50% of the mid, IV that does not invert. Nothing is extrapolated or smoothed. US options: not covered by the options source.",
@@ -88,6 +88,8 @@ register({
       s.addEventListener("change", () => on(s.value));
       return s;
     };
+    const isDeribit = /^(BTC|ETH)(-USD|-USDT)?(\.CRYPTO|\.CR)?$/i.test(sec);
+    const deribitCcy = isDeribit ? sec.toUpperCase().slice(0, 3) : null;
     // Toolbar (reference 26): the view tabs as a segmented control at the left; the quote settings IVS has (IV origin,
     // forward), refresh and the link to the chain at the right.
     const tool = () => v.tool.replaceChildren(
@@ -101,15 +103,18 @@ register({
       el("span", { class: "cap" }, "Forward"),
       sel(t("Forward usado no BS e na moneyness", "Forward used in BS and moneyness"), [["spot", t("Forward: à vista, q = 0", "Forward: spot, q = 0")],
         ["parity", t("Forward: paridade put-call", "Forward: put-call parity")]], st.fwd, (x) => { st.fwd = x; load(); }),
-      el("button", { class: "ibtn", onclick: () => load(true), title: t("Atualizar — ignorar cache e consultar a brapi", "Refresh — bypass cache and query brapi"),
+      el("button", { class: "ibtn", onclick: () => load(true), title: isDeribit ? t("Atualizar — consultar Deribit", "Refresh — query Deribit") : t("Atualizar — ignorar cache e consultar a brapi", "Refresh — bypass cache and query brapi"),
         "aria-label": t("Atualizar", "Refresh") }, "⟳"),
-      el("button", { class: "btn", onclick: () => v.run(`${sec} OPT`), title: t("Cadeia de opções (OPT)", "Options chain (OPT)") }, "OPT"));
+      isDeribit
+        ? el("button", { class: "btn", onclick: () => v.run(`DVOL ${deribitCcy}`), title: t("Volatilidade e futuros cripto (DVOL)", "Crypto volatility & futures (DVOL)") }, "DVOL")
+        : el("button", { class: "btn", onclick: () => v.run(`${sec} OPT`), title: t("Cadeia de opções (OPT)", "Options chain (OPT)") }, "OPT"));
     tool();
 
     async function load(refresh = false) {
-      if (!data) loading(v, "brapi Pro");
+      if (!data) loading(v, isDeribit ? "Deribit" : "brapi Pro");
       try {
-        const d: Surface = await api(`/api/ivs/${encodeURIComponent(sec)}?${qs({ n: st.n, weekly: st.weekly ? 1 : undefined, iv: st.iv,
+        const path = isDeribit ? `/api/deribit/ivs/${encodeURIComponent(deribitCcy!)}` : `/api/ivs/${encodeURIComponent(sec)}`;
+        const d: Surface = await api(`${path}?${qs({ n: st.n, weekly: st.weekly ? 1 : undefined, iv: st.iv,
           fwd: st.fwd, refresh: refresh ? 1 : undefined })}`, { signal: v.signal });
         data = d;
         if (!d.expiries.some((e) => e.expiry === tableExp)) tableExp = d.expiries[0]?.expiry ?? null;

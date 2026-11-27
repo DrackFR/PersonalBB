@@ -31,7 +31,8 @@ const story = (g: any): Story => ({ key: String(g.key ?? g.url ?? g.title), sour
 const openIn = new WeakMap<HTMLElement, () => void>();
 
 const REGIONS: Record<string, [pt: string, en: string]> = {
-  BR: ["Brasil", "Brazil"], US: ["EUA", "US"], CRYPTO: ["Cripto", "Crypto"], DOCS: ["Docs CVM", "CVM filings"],
+  BR: ["Brasil", "Brazil"], US: ["EUA", "US"], CRYPTO: ["Cripto", "Crypto"],
+  GLOBAL: ["Global (GDELT)", "Global (GDELT)"], DOCS: ["Docs CVM", "CVM filings"],
 };
 
 const bareDate = (x: string) => /^\d{4}-\d{2}-\d{2}$/.test(x);
