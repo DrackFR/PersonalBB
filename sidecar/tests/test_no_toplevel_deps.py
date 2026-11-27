@@ -25,7 +25,7 @@ ALLOW_DYNAMIC: dict[str, set[str]] = {}
 EXCLUDED_DIRS = ("lean/strategies/", "lean/examples/")
 MANIFEST = json.loads((SRC.parent / "packs" / "packs.json").read_text(encoding="utf-8"))
 BLOCKED = tuple(sorted({name for pack in MANIFEST["packs"].values() for name in pack["imports"]}
-                       | {"patsy", "pydantic_core", "formulaic"}))
+                       | {"patsy", "pydantic_core", "formulaic", "pdfminer", "pypdfium2"}))
 
 
 def module_level_imports(tree: ast.AST):

@@ -30,7 +30,11 @@ const CONFIRM_USD = 0.25;
 interface Fields { agency?: string | null; agency_name?: string | null; grade?: string | null; outlook?: string | null;
   date?: string | null; date_iso?: string | null; scope?: string | null }
 interface Reading { generated_at?: string; model?: string; fields?: Fields | null }
-interface Item extends DocItem { protocol?: string; kind?: string; match: Match; agency?: string | null; ai: Reading | null }
+interface PdfRating { instrument?: string | null; rating: string; scale?: string; outlook?: string | null; action?: string | null; page?: number; from?: string }
+/** pdfplumber layout parse of the report (worker pdfx.py, pack "pdf"): no AI, page provenance. */
+interface PdfParse { ok?: boolean; agency?: string | null; ratings?: PdfRating[]; date?: string | null; outlook?: string | null;
+  action?: string | null; sha256?: string; parsed_at?: string; parser?: string }
+interface Item extends DocItem { protocol?: string; kind?: string; match: Match; agency?: string | null; ai: Reading | null; pdf?: PdfParse | null }
 interface Listing { items: Item[]; counts: Partial<Record<Match, number>>; years: [number, number]; errors: Record<string, string>;
   meta: { source?: string; fetched_at?: string | null; stale?: boolean }; label: { pt: string; en: string }; notes: { pt: string; en: string }[];
   security: { ticker: string; name?: string | null } }
@@ -39,8 +43,21 @@ interface Listing { items: Item[]; counts: Partial<Record<Match, number>>; years
 const outlookTone = (o: string | null | undefined) => (!o ? "" : /posit/i.test(o) ? "up" : /negat|rebaix|downgrade/i.test(o) ? "down" : "flat");
 
 const aiTag = () => el("span", { class: "rt-ia", title: t("Extraído por IA — confira no documento", "AI-extracted — check against the document") }, "IA");
+const pdfTag = (page?: number) => el("span", { class: "rt-ia", title: t("Lido do layout do PDF (pdfplumber), sem IA — confira na página indicada", "Read from the PDF layout (pdfplumber), no AI — check the page shown") },
+  page ? `PDF p.${page}` : "PDF");
+/** The fields of a layout parse in the AI reading's shape, so the list and the cards show either. */
+function pdfFields(p: PdfParse | null | undefined): Fields | null {
+  if (!p?.ok || !p.ratings?.length) return null;
+  const r = p.ratings[0];
+  const scale = r.scale ? t(`escala ${r.scale}`, `${r.scale === "nacional" ? "national" : "global"} scale`) : null;
+  return { agency_name: p.agency ?? null, grade: r.rating, outlook: r.outlook ?? p.outlook ?? null, date_iso: p.date ?? null,
+           scope: [r.instrument, scale].filter(Boolean).join(" · ") || null };
+}
+/** The AI fields when the report was read with AI, else the PDF parse; with the tag to show next to them. */
+const fieldsOf = (r: Item): [Fields | null, () => HTMLElement] =>
+  r.ai?.fields ? [r.ai.fields, aiTag] : [pdfFields(r.pdf), () => pdfTag(r.pdf?.ratings?.[0]?.page)];
 const title = (r: Item) => r.subject || r.type || r.category || t("documento", "document");
-const agencyOf = (r: Item) => r.ai?.fields?.agency_name || r.agency || null;
+const agencyOf = (r: Item) => r.ai?.fields?.agency_name || pdfFields(r.pdf)?.agency_name || r.agency || null;
 
 function labelBanner(label: Listing["label"]) {
   return el("div", { class: "rt-label", role: "note" }, "✦ ", t(label.pt, label.en));
@@ -75,6 +92,39 @@ async function confirmCost(item: Item): Promise<boolean> {
     `Reading this document with AI (${num(est.tokens, 0)} tokens) costs about US$ ${num(est.est_usd, 2)}. Continue?`));
 }
 
+/** RATG: the layout parse of one report (pdfplumber, no AI, no budget); nothing found or no pack → the AI reading. */
+async function readPdf(v: View, item: Item, side: HTMLElement, label: Listing["label"], done: () => void, refresh = false) {
+  side.hidden = false;
+  const openIt = () => openDoc(v, item, () => v.retail(v.ctx.tails));
+  const ai = () => read(v, item, "rating", side, label, done);
+  fill(side, el("div", { class: "ai-progress" }, t("lendo o layout do PDF…", "reading the PDF layout…")));
+  try {
+    const d: PdfParse & { cached?: boolean } = await post("/api/ipe/parse", { link: item.link, protocol: item.protocol, refresh });
+    item.pdf = d;
+    const kv = (k: string, val: string | null | undefined) => [el("dt", {}, k), el("dd", {}, val || "—")];
+    const cols: Col<PdfRating>[] = [
+      { key: "instrument", label: t("Instrumento", "Instrument") }, { key: "rating", label: t("Nota", "Grade"), width: "90px" },
+      { key: "scale", label: t("Escala", "Scale"), width: "80px" }, { key: "outlook", label: t("Perspectiva", "Outlook"), width: "100px" },
+      { key: "page", label: t("Pág.", "Page"), num: true, width: "50px" }];
+    fill(side,
+      el("div", { class: "rt-label", role: "note" }, t("Lido do layout do PDF (pdfplumber), sem IA — confira na página", "Read from the PDF layout (pdfplumber), no AI — check the page")),
+      d.ok ? el("dl", { class: "rt-fields" }, ...kv(t("Agência", "Agency"), d.agency), ...kv(t("Data", "Date"), d.date ? date(d.date) : null),
+        ...kv(t("Ação", "Action"), d.action), ...kv(t("Perspectiva", "Outlook"), d.outlook))
+        : el("div", { class: "note warn" }, t("Nenhum rating encontrado no layout do PDF: use a leitura por IA.", "No rating found in the PDF layout: use the AI reading.")),
+      d.ok ? table(d.ratings ?? [], cols, { fit: true, kit: false }) : null,
+      el("div", { class: "ai-meta" }, [d.parser, d.cached ? t("do cache", "cached") : null, d.sha256 ? `SHA-256 ${d.sha256.slice(0, 12)}…` : null,
+        item.protocol ? `${t("protocolo", "protocol")} ${item.protocol}` : null].filter(Boolean).join(" · ")),
+      el("div", { class: "chips rt-actions" },
+        el("button", { class: "btn sm", onclick: openIt }, t("Abrir documento", "Open document")),
+        el("button", { class: "btn sm", onclick: ai, title: t("Ler com IA (custo de uma chamada)", "Read with AI (costs a call)") }, "✦ IA")));
+    done();
+  } catch (e) {
+    const { isPackMissing } = await import("../packs");
+    if (isPackMissing(e)) return ai();  // without the pdf pack the AI reading stays the path
+    fill(side, labelBanner(label), el("div", { class: "note warn" }, (e as Error).message));
+  }
+}
+
 async function read(v: View, item: Item, mode: Mode, side: HTMLElement, label: Listing["label"], done: () => void, refresh = false) {
   side.hidden = false;
   const openIt = () => openDoc(v, item, () => v.retail(v.ctx.tails));
@@ -99,36 +149,37 @@ async function read(v: View, item: Item, mode: Mode, side: HTMLElement, label: L
 function latestByAgency(items: Item[]): HTMLElement {
   const best = new Map<string, { f: Fields; when: string }>();
   for (const r of items) {
-    const f = r.ai?.fields;
+    const f = fieldsOf(r)[0];
     const ag = f && (f.agency_name || f.agency);
     if (!f || !ag || !f.grade) continue;
     const when = f.date_iso || r.delivered || "";
     if (!best.has(ag) || when > best.get(ag)!.when) best.set(ag, { f, when });
   }
   if (!best.size) {
-    return el("div", { class: "rt-hint" }, t("Use ✦ IA em um relatório para extrair agência, nota, perspectiva e data; o resultado fica guardado e aparece aqui.",
-                                             "Use ✦ AI on a report to extract agency, grade, outlook and date; the result is kept and shows here."));
+    return el("div", { class: "rt-hint" }, t("Use PDF (leitura do layout, sem IA) ou ✦ IA em um relatório para extrair agência, nota, perspectiva e data; o resultado fica guardado e aparece aqui.",
+                                             "Use PDF (layout reading, no AI) or ✦ AI on a report to extract agency, grade, outlook and date; the result is kept and shows here."));
   }
   return el("div", { class: "kpis sm rt-cards" }, ...[...best.entries()].sort((a, b) => (a[1].when < b[1].when ? 1 : -1)).map(([ag, { f, when }]) =>
     el("div", { class: "kpi sm" },
-      el("div", { class: "kpi-l" }, ag, " ", aiTag()),
+      el("div", { class: "kpi-l" }, ag),
       el("div", { class: `kpi-v rt-grade ${outlookTone(f.outlook)}` }, f.grade),
       el("div", { class: "kpi-f" }, [f.outlook, when ? date(when) : null].filter(Boolean).join(" · ")))));
 }
 
-function columns(v: View, mode: Mode, onRead: (r: Item) => void): { cols: Col<Item>[]; exportCols: Col<Item>[] } {
+function columns(v: View, mode: Mode, onRead: (r: Item) => void, onPdf: (r: Item) => void): { cols: Col<Item>[]; exportCols: Col<Item>[] } {
   const ai = (get: (f: Fields) => string | null | undefined, tone = false) => (r: Item) => {
-    const x = r.ai?.fields ? get(r.ai.fields) : null;
-    return x ? el("span", { class: tone ? `rt-fill ${outlookTone(r.ai?.fields?.outlook)}` : "" }, x, " ", aiTag()) : null;
+    const [f, tag] = fieldsOf(r);
+    const x = f ? get(f) : null;
+    return x ? el("span", { class: tone ? `rt-fill ${outlookTone(f?.outlook)}` : "" }, x, " ", tag()) : null;
   };
   const common: Col<Item>[] = [
     { key: "delivered", label: t("Entrega", "Filed"), fmt: (x) => date(x), width: "92px" },
     ...(mode === "rating" ? [
       { key: "agency", label: t("Agência", "Agency"), raw: agencyOf, width: "130px",
         fmt: (_: any, r: Item) => (agencyOf(r) ? el("span", { class: "ellip", title: agencyOf(r)! }, agencyOf(r)!, r.ai?.fields?.agency_name ? [" ", aiTag()] : null) : null) },
-      { key: "grade", label: t("Nota", "Grade"), raw: (r: Item) => r.ai?.fields?.grade ?? null, fmt: (_: any, r: Item) => ai((f) => f.grade, true)(r), width: "110px" },
-      { key: "outlook", label: t("Perspectiva", "Outlook"), raw: (r: Item) => r.ai?.fields?.outlook ?? null, fmt: (_: any, r: Item) => ai((f) => f.outlook, true)(r), width: "110px" },
-      { key: "action", label: t("Data da ação", "Action date"), raw: (r: Item) => r.ai?.fields?.date_iso ?? null,
+      { key: "grade", label: t("Nota", "Grade"), raw: (r: Item) => fieldsOf(r)[0]?.grade ?? null, fmt: (_: any, r: Item) => ai((f) => f.grade, true)(r), width: "110px" },
+      { key: "outlook", label: t("Perspectiva", "Outlook"), raw: (r: Item) => fieldsOf(r)[0]?.outlook ?? null, fmt: (_: any, r: Item) => ai((f) => f.outlook, true)(r), width: "110px" },
+      { key: "action", label: t("Data da ação", "Action date"), raw: (r: Item) => fieldsOf(r)[0]?.date_iso ?? null,
         fmt: (_: any, r: Item) => ai((f) => (f.date_iso ? date(f.date_iso) : f.date))(r), width: "104px" },
     ] as Col<Item>[] : [
       { key: "reference", label: t("Referência", "Period"), fmt: (x: any) => date(x), width: "88px" },
@@ -141,12 +192,15 @@ function columns(v: View, mode: Mode, onRead: (r: Item) => void): { cols: Col<It
     ...(mode === "transcript" ? [{ key: "read", label: t("Resumo", "Summary"), raw: (r: Item) => (r.ai ? 1 : 0), width: "70px",
       fmt: (_: any, r: Item) => (r.ai ? el("span", {}, "✓ ", aiTag()) : null) } as Col<Item>] : []),
   ];
-  const actions: Col<Item> = { key: "link", label: "", raw: () => null, width: "128px", fmt: (l, r) => (!l ? null : el("span", { class: "rt-act" },
+  const actions: Col<Item> = { key: "link", label: "", raw: () => null, width: mode === "rating" ? "172px" : "128px", fmt: (l, r) => (!l ? null : el("span", { class: "rt-act" },
     canView(l) ? el("a", { href: "#", title: t("Ver no terminal, com selo de como arquivado", "View in the terminal, with the as-filed stamp"),
                            onclick: (e: Event) => { e.preventDefault(); openDoc(v, r, () => v.retail(v.ctx.tails)); } }, t("ver", "view")) : null,
     canView(l) ? el("button", { class: "btn sm", onclick: () => onRead(r),
                                 title: mode === "rating" ? t("Extrair agência, nota, perspectiva e data com IA", "Extract agency, grade, outlook and date with AI")
                                                          : t("Resumo da teleconferência por IA", "AI summary of the call") }, mode === "rating" ? "✦ IA" : t("✦ Resumo", "✦ Summary")) : null,
+    canView(l) && mode === "rating" ? el("button", { class: "btn sm", onclick: () => onPdf(r),
+      title: t("Ler agência, nota, escala, perspectiva e data do layout do PDF (pdfplumber, sem IA); se nada for encontrado, use ✦ IA",
+               "Read agency, grade, scale, outlook and date from the PDF layout (pdfplumber, no AI); if nothing is found, use ✦ AI") }, "PDF") : null,
     el("a", { href: l, target: "_blank", rel: "noopener noreferrer", title: t("Abrir na fonte", "Open at source") }, "↗"))) };
   return { cols: [...common, actions], exportCols: common };
 }
@@ -186,7 +240,7 @@ async function renderList(v: View, mode: Mode) {
   const side = el("div", { class: "rt-side", hidden: true });
   const head = el("div");
   const holder = el("div");
-  const { cols, exportCols } = columns(v, mode, (r) => read(v, r, mode, side, d.label, paint));
+  const { cols, exportCols } = columns(v, mode, (r) => read(v, r, mode, side, d.label, paint), (r) => readPdf(v, r, side, d.label, paint));
   // Repainted after each AI reading, so the new fields show in the table and the header cards.
   function paint() {
     if (mode === "rating") fill(head, latestByAgency(items));

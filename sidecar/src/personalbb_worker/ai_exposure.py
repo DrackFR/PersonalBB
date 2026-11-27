@@ -925,6 +925,20 @@ ROUTES: dict[str, dict[str, str]] = {
     # MGMT: CVM FRE open data, Yahoo officers, SEC Form 4
     "mgmt": {
         r"^/api/mgmt/([A-Za-z0-9._\-]+)$": PUBLIC,
+    },    # DG-7 QuantLib pricers: pure calculators — the answer depends only on the query and the public DI1 / Treasury /
+    # SOFR curves; nothing typed is stored or read back
+    "pricing": {
+        r"^/api/cdsw$": PUBLIC,
+        r"^/api/qlbond$": PUBLIC,
+        r"^/api/swpm$": PUBLIC,
+        r"^/api/ovx$": PUBLIC,
+    },
+    # DG-7 pdfplumber: parses of public filings through the viewer (history-free for the model without permission);
+    # DDIS lists carry the user's cached parses ("ddis"), dropped by REDACT
+    "pdfx": {
+        r"^/api/doc/tables$": PUBLIC,
+        r"^/api/ddis/doc$": PUBLIC,
+        r"^/api/ddis/([A-Za-z0-9.\-]+)$": PUBLIC,
     },
     # mt5feed.py: B3 market data read from the user's own MetaTrader 5 terminal (quotes, book, prints, bars — no account
     # is ever read). Status names the terminal / broker the user runs and its connection state: diagnostics, never.
@@ -1289,6 +1303,15 @@ def _drop_ipe_ai_readings(out, g=()):
     """RATG / TRNS: each filing carries the user's cached AI reading of it (when it was run, the model, the fields)."""
     if isinstance(out, dict) and isinstance(out.get("items"), list):
         out = {**out, "items": [{**i, "ai": None} if isinstance(i, dict) and "ai" in i else i for i in out["items"]]}
+    if isinstance(out, dict) and isinstance(out.get("items"), list):  # RATG: the layout parse the user ran (DG-7)
+        out = {**out, "items": [{**i, "pdf": None} if isinstance(i, dict) and "pdf" in i else i for i in out["items"]]}
+    return out
+
+
+def _drop_ddis_parses(out, g=()):
+    """DDIS: each filing carries the user's cached parse of it (when it was run, what it found)."""
+    if isinstance(out, dict) and isinstance(out.get("items"), list):
+        out = {**out, "items": [{**i, "ddis": None} if isinstance(i, dict) and "ddis" in i else i for i in out["items"]]}
     return out
 
 
@@ -1323,6 +1346,7 @@ REDACT = {
     r"^/api/ratg/([A-Za-z0-9.\-]+)$": _drop_ipe_ai_readings,
     r"^/api/trns/([A-Za-z0-9.\-]+)$": _drop_ipe_ai_readings,
     r"^/api/em/([A-Za-z0-9._\-]+)$": _drop_user_estimates,
+    r"^/api/ddis/([A-Za-z0-9.\-]+)$": _drop_ddis_parses,
 }
 
 # Query parameters with which a public route adds the user's own data to its answer: removed from the query before
@@ -1572,6 +1596,8 @@ KV: dict[str, str] = {
     # company's calendar), ERN's parse / AI caches of those documents (by SHA-256) and the AI readings of IPE filings
     # the user ran in RATG / TRNS (by link)
     "doc": PERSONAL, "ern:cal": PERSONAL, "ern:calai": PERSONAL, "ipe:ai": PERSONAL,
+    # DG-7: pdfplumber parses of the documents the user opened (tables / rating / ddis, by SHA-256)
+    "pdfx": PERSONAL,
     # settings, account, licence, the assistant's own data, provider budgets and maintenance
     "ai": NEVER, "air": NEVER, "cachegc": NEVER, "license": NEVER, "vault": NEVER, "session": NEVER,
     "settings": NEVER, "sync": NEVER,

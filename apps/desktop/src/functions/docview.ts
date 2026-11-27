@@ -4,7 +4,11 @@ import { API_BASE, api, qs } from "../api";
 import { date, t } from "../format";
 import type { View } from "../types";
 import { el, loading, showError, toast } from "../ui";
+import { save } from "../state";
 import { openInDocv } from "./docstore";
+
+/** State key TBLX reads the document to extract from (set by the viewer's Tables button). */
+export const TBLX_KEY = "pbb.tblx.doc";
 
 export interface DocItem { link: string; delivered?: string; reference?: string; category?: string; subject?: string; type?: string; version?: string }
 
@@ -39,7 +43,11 @@ export async function openDoc(v: View, item: DocItem, back: () => void, refresh 
                      onclick: () => openDoc(v, item, back, true) }, t("Reconferir", "Re-check")),
       el("a", { href: item.link, target: "_blank", rel: "noopener noreferrer", class: "btn" }, t("Abrir na fonte ↗", "Open at source ↗")),
       el("button", { class: "btn", title: t("Texto, busca, anotações, tradução e leitura em voz alta (DOCV)", "Text, search, annotations, translation and reading aloud (DOCV)"),
-                     onclick: () => openInDocv(v, { url: item.link, title: item.subject || item.category || item.type || s.source, source: s.source, date: item.delivered, form: item.category || item.type }) }, "DOCV"));
+                     onclick: () => openInDocv(v, { url: item.link, title: item.subject || item.category || item.type || s.source, source: s.source, date: item.delivered, form: item.category || item.type }) }, "DOCV"),
+      // DG-7: tables of the PDF (pdfplumber, pack "pdf") → TBLX, with CSV export
+      s.kind === "pdf" ? el("button", { class: "btn", title: t("Extrair as tabelas do PDF (TBLX, exporta CSV)", "Extract the PDF's tables (TBLX, CSV export)"),
+                                        onclick: () => { save(TBLX_KEY, { url: item.link, title: item.subject || item.category || item.type || "" }); v.run("TBLX"); } },
+                                    t("Tabelas", "Tables")) : null);
     // AI summary / questions open in a side pane; their [p. N] links move the PDF viewer to that page.
     const side = el("div", { class: "ai-side", hidden: true });
     let frameEl: HTMLIFrameElement | null = null;

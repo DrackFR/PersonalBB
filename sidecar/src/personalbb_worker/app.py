@@ -787,6 +787,8 @@ ROUTE_MODULES = (
     "deribit_api",  # DVOL + BTC/ETH IVS: Deribit public options, DVOL index, HV, futures curve & basis
     "attention",  # ATTN + NSIG: Wikimedia Pageviews attention proxy per company
     "secmaster", "cnpjdb", "govcontracts", "co2",  # IDS identifier map + LEI tree, CNPJ registry/QSA/group, GOVC, CO2 (DG-4)
+    "pricing",  # CDSW, SWPM, /api/qlbond (BOND/YAS QuantLib engine, DEB), /api/ovx (OVML exotics) — pricing pack (DG-7)
+    "pdfx",  # TBLX/DOCS tables, DDIS debt maturities, RATG layout parse (/api/ipe/parse) — pdf pack (DG-7)
 )
 
 

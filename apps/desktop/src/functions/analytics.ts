@@ -2,6 +2,7 @@
 import { api, qs } from "../api";
 import { register } from "../command";
 import { date, big, num, pct, t } from "../format";
+import { load, save } from "../state";
 import type { View } from "../types";
 import { el, emptyState, loading, showError, table, tableExport, type Col } from "../ui";
 
@@ -34,6 +35,18 @@ register({
     const settle = el("input", { type: "date", class: "field" }) as HTMLInputElement;
     const vna = el("input", { type: "number", class: "field num", step: "0.000001", placeholder: t("VNA do dia", "VNA of the day"), style: { width: "120px" } }) as HTMLInputElement;
     const out = el("div");
+    // DG-7: a second engine, QuantLib (pack "pricing"): the theoretical value on the DI1 curve and the Z-spread over it.
+    const ENGINE_KEY = "pbb.bond.engine";
+    let engine = load<string>(ENGINE_KEY, "internal");
+    const engSel = el("select", { class: "field", title: t("Motor interno (tabela STN) ou QuantLib (valor teórico na curva DI1, Z-spread)", "In-house engine (STN table) or QuantLib (theoretical value on the DI1 curve, Z-spread)") },
+      el("option", { value: "internal", selected: engine === "internal" }, t("interno (STN)", "in-house (STN)")),
+      el("option", { value: "quantlib", selected: engine === "quantlib" }, "QuantLib")) as HTMLSelectElement;
+    const engLab = el("label", { style: { display: "none" } }, t("Motor", "Engine"), engSel);
+    engSel.addEventListener("change", () => { engine = engSel.value; save(ENGINE_KEY, engine); calc(); });
+    void import("../packs").then(({ missingFor }) => missingFor(["pricing"])).then((miss) => {
+      if (!miss.length) engLab.style.display = "";
+      else if (engine === "quantlib") { engine = "internal"; engSel.value = "internal"; }
+    });
     kindSel.addEventListener("change", () => { mat.value = defaultMaturity(kindSel.value, mat.value.slice(0, 4)); calc(); });
     const form = el("div", { class: "form" },
       el("label", {}, t("Título", "Bond"), kindSel),
@@ -42,12 +55,27 @@ register({
       el("label", {}, t("ou preço (PU / cotação %)", "or price (PU / quote %)"), price),
       el("label", {}, t("Liquidação (padrão D+1)", "Settlement (default T+1)"), settle),
       el("label", {}, "VNA (NTN-B/LFT)", vna),
+      engLab,
       el("button", { class: "btn primary", onclick: () => calc() }, t("Calcular", "Price")));
     v.body.replaceChildren(form, out);
     form.addEventListener("keydown", (e) => e.key === "Enter" && calc());
 
     async function calc() {
       out.replaceChildren(el("div", { class: "skeleton" }, el("div"), el("div")));
+      if (engine === "quantlib") {
+        try {
+          const r = await api(`/api/qlbond?${qs({ market: "br", kind: kindSel.value, maturity: mat.value, rate: price.value ? undefined : rate.value,
+                                                pu: price.value || undefined, settle: settle.value || undefined, vna: vna.value || undefined,
+                                                real_rate: kindSel.value.startsWith("NTN-B") ? rate.value : undefined, curve: "di" })}`, { signal: v.signal });
+          const { renderQlBond } = await import("./pricing");
+          renderQlBond(v, out, r);
+          v.status({ source: "QuantLib", event: r.curve?.date, base: t("valor teórico na curva DI1 — não é BVAL", "theoretical value on the DI1 curve — not BVAL"),
+                     badge: "manual", badgeText: t("cálculo", "calc") });
+        } catch (e) {
+          out.replaceChildren(el("div", { class: "err" }, String((e as Error).message)));
+        }
+        return;
+      }
       try {
         // NTN-B/LFT: with no VNA typed, use the worker's VNA (IPCA/Selic chained, projection labelled).
         const vi = ["NTN-B", "NTN-B-P", "LFT"].includes(kindSel.value) && !vna.value

@@ -107,6 +107,7 @@ Also: **Terminal** (amber on black, modern shapes), **Marinho** (navy) and **Esc
 | `IDS` · `CNPJ` · `GOVC` · `CO2` | Identifier map (ticker ↔ ISIN ↔ FIGI ↔ LEI ↔ CNPJ ↔ CIK, source and confidence per link) and GLEIF LEI tree; Receita Federal CNPJ registry, partners and legal-entity group (monthly load, `bigdata` pack); government contracts and payments (PNCP, Portal da Transparência); Climate TRACE emitting assets |
 | `DS` · `DOCV` | Document search (EDGAR full text, CVM, local corpus) with trends, topics and excerpts; document viewer with bookmarks and annotations |
 | `DOCS` · `CN` · `ALRT` · `RATG` · `TRNS` | CVM filings with an as-filed viewer, company news, material-fact alerts, credit ratings, earnings-call transcripts |
+| `DDIS` · `TBLX` | PDF pack: debt maturity schedule from statement notes, tables of any filing PDF (CSV) |
 
 </details>
 
@@ -122,6 +123,7 @@ Also: **Terminal** (amber on black, modern shapes), **Marinho** (navy) and **Esc
 | `CYCL` · `INFL` · `LIQ` · `FLOW` · `CRED` | Business-cycle quadrant by country, inflation breakdown and breakevens, liquidity, investor and FX flow, credit spreads |
 | `BANKS` / `FEDM` / `TRACE` | BCB bank peers and credit, New York Fed markets, FINRA bond volumes and breadth |
 | `BOND` · `TD` · `DEB` · `FUT` | DU/252 bond pricing, Tesouro Direto, debentures and CRI/CRA, B3 futures (DI1, DOL, WIN…) |
+| `YASQ` · `CDSW` · `SWPM` · `OVMX` | QuantLib pack: bond theoretical value off DI1/UST (debentures DI+/%CDI/IPCA+, Z-spread, callable OAS), ISDA CDS, DI × pré / SOFR swaps, barrier/digital/Asian/American options |
 
 </details>
 

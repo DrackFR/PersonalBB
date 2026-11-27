@@ -76,6 +76,9 @@ export const FN_CATS: Readonly<Record<string, readonly [Cat, Pic]>> = {
   FLDS: ["tools", "table"], XL: ["tools", "grid"], QL: ["tools", "code"], SNAP: ["tools", "doc"], APIDOC: ["tools", "code"],
   MCP: ["tools", "code"], CLOCK: ["tools", "clock"],
   BANKS: ["company", "table"], FEDM: ["macro", "table"], TRACE: ["macro", "table"],
+  // DG-7: QuantLib pricers (pricing pack) and pdfplumber extractions (pdf pack)
+  YASQ: ["macro", "curve"], CDSW: ["macro", "table"], SWPM: ["macro", "table"], OVMX: ["macro", "line"],
+  DDIS: ["company", "bars"], TBLX: ["tools", "table"],
 };
 
 /** The category of a function ("tools" for one without a mapping). */
@@ -94,6 +97,7 @@ export const FN_FAMILY: readonly (readonly string[])[] = [
   ["OPTUS", "VXC", "OPT", "OPTA", "OSTR", "IVS", "DVOL"], ["XSCR", "GEQS", "SCREEN", "TSCR", "DELPHI"],
   ["CHART", "G", "CGRID", "SEAS", "HP", "GD"], ["EE", "EEG", "EM", "EST", "ANR", "MODL", "ERN"], ["IB", "ALRT", "SALT", "NEWS"],
   ["IDS", "CNPJ", "RELS", "MGMT", "HDS", "GOVC", "CO2"],
+  ["YASQ", "BOND", "SWPM", "SWAP", "CDSW", "CRED", "DEB"], ["OVMX", "OVML"], ["DDIS", "RATG", "DOCS", "TBLX"],
 ];
 
 /** The functions closest to `fn`: its family, then its category (the ones drawn like it first). */

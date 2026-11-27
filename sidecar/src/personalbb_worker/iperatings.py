@@ -24,7 +24,7 @@ import re
 from datetime import date
 
 # ai before aidocs: the two import each other and only this order resolves.
-from . import ai, aidocs, docviewer, fixtures, store  # noqa: F401
+from . import ai, aidocs, docviewer, fixtures, pdfx, store  # noqa: F401
 from .net import SourceError, now_iso
 from .sources import cvm_events
 from .sources.cvm import BASE
@@ -261,7 +261,8 @@ def listing(ticker: str, q: dict, mode: str) -> dict:
     items = []
     for r in select(rows, mode):
         hit = cached(mode, r.get("link") or "")
-        items.append({**r, "ai": _summary(hit) if hit else None})
+        items.append({**r, "ai": _summary(hit) if hit else None,
+                      **({"pdf": pdfx.summary("rating", r.get("link"))} if mode == "rating" else {})})
     last = date.today().year
     return {"security": sec, "mode": mode, "years": [last - years + 1, last], "items": items,
             "counts": {m: sum(1 for i in items if i["match"] == m) for m in MATCHES[mode]},
