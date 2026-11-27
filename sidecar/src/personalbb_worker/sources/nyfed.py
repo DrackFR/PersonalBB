@@ -251,13 +251,19 @@ def xlsx_sheets(data: bytes) -> tuple[Sheets, bool]:
             for c in ElementTree.fromstring(z.read(path)).iter(f"{{{ns['m']}}}c"):
                 m = re.match(r"([A-Z]+)(\d+)", c.get("r") or "")
                 v = c.find("m:v", ns)
-                if not m or v is None or v.text is None:
+                inline = c.get("t") == "inlineStr"
+                if not m or (not inline and (v is None or v.text is None)):
                     continue
                 col = 0
                 for ch in m.group(1):
                     col = col * 26 + ord(ch) - 64
-                cells[(int(m.group(2)) - 1, col - 1)] = shared[int(v.text)] if c.get("t") == "s" else \
-                    v.text if c.get("t") in ("str", "inlineStr") else float(v.text)
+                if inline:
+                    value = "".join(t.text or "" for t in c.findall("m:is//m:t", ns))
+                elif c.get("t") == "s":
+                    value = shared[int(v.text)]
+                else:
+                    value = v.text if c.get("t") == "str" else float(v.text)
+                cells[(int(m.group(2)) - 1, col - 1)] = value
             out[sh.get("name")] = cells
     return out, False
 
@@ -354,3 +360,104 @@ def acm() -> dict:
     path, meta = cached_file(URL, SOURCE, "ACMTermPremium.xls", TTL)
     return {**_parsed(str(path), meta["fetched_at"]), "fixture": False,
             "meta": {"source": SOURCE, "url": PAGE, "fetched_at": meta["fetched_at"], "stale": bool(meta.get("stale"))}}
+
+
+
+# Markets Data API, independent of the ACM spreadsheet.
+MARKETS_API = "https://markets.newyorkfed.org/api"
+MARKETS_PAGE = "https://markets.newyorkfed.org/static/docs/markets-api.html"
+MARKETS_TTL = 3600
+RATES = ("SOFR", "EFFR", "OBFR", "TGCR", "BGCR")
+DEALER_SERIES = {
+    "PDPOSGST-TOT": ("Net Treasury positions, ex TIPS", "Posição líquida em Treasuries, exceto TIPS"),
+    "PDPOSCS-TOT": ("Net corporate positions", "Posição líquida em títulos corporativos"),
+    "PDPOSFGS-TOT": ("Net agency/GSE positions, ex MBS", "Posição líquida em agências/GSE, exceto MBS"),
+    "PDPOSMBS-TOT": ("Net agency/GSE MBS positions", "Posição líquida em MBS de agências/GSE"),
+    "PDPOSABS-TOT": ("Net ABS positions", "Posição líquida em ABS"),
+    "PDGSWOEXTTOT": ("Treasury transactions, ex TIPS", "Negócios em Treasuries, exceto TIPS"),
+    "PDTRCS-TOT": ("Corporate transactions", "Negócios em títulos corporativos"),
+    "PDTRFGSXM-TOT": ("Agency/GSE transactions, ex MBS", "Negócios em agências/GSE, exceto MBS"),
+    "PDTRMBS-TOT": ("Agency/GSE MBS transactions", "Negócios em MBS de agências/GSE"),
+}
+RATE_FIELDS = {"rate": "percentRate", "p1": "percentPercentile1", "p25": "percentPercentile25",
+               "p75": "percentPercentile75", "p99": "percentPercentile99", "volume_bn": "volumeInBillions"}
+SOMA_FIELDS = ("total", "bills", "notesbonds", "tips", "frn", "agencies", "mbs", "cmbs", "tipsInflationCompensation")
+
+
+def _market_num(value) -> float | None:
+    try:
+        n = float(value)
+    except (TypeError, ValueError):
+        return None
+    return n if math.isfinite(n) else None
+
+
+def parse_reference_rates(payload: dict) -> list[dict]:
+    return [{"date": row["effectiveDate"], "name": row["type"], "revision": row.get("revisionIndicator") or None,
+             **{k: _market_num(row.get(field)) for k, field in RATE_FIELDS.items()}}
+            for row in payload["refRates"] if row.get("type") in RATES and row.get("effectiveDate")]
+
+
+def parse_reverse_repo(payload: dict) -> list[dict]:
+    rows = []
+    for row in payload["repo"]["operations"]:
+        if not row.get("operationDate") or row.get("operationType") != "Reverse Repo":
+            continue
+        details = row.get("details") or []
+        rows.append({"date": row["operationDate"], "id": row.get("operationId"), "term": row.get("term"),
+                     "maturity": row.get("maturityDate"), "method": row.get("operationMethod"),
+                     "offering_rate": _market_num(details[0].get("percentOfferingRate")) if len(details) == 1 else None,
+                     "award_rate": _market_num(details[0].get("percentAwardRate")) if len(details) == 1 else None,
+                     "submitted": _market_num(row.get("totalAmtSubmitted")),
+                     "accepted": _market_num(row.get("totalAmtAccepted")),
+                     "counterparties": _market_num(row.get("acceptedCpty"))})
+    return rows
+
+
+def parse_soma(payload: dict) -> list[dict]:
+    rows = [{"date": r["asOfDate"], **{k: _market_num(r.get(k)) for k in SOMA_FIELDS}}
+            for r in payload["soma"]["summary"] if r.get("asOfDate")]
+    return sorted(rows, key=lambda r: r["date"], reverse=True)[:52]
+
+
+def parse_dealers(payload: dict) -> list[dict]:
+    return [{"date": r["asofdate"], "code": r["keyid"], "name": DEALER_SERIES[r["keyid"]][0],
+             "name_pt": DEALER_SERIES[r["keyid"]][1], "value_mn": _market_num(r.get("value"))}
+            for r in payload["pd"]["timeseries"] if r.get("keyid") in DEALER_SERIES and r.get("asofdate")]
+
+
+def markets(group: str) -> dict:
+    from ..kvcache import cached
+    from ..net import get_json
+
+    def get(path):
+        return get_json(f"{MARKETS_API}/{path}.json", SOURCE, timeout=15)
+
+    def fetch():
+        try:
+            if group == "rates":
+                latest = parse_reference_rates(get("rates/all/latest"))
+                history = parse_reference_rates(get("rates/secured/sofr/last/35"))
+                return {"rows": latest, "history": sorted(history, key=lambda r: r["date"])}
+            if group == "rrp":
+                return {"rows": parse_reverse_repo(get("rp/reverserepo/all/results/last/30"))}
+            if group == "soma":
+                return {"rows": parse_soma(get("soma/summary"))}
+            # Discover the current series break before asking for the current week's report.
+            series = max(get("pd/list/seriesbreaks")["pd"]["seriesbreaks"], key=lambda row: row["startdate"])
+            code = series["seriesbreak"]
+            if not re.fullmatch(r"[A-Z0-9]+", code):
+                raise ValueError("invalid series break")
+            return {"rows": parse_dealers(get(f"pd/latest/{code}")), "series_break": code}
+        except (KeyError, TypeError, ValueError) as e:
+            raise SourceError(SOURCE, f"Markets API: formato inesperado / unexpected format ({type(e).__name__})") from None
+
+    if group not in ("rates", "rrp", "soma", "dealers"):
+        raise ValueError("group: rates, rrp, soma, dealers")
+    if config.MODE == "fixtures":
+        return {"rows": [], "group": group, "source": fixtures.SOURCE, "url": MARKETS_PAGE,
+                "asof": None, "ingested_at": None, "stale": False}
+    data, ingested_at, stale = cached(f"fedm:{group}", MARKETS_TTL, fetch)
+    return {**data, "group": group, "source": SOURCE, "url": MARKETS_PAGE,
+            "asof": max((r["date"] for r in data["rows"]), default=None),
+            "ingested_at": ingested_at, "stale": stale}

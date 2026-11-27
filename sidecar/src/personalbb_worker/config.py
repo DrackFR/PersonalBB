@@ -18,7 +18,8 @@ PORT = int(os.environ.get("PERSONALBB_PORT", "18100"))
 # so a key saved from the SOURCES panel or with `setx` takes effect without a restart.
 SECRET_NAMES = {"BRAPI_TOKEN", "FRED_API_KEY", "TIINGO_API_KEY", "SEC_USER_AGENT", "COINGECKO_API_KEY", "FINNHUB_API_KEY",
                 "AISSTREAM_API_KEY", "OPENSKY_PERMISSION", "OPENSKY_CLIENT_ID", "OPENSKY_CLIENT_SECRET", "ANTHROPIC_API_KEY",
-                "BLS_API_KEY", "BEA_API_KEY", "EIA_API_KEY", "POLYGON_API_KEY", "ALPACA_API_KEY_ID", "ALPACA_API_SECRET_KEY"}
+                "BLS_API_KEY", "BEA_API_KEY", "EIA_API_KEY", "POLYGON_API_KEY", "ALPACA_API_KEY_ID", "ALPACA_API_SECRET_KEY",
+                "FINRA_API_KEY", "FINRA_API_SECRET"}
 
 
 def __getattr__(name: str):

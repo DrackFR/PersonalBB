@@ -398,7 +398,9 @@ class WaccAsofTest(unittest.TestCase):
         row = lambda d, r: {"date": d, "rates": [None] * i10 + [r] + [None] * (len(curveanalytics.VERTICES) - i10 - 1)}
         hist = [row("2021-06-28", 8.9), row("2021-06-29", 9.0), row("2021-07-01", 19.0)]
         with mock.patch.object(curveanalytics, "_stored_di_bars", return_value=[]), \
-                mock.patch.object(curveanalytics, "history", return_value=hist):
+                mock.patch.object(curveanalytics, "history", return_value=hist), \
+                mock.patch("personalbb_worker.sources.tesouro_transparente.titles",
+                           return_value={"titles": {}, "meta": {"source": "test"}}):
             out, errors = {}, {}
             wacc._rates_br_asof(ASOF, out, errors)
             self.assertEqual((out["rf"]["value"], out["rf"]["date"], out["rf"]["basis"]), (9.0, "2021-06-29", "historical"))

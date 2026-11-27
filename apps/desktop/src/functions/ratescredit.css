@@ -1,0 +1,25 @@
+.ratescredit-source, .ratescredit-note {
+  padding: 6px 8px;
+  color: var(--text-secondary);
+  border-bottom: 1px solid var(--border);
+}
+
+.ratescredit-source a, .ratescredit-links a {
+  color: var(--bb-cyan);
+}
+
+.ratescredit-grid {
+  overflow-x: auto;
+}
+
+.ratescredit-chart {
+  height: 210px;
+  border-bottom: 1px solid var(--border);
+}
+
+.ratescredit-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  padding: 6px 8px;
+}

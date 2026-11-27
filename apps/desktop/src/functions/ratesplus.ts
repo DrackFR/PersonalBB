@@ -130,7 +130,8 @@ register({
   ],
   async render(v) {
     const years = yearsIn(v.ctx.tails, CRED_YEARS, 10);
-    v.tool.replaceChildren(...yearChips(v, CRED_YEARS, years));
+    v.tool.replaceChildren(...yearChips(v, CRED_YEARS, years),
+      el("button", { class: "btn", onclick: () => v.run("SERIES IPEA:JPM366_EMBI366 MAX") }, "EMBI+ BR"));
     loading(v, "FRED / ANBIMA / SND");
     try {
       const d = await api(`/api/credit?${qs({ years })}`, { signal: v.signal });

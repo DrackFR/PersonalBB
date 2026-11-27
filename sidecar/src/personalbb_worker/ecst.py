@@ -27,6 +27,8 @@ CKAN_API = "https://dadosabertos.bcb.gov.br/api/3/action/package_search"
 WEEK = 7 * 86400
 
 # group, id, label pt, label en, change kind: "pp" (difference) for rates and ratios, "pct" for levels
+EMBI_BR = "IPEA:JPM366_EMBI366"
+
 BR_PANEL = [
     ("Atividade|Activity", "SGS:24364", "IBC-Br dessazonalizado", "IBC-Br (seasonally adjusted)", "pct"),
     ("Atividade|Activity", "SGS:4380", "PIB mensal (R$ correntes)", "Monthly GDP (current BRL)", "pct"),
@@ -59,6 +61,8 @@ BR_PANEL = [
     ("Fiscal|Fiscal", "SGS:13762", "Dívida bruta do governo geral", "General government gross debt", "pp"),
     ("Fiscal|Fiscal", "SGS:5793", "NFSP primário 12m (+ = déficit)", "Primary borrowing req. 12m (+ = deficit)", "pp"),
     ("Fiscal|Fiscal", "SGS:5727", "NFSP nominal 12m (+ = déficit)", "Nominal borrowing req. 12m (+ = deficit)", "pp"),
+    ("Crédito soberano|Sovereign credit", EMBI_BR, "EMBI+ Risco-Brasil (série encerrada)",
+     "EMBI+ Brazil sovereign spread (discontinued)", "level"),
 ]
 US_PANEL = [  # group, id, label pt, label en, kind, unit (fred.CATALOG only knows the MACRO US tiles)
     ("Juros|Rates", "FRED:FEDFUNDS", "Fed funds efetiva", "Effective fed funds", "pp", "%"),
@@ -344,6 +348,11 @@ def fred_search(text: str, limit: int = 20) -> list[dict]:
 def curated_search(terms: list[str]) -> list[dict]:
     out = []
     for g, sid, pt, en, *_ in [*BR_PANEL, *US_PANEL]:
+        if sid == EMBI_BR:
+            if all(t in norm(f"{pt} {en} {sid} {g} brasil risco pais jpmorgan") for t in terms):
+                out.append({"id": sid, "code": sid.split(":")[1], "name": pt, "source": "Ipeadata · J.P. Morgan",
+                            "freq": "D", "unit": "bp", "updated": "2024-08-02", "active": False, "curated": True})
+            continue
         sgs = sid.startswith("SGS")
         if all(t in norm(f"{pt} {en} {sid} {g} {'brasil' if sgs else 'eua usa'}") for t in terms):
             out.append({"id": sid, "code": sid.split(":")[1], "name": f"{pt} ({'Brasil' if sgs else 'EUA'})",

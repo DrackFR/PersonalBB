@@ -35,6 +35,8 @@ Fields marked *unverified* were written from provider documentation or memory, n
 | `yahoo` | Yahoo Finance (não oficial) | none | personal_use | public | sqlite_cache | yahoo | gap |
 | `cboe` | Cboe índices de volatilidade | none | personal_use | public | sqlite_and_raw_cache | tests: test_optionsus.py | gap |
 | `finra` | FINRA short interest | none | personal_use | public | sqlite_cache | tests: test_lending.py | gap |
+| `finra_trace_api` | FINRA TRACE monthly volume and Query API | key_required | personal_use | never | sqlite_and_raw_cache | tests: test_ratescredit.py | gap |
+| `bcb_ifdata` | BCB IF.data *(no panel row)* | none | allowed | public | sqlite_cache | tests: test_ratescredit.py | gap |
 | `bls` | BLS (Bureau of Labor Statistics) | key_optional | allowed | public | sqlite_cache | bls | gap |
 | `bea` | BEA (Bureau of Economic Analysis) | key_required | allowed | public | sqlite_cache | gap | gap |
 | `eia` | EIA (Energy Information Administration) | key_required | allowed | public | sqlite_cache | eia | gap |
@@ -71,14 +73,14 @@ Fields marked *unverified* were written from provider documentation or memory, n
 | `ons` | ONS (carga de energia) *(no panel row)* | none | allowed | public | raw_file_cache | tests: test_altdata.py | gap |
 | `anp` | ANP (preços de combustíveis) *(no panel row)* | none | allowed | public | raw_file_cache | tests: test_altdata.py | gap |
 | `comexstat` | Comex Stat (MDIC) *(no panel row)* | none | allowed | public | sqlite_cache | tests: test_altdata.py | gap |
-| `nyfed` | NY Fed (ACM term premia) *(no panel row)* | none | allowed | public | raw_file_cache | tests: test_nyfed.py | gap |
+| `nyfed` | NY Fed (ACM and Markets API) *(no panel row)* | none | allowed | public | sqlite_and_raw_cache | tests: test_nyfed.py, test_ratescredit.py | gap |
 | `nefin` | NEFIN-USP (fatores de risco) *(no panel row)* | none | allowed | personal | raw_file_cache | tests: test_nefin.py | gap |
 | `jgb_boe` | MoF Japan e Bank of England (curvas) *(no panel row)* | none | allowed | public | sqlite_cache | tests: test_curves.py | gap |
 | `tesouro_transparente` | Tesouro Transparente (Tesouro Direto) *(no panel row)* | none | allowed | public | raw_file_cache | tests: test_tesouro.py, test_altdata.py | gap |
 | `cix` | CIX (índices personalizados) *(no panel row)* | none | not_applicable | personal | sqlite_cache | tests: test_plan_cix.py | gap |
 | `b3_listed` | B3 sistemaswebb3 e arquivos (composições, fluxo, liquidez) *(no panel row)* | none | personal_use | public | sqlite_cache | tests: test_members.py, test_liquidity_flow.py | gap |
 | `ibge_sidra` | IBGE SIDRA *(no panel row)* | none | allowed | public | sqlite_cache | tests: test_cycles_inflation.py | gap |
-| `ipea_imf` | IPEADATA e IMF (ECON) *(no panel row)* | none | allowed | public | sqlite_cache | tests: test_ecst.py | gap |
+| `ipea_imf` | IPEADATA e IMF (ECON) *(no panel row)* | none | allowed | public | sqlite_cache | tests: test_ecst.py, test_ratescredit.py | gap |
 | `sec_search` | SEC full-text search e feeds (M&A, alertas, eventos) *(no panel row)* | none | allowed | public | sqlite_cache | tests: test_events.py | gap |
 | `krns_misc` | KRNS (logística, notícias, tendências) *(no panel row)* | none | personal_use | public | sqlite_cache | gap | gap |
 | `owid` | Our World in Data (grapher) *(no panel row)* | none | allowed | public | raw_file_cache | tests: test_bnef.py | gap |
@@ -458,6 +460,46 @@ Fields marked *unverified* were written from provider documentation or memory, n
 - **Fixtures**: none; older tests: test_lending.py; gap: covered by test_lending.py
 - **Canary**: none — no canary yet
 - **Unverified**: delay, revision
+
+## FINRA TRACE monthly volume and Query API (`finra_trace_api`)
+
+- **Kind**: market_data; SOURCES panel connector
+- **Endpoints**: `https://cdn.finra.org/trace/volume/monthly/`, `https://api.finra.org/data/group/fixedIncomeMarket/name/`, `https://ews.fip.finra.org/fip/rest/ews/oauth2/access_token`
+- **Auth**: key_required — monthly XLSX keyless; Query API requires FINRA credentials and terms (authenticated calls not live-tested)
+- **Coverage**: monthly corporate, agency and securitized volume; authenticated daily corporate, agency and 144A breadth and Treasury volume
+- **Delay**: scheduled — monthly report on the third business day; breadth after close; Treasury aggregate next day (basis: docs)
+- **Revisions**: FINRA may correct published numbers
+- **Automatic fallback**: none — FINRA website links for most active corporate bonds and CUSIP lookup
+- **Manual alternatives**: none
+- **Cache**: 12h `sources/finra_trace.py:TTL` (ttl)
+- **Rate limits**: none documented
+- **Storage / export / ASK**: sqlite_and_raw_cache / personal_use / never — FINRA Data, personal non-commercial use only; no redistribution. Query API data displayed on demand.
+- **Declared exceptions**: none
+- **Declared gaps**: none
+- **Routes checked against ai_exposure**: `^/api/trace$`
+- **Fixtures**: none; older tests: test_ratescredit.py; gap: XLSX cell layout and Query API examples
+- **Canary**: none — no automated canary
+- **Unverified**: coverage
+
+## BCB IF.data (`bcb_ifdata`)
+
+- **Kind**: filings; read by the worker, no SOURCES panel row
+- **Endpoints**: `https://olinda.bcb.gov.br/olinda/servico/IFDATA`, `https://www3.bcb.gov.br/ifdata/rest/`
+- **Auth**: none — public IF.data portal JSON; Olinda directory online, value functions returned HTTP 500
+- **Coverage**: nine listed Brazilian bank groups since 2023 Q3, prudential statements and capital, SCR ratings and instrument portfolios
+- **Delay**: scheduled — quarterly following publication by BCB (basis: docs)
+- **Revisions**: BCB updates the last four quarters with December releases and may revise reports
+- **Automatic fallback**: none — official portal JSON is the primary runtime path
+- **Manual alternatives**: none
+- **Cache**: 1d `sources/ifdata.py:TTL` (ttl); 7d `sources/ifdata.py:QUARTER_TTL` (ttl)
+- **Rate limits**: none documented
+- **Storage / export / ASK**: sqlite_cache / allowed / public — public BCB IF.data; cite source and period
+- **Declared exceptions**: none
+- **Declared gaps**: none
+- **Routes checked against ai_exposure**: `^/api/banks$`
+- **Fixtures**: none; older tests: test_ratescredit.py; gap: portal report IDs and storage format verified live
+- **Canary**: none — no automated canary
+- **Unverified**: nothing flagged
 
 ## BLS (Bureau of Labor Statistics) (`bls`)
 
@@ -1179,23 +1221,23 @@ Fields marked *unverified* were written from provider documentation or memory, n
 - **Canary**: none — host blocked from CI
 - **Unverified**: nothing flagged
 
-## NY Fed (ACM term premia) (`nyfed`)
+## NY Fed (ACM and Markets API) (`nyfed`)
 
 - **Kind**: macro; read by the worker, no SOURCES panel row
-- **Endpoints**: `https://www.newyorkfed.org/medialibrary/media/research/data_indicators/ACMTermPremium.xls`
-- **Auth**: none — public spreadsheet
-- **Coverage**: Adrian-Crump-Moench term premium estimates, daily
-- **Delay**: scheduled — updated by the NY Fed after each business day (basis: docs)
+- **Endpoints**: `https://www.newyorkfed.org/medialibrary/media/research/data_indicators/ACMTermPremium.xls`, `https://markets.newyorkfed.org/api`
+- **Auth**: none — public spreadsheet and Markets Data API
+- **Coverage**: ACM term premia; overnight reference rates, reverse repo, SOMA and primary dealer statistics
+- **Delay**: scheduled — daily and weekly reference data, published by the New York Fed (basis: docs)
 - **Revisions**: the model is re-estimated, so history changes; the whole file is replaced
 - **Automatic fallback**: none — none
 - **Manual alternatives**: none
-- **Cache**: 1d `sources/nyfed.py:TTL` (ttl)
+- **Cache**: 1d `sources/nyfed.py:TTL` (ttl); 1h `sources/nyfed.py:MARKETS_TTL` (ttl)
 - **Rate limits**: none documented
-- **Storage / export / ASK**: raw_file_cache / allowed / public — dados públicos
+- **Storage / export / ASK**: sqlite_and_raw_cache / allowed / public — dados públicos
 - **Declared exceptions**: none
 - **Declared gaps**: none
-- **Routes checked against ai_exposure**: `^/api/termp$`
-- **Fixtures**: none; older tests: test_nyfed.py; gap: covered by test_nyfed.py
+- **Routes checked against ai_exposure**: `^/api/termp$`, `^/api/fedm$`
+- **Fixtures**: none; older tests: test_nyfed.py, test_ratescredit.py; gap: covered by test_nyfed.py
 - **Canary**: none — no canary yet
 - **Unverified**: nothing flagged
 
@@ -1324,7 +1366,7 @@ Fields marked *unverified* were written from provider documentation or memory, n
 - **Kind**: macro; read by the worker, no SOURCES panel row
 - **Endpoints**: `http://www.ipeadata.gov.br`, `https://www.imf.org`
 - **Auth**: none — open APIs
-- **Coverage**: IPEA series and IMF WEO projections for the ECON panels
+- **Coverage**: IPEA series including discontinued EMBI+ Brazil, and IMF WEO projections for ECON and SERIES
 - **Delay**: scheduled — IMF WEO twice a year (basis: docs)
 - **Revisions**: WEO is re-issued; projections dated in the future are noted, not used as asof (contracts.md)
 - **Automatic fallback**: none — none
@@ -1335,7 +1377,7 @@ Fields marked *unverified* were written from provider documentation or memory, n
 - **Declared exceptions**: none
 - **Declared gaps**: none
 - **Routes checked against ai_exposure**: `^/api/econ$`
-- **Fixtures**: none; older tests: test_ecst.py; gap: covered by test_ecst.py
+- **Fixtures**: none; older tests: test_ecst.py, test_ratescredit.py; gap: covered by test_ecst.py
 - **Canary**: none — no canary yet
 - **Unverified**: cache, rate
 

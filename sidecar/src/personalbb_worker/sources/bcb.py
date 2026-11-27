@@ -1,10 +1,12 @@
 """Banco Central do Brasil SGS time series (open data, no key)."""
 
+import math
 import time
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 
 from .. import store
-from ..net import get_json, now_iso
+from ..kvcache import cached
+from ..net import SourceError, get_json, now_iso
 
 SOURCE = "BCB SGS"
 TTL = 6 * 3600
@@ -13,6 +15,7 @@ TTL = 6 * 3600
 CATALOG = {
     "432": ("Selic meta", "% a.a.", "D"),
     "11": ("Selic diária", "% a.d.", "D"),
+    "1178": ("Selic diária anualizada (252)", "% a.a.", "D"),
     "4389": ("CDI anualizado (252)", "% a.a.", "D"),
     "433": ("IPCA mensal", "% a.m.", "M"),
     "13522": ("IPCA 12 meses", "%", "M"),
@@ -53,6 +56,30 @@ MACRO_BR = ["432", "4389", "13522", "433", "189", "1", "21619", "13621", "24363"
 
 def _br(d: date) -> str:
     return d.strftime("%d/%m/%Y")
+
+
+
+def daily_asof(code: str, asof: str) -> tuple[str, float] | None:
+    """Latest known daily observation within a week of a historical date."""
+    end = date.fromisoformat(asof)
+    start = end - timedelta(days=7)
+
+    def fetch():
+        url = (f"https://api.bcb.gov.br/dados/serie/bcdata.sgs.{code}/dados?formato=json"
+               f"&dataInicial={_br(start)}&dataFinal={_br(end)}")
+        try:
+            observations = []
+            for row in get_json(url, SOURCE, timeout=15):
+                day = datetime.strptime(row["data"], "%d/%m/%Y").date()
+                value = float(row["valor"])
+                if start <= day <= end and math.isfinite(value):
+                    observations.append((day.isoformat(), value))
+            return max(observations, default=None)
+        except (TypeError, KeyError, ValueError):
+            raise SourceError(SOURCE, "formato SGS inválido / invalid SGS format") from None
+
+    row, _, _ = cached(f"sgs:asof:{code}:{asof}", TTL, fetch)
+    return tuple(row) if row else None
 
 
 def meta(code: str) -> tuple[str, str, str]:

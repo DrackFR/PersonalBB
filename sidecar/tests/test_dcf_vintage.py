@@ -33,7 +33,7 @@ from pathlib import Path
 from unittest import mock
 
 from personalbb_worker import app, contracts, curveanalytics, curves, dcf, markets, net, stats_api, store, wacc
-from personalbb_worker.sources import cotahist, cvm, edgar
+from personalbb_worker.sources import cotahist, cvm, edgar, tesouro_transparente as td
 
 T = "2021-06-30"
 LATER = "2024-12-30"
@@ -437,6 +437,7 @@ class BrSnapshot:
                 (stats_api, "h_events", {"side_effect": self.h_events}),
                 (curveanalytics, "_stored_di_bars", {"return_value": []}),
                 (curveanalytics, "history", {"side_effect": self.di_history}),
+                (td, "titles", {"return_value": {"titles": {}, "meta": {"source": td.SOURCE}}}),
                 (wacc, "defaults", {"new": self.today_wacc})]:
             self.stack.enter_context(mock.patch.object(target, name, **kw))
         clear_kv()

@@ -15,6 +15,7 @@ import { downloadCsv, el, emptyState, loading, showError, sourceBadge, toast, to
 import { loadRates, type RateSet } from "./fxconv";
 import { CONV_CCYS, factor, isoDay, periodStart, type Rate } from "./fxconv-core";
 import "./fin.css";
+import { IFDATA_TICKERS } from "./banks";
 
 type Tab = "KEY" | "DRE" | "BS" | "DFC" | "RAT";
 const TABS: [Tab, string, string][] = [
@@ -197,6 +198,10 @@ register({
       { label: t("Proventos (DIV)", "Dividends (DIV)"), run: () => v.run(`${sec} DIV`) },
       { label: t("Estimativas (EST)", "Estimates (EST)"), run: () => v.run(`${sec} EST`) },
       { label: t("Scores Piotroski / Altman / Beneish (SCORE)", "Piotroski / Altman / Beneish scores (SCORE)"), run: () => v.run(`${sec} SCORE`) },
+      ...(IFDATA_TICKERS.has(sec.replace(/\.SA$/, "")) ? [{
+        label: t("Conglomerado no IF.data (BANKS)", "IF.data conglomerate (BANKS)"),
+        run: () => v.run(`BANKS ${sec.replace(/\.SA$/, "")}`),
+      }] : []),
     ];
     const output = (): MenuItem[] => [
       { label: "Excel (.csv)", run: () => (exportData ? downloadCsv(exportData(), [`PersonalBB ${sec} FIN ${tails.join(" ")}`]) : toast(t("Nada para exportar", "Nothing to export"))) },

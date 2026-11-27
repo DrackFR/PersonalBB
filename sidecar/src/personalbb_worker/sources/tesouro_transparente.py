@@ -30,6 +30,7 @@ URL = ("https://www.tesourotransparente.gov.br/ckan/dataset/df56aa42-484a-4a59-8
        "796d2059-14e9-44e3-80c9-2d9e30b405c1/download/PrecoTaxaTesouroDireto.csv")
 PAGE = "https://www.tesourotransparente.gov.br/ckan/dataset/taxas-dos-titulos-ofertados-pelo-tesouro-direto"
 TTL = 12 * 3600
+FIRST_NOMINAL_QUOTE = "2004-12-31"
 HEADER = ("tipo titulo", "data vencimento", "data base", "taxa compra manha", "taxa venda manha", "pu compra manha",
           "pu venda manha", "pu base manha")
 FIELDS = ("buy_rate", "sell_rate", "buy_price", "sell_price", "base_price")
@@ -129,3 +130,20 @@ def titles() -> dict:
     path, meta = cached_file(URL, SOURCE, "PrecoTaxaTesouroDireto.csv", TTL)
     return {"titles": _parsed(str(path), meta["fetched_at"]), "fixture": False,
             "meta": {"source": SOURCE, "url": PAGE, "fetched_at": meta["fetched_at"], "stale": bool(meta.get("stale"))}}
+
+
+
+def yields_asof(titles_by_id: dict, asof: str, kinds: tuple[str, ...], max_age: int = 7) -> list[dict]:
+    """Quoted buy yields on or before the date, for still-live maturities, latest session first."""
+    cutoff = date.fromisoformat(asof)
+    start = (cutoff - timedelta(days=max_age)).isoformat()
+    candidates = []
+    for title in titles_by_id.values():
+        if title["kind"] not in kinds or title["maturity"] <= asof:
+            continue
+        for day, row in title["rows"].items():
+            if start <= day <= asof and row[0] is not None:
+                candidates.append({"date": day, "rate": row[0], "name": title["name"], "kind": title["kind"],
+                                   "maturity": title["maturity"],
+                                   "tenor": (date.fromisoformat(title["maturity"]) - date.fromisoformat(day)).days / 365.25})
+    return sorted(candidates, key=lambda r: (r["date"], -abs(r["tenor"] - 10), r["name"]), reverse=True)

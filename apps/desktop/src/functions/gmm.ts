@@ -313,6 +313,10 @@ register({
         sectTitle("down"),
         section("down"),
         cdsStrip(data.cds),
+        el("div", { class: "gmm-cds" }, el("button", { class: "gmm-cds-more",
+          onclick: () => v.run("SERIES IPEA:JPM366_EMBI366 MAX") },
+          t("EMBI+ Brasil · histórico até 2024 · Ipeadata / J.P. Morgan",
+            "Brazil EMBI+ · history through 2024 · Ipeadata / J.P. Morgan"))),
         el("div", { class: "gmm-note" }, ...notes,
           hid ? el("div", {}, t(`${hid} coluna(s) oculta(s) em Configurações.`, `${hid} column(s) hidden in Settings.`)) : null, cg ? el("div", {}, "Data by CoinGecko") : null)));
       root.scrollTop = scroll;

@@ -74,6 +74,7 @@ export const FN_CATS: Readonly<Record<string, readonly [Cat, Pic]>> = {
   IMPORT: ["tools", "code"], FONTS: ["tools", "doc"], STATUS: ["tools", "gauge"], SOURCES: ["tools", "list"], USERS: ["tools", "people"],
   FLDS: ["tools", "table"], XL: ["tools", "grid"], QL: ["tools", "code"], SNAP: ["tools", "doc"], APIDOC: ["tools", "code"],
   MCP: ["tools", "code"], CLOCK: ["tools", "clock"],
+  BANKS: ["company", "table"], FEDM: ["macro", "table"], TRACE: ["macro", "table"],
 };
 
 /** The category of a function ("tools" for one without a mapping). */

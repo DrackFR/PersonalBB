@@ -28,8 +28,10 @@ Banks and insurers: WACC does not fit funding-is-the-business companies; D defau
 
 Point in time (asof=YYYY-MM-DD; docs/dcf-point-in-time.md). Historical by default: every input is taken as of that day —
   rf/infl  US: Treasury daily par file of that year, the last date on or before asof (10y nominal, TIPS 10y).
-           Brazil: the DI1 10-year vertex of the stored settlements (curveanalytics history) on or before asof; no
-           historical NTN-B, so no implied inflation (optional: only the real figures and DCF's default g need it).
+           Brazil: a recent stored DI1 10-year settlement on or before asof, with dated Tesouro Direto
+           LTN/NTN-F buy yields as the fallback. Before that nominal archive starts, use the annualized
+           overnight Selic (SGS 1178). NTN-B buy yields provide the real rate and, where dates and
+           maturities are comparable, implied inflation.
   beta     the same weekly 2-year OLS on closes up to asof (window ending at asof; no price after it), adjusted only
            for the proceeds and splits that had happened by asof (closes_asof), not the adjusted series served today.
   e        close on or before asof × shares outstanding from the filings available by asof (dcf's point-in-time base),
@@ -50,7 +52,7 @@ import time
 from datetime import date, timedelta
 
 from . import store
-from .net import now_iso
+from .net import SourceError, now_iso
 
 DEFAULT_ERP = 5.0
 DEFAULT_SPREAD = 2.0
@@ -227,17 +229,67 @@ def _rates_us_asof(asof: str, out: dict, errors: dict) -> None:
 
 
 def _rates_br_asof(asof: str, out: dict, errors: dict) -> None:
-    from . import curveanalytics as ca
+    from . import curveanalytics as ca, curves
+    from .sources import bcb, tesouro_transparente as td
+
+    earliest = (date.fromisoformat(asof) - timedelta(days=MAX_AGE_DAYS)).isoformat()
     try:
         i10 = next(i for i, (du, _) in enumerate(ca.VERTICES) if du == 2520)
-        hist = [h for h in ca.history(ca._stored_di_bars()) if h["date"] <= asof and h["rates"][i10] is not None]
-        if not hist:
-            raise LookupError(f"sem ajuste DI1 guardado com vértice de 10 anos até {asof} (CURVE BR guarda ~1 ano de pregões) / no stored DI1 settlement with a 10-year vertex up to {asof} (CURVE BR keeps ~1 year of trading days)")
-        h = hist[-1]
-        out["rf"] = _hist(h["date"], h["rates"][i10], "B3 DI1 pré, vértice 10 anos (2520 DU), ajustes guardados")
+        hist = [h for h in ca.history(ca._stored_di_bars())
+                if earliest <= h["date"] <= asof and h["rates"][i10] is not None]
+        if hist:
+            h = max(hist, key=lambda row: row["date"])
+            out["rf"] = _hist(h["date"], h["rates"][i10], "B3 DI1 pré, vértice 10 anos (2520 DU), ajustes guardados")
     except Exception as e:
         errors["rf"] = str(e)
-    # No stored NTN-B history: implied inflation is not available as of a past date (optional input).
+
+    if "rf" not in out and asof < td.FIRST_NOMINAL_QUOTE:
+        try:
+            selic = bcb.daily_asof("1178", asof)
+            if selic:
+                out["rf"] = _hist(*selic, "BCB SGS 1178 · Selic overnight anualizada / annualized",
+                                  "Taxa de um dia útil / One-business-day rate", tenor_years=1 / 252)
+                errors.pop("rf", None)
+                return  # no comparable long real rate or breakeven at the overnight tenor
+        except SourceError as e:
+            errors["rf"] = str(e)
+
+    try:
+        data = td.titles()
+    except SourceError as e:
+        if "rf" not in out:
+            errors["rf"] = str(e)
+        return
+    titles, source = data["titles"], data["meta"]["source"]
+
+    def quoted(row):
+        return _hist(row["date"], row["rate"], f'{source} · {row["kind"]} · {row["maturity"]} ({row["tenor"]:.2f} anos/years)',
+                     "Taxa de compra (% a.a.) / Buy yield (% p.a.)",
+                     maturity=row["maturity"], tenor_years=round(row["tenor"], 2),
+                     stale=bool(data["meta"].get("stale")))
+
+    nominal_tenor = 10.0
+    if "rf" not in out:
+        nominal = td.yields_asof(titles, asof, ("LTN", "NTN-F"))
+        if not nominal:
+            errors.setdefault("rf", f"sem DI1, LTN ou NTN-F observado nos 7 dias até {asof} / no DI1, LTN or NTN-F quote within 7 days of {asof}")
+        else:
+            out["rf"] = quoted(nominal[0])
+            nominal_tenor = nominal[0]["tenor"]
+            errors.pop("rf", None)
+
+    real = td.yields_asof(titles, asof, ("NTN-B", "NTN-B-P"))
+    if real:
+        rf = out.get("rf")
+        matched = min((r for r in real if rf and r["date"] == rf["date"]),
+                      key=lambda r: abs(r["tenor"] - nominal_tenor), default=None)
+        if matched and abs(matched["tenor"] - nominal_tenor) <= 2:
+            out["rf_real"] = quoted(matched)
+            out["infl"] = _hist(rf["date"], curves.breakeven(rf["value"], matched["rate"]),
+                                f'Breakeven · {rf["source"]} / {out["rf_real"]["source"]}',
+                                "Mesmo pregão; diferença de prazo de até 2 anos / Same session; maturities within 2 years")
+        else:
+            out["rf_real"] = quoted(real[0])
 
 
 def beta_asof(sec: dict[str, float], bench: dict[str, float], asof: str, period: str = "2Y") -> dict:

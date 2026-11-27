@@ -37,6 +37,11 @@ CLASSES = (PUBLIC, PERSONAL, NEVER)
 
 # Every registered GET route, by the app.ROUTE_MODULES entry that registers it, keyed by its exact pattern.
 ROUTES: dict[str, dict[str, str]] = {
+    "ratescredit": {
+        r"^/api/banks$": PUBLIC,
+        r"^/api/fedm$": PUBLIC,
+        r"^/api/trace$": NEVER,  # licensed data and credential availability
+    },
     "app:GET": {
         r"^/api/health$": NEVER,
         r"^/api/status$": NEVER,

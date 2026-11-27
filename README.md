@@ -119,6 +119,7 @@ Also: **Terminal** (amber on black, modern shapes), **Marinho** (navy) and **Esc
 | `FCST` | Forecast any series or security: ETS / Holt-Winters, auto-ARIMA, Theta, ensemble, 80/95 % bands, rolling-origin back-test (`FCST SGS:433 12`, `FCST PETR4 20`) |
 | `CURVE` · `YIELDS` · `WIRP` · `SWAP` · `TERMP` | Yield curves (DI1, Tesouro, UST, ECB…), sovereign yields, implied Copom/FOMC path, swaps, term premium and Taylor rule |
 | `CYCL` · `INFL` · `LIQ` · `FLOW` · `CRED` | Business-cycle quadrant by country, inflation breakdown and breakevens, liquidity, investor and FX flow, credit spreads |
+| `BANKS` / `FEDM` / `TRACE` | BCB bank peers and credit, New York Fed markets, FINRA bond volumes and breadth |
 | `BOND` · `TD` · `DEB` · `FUT` | DU/252 bond pricing, Tesouro Direto, debentures and CRI/CRA, B3 futures (DI1, DOL, WIN…) |
 
 </details>
