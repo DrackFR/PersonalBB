@@ -485,7 +485,7 @@ register({
       const body = el("div", { class: "des-center" }, page === 0 ? page0() : page === 1 ? page1() : el("div", { class: "des-page" }, el("div", { class: "skeleton" }, el("div"), el("div"))));
       const plain = /\.(CRYPTO|PERP|IDX|CMD|FX|YF)$/.test(sec) || sec.startsWith("^");
       const foot = suggestedStrip(plain ? [["GP", t("Gráfico de preços", "Price chart"), run("CHART")], ["HP", t("Preços históricos", "Historical prices"), run("HP")], ["SEAR", t("Pesquisar no terminal", "Search the terminal"), () => v.run("SEAR")]]
-        : [["FA", t("Demonstrações financeiras", "Financial analysis"), run("FIN")], ["GP", t("Gráfico de preços", "Price chart"), run("CHART")], ["ANR", t("Recomendações de analistas", "Analyst recommendations"), run("ANR")], ["DVD", t("Dividendos e proventos", "Dividends and splits"), run("DIV")]]);
+        : [["FA", t("Demonstrações financeiras", "Financial analysis"), run("FIN")], ["GP", t("Gráfico de preços", "Price chart"), run("CHART")], ["ANR", t("Recomendações de analistas", "Analyst recommendations"), run("ANR")], ["DVD", t("Dividendos e proventos", "Dividends and splits"), run("DIV")], ["SKPI", t("KPIs setoriais (reguladores BR)", "BR regulator sector KPIs"), run("SKPI")]]);
       v.body.replaceChildren(el("div", { class: "des-wrap" }, el("div", { class: "des-scroll" }, body), foot));
       v.status({ source: srcText([s.source, q.source, d.metrics ? "Finnhub" : null].filter(Boolean).join(" + ")), ingested: q.ingested_at ?? s.ingested_at,
                  ...sourceBadge(q.source ?? s.source, q.ingested_at, 30, q.stale) });

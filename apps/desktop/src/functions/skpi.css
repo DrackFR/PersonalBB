@@ -1,0 +1,245 @@
+/* SKPI — Brazilian regulator sector KPIs (tokens.css, both dark & light themes) */
+
+.skpi-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px;
+  min-height: 0;
+}
+
+.skpi-bar-tickers {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  background: var(--bg-topbar);
+  border-bottom: 1px solid var(--border);
+  font-size: var(--fs-sm);
+}
+
+.skpi-bar-lbl {
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  margin-right: 4px;
+}
+
+.skpi-head-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+  background: var(--bg-raised);
+  border: 1px solid var(--border);
+}
+
+.skpi-title {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.skpi-tkr {
+  color: var(--bb-amber-text);
+  font-family: var(--stack-num);
+  font-size: 13px;
+}
+
+.skpi-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: var(--fs-xs);
+  color: var(--text-secondary);
+}
+
+.skpi-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(195px, 1fr));
+  gap: 6px;
+}
+
+.skpi-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px;
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  cursor: pointer;
+  text-align: left;
+  transition: background 0.1s ease, border-color 0.1s ease;
+}
+
+.skpi-card:hover {
+  background: var(--bg-hover);
+}
+
+.skpi-card.on {
+  border-color: var(--bb-amber);
+  background: var(--bg-raised);
+}
+
+.skpi-card-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--fs-xs);
+  color: var(--text-secondary);
+}
+
+.skpi-card-val {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  font-family: var(--stack-num);
+  font-variant-numeric: tabular-nums;
+}
+
+.skpi-card-num {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.skpi-card-unit {
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
+.skpi-card-chg {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: var(--fs-xs);
+  font-family: var(--stack-num);
+  font-variant-numeric: tabular-nums;
+}
+
+.skpi-card-src {
+  font-size: 10px;
+  color: var(--text-muted);
+  border-top: 1px solid var(--border-faint);
+  padding-top: 3px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.skpi-spark {
+  width: 64px;
+  height: 18px;
+  flex-shrink: 0;
+}
+
+.skpi-chart-panel {
+  border: 1px solid var(--border);
+  background: var(--bg-panel);
+}
+
+.skpi-chart-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 8px;
+  background: var(--hdr);
+  color: var(--hdr-text);
+  font-size: var(--fs-sm);
+  border-bottom: 1px solid var(--border);
+}
+
+.skpi-chart-box {
+  position: relative;
+  height: 240px;
+  width: 100%;
+}
+
+.skpi-grid-2 {
+  display: grid;
+  grid-template-columns: 1.25fr 1fr;
+  gap: 8px;
+}
+
+@media (max-width: 960px) {
+  .skpi-grid-2 {
+    grid-template-columns: 1fr;
+  }
+}
+
+.skpi-box {
+  border: 1px solid var(--border);
+  background: var(--bg-panel);
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.skpi-box-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 4px 8px;
+  background: var(--hdr);
+  color: var(--hdr-text);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  border-bottom: 1px solid var(--border);
+}
+
+.skpi-scroll {
+  max-height: 290px;
+  overflow: auto;
+}
+
+.skpi-warn {
+  padding: 10px 12px;
+  border: 1px solid var(--bb-amber);
+  background: var(--bg-raised);
+  color: var(--text);
+  font-size: var(--fs-sm);
+  line-height: 1.45;
+}
+
+.skpi-warn-title {
+  font-weight: 600;
+  color: var(--bb-amber-text);
+  margin-bottom: 4px;
+}
+
+.skpi-map-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  padding: 6px 8px;
+  font-size: var(--fs-xs);
+  color: var(--text-secondary);
+  border-top: 1px solid var(--border-faint);
+}
+
+.skpi-peer-tag {
+  font-size: 10px;
+  color: var(--text-muted);
+  margin-left: 4px;
+}
+
+.skpi-status-ok {
+  color: var(--up);
+  font-weight: 600;
+}
+
+.skpi-status-off {
+  color: var(--down);
+  font-weight: 600;
+}

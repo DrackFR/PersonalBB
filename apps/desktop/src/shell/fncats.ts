@@ -41,7 +41,7 @@ export const FN_CATS: Readonly<Record<string, readonly [Cat, Pic]>> = {
   HDSI: ["company", "donut"], FHLD: ["company", "list"], WACC: ["company", "big"], DCF: ["company", "waterfall"], DCFMC: ["company", "hist"],
   FFLD: ["company", "bands"], SCORE: ["company", "gauge"], RELS: ["company", "tree"], SI: ["company", "area"], SCREEN: ["company", "table"],
   GEQS: ["company", "table"], XSCR: ["company", "table"], DVDCAL: ["company", "calendar"], RATG: ["company", "list"], MNA: ["company", "list"],
-  TEAR: ["company", "doc"], CACS: ["company", "calendar"], MGMT: ["company", "people"], FH: ["company", "table"], SETOR: ["company", "bars"], TRNS: ["company", "doc"], THEMIS: ["company", "gauge"],
+  TEAR: ["company", "doc"], CACS: ["company", "calendar"], MGMT: ["company", "people"], FH: ["company", "table"], SETOR: ["company", "bars"], TRNS: ["company", "doc"], THEMIS: ["company", "gauge"], SKPI: ["company", "bars"],
   // Quant: statistics, factor research, back-tests
   BETA: ["quant", "scatter"], CORR: ["quant", "matrix"], REG: ["quant", "scatter"], STAT: ["quant", "table"], SDIAG: ["quant", "volhist"],
   HRH: ["quant", "hist"], FACT: ["quant", "line"], BENCH: ["quant", "bars"], NEFIN: ["quant", "line"], BTST: ["quant", "area"],

@@ -112,6 +112,12 @@ Fields marked *unverified* were written from provider documentation or memory, n
 | `bidask` | Bid / ask do cabeçalho (Coinbase, AwesomeAPI, Hyperliquid) *(no panel row)* | none | personal_use | public | memory_only | tests: test_bidask.py | gap |
 | `world_news` | Imprensa internacional e opinião (RSS: TOP / FIRS) *(no panel row)* | none | personal_use | public | sqlite_cache | tests: test_newspages.py | gap |
 | `mt5` | MetaTrader 5 da corretora (B3 tempo real) | none | personal_use | public | memory_only | tests: test_mt5feed.py | gap |
+| `susep_ses` | SUSEP SES (Estatísticas de Seguros) *(no panel row)* | none | allowed | public | sqlite_cache | tests: test_sectorkpi.py | gap |
+| `anac_air` | ANAC (Dados Estatísticos do Transporte Aéreo) *(no panel row)* | none | allowed | public | sqlite_cache | tests: test_sectorkpi.py | gap |
+| `ans_benef` | ANS (Beneficiários por Operadora) *(no panel row)* | none | allowed | public | sqlite_cache | tests: test_sectorkpi.py | gap |
+| `anatel_acessos` | ANATEL (Acessos Móveis e Banda Larga Fixa) *(no panel row)* | none | allowed | public | sqlite_cache | tests: test_sectorkpi.py | gap |
+| `anp_prod` | ANP (Produção de Petróleo e Gás por Campo/Concessionário) *(no panel row)* | none | allowed | public | sqlite_cache | tests: test_sectorkpi.py | gap |
+| `conab_safras` | CONAB (Série Histórica de Safras de Grãos) *(no panel row)* | none | allowed | public | sqlite_cache | tests: test_sectorkpi.py | gap |
 
 ## CVM Dados Abertos (`cvm`)
 
@@ -1992,6 +1998,126 @@ Fields marked *unverified* were written from provider documentation or memory, n
 - **Fixtures**: none; older tests: test_mt5feed.py; gap: a fake MetaTrader5 module with recorded-shape answers inside test_mt5feed.py (no terminal in CI)
 - **Canary**: none — needs the user's own logged-in terminal; never run unattended
 - **Unverified**: coverage
+
+## SUSEP SES (Estatísticas de Seguros) (`susep_ses`)
+
+- **Kind**: alt; read by the worker, no SOURCES panel row
+- **Endpoints**: `https://www2.susep.gov.br/download/estatisticas/BaseCompleta.zip`, `https://www2.susep.gov.br/menuestatistica/ses/principal.aspx`
+- **Auth**: none — public open-data archive (HTTP Range member fetch), no key
+- **Coverage**: Monthly direct/earned premiums, incurred claims, loss ratio, market share and top lines by insurer (BBSE3, PSSA3, CXSE3, IRBR3 + peers)
+- **Delay**: scheduled — monthly SES base updated periodically by SUSEP (usually 1–2 months lag) (basis: code)
+- **Revisions**: refetch replaces the reduced monthly table in kvcache
+- **Automatic fallback**: none — stale kvcache copy served when SUSEP is unreachable
+- **Manual alternatives**: none
+- **Cache**: 1d `sources/susep.py:TTL` (ttl)
+- **Rate limits**: none documented
+- **Storage / export / ASK**: sqlite_cache / allowed / public — dados abertos SUSEP
+- **Declared exceptions**: none
+- **Declared gaps**: none
+- **Routes checked against ai_exposure**: `^/api/skpi$`, `^/api/skpi/([A-Za-z0-9._\-]+)$`, `^/api/skpi/series/([A-Za-z0-9:_.\-]+)$`, `^/api/series/([A-Za-z0-9:%_.\-]+)$`
+- **Fixtures**: none; older tests: test_sectorkpi.py; gap: covered by fixture CSVs in test_sectorkpi.py
+- **Canary**: none — no canary yet
+- **Unverified**: nothing flagged
+
+## ANAC (Dados Estatísticos do Transporte Aéreo) (`anac_air`)
+
+- **Kind**: alt; read by the worker, no SOURCES panel row
+- **Endpoints**: `https://sistemas.anac.gov.br/dadosabertos/Voos%20e%20opera%C3%A7%C3%B5es%20a%C3%A9reas/Dados%20Estat%C3%ADsticos%20do%20Transporte%20A%C3%A9reo/Dados_Estatisticos.csv`
+- **Auth**: none — public open-data CSV (HTTP Range tail slice), no key
+- **Coverage**: Monthly airline RPK, ASK, load factor, paid passengers, departures and domestic RPK share (AZUL4, GOLL4 + LATAM peer)
+- **Delay**: scheduled — monthly carrier filings published by ANAC (basis: code)
+- **Revisions**: refetch replaces the reduced monthly table in kvcache
+- **Automatic fallback**: none — stale kvcache copy served when ANAC is unreachable
+- **Manual alternatives**: none
+- **Cache**: 1d `sources/anac.py:TTL` (ttl)
+- **Rate limits**: none documented
+- **Storage / export / ASK**: sqlite_cache / allowed / public — dados abertos ANAC
+- **Declared exceptions**: none
+- **Declared gaps**: none
+- **Routes checked against ai_exposure**: `^/api/skpi$`, `^/api/skpi/([A-Za-z0-9._\-]+)$`, `^/api/series/([A-Za-z0-9:%_.\-]+)$`
+- **Fixtures**: none; older tests: test_sectorkpi.py; gap: covered by fixture CSV in test_sectorkpi.py
+- **Canary**: none — no canary yet
+- **Unverified**: nothing flagged
+
+## ANS (Beneficiários por Operadora) (`ans_benef`)
+
+- **Kind**: alt; read by the worker, no SOURCES panel row
+- **Endpoints**: `https://dadosabertos.ans.gov.br/FTP/PDA/beneficiarios_vinculos_tipo_contratacao_vda/Beneficiarios_operadora_e_carteira.csv`, `https://dadosabertos.ans.gov.br/FTP/PDA/operadoras_de_plano_de_saude_ativas/Relatorio_cadop.csv`
+- **Auth**: none — public open-data CSV, no key
+- **Coverage**: Monthly medical-hospital and dental beneficiaries and medical market share by operator (HAPV3, RDOR3, PSSA3 + peers)
+- **Delay**: scheduled — monthly ANS SIB consolidated release (basis: code)
+- **Revisions**: refetch replaces the reduced monthly table in kvcache
+- **Automatic fallback**: none — stale kvcache copy served when ANS is unreachable
+- **Manual alternatives**: none
+- **Cache**: 1d `sources/ans.py:TTL` (ttl)
+- **Rate limits**: none documented
+- **Storage / export / ASK**: sqlite_cache / allowed / public — dados abertos ANS
+- **Declared exceptions**: none
+- **Declared gaps**: none
+- **Routes checked against ai_exposure**: `^/api/skpi$`, `^/api/skpi/([A-Za-z0-9._\-]+)$`, `^/api/series/([A-Za-z0-9:%_.\-]+)$`
+- **Fixtures**: none; older tests: test_sectorkpi.py; gap: covered by fixture CSV in test_sectorkpi.py
+- **Canary**: none — no canary yet
+- **Unverified**: nothing flagged
+
+## ANATEL (Acessos Móveis e Banda Larga Fixa) (`anatel_acessos`)
+
+- **Kind**: alt; read by the worker, no SOURCES panel row
+- **Endpoints**: `https://www.anatel.gov.br/dadosabertos/paineis_de_dados/acessos/acessos_telefonia_movel.zip`, `https://www.anatel.gov.br/dadosabertos/paineis_de_dados/acessos/acessos_banda_larga_fixa.zip`
+- **Auth**: none — public open-data ZIPs (HTTP Range *_Colunas.csv fetch), no key
+- **Coverage**: Monthly mobile accesses (total, postpaid/5G mix, share) and fixed broadband (total, fiber mix, share) for VIVT3, TIMS3, BRIT3, DESK3, FIQE3 + Claro peer
+- **Delay**: scheduled — monthly telecom access files published by ANATEL (basis: code)
+- **Revisions**: refetch replaces the reduced monthly table in kvcache
+- **Automatic fallback**: none — stale kvcache copy served when ANATEL is unreachable
+- **Manual alternatives**: none
+- **Cache**: 1d `sources/anatel.py:TTL` (ttl)
+- **Rate limits**: none documented
+- **Storage / export / ASK**: sqlite_cache / allowed / public — dados abertos ANATEL
+- **Declared exceptions**: none
+- **Declared gaps**: none
+- **Routes checked against ai_exposure**: `^/api/skpi$`, `^/api/skpi/([A-Za-z0-9._\-]+)$`, `^/api/series/([A-Za-z0-9:%_.\-]+)$`
+- **Fixtures**: none; older tests: test_sectorkpi.py; gap: covered by fixture CSVs in test_sectorkpi.py
+- **Canary**: none — no canary yet
+- **Unverified**: nothing flagged
+
+## ANP (Produção de Petróleo e Gás por Campo/Concessionário) (`anp_prod`)
+
+- **Kind**: alt; read by the worker, no SOURCES panel row
+- **Endpoints**: `https://www.gov.br/anp/pt-br/centrais-de-conteudo/dados-abertos/fase-de-desenvolvimento-e-producao`, `https://www.gov.br/anp/pt-br/centrais-de-conteudo/dados-abertos/arquivos/arquivos-fase-de-desenvolvimento-e-producao/informacoes-sobre-campos/extracao-campo-concessionarios.csv`
+- **Auth**: none — public open-data CSVs, no key
+- **Coverage**: Monthly working-interest oil (kbbl/d), natural gas (MMm3/d), total hydrocarbon (kboe/d) production and Brazil share for PETR4, PRIO3, RECV3, BRAV3
+- **Delay**: scheduled — monthly well production published by ANP (basis: code)
+- **Revisions**: refetch replaces the reduced monthly table in kvcache
+- **Automatic fallback**: none — stale kvcache copy served when ANP is unreachable
+- **Manual alternatives**: none
+- **Cache**: 1d `sources/anp_prod.py:TTL` (ttl)
+- **Rate limits**: none documented
+- **Storage / export / ASK**: sqlite_cache / allowed / public — dados abertos ANP
+- **Declared exceptions**: none
+- **Declared gaps**: none
+- **Routes checked against ai_exposure**: `^/api/skpi$`, `^/api/skpi/([A-Za-z0-9._\-]+)$`, `^/api/series/([A-Za-z0-9:%_.\-]+)$`
+- **Fixtures**: none; older tests: test_sectorkpi.py; gap: covered by fixture CSVs in test_sectorkpi.py
+- **Canary**: none — no canary yet
+- **Unverified**: nothing flagged
+
+## CONAB (Série Histórica de Safras de Grãos) (`conab_safras`)
+
+- **Kind**: alt; read by the worker, no SOURCES panel row
+- **Endpoints**: `https://portaldeinformacoes.conab.gov.br/downloads/arquivos/SerieHistoricaGraos.txt`
+- **Auth**: none — public open-data text file, no key
+- **Coverage**: Brazil crop-year production (Mt), planted area (Mha) and yield (kg/ha) for soybeans, corn, cotton lint, wheat and rice (context for SLCE3, AGRO3, TTEN3, SMTO3)
+- **Delay**: scheduled — monthly CONAB crop-survey updates per safra (basis: code)
+- **Revisions**: refetch replaces the crop-year summary in kvcache (7 days)
+- **Automatic fallback**: none — stale kvcache copy served when CONAB is unreachable
+- **Manual alternatives**: none
+- **Cache**: 7d `sources/conab.py:TTL` (ttl)
+- **Rate limits**: none documented
+- **Storage / export / ASK**: sqlite_cache / allowed / public — dados abertos CONAB
+- **Declared exceptions**: none
+- **Declared gaps**: none
+- **Routes checked against ai_exposure**: `^/api/skpi$`, `^/api/skpi/([A-Za-z0-9._\-]+)$`, `^/api/series/([A-Za-z0-9:%_.\-]+)$`
+- **Fixtures**: none; older tests: test_sectorkpi.py; gap: covered by fixture file in test_sectorkpi.py
+- **Canary**: none — no canary yet
+- **Unverified**: nothing flagged
 
 ## Not data sources
 

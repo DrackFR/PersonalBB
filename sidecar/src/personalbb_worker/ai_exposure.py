@@ -925,6 +925,12 @@ ROUTES: dict[str, dict[str, str]] = {
         r"^/api/mt5/ticks/([A-Za-z0-9._$@#\-]{1,24})$": PUBLIC,
         r"^/api/mt5/bars/([A-Za-z0-9._$@#\-]{1,24})$": PUBLIC,
     },
+    # SKPI (DG-1): public Brazilian regulator open data (SUSEP, ANAC, ANS, ANATEL, ANP E&P, CONAB)
+    "sectorkpi": {
+        r"^/api/skpi$": PUBLIC,
+        r"^/api/skpi/series/([A-Za-z0-9:_.\-]+)$": PUBLIC,
+        r"^/api/skpi/([A-Za-z0-9._\-]+)$": PUBLIC,
+    },
 }
 
 # Personal routes that read no personal data when the query names it explicitly: {pattern: predicate(q, groups)}.
@@ -1512,7 +1518,7 @@ KV: dict[str, str] = {
         "weather", "wei", "wirp", "yf",
         # BF wave caches of public data (BI, BNEF, COMM, CHART, COMP, DSET / LINE, FX screens, DS, TOP / FIRS)
         "bi:kd", "bi:peers", "bi:spot", "bi:pod", "bnef", "chart", "commcurve", "compfree", "dset", "line",
-        "fxfc", "fxq", "fxr", "fxi", "etfopt", "optus", "fts", "newspages:8k")},
+        "fxfc", "fxq", "fxr", "fxi", "etfopt", "optus", "fts", "newspages:8k", "skpi")},
 }
 
 
