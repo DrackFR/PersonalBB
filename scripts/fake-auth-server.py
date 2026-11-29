@@ -136,6 +136,7 @@ class FakeAuth:
         self.events: list[dict] = []
         self.vaults: dict[str, dict] = {}       # lower(username) -> {"check", "items": {name: blob}}
         self.settings: dict[str, dict] = {}     # lower(username) -> {name: {"blob", "updated_at", "updated_device"}}
+        self.data: dict[str, dict] = {}         # lower(username) -> {"meta", "blobs", "versions"} (pbb_data_*)
         self.release = {"version": None, "url": None, "notes": None, "published_at": None}
         self._lock = threading.Lock()
 
@@ -514,6 +515,143 @@ class FakeAuth:
             else:
                 rows[it["name"]] = {"blob": it["blob"], "updated_at": self.clock(), "updated_device": p_device[:12]}
         return {"ok": True, "count": len(p_items)}
+
+    # ------------------------------------------------------------ personal data (20261123180000_pbb_data_sync)
+
+    DATA_LIMIT, DATA_HARD = 150 * 1024 * 1024, 200 * 1024 * 1024
+
+    def _data(self, u) -> dict:
+        return self.data.setdefault(u["username"].lower(), {"meta": None, "blobs": {}, "versions": {}})
+
+    @staticmethod
+    def _data_usage(d) -> int:
+        return sum(len(b["body"]) for b in d["blobs"].values()) + sum(len(v["manifest"]) for v in d["versions"].values())
+
+    @staticmethod
+    def _version_json(v) -> dict:
+        return {k: (iso(v[k]) if k == "created_at" else v[k]) for k in ("gen", "kind", "created_at", "device", "label", "bytes")}
+
+    def _data_gc(self, d, grace_s: float) -> None:
+        used = {b for v in d["versions"].values() for b in v["refs"]}
+        now = self.clock()
+        for bid in [b for b, row in d["blobs"].items() if b not in used and row["created_at"] < now - grace_s]:
+            del d["blobs"][bid]
+
+    def _data_retain(self, d) -> None:
+        head, now = d["meta"]["head_gen"], self.clock()
+        main = sorted((v for v in d["versions"].values() if v["kind"] != "side"), key=lambda v: v["gen"], reverse=True)
+        keep = {v["gen"] for v in main[:5]}
+        for days, unit in ((14, "%Y-%m-%d"), (183, "%Y-%m")):
+            seen = set()
+            for v in main:
+                if v["created_at"] > now - days * DAY:
+                    bucket = datetime.fromtimestamp(v["created_at"], timezone.utc).strftime(unit)
+                    if bucket not in seen:
+                        seen.add(bucket)
+                        keep.add(v["gen"])
+        for g, v in list(d["versions"].items()):
+            if g != head and g not in keep and not (v["kind"] == "side" and v["created_at"] > now - 30 * DAY):
+                del d["versions"][g]
+        self._data_gc(d, DAY)
+        while self._data_usage(d) > self.DATA_LIMIT:
+            victims = sorted(g for g in d["versions"] if g != head)
+            if not victims:
+                break
+            del d["versions"][victims[0]]
+            self._data_gc(d, DAY)
+
+    def pbb_data_state(self, p_username, p_device, p_token):
+        d = self._data(self._session(p_username, p_device, p_token))
+        m = d["meta"] or {}
+        return {"ok": True, "key_check": m.get("key_check"), "head": m.get("head_gen"),
+                "recovery": m.get("recovery") is not None, "bytes": self._data_usage(d), "limit": self.DATA_LIMIT,
+                "versions": [self._version_json(v) for _, v in sorted(d["versions"].items(), reverse=True)]}
+
+    def pbb_data_init(self, p_username, p_device, p_token, p_key_check):
+        d = self._data(self._session(p_username, p_device, p_token))
+        if not re.match(r"^[A-Za-z0-9_-]{16,64}$", p_key_check or ""):
+            raise RpcError(400, "23514", "key_check invalido")
+        if d["meta"] is None:
+            d["meta"] = {"key_check": p_key_check, "head_gen": None, "next_gen": 1, "recovery": None}
+            self._log(p_username, p_device, "data_init", True)
+        return {"ok": True, "key_check": d["meta"]["key_check"]}
+
+    def pbb_data_missing(self, p_username, p_device, p_token, p_ids):
+        d = self._data(self._session(p_username, p_device, p_token))
+        if not isinstance(p_ids, list) or len(p_ids) > 8192:
+            raise RpcError(400, "22023", "lista de blocos inválida")
+        return {"ok": True, "missing": sorted({str(i) for i in p_ids} - set(d["blobs"]))}
+
+    def pbb_data_put(self, p_username, p_device, p_token, p_blobs):
+        d = self._data(self._session(p_username, p_device, p_token))
+        if not isinstance(p_blobs, list) or len(p_blobs) > 64 or len(json.dumps(p_blobs)) > 8 * 1024 * 1024:
+            raise RpcError(400, "22023", "lote de blocos inválido")
+        n = 0
+        for it in p_blobs:
+            bid, body = it.get("id"), it.get("body")
+            if not re.match(r"^[0-9a-f]{32}$", bid or "") or not isinstance(body, str) or not 16 <= len(body) <= 4194304:
+                raise RpcError(400, "23514", "bloco invalido")
+            if bid not in d["blobs"]:
+                d["blobs"][bid] = {"body": body, "created_at": self.clock()}
+                n += 1
+        if self._data_usage(d) > self.DATA_HARD:
+            raise RpcError(400, "22023", "limite de espaço dos dados pessoais atingido")
+        return {"ok": True, "count": n}
+
+    def pbb_data_commit(self, p_username, p_device, p_token, p_expected, p_kind, p_manifest, p_refs, p_bytes,
+                        p_label=None):
+        d = self._data(self._session(p_username, p_device, p_token))
+        if p_kind not in ("auto", "manual", "restore", "side") or not isinstance(p_refs, list) or len(p_refs) > 8192:
+            raise RpcError(400, "22023", "versão inválida")
+        m = d["meta"]
+        if m is None:
+            raise RpcError(400, "22023", "área de dados não iniciada")
+        if p_kind != "side" and m["head_gen"] != p_expected:
+            return {"ok": False, "code": "conflict", "head": m["head_gen"],
+                    "error": "outro computador enviou uma versão mais nova / another computer sent a newer version"}
+        if any(r not in d["blobs"] for r in p_refs):
+            raise RpcError(400, "22023", "blocos ausentes")
+        if not isinstance(p_manifest, str) or not 16 <= len(p_manifest) <= 4194304 or (p_label and len(p_label) > 80):
+            raise RpcError(400, "23514", "versão inválida")
+        g = m["next_gen"]
+        d["versions"][g] = {"gen": g, "kind": p_kind, "created_at": self.clock(), "device": p_device[:12],
+                            "label": p_label, "bytes": max(int(p_bytes or 0), 0), "manifest": p_manifest,
+                            "refs": set(p_refs)}
+        m["next_gen"] = g + 1
+        if p_kind != "side":
+            m["head_gen"] = g
+        self._data_retain(d)
+        return {"ok": True, "gen": g, "head": m["head_gen"]}
+
+    def pbb_data_get(self, p_username, p_device, p_token, p_gen):
+        d = self._data(self._session(p_username, p_device, p_token))
+        v = d["versions"].get(p_gen)
+        if v is None:
+            return {"ok": False, "code": "not_found", "error": "versão não encontrada / version not found"}
+        return {**self._version_json(v), "ok": True, "manifest": v["manifest"]}
+
+    def pbb_data_blobs(self, p_username, p_device, p_token, p_ids):
+        d = self._data(self._session(p_username, p_device, p_token))
+        if not isinstance(p_ids, list) or len(p_ids) > 64:
+            raise RpcError(400, "22023", "lista de blocos inválida")
+        return {"ok": True, "blobs": [{"id": i, "body": d["blobs"][i]["body"]} for i in sorted(set(p_ids)) if i in d["blobs"]]}
+
+    def pbb_data_set_recovery(self, p_username, p_device, p_token, p_recovery):
+        d = self._data(self._session(p_username, p_device, p_token))
+        if d["meta"] is None:
+            raise RpcError(400, "22023", "área de dados não iniciada")
+        d["meta"]["recovery"] = p_recovery
+        return {"ok": True}
+
+    def pbb_data_recovery(self, p_username, p_device, p_token):
+        d = self._data(self._session(p_username, p_device, p_token))
+        return {"ok": True, "recovery": (d["meta"] or {}).get("recovery")}
+
+    def pbb_data_purge(self, p_username, p_device, p_token):
+        u = self._session(p_username, p_device, p_token)
+        self.data.pop(u["username"].lower(), None)
+        self._log(p_username, p_device, "data_purge", True)
+        return {"ok": True}
 
     def pbb_app_info(self):
         r = self.release

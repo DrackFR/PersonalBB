@@ -28,6 +28,8 @@ ROOT = Path(__file__).resolve().parents[1]
 V2 = ROOT / "migrations" / "20261102180357_pbb_auth_v2.sql"
 ROLLBACK = ROOT / "rollback" / "20261102180357_pbb_auth_v2_down.sql"
 LEGACY = sorted(p for p in (ROOT / "migrations").glob("*.sql") if p.name < V2.name)
+LATER = sorted(p for p in (ROOT / "migrations").glob("*.sql") if p.name > V2.name)
+DATA_SYNC = ROOT / "migrations" / "20261123180000_pbb_data_sync.sql"
 KEY_RE = re.compile(r"^PBB(-[0-9ABCDEFGHJKMNPQRSTVWXYZ]{5}){4}$")
 PASSWORD = "cavalo correto 42"
 
@@ -769,6 +771,158 @@ class RollbackV2(DbCase):
         self.assertIs(out["ok"], True, out)
         self.sql("update pbb.users set license_expires_at = now() - interval '1 day' where username = 'paga'")
         return {"token": out["token"], "password": password}
+
+
+class DataSync(DbCase):
+    """20261123180000_pbb_data_sync (docs/cloud-sync.md): encrypted blobs, versions and head per account."""
+    db = "datasync"
+    admin_call = AuthV2.__dict__["admin_call"]
+    _production_state = AuthV2.__dict__["_production_state"]
+    new_key = AuthV2.new_key
+    signup = AuthV2.signup
+
+    @classmethod
+    def setUpClass(cls):
+        CLUSTER.create_supabase_db(cls.db)
+        for path in LEGACY:
+            CLUSTER.apply(path, cls.db)
+        cls._production_state()
+        CLUSTER.apply(V2, cls.db)
+        for path in LATER:
+            CLUSTER.apply(path, cls.db)
+
+    def session(self, name: str) -> dict:
+        return {"p_username": name, "p_device": device(name), "p_token": self.signup(name)["token"]}
+
+    @staticmethod
+    def bid(i: int) -> str:
+        return f"{i:032x}"
+
+    def put(self, me: dict, *ids: int) -> dict:
+        return self.call("pbb_data_put", **me, p_blobs=[{"id": self.bid(i), "body": f"d1.body-{i:04d}-xxxxxxxx"} for i in ids])
+
+    def commit(self, me: dict, expected, refs, kind="auto") -> dict:
+        return self.call("pbb_data_commit", **me, p_expected=expected, p_kind=kind, p_manifest="d1.manifest-xxxxxxxx",
+                         p_refs=[self.bid(i) for i in refs], p_bytes=100, p_label=None)
+
+    def uid(self, name: str) -> str:
+        return f"(select id from pbb.users where username = {lit(name)})"
+
+    def test_migration_is_listed_last(self):
+        self.assertEqual(LATER[-1], DATA_SYNC)
+
+    def test_init_put_commit_get_and_conflict(self):
+        me = self.session("dora")
+        st = self.call("pbb_data_state", **me)
+        self.assertEqual((st["key_check"], st["head"], st["versions"], st["bytes"]), (None, None, [], 0))
+        self.raises("22023", "pbb_data_commit", **me, p_expected=None, p_kind="auto", p_manifest="d1.manifest-xxxxxxxx",
+                    p_refs=[], p_bytes=0)
+        self.assertEqual(self.call("pbb_data_init", **me, p_key_check="k" * 32)["key_check"], "k" * 32)
+        self.assertEqual(self.call("pbb_data_init", **me, p_key_check="z" * 32)["key_check"], "k" * 32)
+        self.raises("23514", "pbb_data_init", **{**self.session("ema"), "p_key_check": "bad tag!"})
+        self.assertEqual(self.call("pbb_data_missing", **me, p_ids=[self.bid(1), self.bid(2), self.bid(1)])["missing"],
+                         [self.bid(1), self.bid(2)])
+        self.assertEqual(self.put(me, 1, 2)["count"], 2)
+        self.assertEqual(self.put(me, 1)["count"], 0)  # same id = same content: kept as it was
+        self.assertEqual(self.call("pbb_data_missing", **me, p_ids=[self.bid(1), self.bid(3)])["missing"], [self.bid(3)])
+        self.raises("22023", "pbb_data_commit", **me, p_expected=None, p_kind="auto", p_manifest="d1.manifest-xxxxxxxx",
+                    p_refs=[self.bid(3)], p_bytes=0)  # a block that was never uploaded
+        out = self.commit(me, None, [1, 2])
+        self.assertEqual((out["ok"], out["gen"], out["head"]), (True, 1, 1))
+        self.refused(self.commit(me, None, [1]), "conflict")   # based on no head, but the head is 1 now
+        side = self.commit(me, 99, [1], kind="side")             # a side version never moves the head
+        self.assertEqual((side["gen"], side["head"]), (2, 1))
+        out = self.commit(me, 1, [2])
+        self.assertEqual((out["gen"], out["head"]), (3, 3))
+        got = self.call("pbb_data_get", **me, p_gen=1)
+        self.assertEqual((got["ok"], got["gen"], got["kind"], got["manifest"]), (True, 1, "auto", "d1.manifest-xxxxxxxx"))
+        self.refused(self.call("pbb_data_get", **me, p_gen=42), "not_found")
+        blobs = self.call("pbb_data_blobs", **me, p_ids=[self.bid(2), self.bid(7)])["blobs"]
+        self.assertEqual(blobs, [{"id": self.bid(2), "body": "d1.body-0002-xxxxxxxx"}])
+        st = self.call("pbb_data_state", **me)
+        self.assertEqual((st["head"], [v["gen"] for v in st["versions"]]), (3, [3, 2, 1]))
+        self.assertGreater(st["bytes"], 0)
+
+    def test_accounts_do_not_see_each_other(self):
+        a, b = self.session("fabi"), self.session("gil")
+        self.call("pbb_data_init", **a, p_key_check="a" * 32)
+        self.put(a, 11)
+        self.commit(a, None, [11])
+        self.assertEqual(self.call("pbb_data_state", **b)["versions"], [])
+        self.refused(self.call("pbb_data_get", **b, p_gen=1), "not_found")
+        self.assertEqual(self.call("pbb_data_blobs", **b, p_ids=[self.bid(11)])["blobs"], [])
+        self.assertEqual(self.call("pbb_data_missing", **b, p_ids=[self.bid(11)])["missing"], [self.bid(11)])
+        self.raises("28000", "pbb_data_state", **{**a, "p_token": "0" * 64})
+
+    def test_bad_input_is_refused(self):
+        me = self.session("hugo")
+        self.call("pbb_data_init", **me, p_key_check="h" * 32)
+        self.raises("23514", "pbb_data_put", **me, p_blobs=[{"id": "NOT-HEX", "body": "d1.xxxxxxxxxxxxxxxx"}])
+        self.raises("22023", "pbb_data_put", **me, p_blobs=[{"id": self.bid(i), "body": "d1.xxxxxxxxxxxxxxxx"}
+                                                           for i in range(65)])
+        self.raises("22023", "pbb_data_commit", **me, p_expected=None, p_kind="other",
+                    p_manifest="d1.manifest-xxxxxxxx", p_refs=[], p_bytes=0)
+        self.raises("22023", "pbb_data_blobs", **me, p_ids=[self.bid(i) for i in range(65)])
+
+    def test_retention_keeps_head_and_newest_and_collects_blocks(self):
+        me = self.session("iris")
+        uid = self.uid("iris")
+        self.call("pbb_data_init", **me, p_key_check="i" * 32)
+        head = None
+        for i in range(1, 9):
+            self.put(me, 100 + i)
+            head = self.commit(me, head, [100 + i])["gen"]
+        gens = f"select string_agg(gen::text, ',' order by gen) from pbb.data_version where user_id = {uid}"
+        self.assertEqual(self.sql(gens), "4,5,6,7,8")
+        # blocks of dropped versions stay one day (an upload whose commit is on its way), then go
+        self.assertEqual(self.sql(f"select count(*) from pbb.data_blob where user_id = {uid}"), "8")
+        self.sql(f"update pbb.data_blob set created_at = now() - interval '2 days' where user_id = {uid}")
+        self.put(me, 200)
+        head = self.commit(me, head, [200])["gen"]
+        self.assertEqual(self.sql(gens), "5,6,7,8,9")
+        self.assertEqual(self.sql(f"select count(*) from pbb.data_blob where user_id = {uid}"), "5")
+        # older days keep their newest version: one per day for 14 days
+        self.sql(f"update pbb.data_version set created_at = now() - ((10 - gen) || ' days')::interval "
+                 f"where user_id = {uid} and gen < 9")
+        self.put(me, 201)
+        self.commit(me, head, [201])
+        self.assertEqual(self.sql(gens), "5,6,7,8,9,10")
+
+    def test_recovery_and_purge(self):
+        me = self.session("joana")
+        self.raises("22023", "pbb_data_set_recovery", **me, p_recovery="r" * 40)
+        self.call("pbb_data_init", **me, p_key_check="j" * 32)
+        self.assertIsNone(self.call("pbb_data_recovery", **me)["recovery"])
+        self.call("pbb_data_set_recovery", **me, p_recovery="r" * 40)
+        self.assertEqual(self.call("pbb_data_recovery", **me)["recovery"], "r" * 40)
+        self.assertIs(self.call("pbb_data_state", **me)["recovery"], True)
+        self.put(me, 300)
+        self.commit(me, None, [300])
+        self.assertEqual(self.call("pbb_data_purge", **me), {"ok": True})
+        st = self.call("pbb_data_state", **me)
+        self.assertEqual((st["key_check"], st["head"], st["versions"], st["bytes"]), (None, None, [], 0))
+
+    def test_permissions(self):
+        rows = self.sql(r"""
+            select string_agg(format('%s %s %s %s %s', p.oid::regprocedure, has_function_privilege('anon', p.oid, 'execute'),
+                   has_function_privilege('authenticated', p.oid, 'execute'), p.prosecdef,
+                   coalesce('search_path=""' = any(p.proconfig), false)), E'\n')
+              from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+             where n.nspname = 'public' and p.proname like 'pbb\_data\_%'""").splitlines()
+        self.assertEqual(len(rows), 10)
+        for row in rows:
+            self.assertTrue(row.endswith(" t f t t"), row)
+        for table in ("data_meta", "data_blob", "data_version", "data_ref"):
+            with self.subTest(table=table), self.assertRaises(SqlError) as cm:
+                CLUSTER.run(f"set role anon;\nselect count(*) from pbb.{table};", db=self.db)
+            self.assertEqual(cm.exception.state, "42501")
+        for helper in ("pbb.data_usage(gen_random_uuid())", "pbb.data_retain(gen_random_uuid())"):
+            with self.subTest(helper=helper), self.assertRaises(SqlError) as cm:
+                CLUSTER.run(f"set role anon;\nselect {helper};", db=self.db)
+            self.assertEqual(cm.exception.state, "42501")
+        rls = self.sql(r"select count(*) filter (where not c.relrowsecurity) from pg_class c join pg_namespace n "
+                       r"on n.oid = c.relnamespace where n.nspname = 'pbb' and c.relkind = 'r' and c.relname like 'data\_%'")
+        self.assertEqual(rls, "0")
 
 
 if __name__ == "__main__":

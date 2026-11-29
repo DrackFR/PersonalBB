@@ -1,0 +1,14 @@
+/* Cloud data card (cloud.ts) in SOURCES, below the account vault. Tokens only (docs/ui-design-system.md). */
+.cl-box { display: flex; flex-direction: column; gap: 6px; }
+.cl-box .card-h { margin: 0; }
+.cl-conflict { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; border: 1px solid var(--warn);
+  border-radius: var(--r-md); background: var(--warn-soft); }
+.cl-code { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; border: 1px solid var(--border);
+  border-radius: var(--r-md); background: var(--bg-panel); }
+.cl-code-v { padding: 2px 8px; border-radius: var(--r-sm); background: var(--bg-raised, var(--bg-panel)); color: var(--text-primary);
+  font-family: var(--font-mono, monospace); font-size: var(--fs-md); letter-spacing: .04em; user-select: all; }
+.cl-scroll { max-height: 260px; overflow: auto; }
+.cl-ver { width: 100%; }
+.cl-ver td, .cl-ver th { padding: 2px 8px; white-space: nowrap; }
+.cl-ver .num { text-align: right; font-variant-numeric: tabular-nums; }
+.cl-head { color: var(--up); font-size: var(--fs-xs); }

@@ -96,6 +96,15 @@ If a temp copy could not be removed it is named in the message; it is only a cop
 A leftover `.restore-*.tmp` from a killed run is removed by the next restore and is never taken for a database by the
 daily backup.
 
+## Restore from the account ("Dados na nuvem")
+
+When cloud data is on (`docs/cloud-sync.md`), the account keeps encrypted versions of what the user wrote (not the
+market data, which the worker rebuilds). On a new or rebuilt computer: install, sign in, SOURCES → Dados na nuvem →
+Ativar — an empty computer receives the newest version by itself. An older version: SOURCES → the versions table →
+Restaurar (the current data is kept as a side version first). If the password was reset by an administrator and no
+computer still has the data key, the recovery code is the only way in (SOURCES → Ativar → Recuperar). Every time a
+version replaces this computer's data, a plain copy of the replaced data goes to `state\backups\cloud\` first.
+
 ## Undo a restore
 
 The previous files are in the `pre-restore-…` folder the success message named. With PersonalBB closed:

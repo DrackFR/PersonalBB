@@ -794,6 +794,7 @@ ROUTE_MODULES = (
     "pdfx",  # TBLX/DOCS tables, DDIS debt maturities, RATG layout parse (/api/ipe/parse) — pdf pack (DG-7)
     "tsstore",  # TSSTORE: local time-series store and its collector — status, stored bars, settings (PL-1)
     "pushserver",  # PL-3: /api/push/stream, /api/push/subs, /api/push/status — push channel (docs/push.md)
+    "cloudsync",  # personal data in the account: encrypted backup + one-machine-at-a-time sync (/api/cloud/*)
 )
 
 
@@ -1163,6 +1164,8 @@ def _start_pollers():
     debentures.start_poller()  # ANBIMA 5-day file every 6 h -> local history
     salt.start_poller()
     backup.start_poller()  # daily copy of the state databases
+    from . import cloudsync
+    cloudsync.start_poller()  # account backup/sync of the user's own data (only once turned on here)
     cachegc.start_poller()  # raw download / kv cache size limit
     from . import surprise
     surprise.start_poller()  # SURP: CAL consensus snapshots before each release (every 15 min)

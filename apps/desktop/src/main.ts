@@ -869,6 +869,8 @@ if (settingsCmd) {
     mountUpdateBanner();
     // onboarding.ts is a lazy chunk (not needed for the first paint); it keeps the host for HELP's openOnboarding() too.
     void import("./onboarding").then((m) => m.maybeShowOnboarding({ openWorkspace: (name) => openWorkspace(name), run: (cmd) => mgr.run(cmd) }));
+    // Personal data in the account (cloud.ts, lazy): banner when another computer's data arrived or both changed.
+    void import("./cloud").then((m) => m.watchCloud((cmd) => mgr.run(cmd))).catch(() => undefined);
   }
 
   // Empty workspace (zero panels): centred instructions and a few starting points (after the reference's empty state).

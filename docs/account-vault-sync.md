@@ -55,7 +55,7 @@ two computers are used the same day; clock skew; no "this was overwritten by ano
 
 | Data | Where | Follows the account to another computer? |
 |---|---|---|
-| Ledger, theses, decisions, drawings, DCF cases, alerts, ASK conversations and usage, snapshots | `%LOCALAPPDATA%\PersonalBB\state\personalbb.sqlite` | **No.** Per computer and per Windows user, whoever is signed in. Protected by the daily local backup only |
+| Ledger, theses, decisions, drawings, DCF cases, alerts, ASK conversations and usage, snapshots | `%LOCALAPPDATA%\PersonalBB\state\personalbb.sqlite` | **Yes once "Dados na nuvem" is turned on** (since 2026-11-23, `docs/cloud-sync.md`): encrypted versions in the account, one computer at a time. Otherwise per computer, protected by the daily local backup only |
 | Downloaded public data and caches | `%LOCALAPPDATA%\PersonalBB\data` | No; rebuilt on demand |
 | API keys | Account vault (ciphertext) when signed in and unlocked; otherwise Credential Manager / environment of this computer. FactSet keys always local | Yes when in the vault |
 | UI settings in `SYNC_KEYS` | localStorage, plus an encrypted copy in the account | Yes |
@@ -89,6 +89,12 @@ The plan asks to decide the scope of local data. Options:
    tests.
 
 Until decided, option 1's behaviour is what the code does; only its user-facing sentence and the export are missing.
+
+**Decided 2026-11-23 (user): option 3, for one computer at a time** — the user wants protection against losing the
+computer and the same data on several computers (Windows and macOS), never used at the same time. Built as versioned,
+encrypted snapshots of the user's own tables with a head and an explicit choice on conflict, instead of a row-level
+merge: `docs/cloud-sync.md` (`cloudsync.py`, migration `20261123180000_pbb_data_sync`). Off until turned on per
+computer.
 
 ## 5. Remote schema compared with the migrations (read-only, 2026-11-11)
 

@@ -60,6 +60,15 @@ register({
       const regions = [...new Set(["BR", "US", "MACRO", "CRYPTO", "GLOBAL", ...d.connectors.map((x: any) => x.region)])];
       const body = el("div", { class: "pv-page" });
       if (vs) body.append(vaultBox(vs));
+      // Personal data in the account (cloud.ts, lazy): its card goes right under the vault once the worker answers.
+      const cloudSlot = el("div", { class: "cl-slot" });
+      if (vs?.signed_in && vs?.unlocked && !vs?.mismatch) {
+        body.append(cloudSlot);
+        void import("../cloud").then(async (m) => {
+          const sec = await m.cloudSection(() => v.retail(v.ctx.tails), v.signal);
+          if (sec && !v.signal.aborted && cloudSlot.isConnected) cloudSlot.replaceWith(sec);
+        }).catch(() => undefined);
+      }
       for (const r of regions) {
         const cs = d.connectors.filter((x: any) => x.region === r);
         if (!cs.length) continue;

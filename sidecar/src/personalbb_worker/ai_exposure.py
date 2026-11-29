@@ -432,6 +432,9 @@ ROUTES: dict[str, dict[str, str]] = {
     "settingsync": {
         r"^/api/settings/sync$": NEVER,
     },
+    "cloudsync": {
+        r"^/api/cloud/status$": NEVER,  # account backup/sync state (versions, conflicts)
+    },
     "tsmirror": {
         r"^/api/tsmirror/status$": NEVER,  # PL-2: account, budget and sync state of the store mirror
     },
@@ -1618,7 +1621,7 @@ KV: dict[str, str] = {
     "pdfx": PERSONAL,
     # settings, account, licence, the assistant's own data, provider budgets and maintenance
     "ai": NEVER, "air": NEVER, "cachegc": NEVER, "license": NEVER, "vault": NEVER, "session": NEVER,
-    "settings": NEVER, "sync": NEVER,
+    "settings": NEVER, "sync": NEVER, "cloud": NEVER,
     # public data caches and their freshness stamps
     **{ns: PUBLIC for ns in (
         "alfred-info", "alfred-vd", "anp", "bdi", "bea", "bench", "bis", "bls", "brapi", "cal", "cenb", "cftc",
