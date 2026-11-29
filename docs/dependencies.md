@@ -250,6 +250,20 @@ redrawing, and emoji flags do not render on Windows.
 publishes per B3 ticker (`GET /api/logo/<ticker>`, `logos.py`; host `icons.brapi.dev`, listed under brapi in
 `docs/sources.md`).
 
+**World country shapes** for SPLC's MAP view, approved by the user on **2026-11-29** (BACKLOG SPLC): Natural Earth
+1:110m Admin 0 countries, **public domain** (naturalearthdata.com). Not a package: `scripts/build_world_geo.py` (stdlib,
+`python -I`) turns the GeoJSON into `apps/desktop/src/functions/splc-world.json` (176 countries, ISO-2 code, name and
+rings in tenths of a degree, Antarctica dropped; 92,515 bytes), a Vite asset fetched the first time MAP opens (not in the
+boot JS). Source: `https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_110m_admin_0_countries.geojson`,
+SHA-256 `6866c877d39cba9c357620878839b336d569f8c662d3cfab4cb1dbe2d39c977f` (838,726 bytes, 2026-11-29). Updating: download
+into an empty folder, run the script, update the hash and size here.
+
+## UI npm packages (bundled by Vite)
+
+| Package | Version | Licence | Approved | Why it is there |
+|---|---|---|---|---|
+| three | 0.187.0 (`^0.187.0`, pnpm-lock integrity `sha512-Qiu7R+Cm…Y8etA==`) | MIT | user, 2026-11-29 (BACKLOG SPLC-3) | SPLC's 3D views (NETWORK, SECTORS): WebGL scene, spheres, lines, ray picking. Imported only by `functions/splc-3d.ts`, which `splc.ts` loads with `import()` the first time a 3D tab opens: its own chunk (≈ 526 KB minified), never in the boot JS. No type package: `src/three-shim.d.ts` types its imports `any` (`@types/three` was not added) |
+
 ## Dev/test tools (not shipped)
 
 Approved by the user on 2026-11-10 (roadmap-w1): **Playwright**, the browser driver that `apps/desktop/tests/smoke.mjs`

@@ -10,7 +10,7 @@ Quotes, fundamentals, rates, macro, quant tools and an AI analyst, all in one de
 ![Tauri](https://img.shields.io/badge/Tauri-2-24C8DB?logo=tauri&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-UI-3178C6?logo=typescript&logoColor=white)
 ![Python](https://img.shields.io/badge/Python-3.11%2B%20·%20stdlib%20core%20%2B%20optional%20packs-3776AB?logo=python&logoColor=white)
-![Functions](https://img.shields.io/badge/functions-245-ff9800)
+![Functions](https://img.shields.io/badge/functions-246-ff9800)
 ![Tests](https://img.shields.io/badge/tests-3500%2B-2ea44f)
 ![Supabase](https://img.shields.io/badge/accounts-Supabase-3ECF8E?logo=supabase&logoColor=white)
 
@@ -68,7 +68,7 @@ Also: **Terminal** (amber on black, modern shapes), **Marinho** (navy) and **Esc
 
 ## 🧭 Functions
 
-245 functions, each opened by a mnemonic. Every one has `HELP <FN>`. Click a group to expand it.
+246 functions, each opened by a mnemonic. Every one has `HELP <FN>`. Click a group to expand it.
 
 <details open>
 <summary><b>📈 Markets and monitors</b></summary>
@@ -105,6 +105,7 @@ Also: **Terminal** (amber on black, modern shapes), **Marinho** (navy) and **Esc
 | `MNA` | M&A deal scanner: SEC deal filings (S-4, merger proxies, tender offers, 13E-3, 425, 8-K, activist 13D) and CVM material facts (incorporação, fusão, OPA…), grouped into deals; keyword-based |
 | `MGMT` · `CACS` | Officers, board, committees and pay (CVM FRE; Yahoo / SEC Form 4 elsewhere); corporate-action calendar (earnings, dividends, events) |
 | `IDS` · `CNPJ` · `GOVC` · `CO2` | Identifier map (ticker ↔ ISIN ↔ FIGI ↔ LEI ↔ CNPJ ↔ CIK, source and confidence per link) and GLEIF LEI tree; Receita Federal CNPJ registry, partners and legal-entity group (monthly load, `bigdata` pack); government contracts and payments (PNCP, Portal da Transparência); Climate TRACE emitting assets |
+| `SPLC` | Supply chain map: customers, suppliers, partners, competitors, investors and investees with the disclosed value of each link (SEC XBRL customer concentration of the company and of the filers naming it, 13F / 13D-G, CVM FRE, TradingView peers, AI reading of the filings with quotes checked word for word) as Sankey, table, 3D network, chord, tree, world map and sectors |
 | `DS` · `DOCV` | Document search (EDGAR full text, CVM, local corpus) with trends, topics and excerpts; document viewer with bookmarks and annotations |
 | `DOCS` · `CN` · `ALRT` · `RATG` · `TRNS` | CVM filings with an as-filed viewer, company news, material-fact alerts, credit ratings, earnings-call transcripts |
 | `DDIS` · `TBLX` | PDF pack: debt maturity schedule from statement notes, tables of any filing PDF (CSV) |

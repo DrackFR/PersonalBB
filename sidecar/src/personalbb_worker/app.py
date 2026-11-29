@@ -795,6 +795,7 @@ ROUTE_MODULES = (
     "tsstore",  # TSSTORE: local time-series store and its collector — status, stored bars, settings (PL-1)
     "pushserver",  # PL-3: /api/push/stream, /api/push/subs, /api/push/status — push channel (docs/push.md)
     "cloudsync",  # personal data in the account: encrypted backup + one-machine-at-a-time sync (/api/cloud/*)
+    "splc",  # SPLC: supply chain map — SEC XBRL customer concentration (own + reverse), 13F, 13D/G, CVM FRE, peers, AI reading
 )
 
 

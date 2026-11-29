@@ -1008,6 +1008,11 @@ ROUTES: dict[str, dict[str, str]] = {
         r"^/api/co2/country/([A-Za-z]+)$": PUBLIC,
         r"^/api/co2/([A-Za-z0-9.\-]+)$": PUBLIC,
     },
+    # SPLC: supply chain map built from public filings (SEC XBRL, 13F, 13D/G, CVM FRE, TradingView peers) and the
+    # cached AI reading of those filings; refresh=1 is a side effect (SIDE_EFFECT_WHEN)
+    "splc": {
+        r"^/api/splc/([A-Za-z0-9.\-]+)$": PUBLIC,
+    },
     # PL-3 push channel: a live stream of what the user has on screen (and its connection state) — never for the
     # assistant; the data it carries is reachable through the ordinary routes (/api/quotes) under their own class
     "pushserver": {
@@ -1106,6 +1111,8 @@ PUBLIC_WHEN_REASON = {
 # Queries that turn a readable route into a job with side effects (paid upstream calls, writes): refused always.
 SIDE_EFFECT_WHEN = {
     r"^/api/chart/hist/([A-Za-z0-9._^=:%\-]+)$": lambda q, g: _chart_side_effect(q, g),
+    # SPLC: refresh=1 rebuilds every layer past its caches (EDGAR search, up to 24 filers' XBRL, 13D/G, FRE, TradingView)
+    r"^/api/splc/([A-Za-z0-9.\-]+)$": lambda q, g: str(q.get("refresh") or "").strip() not in ("", "0"),
     # DS / DOCV: AI reports are never-class (reports=1 lists them, report:<id> reads one)
     r"^/api/docsearch$": lambda q, g: str(q.get("reports") or "").strip() not in ("", "0"),
     r"^/api/doc/text$": lambda q, g: str(q.get("url") or "").startswith("report:"),
@@ -1611,6 +1618,8 @@ KV: dict[str, str] = {
     "brdth": PERSONAL, "dvdcal": PERSONAL,
     # DG-4 caches keyed by the security / company the user opened (IDS, GOVC, CO2), like newspages:yrss
     "secm": PERSONAL, "govc": PERSONAL, "co2": PERSONAL,
+    # SPLC: chains, AI readings, name resolutions and XBRL readings keyed by the companies the user opened
+    "splc": PERSONAL,
     # caches of the user's own designs: HYPO runs keep the hypothesis spec and its text, RBT keys carry the rule set
     "hypo": PERSONAL, "rbt": PERSONAL,
     # reading history: the document viewer's stamps (doc:<url>, with when each was fetched — ERN fetches every W-list

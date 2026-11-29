@@ -821,7 +821,8 @@ class NoBypass(Base):
                                  "report", "report_summary", "column", "watch_digest", "watch_workspace",
                                  "krns_redline", "krns_brief", "forensic", "debate", "qrank_note", "argos",
                                  "ern_note", "bt_critique", "screen_parse", "sector_primer",  # KRNS AI wave 1
-                                 "bi_brief", "doc_translate"})  # BI's on-click AI brief; DOCV's on-click translation
+                                 "bi_brief", "doc_translate",  # BI's on-click AI brief; DOCV's on-click translation
+                                 "splc_extract"})  # SPLC: the reading of the filings on a company's first open
 
 
 class AskBetweenSteps(Base):
