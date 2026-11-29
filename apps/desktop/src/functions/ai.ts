@@ -18,6 +18,7 @@ import type { Ctx, View } from "../types";
 import { needsKeyCard } from "../needskey";
 import { el, toast } from "../ui";
 import { measureRender } from "../aitrace";
+import { planView } from "../askplan";
 // aichart (show_chart/show_table cards, follow-up chips, screen awareness) loads with the first ASK render, not at
 // boot: ai.ts is a boot module (launchpad, journal… import its helpers), and aichart pulls in catchart.
 import type { OutSpec } from "./aichart";
@@ -2242,11 +2243,15 @@ register({
         for await (const ev of apiStream<any>("/api/ai/ask", body, { signal: busy.signal })) {
           if (ev.run_id) runId = ev.run_id;
           if (ev.type === "plan") {
-            const plan = ev.plan ?? ev;
-            measureRender(runId, "ask", () => b.sug.append(el("details", { class: "card ai-plan" },
-              el("summary", {}, t("Plano", "Plan")), el("p", {}, String(plan.goal ?? "")),
-              el("ol", {}, ...(plan.steps ?? []).map((step: any) => el("li", {}, typeof step === "string" ? step : String(step.title ?? step.label ?? step.description ?? JSON.stringify(step))))),
-              (plan.needs_clarification || plan.clarifications_needed?.length) ? el("p", {}, String(plan.clarifying_question ?? plan.question ?? plan.clarifications_needed?.[0]?.question ?? "")) : null)));
+            // The planner's texts are {pt, en}: planView picks the language (String() of them was "[object Object]").
+            const pv = planView(ev.plan ?? ev, appSettings.lang === "en" ? "en" : "pt");
+            if (pv.objective || pv.steps.length || pv.questions.length || pv.limitations.length)
+              measureRender(runId, "ask", () => b.sug.append(el("details", { class: "card ai-plan" },
+                el("summary", {}, t("Plano", "Plan")), pv.objective ? el("p", {}, pv.objective) : null,
+                pv.steps.length ? el("ol", {}, ...pv.steps.map((s) => el("li", s.blocked ? { class: "ai-plan-blocked" } : {},
+                  s.blocked ? `${s.text} — ${t("indisponível", "unavailable")}` : s.text))) : null,
+                ...pv.questions.map((q) => el("p", {}, q)),
+                ...pv.limitations.map((l) => el("p", { class: "ai-plan-note" }, l)))));
           }
           else if (ev.type === "conv") {
             const isNew = convId !== ev.id;

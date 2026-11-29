@@ -496,6 +496,7 @@ textarea.ai-docq { width: 100%; min-height: 48px; margin-bottom: 6px; }
 .ai-thread:has(.ai-perch:not([hidden])) .ai-log { padding-bottom: 36px; }
 
 .ai-plan, .ai-review, .ai-telemetry { padding: 10px; margin: 8px 0; }
+.ai-plan-blocked, .ai-plan-note { color: var(--text-secondary); }
 .ai-review-part { padding: 6px 0; border-bottom: 1px solid var(--border); }
 .ai-review-part pre, .ai-telemetry-out { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text-secondary); }
 .ai-review-srcs { margin: 4px 0 0; padding-left: 16px; color: var(--text-secondary); }
