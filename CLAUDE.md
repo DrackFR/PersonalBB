@@ -60,9 +60,34 @@ folder elsewhere and inspect the copy with `mode=ro`. The worker rebuilds cached
 
 ## 2. Working in this repo
 
-- `BACKLOG.md` is the shared plan: claim an item (owner + date) before starting; other sessions edit the same files,
-  so re-read shared files (app.py ROUTE_MODULES, connectors.py, command.ts, styles.css, README) right before editing
-  and append rather than rewrite.
+- **One worktree and one branch per session (user decision, 2026-11-23).** `C:\Users\hypir\PersonalBB\repo` is the
+  *primary checkout*: it stays on `main` and is where work lands, not where sessions edit. Every working session
+  (Claude or human) creates its own worktree with `scripts/wt.ps1` and works only there:
+  ```
+  powershell -File scripts\wt.ps1 new <name>      # ..\worktrees\<name> on branch wip/<name>, node_modules linked
+  powershell -File scripts\wt.ps1 list            # who is where, ahead/behind main
+  powershell -File ..\worktrees\<name>\scripts\wt.ps1 land   # rebase on main, verify, fast-forward main
+  powershell -File scripts\wt.ps1 remove <name>   # after landing; unlinks node_modules first, never deletes them
+  ```
+  Use `wt.ps1`, not other worktree creators (`git worktree add`, Claude/T3 worktree options): it links
+  `node_modules` (junctions; never delete through them, `remove` unlinks first) and its folder name gives the worktree
+  its own dev state dir via `dev.ps1`. Commits on your `wip/<name>` branch, like every commit, need the user's ask;
+  `land` moves `main` (so it is a commit to main: only when the user asks), and pushing is separate and also only on
+  request. Conflicts in shared files (app.py ROUTE_MODULES, connectors.py, command.ts, functions/index.ts, styles.css,
+  README) are resolved at rebase time in your worktree; keep edits to them small and append rather than rewrite.
+  Sessions that were already editing the primary checkout before 2026-11-23 finish there under the old rules
+  (re-read shared files right before editing, commit only own hunks through a private `GIT_INDEX_FILE`), then move to
+  worktrees.
+- `BACKLOG.md` is the shared plan: claim an item (owner + date) before starting. Claims and status are edited **only in
+  the primary checkout's `BACKLOG.md`** (that is the copy every session reads), never on a `wip/` branch — `land`
+  refuses a branch that changes it.
+- **Gate before `main` and before a push:** `wt.ps1 verify` runs the full Python unit suite, `tsc --noEmit` and the UI
+  unit tests. `land` runs it on the rebased branch; the `pre-push` hook (`.githooks/`, enabled with
+  `git config core.hooksPath .githooks`) runs it on each pushed commit in a throwaway worktree. Never bypass it
+  (`--no-verify`) unless the user says so. This replaces cloud CI, which commits skip with `[skip ci]`.
+- Sub-agents work inside their lead's worktree: they create only new files (own module, tests, `functions/*.ts`), do
+  not edit shared files, and report the wiring lines for the lead to add. A sub-agent that must change shared code
+  gets its own `wt.ps1` worktree from the lead instead.
 - Worker: Python stdlib is the **default, not a rigid rule**; third-party libraries (pydantic, numpy, pandas, scipy,
   statsmodels…) are **allowed** since 2026-11-09 (user decision) under the rules in section 3 — but **always ask the
   user before adding any new dependency** (see section 3). UI: TypeScript; functions
@@ -80,8 +105,8 @@ folder elsewhere and inspect the copy with `mode=ro`. The worker rebuilds cached
   (`test_schema_catalogue`; own SQLite files declare `OWN_DATABASE`); a new contracted route into `manifest.FLOWS`
   (`test_manifest_flows`); a new `sources/*.py` module or connector into `sources_inventory.py`, then regenerate
   `docs/sources.md` (`test_sources_inventory`). See docs/contracts.md, schema-compat.md, manifests.md, sources.md.
-- Commit only when the user asks; every commit message starts with `[skip ci]` unless the user asks for CI. Commit
-  only your own hunks when another session has uncommitted work in the same files.
+- Commit only when the user asks; every commit message starts with `[skip ci]` unless the user asks for CI. In a
+  shared checkout (the primary one, during the transition), commit only your own hunks through a private index.
 
 ## 3. Third-party Python libraries (decision of 2026-11-09)
 
