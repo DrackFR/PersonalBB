@@ -806,7 +806,7 @@ INVENTORY: dict[str, dict] = {
         endpoints=["https://economic-calendar.tradingview.com/events", "https://scanner.tradingview.com/{market}/scan"],
         auth="none", auth_note="unofficial endpoints with Origin/Referer headers",
         coverage="Economic calendar of ~27 countries (actual, forecast, previous); equity screener of ~40 markets (GEQS); "
-                 "S&P 500 / DJIA members with delayed quotes and float shares for IMAP (marketmap_us.py)",
+                 "members of 19 equity indices (S&P 500, Nasdaq-100, DJIA, Russell 2000, 9 European, 6 Asia-Pacific) with delayed quotes, market cap, float shares and sector for IMAP (marketmap_us.py)",
         delay=_d("realtime", "actual values appear within minutes of the release (not measured)", "unverified"),
         revision="'previous' carries the revised prior value; the client keeps no history",
         fallback=[], alternatives=["forexfactory"], fallback_note="CAL GLOBAL merges both feeds (globalcal.load): when one fails its rows are missing and the other's are shown; nothing is substituted",

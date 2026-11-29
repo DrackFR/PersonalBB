@@ -999,7 +999,7 @@ Fields marked *unverified* were written from provider documentation or memory, n
 - **Kind**: calendar; SOURCES panel connector
 - **Endpoints**: `https://economic-calendar.tradingview.com/events`, `https://scanner.tradingview.com/{market}/scan`
 - **Auth**: none — unofficial endpoints with Origin/Referer headers
-- **Coverage**: Economic calendar of ~27 countries (actual, forecast, previous); equity screener of ~40 markets (GEQS); S&P 500 / DJIA members with delayed quotes and float shares for IMAP (marketmap_us.py)
+- **Coverage**: Economic calendar of ~27 countries (actual, forecast, previous); equity screener of ~40 markets (GEQS); members of 19 equity indices (S&P 500, Nasdaq-100, DJIA, Russell 2000, 9 European, 6 Asia-Pacific) with delayed quotes, market cap, float shares and sector for IMAP (marketmap_us.py)
 - **Delay**: realtime — actual values appear within minutes of the release (not measured) (basis: unverified)
 - **Revisions**: 'previous' carries the revised prior value; the client keeps no history
 - **Automatic fallback**: none — CAL GLOBAL merges both feeds (globalcal.load): when one fails its rows are missing and the other's are shown; nothing is substituted

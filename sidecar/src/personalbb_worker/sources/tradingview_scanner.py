@@ -27,10 +27,15 @@ OPERATIONS = ("greater", "egreater", "less", "eless", "equal", "nequal", "in_ran
 
 
 def body(columns: list[str], filters: list[dict], sort: str | None, desc: bool, limit: int, market: str,
-         usd: bool = True, symbols: dict | None = None) -> dict:
-    """symbols: {"symbolset": ["SYML:SP;SPX"]} restricts the scan to an index's members, {"tickers": [...]} to a list."""
-    b = {"columns": columns, "filter": filters, "options": {"lang": "en"}, "range": [0, limit],
-         "markets": list(GLOBAL_MARKETS) if market == "global" else [market]}
+         usd: bool = True, symbols: dict | None = None, markets: list[str] | None = None) -> dict:
+    """symbols: {"symbolset": ["SYML:SP;SPX"]} restricts the scan to an index's members, {"tickers": [...]} to a list.
+    markets overrides the markets list ([] sends none: with "global" and a ticker list, index symbols such as
+    TVC:SX5E are found only that way)."""
+    b = {"columns": columns, "filter": filters, "options": {"lang": "en"}, "range": [0, limit]}
+    if markets is None:
+        b["markets"] = list(GLOBAL_MARKETS) if market == "global" else [market]
+    elif markets:
+        b["markets"] = list(markets)
     if sort:
         b["sort"] = {"sortBy": sort, "sortOrder": "desc" if desc else "asc"}
     if usd:
@@ -55,11 +60,12 @@ def parse(payload, columns: list[str]) -> tuple[int, list[dict]]:
 
 
 def scan(market: str, columns: list[str], filters: list[dict], sort: str | None = None, desc: bool = True,
-         limit: int = 100, usd: bool = True, symbols: dict | None = None) -> tuple[int, list[dict]]:
+         limit: int = 100, usd: bool = True, symbols: dict | None = None,
+         markets: list[str] | None = None) -> tuple[int, list[dict]]:
     if market != "global" and market not in MARKETS:
         raise ValueError(f"mercado desconhecido: {market} / unknown market: {market}")
     try:
-        payload = post_json(API.format(market=market), body(columns, filters, sort, desc, limit, market, usd, symbols), SOURCE,
+        payload = post_json(API.format(market=market), body(columns, filters, sort, desc, limit, market, usd, symbols, markets), SOURCE,
                             timeout=30, headers=HEADERS, idempotent=True)
     except SourceError as e:
         if e.status in (400, 404, 422):

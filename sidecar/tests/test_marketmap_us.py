@@ -131,5 +131,81 @@ class PayloadTest(unittest.TestCase):
         self.assertNotIn("symbols", tvs.body(["name"], [], None, True, 10, "america", False))
 
 
+def intl_row(sym, close, chg, mcap_usd, flt, tot, sector, industry, currency="EUR", country="Germany"):
+    return {"symbol": sym, "name": sym.split(":")[1], "description": f"{sym} SE", "close": close, "change": chg,
+            "float_shares_outstanding": flt, "total_shares_outstanding": tot, "market_cap_basic": mcap_usd,
+            "sector": sector, "industry": industry, "update_mode": "delayed_streaming_900", "currency": currency, "country": country}
+
+
+INTL_ROWS = [
+    intl_row("XETR:SAP", 200.0, 1.0, 300e9, 80.0, 100.0, "Technology Services", "Packaged Software"),
+    intl_row("XETR:VNA", 30.0, -1.0, 25e9, 100.0, 100.0, "Finance", "Real Estate Investment Trusts"),
+    intl_row("XETR:ALV", 300.0, 0.5, 100e9, 100.0, 100.0, "Finance", "Multi-Line Insurance"),
+    intl_row("EURONEXT:ASML", 700.0, 2.0, 100e9, None, None, "Electronic Technology", "Semiconductors", country="Netherlands"),
+    intl_row("XETR:XYZ", 10.0, 0.0, 5e9, 10.0, 10.0, "Miscellaneous", "Miscellaneous"),
+]
+
+
+class WorldIndexTest(unittest.TestCase):
+    def setUp(self):
+        for c in U.INDEXES:
+            store.kv_set(f"mmap:us:{c}", "null")
+        self.calls = []
+
+    def _scan(self, market, cols, filters, **kw):
+        self.calls.append((market, kw))
+        if "tickers" in kw["symbols"]:
+            return 1, [{"symbol": "XETR:DAX", "name": "DAX", "description": "DAX", "close": 25000.0, "change": 0.9, "update_mode": "x"}]
+        return len(INTL_ROWS), INTL_ROWS
+
+    def test_aliases_and_specs(self):
+        self.assertEqual([U.canonical(x) for x in ("ftse", "^N225", "cac40", "nasdaq100", "dax", "KOSPI", "^AXJO", "x")],
+                         ["UKX", "NI225", "PX1", "NDX", "DAX", "KOSPI200", "XJO", None])
+        for c, s in U.INDEXES.items():
+            self.assertIn(s["region"], ("us", "eu", "apac"), c)
+            self.assertIn(s["weighting"], U.WEIGHT_NOTES, c)
+            self.assertTrue(s["market"] == "global" or s["market"] in tvs.MARKETS, c)
+            self.assertEqual(U.ALIASES[c], c)
+
+    def test_usdcap_weights_and_tv_classification(self):
+        ms, fb = U.members_of(INTL_ROWS, {}, "usdcap", "germany", "tv")
+        w = {m["ticker"]: m["weight"] for m in ms}
+        tot = 300e9 * 0.8 + 25e9 + 100e9 + 100e9 + 5e9  # ASML without share counts keeps its full cap
+        self.assertAlmostEqual(w["SAP"], 240e9 / tot)
+        self.assertAlmostEqual(w["ASML"], 100e9 / tot)
+        self.assertEqual(fb, [])  # classified by TradingView throughout: nothing reported as a fallback
+        sec = {m["ticker"]: m["sector"] for m in ms}
+        self.assertEqual((sec["SAP"], sec["VNA"], sec["ALV"], sec["XYZ"]), ("Information Technology", "Real Estate", "Financials", ""))
+        ids = {m["ticker"]: m["id"] for m in ms}
+        self.assertEqual((ids["SAP"], ids["ASML"]), ("SAP.DE", "ASML.AS"))
+
+    def test_dax_payload(self):
+        with mock.patch.object(tvs, "scan", side_effect=self._scan), mock.patch.object(W, "fetch", side_effect=AssertionError("no wiki for DAX")):
+            d = marketmap.h_mmap({"index": "dax"})
+        self.assertEqual((d["market"], d["region"], d["index"], d["classification"], d["weighting"]), ("world", "eu", "DAX", "tv", "usdcap"))
+        self.assertAlmostEqual(d["index_ret"], 0.009)
+        self.assertEqual(d["gics_fallback"], [])
+        self.assertIn("na", [g["id"] for g in d["groups"]])
+        members, quote = self.calls
+        self.assertEqual(members[0], "germany")
+        self.assertEqual(members[1]["symbols"], {"symbolset": ["SYML:XETR;DAX"]})
+        self.assertTrue(members[1]["usd"])
+        self.assertEqual((quote[0], quote[1]["markets"], quote[1]["symbols"]), ("global", [], {"tickers": ["XETR:DAX"]}))
+        self.assertEqual(len(d["indexes"]), len(U.INDEXES))
+        json.dumps(d)
+
+    def test_euro_stoxx_scans_the_extra_markets(self):
+        with mock.patch.object(tvs, "scan", side_effect=self._scan):
+            U.by_index("SX5E")
+        market, kw = self.calls[0]
+        self.assertEqual(market, "global")
+        self.assertTrue({"belgium", "finland", "germany", "france"} <= set(kw["markets"]))
+
+    def test_body_markets_override(self):
+        self.assertNotIn("markets", tvs.body(["name"], [], None, True, 5, "global", False, {"tickers": ["TVC:SX5E"]}, []))
+        self.assertEqual(tvs.body(["name"], [], None, True, 5, "global", False, None, ["uk"])["markets"], ["uk"])
+        self.assertEqual(tvs.body(["name"], [], None, True, 5, "germany")["markets"], ["germany"])
+
+
 if __name__ == "__main__":
     unittest.main()
