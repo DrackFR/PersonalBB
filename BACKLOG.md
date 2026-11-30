@@ -828,3 +828,20 @@ Customers, suppliers, partners, competitors, investors and investees of a compan
 ## Worktree sweep (2026-11-29, user request: commit all sessions' work)
 
 Every worktree's uncommitted work was committed on its own `wip/<name>` branch. Landed: `ask-plan-render` (621ef05), `cloud-sync` (715971a; `bi_feed_state` classified local; Supabase migration still **not applied**), `splc` (f3d9141), `imap-markets` (9a70334). Already in main through the 11-26 / 11-27 integrations, so not landed (their branches hold older copies of files main changed since; landing them would revert main): `bb-lpdock`, `bb-paneltiming`, `bb-quoteshare`, `bb-refresh`, `bloomberg-1to1`, `pipe-mirror`, `pipe-push`, `pipe-store`. Their commits stay on their branches; the worktrees can be removed with `wt.ps1 remove <name>`.
+
+## brapi v2 + brapi-first — done 2026-11-29, landed 3b069dd (session "brapi-v2"; each sub-agent works in its own `wt.ps1` worktree `brapi-<x>`, the lead integrates into `worktrees/brapi-v2`)
+
+User decisions 2026-11-29: (1) where another source already covers the data, **brapi is tried first and the original source is the fallback on error** (`brapifirst.prefer`); (2) migrate to brapi **v2** routes (v1 kept only as fallback); (3) implement every brapi "Dados" endpoint not integrated yet (audit of 94 GET operations: 5 full, 32 partial, 57 missing); (4) every new per-ticker feature also works on the portfolio (`scope=portfolio`, LEDGER holdings).
+
+| Item | Owner | Status |
+|---|---|---|
+| Stocks v2: quote/historical/dividends (`includeRaw`), tickers list/resolve/renames/coverage, field dictionary; v1 → fallback | brapi-v2 / sub-agent stocks (Opus) | done — landed in 3b069dd (2026-11-29) |
+| Company v2: profile/statistics/financial-data/statements/DVA (CVM fallback), shareholders + ownership network (CVM FRE fallback), revenue sources | brapi-v2 / sub-agent company (Opus) | done — landed in 3b069dd (2026-11-29) |
+| Funds v2: holdings look-through, portfolio exposure, holders (CVM CDA fallback), crowding, index composition, funds screener, full params | brapi-v2 / sub-agent funds (Opus) | done — landed in 3b069dd (2026-11-29) |
+| Derivatives: option strikes/positions/history, chain filters, futures specs/quote/hist dates, options on futures (8) | brapi-v2 / sub-agent derivs (Codex) | done — landed in 3b069dd (2026-11-29) |
+| Macro, FX, crypto brapi-first (BCB SGS / PTAX / exchanges fallback) | brapi-v2 / sub-agent mfx (Codex) | done — landed in 3b069dd (2026-11-29) |
+| News (GDELT fallback), earnings calendar (ERN fallback), stock screener, insider filters | brapi-v2 / sub-agent news (Codex) | done — landed in 3b069dd (2026-11-29) |
+| Debentures (ANBIMA/SND fallback), Tesouro indicators + list filters, FII params (versions, windows, CNPJ) | brapi-v2 / sub-agent fixed (Codex) | done — landed in 3b069dd (2026-11-29) |
+| Proceeds restated twice: brapi's `rate` is already in current shares; v5 restates the declared `rawRate` once with our corrected factors, keeps brapi's `rate` without it (MGLU3 2017: 0.0014 → 0.0378) | brapi-v2 (user OK 2026-11-29) | done — landed in 3b069dd; cache v4 → v5 |
+| MEMB stays B3-first, brapi as fallback (brapi's index composition is the replicating ETF's portfolio, months late) | brapi-v2 | decided by the user 2026-11-29 |
+| Existing screens use the new data: DES/TEAR/COMP/CHART (sem ajuste, news markers)/DIV; PORT overview (`/api/portview`), EXPO look-through + activity, DVDCAL PORT + declared, HOME "Carteira hoje"; MMAP metrics/filters, MOST filters, SECTOR brapi panel, market news on TOP/HOME; W 13 v2 columns, 5 alert kinds, ASK capabilities; worker caches (screener 1 h, earnings 6 h, news 10 min, portfolio book 15 min) | brapi-v2 / sub-agents sc-company, sc-port (Opus), sc-market, sc-monitor (Codex → Sonnet after the Codex quota ran out) | done — landed in 3b069dd (2026-11-29) |
