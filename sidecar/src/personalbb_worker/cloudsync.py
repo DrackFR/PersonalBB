@@ -74,6 +74,7 @@ SYNC_TABLES = (
 # Personal or private tables that stay on this computer, and why. PUBLIC tables (ai_exposure) always stay.
 LOCAL_TABLES = {
     "air_track": "posições gravadas por este computador (refeitas pelo AIR)",
+    "bi_feed_state": "estado de coleta dos feeds do BI neste computador (ETag, última leitura; o liga/desliga de cada feed fica local)",
     "ivhist_b3": "dados de mercado capturados por este computador",
     "nse_pdoc": "índice de busca, refeito a partir do log do ALRT",
     "nse_pfts": "índice de busca, refeito a partir do log do ALRT",
