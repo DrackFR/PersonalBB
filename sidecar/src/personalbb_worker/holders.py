@@ -12,7 +12,10 @@ other CVM zips (net.cached_file). Tables used:
   * fre_cia_aberta_<ano>.csv — every delivered version with its CVM receipt date (DT_RECEB).
 The open-data tables carry only the latest version of each year's FRE; the panel shows that
 version, its receipt date and the reference year (point-in-time: what CVM had received by then).
-brapi was not used: none of its documented quote modules carries a shareholder breakdown.
+brapi first (user decision 2026-11-29): the latest structure comes from brapi v2 /stocks/shareholders (the same FRE
+item 15, read by brapi, with holders of holders and the ultimate controllers; company.br_shareholders maps it to these
+rows) and the CVM open data answer above when brapi fails. A year on the line (point in time: that year's FRE) is
+CVM only.
 
 United States — SEC EDGAR Schedule 13D / 13G (beneficial owners of more than 5% of a class).
 Since Dec 2024 these are filed as structured XML (primary_doc.xml) and listed in the issuer's
@@ -348,7 +351,11 @@ def holders(ticker: str, year: int | None = None) -> dict:
         return us_holders(r)
     if not _TICKER.match(t):
         raise ValueError(f"{t}: ticker inválido (ex.: PETR4, AAPL US) / {t}: invalid ticker (e.g. PETR4, AAPL US)")
-    return br_holders(t, year)
+    if year:
+        return br_holders(t, year)
+    from . import brapifirst, company  # lazy: company imports this module lazily too
+    return brapifirst.prefer(lambda: company.br_shareholders(t), lambda: br_holders(t, None), what=f"{t} acionistas",
+                             usable=lambda d: bool(d.get("rows")))
 
 
 def h_holders(q, ticker):

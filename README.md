@@ -10,7 +10,7 @@ Quotes, fundamentals, rates, macro, quant tools and an AI analyst, all in one de
 ![Tauri](https://img.shields.io/badge/Tauri-2-24C8DB?logo=tauri&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-UI-3178C6?logo=typescript&logoColor=white)
 ![Python](https://img.shields.io/badge/Python-3.11%2B%20·%20stdlib%20core%20%2B%20optional%20packs-3776AB?logo=python&logoColor=white)
-![Functions](https://img.shields.io/badge/functions-246-ff9800)
+![Functions](https://img.shields.io/badge/functions-258-ff9800)
 ![Tests](https://img.shields.io/badge/tests-3500%2B-2ea44f)
 ![Supabase](https://img.shields.io/badge/accounts-Supabase-3ECF8E?logo=supabase&logoColor=white)
 
@@ -68,7 +68,7 @@ Also: **Terminal** (amber on black, modern shapes), **Marinho** (navy) and **Esc
 
 ## 🧭 Functions
 
-246 functions, each opened by a mnemonic. Every one has `HELP <FN>`. Click a group to expand it.
+258 functions, each opened by a mnemonic. Every one has `HELP <FN>`. Click a group to expand it.
 
 <details open>
 <summary><b>📈 Markets and monitors</b></summary>
@@ -88,6 +88,7 @@ Also: **Terminal** (amber on black, modern shapes), **Marinho** (navy) and **Esc
 | `LINE` · `DSET` | Commodity flows (ENTSOG gas, EIA, Comex Stat, UN Comtrade, energy-charts) and a dataset library with pivots (JODI, USDA PSD, Pink Sheet, IMF WEO, Eurostat, EEX, GSCPI) |
 | `FXFC` · `FXFM` · `FXIP` · `FRD` · `ALLQ` · `OVML` | FX forecasts (official surveys, forwards, models, measured accuracy), implied/realised vol and distributions, forwards, all quotes by feed, option pricer |
 | `CRPR` · `FXCA` · `WCR` · `DMMV` · `SDRV` | Sovereign ratings, currency calculator, world currency rates, money-market moves, DTCC swap-repository volumes |
+| `BRMFX` | brapi macro, FX and crypto catalogues and LEDGER valuation |
 | `DEFI` | DeFi monitor (DefiLlama): TVL by chain and protocol, stablecoins (BRL-pegged flagged), DEX volume, fees, yield pools; crypto Fear & Greed |
 
 </details>
@@ -98,12 +99,14 @@ Also: **Terminal** (amber on black, modern shapes), **Marinho** (navy) and **Esc
 | Function | What it does |
 |---|---|
 | `DESC` · `FIN` · `FLDS` | Company card; statements (annual/quarterly, as filed, point in time); field catalogue |
+| `TKRS` · `BFLD` | brapi v2 tickers: old codes resolved to current ones, renames, data coverage (also for the portfolio); brapi's field dictionary |
 | `COMP` · `DCF` · `WACC` · `EST` · `ERN` | Peers, valuation (FCFF or residual income for banks), cost of capital, estimates and surprises, earnings calendar |
 | `DIV` · `DVDCAL` · `HDS` · `INS` · `MEMB` · `RELS` | Dividends, dividend calendar, shareholders, insider trades, index members, share classes / ADRs / BDRs / debt |
 | `SCREEN` · `SETOR` | Screen ~440 companies with formulas (`roe > 15% and dl_ebit < 2`); sector panel |
 | `GEQS` | Global equity screener on TradingView's scanner (~40 markets, presets, editable criteria; rows open SAP.DE / 7203.T / AAPL.US) — unofficial, personal use |
 | `MNA` | M&A deal scanner: SEC deal filings (S-4, merger proxies, tender offers, 13E-3, 425, 8-K, activist 13D) and CVM material facts (incorporação, fusão, OPA…), grouped into deals; keyword-based |
 | `MGMT` · `CACS` | Officers, board, committees and pay (CVM FRE; Yahoo / SEC Form 4 elsewhere); corporate-action calendar (earnings, dividends, events) |
+| `SEGM` · `OWNN` · `FDMT` | brapi v2: revenue by segment and activity (per company, compare an activity, the portfolio's economic exposure); ownership network graph and the portfolio's control summary; fundamentals table of tickers or the portfolio |
 | `IDS` · `CNPJ` · `GOVC` · `CO2` | Identifier map (ticker ↔ ISIN ↔ FIGI ↔ LEI ↔ CNPJ ↔ CIK, source and confidence per link) and GLEIF LEI tree; Receita Federal CNPJ registry, partners and legal-entity group (monthly load, `bigdata` pack); government contracts and payments (PNCP, Portal da Transparência); Climate TRACE emitting assets |
 | `SPLC` | Supply chain map: customers, suppliers, partners, competitors, investors and investees with the disclosed value of each link (SEC XBRL customer concentration of the company and of the filers naming it, 13F / 13D-G, CVM FRE, TradingView peers, AI reading of the filings with quotes checked word for word) as Sankey, table, 3D network, chord, tree, world map and sectors |
 | `DS` · `DOCV` | Document search (EDGAR full text, CVM, local corpus) with trends, topics and excerpts; document viewer with bookmarks and annotations |
@@ -124,6 +127,7 @@ Also: **Terminal** (amber on black, modern shapes), **Marinho** (navy) and **Esc
 | `CYCL` · `INFL` · `LIQ` · `FLOW` · `CRED` | Business-cycle quadrant by country, inflation breakdown and breakevens, liquidity, investor and FX flow, credit spreads |
 | `BANKS` / `FEDM` / `TRACE` | BCB bank peers and credit, New York Fed markets, FINRA bond volumes and breadth |
 | `BOND` · `TD` · `DEB` · `FUT` | DU/252 bond pricing, Tesouro Direto, debentures and CRI/CRA, B3 futures (DI1, DOL, WIN…) |
+| `FUTOPT` | B3 futures options chain, Greeks, implied volatility and open interest (DI1, DOL, IND) |
 | `YASQ` · `CDSW` · `SWPM` · `OVMX` | QuantLib pack: bond theoretical value off DI1/UST (debentures DI+/%CDI/IPCA+, Z-spread, callable OAS), ISDA CDS, DI × pré / SOFR swaps, barrier/digital/Asian/American options |
 
 </details>
@@ -164,6 +168,7 @@ Also: **Terminal** (amber on black, modern shapes), **Marinho** (navy) and **Esc
 | Function | What it does |
 |---|---|
 | `FII` · `FIIS` · `FIIM` · `FUND` · `FUNDS` · `FHLD` · `FFLOW` | Real-estate and listed funds, CVM monthly reports, funds holding a stock, fund net flows |
+| `LOOK` · `FCOMP` · `CROWD` · `ICOMP` · `FSCR` | Portfolio look-through (funds and ETFs opened to the final assets, overlap, concentration), fund/ETF holdings with drill-down, fund money by company, index composition from the tracking ETF, fund screener (brapi v2) |
 | `TOP` · `FIRS` · `SEAR` | Top stories ranked by coverage across 29 international feeds and the Brazil feed, First Word desks (wires, SEC 8-K, per-symbol headlines), unified search |
 | `BI` · `BNEF` | Research by industry on public sources (158 feeds, key data, companies, events, podcasts); energy transition data and tools (OWID, Ember, ONS, CCEE, EIA outlooks) |
 | `NEWS` · `NSE` · `ALT` | Market news (official + press, topic filter, ✦ AI brief), full-text search of the local corpus, alternative data |

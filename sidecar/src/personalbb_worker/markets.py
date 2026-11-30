@@ -230,12 +230,21 @@ def prices(r: Route, years: int | None = None) -> dict:
         bars = [{**b, "adj_close": b["close"]} for b in _bars(r.id)]
         divs = []
     else:
-        try:
-            crypto.refresh(r.id, r.symbol)
-        except SourceError as e:
-            errors.append(str(e))
-        bars = [{**b, "adj_close": b["close"]} for b in _bars(r.id)]
-        divs = []
+        from . import brapifirst
+
+        def exchange():
+            try:
+                crypto.refresh(r.id, r.symbol)
+            except SourceError as e:
+                errors.append(str(e))
+            return {"bars": [{**b, "adj_close": b["close"]} for b in _bars(r.id)]}
+
+        result = brapifirst.prefer(lambda: {"bars": crypto.brapi_bars(r.symbol, years or 3)}, exchange,
+                                   what=r.symbol, usable=lambda out: bool(out["bars"]))
+        bars = result.pop("bars")
+        return {"security": sec, "dividends": [], "errors": errors, "bars": bars,
+                "sources": sorted({b["source"] for b in bars}),
+                "ingested_at": max((b["ingested_at"] for b in bars), default=None), **result}
     return {"security": sec, "bars": bars, "sources": sorted({b["source"] for b in bars}), "dividends": divs,
             "errors": errors, "ingested_at": max((b["ingested_at"] for b in bars), default=None)}
 
@@ -294,7 +303,12 @@ def security_view(r: Route) -> dict:
         if r.market == "PERP" and lv and lv.get("mark") is not None and out.get("quote"):
             # the contract's mark price now (the daily bar closes at 00:00 UTC); change over 24 h, as the venue shows it
             out["quote"].update({"price": lv["mark"], "change_pct": lv["change24_pct"], "source": lv["venue"], "time": now_iso()[:16]})
-        if p["errors"] and not b:
+        if r.market == "CRYPTO":
+            spot = crypto.quote(r.symbol, lambda: out['quote'] or {'price': None})
+            out.update({key: spot[key] for key in ("source_used", "brapi_error") if key in spot})
+            if spot.get("price"):
+                out["quote"] = {**(out["quote"] or {}), **spot, "currency": sec["currency"]}
+        if p["errors"] and not b and not out["quote"]:
             out["quote_error"] = p["errors"][0]
         if is_macro(r):
             out["notes"], out["errors"] = p.get("notes") or [], p["errors"]

@@ -131,7 +131,7 @@ def _us(r: markets.Route, months: int, force: bool) -> dict:
             "summary": summary(rows, qty), "notes": notes, "fixture": fixture, "market": "US", "currency": "USD"}
 
 
-def insiders(symbol: str, months: int = 12, force: bool = False) -> dict:
+def insiders(symbol: str, months: int = 12, force: bool = False, *, filters: dict | None = None) -> dict:
     symbol = symbol.upper()
     r = markets.route(symbol)
     if r is not None:
@@ -145,14 +145,19 @@ def insiders(symbol: str, months: int = 12, force: bool = False) -> dict:
         res = brapi_insiders.fixture_transactions(symbol, months)
         fixture = True
     else:
-        res = brapi_insiders.transactions(symbol, months, force)
+        res = brapi_insiders.transactions(symbol, months, force, **({"filters": filters} if filters else {}))
         fixture = False
     rows = res["transactions"]
     notes = []
     if res.get("truncated"):
         notes.append(f"lista truncada em {len(rows)} de {res.get('total')} movimentações; reduza o período")
-    return {"symbol": symbol, **res, "months": months, "by_month": by_month(rows), "by_role": by_role(rows),
-            "summary": summary(rows), "notes": notes, "fixture": fixture, "market": "BR", "currency": "BRL"}
+    all_versions = (filters or {}).get("allVersions") == "true"
+    if all_versions:
+        notes.append("Versões anteriores podem repetir movimentações. As somas ficam omitidas nesta consulta.")
+    return {"symbol": symbol, **res, "months": months, "all_versions": all_versions,
+            "by_month": [] if all_versions else by_month(rows), "by_role": [] if all_versions else by_role(rows),
+            "summary": None if all_versions else summary(rows),
+            "notes": notes, "fixture": fixture, "market": "BR", "currency": "BRL"}
 
 
 # ------------------------------------------------------------------ routes
@@ -161,7 +166,21 @@ def h_insiders(q, ticker):
     """Insider trades of a company: B3 ticker (CVM via brapi Pro) or US id with ".US" (SEC Form 4).
 
     q: months= window in months (1-96, default 12); refresh=1 bypass the cache"""
-    return insiders(ticker, int(q.get("months") or 12), force=q.get("refresh") == "1")
+    from . import brapifirst
+    from .sources.brapi_news import public_scope
+
+    filters = {k: q[k] for k in ("companyRelation", "direction", "roleGroup", "movementType", "allVersions") if q.get(k)}
+    months, force = int(q.get("months") or 12), q.get("refresh") == "1"
+    if public_scope(q) and ticker.upper() not in ("PORT", "CARTEIRA"):
+        return insiders(ticker, months, force, filters=filters)
+    tickers, _ = brapifirst.scope_tickers({**q, "scope": "portfolio"})
+    companies, errors = [], {}
+    for symbol in tickers:
+        try:
+            companies.append(insiders(symbol, months, force, filters=filters))
+        except (ValueError, LookupError, brapifirst.SourceError) as exc:
+            errors[symbol] = str(exc)
+    return {"scope": "portfolio", "companies": companies, "errors": errors}
 
 
 ROUTES_GET = [

@@ -530,6 +530,84 @@ def _kinds(q: dict) -> tuple[str, ...]:
 
 
 def h_ern(q: dict) -> dict:
+    from . import brapifirst
+    from .sources import brapi_news
+
+    portfolio = not brapi_news.public_scope(q)
+    if portfolio:
+        tickers = brapifirst.scope_tickers({**q, "tickers": q.get("symbols") or q.get("tickers")})[0]
+    else:
+        tickers = _tickers({**q, "tickers": q.get("symbols") or q.get("tickers")})
+    legacy = {**q, "tickers": ",".join(tickers)}
+    def fallback():
+        if not portfolio:
+            return _legacy_ern(legacy)
+        parts = [_legacy_ern({**legacy, "tickers": ",".join(tickers[i:i + 40])})
+                 for i in range(0, len(tickers), 40)]
+        out = {**parts[0]}
+        out["rows"] = sorted((r for part in parts for r in part["rows"]),
+                             key=lambda r: (r["date"], r["ticker"], r["kind"]))
+        for key in ("last", "errors", "warnings"):
+            out[key] = {k: v for part in parts for k, v in part[key].items()}
+        return out
+
+    international = [t for t in tickers if markets.route(t)]
+    domestic = [t for t in tickers if t not in international]
+    if q.get("today") or q.get("all") in ("1", "true") or (international and not domestic):
+        return fallback()
+    today = date.today()
+    days = max(1, min(int(q.get("days") or 90), 400))
+    params = {**q, "symbols": ",".join(tickers), "from": q.get("from") or today.isoformat(),
+              "to": q.get("to") or (today + timedelta(days=days)).isoformat()}
+
+    def primary():
+        batches = [domestic[i:i + 20] for i in range(0, len(domestic), 20)] or [[]]
+        results = {}
+        for symbols in batches:
+            page = int(q.get("page") or 1)
+            while True:
+                data = brapi_news.request("stocks/earnings-calendar",
+                                          {**params, "symbols": ",".join(symbols), "page": page}, brapi_news.EARNINGS)
+                results.update((event["id"], event) for event in data["results"])
+                if q.get("page") or q.get("limit") or not data["pagination"]["hasMore"]:
+                    break
+                page += 1
+        data = {**data, "results": list(results.values())}
+        rows, last = [], {}
+        kinds = _kinds(q)
+        for event in data["results"]:
+            kind = "DFP" if event["fiscalPeriod"] == "FY" else "ITR"
+            links = event.get("links") or {}
+            events = [(kind, event["date"]), ("CALL", event.get("callDate"))]
+            for ticker in event["tickers"] or [event["issuerCode"]]:
+                if tickers and ticker not in tickers:
+                    continue
+                period = f'{event["fiscalPeriod"]} {event["fiscalYear"]}'
+                if event.get("reportedDate") and event["reportedDate"] > (last.get(ticker, {}).get("date") or ""):
+                    last[ticker] = {"date": event["reportedDate"], "period": period, "kind": kind}
+                for event_kind, day in events:
+                    if event_kind in kinds and day and params["from"] <= day <= params["to"]:
+                        rows.append({"ticker": ticker, "name": event["companyName"], "market": "BR",
+                                     "kind": event_kind, "date": day, "period": period,
+                                     "days": (date.fromisoformat(day) - today).days, "source": "brapi",
+                                     "status": "estimado" if event["dateStatus"] == "estimated" else "oficial",
+                                     "overdue": event["status"] == "overdue",
+                                     "link": links.get("document") or links.get("calendar")})
+        auxiliary = {"errors": {}, "warnings": {}, "notes": []}
+        if international:
+            auxiliary = _legacy_ern({**legacy, "tickers": ",".join(international)})
+            rows.extend(auxiliary["rows"])
+            last.update(auxiliary["last"])
+        rows.sort(key=lambda r: (r["date"], r["ticker"], r["kind"]))
+        return {**data, "today": today.isoformat(), "days": days, "kinds": list(kinds), "rows": rows,
+                "last": last, "errors": auxiliary["errors"], "warnings": auxiliary["warnings"], "kind_names": KIND_PT,
+                "generated_at": data.get("requestedAt") or now_iso(), "notes": auxiliary["notes"]}
+
+    return brapifirst.prefer(primary, fallback, what="earnings calendar",
+                             usable=lambda out: bool(out["results"]) or any(q.get(k) for k in brapi_news.EARNINGS))
+
+
+def _legacy_ern(q: dict) -> dict:
     """GET /api/ern?tickers=PETR4,VALE3,AAPL.US&days=90[&kinds=ITR,DFP,CALL|&all=1] — upcoming results dates."""
     tickers = _tickers(q)
     if not tickers:

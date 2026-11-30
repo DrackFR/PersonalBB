@@ -1,6 +1,7 @@
 // OBT (option back-test on real B3 premiums or a model), HIVG (implied vs realised vol), SI (short interest / securities lending),
 // RELS (related securities / capital structure) and DEB (debentures, CRI/CRA trades).
 import { LineSeries, type IChartApi, type Time } from "lightweight-charts";
+import { renderIncomePortfolio } from "./tesouro";
 import { api, qs } from "../api";
 import { register } from "../command";
 import { big, date, num, pct, signClass, t } from "../format";
@@ -640,7 +641,7 @@ const isCode = (s: string) => /^[A-Z0-9]{6,12}$/.test(s) && /\d/.test(s);
 register({
   name: "DEB",
   title: ["Debêntures (e negócios de CRI/CRA)", "Debentures (and CRI/CRA trades)"],
-  tails: ["ALL", ...DEB_INDEX],
+  tails: ["ALL", "CARTEIRA", ...DEB_INDEX],
   usage: "DEB [emissor | código | ticker | CNPJ] [ALL] [DI|IPCA|IGP-M|PRÉ] · <TICKER> DEB",
   examples: ["PETR4 DEB", "DEB SABESP", "DEB PETR17", "DEB VALE IPCA"],
   help: [
@@ -650,6 +651,11 @@ register({
   async render(v) {
     ensureStyle();
     const tails = v.ctx.tails;
+    if (tails.includes("CARTEIRA")) {
+      v.tool.replaceChildren(el("button", { class: "btn", "aria-pressed": "true", onclick: () => v.retail(tails.filter(x => x !== "CARTEIRA")) },
+        t("Carteira", "Portfolio")));
+      return renderIncomePortfolio(v, "Debenture");
+    }
     const all = tails.includes("ALL");
     const idx = tails.find((x) => DEB_INDEX.includes(x));
     const terms = tails.filter((x) => x !== "ALL" && !DEB_INDEX.includes(x));
@@ -666,6 +672,7 @@ register({
       el("span", { class: "tb-gap" }),
       el("button", { class: `chip ${idx ? "" : "on"}`, onclick: () => v.retail(tails.filter((x) => !DEB_INDEX.includes(x))) }, t("Todos índices", "All indices")),
       ...DEB_INDEX.map((x) => el("button", { class: `chip ${idx === x ? "on" : ""}`, onclick: () => v.retail([...tails.filter((y) => !DEB_INDEX.includes(y)), x]) }, x))));
+    v.tool.append(el("button", { class: "btn", onclick: () => v.retail([...tails, "CARTEIRA"]) }, t("Carteira", "Portfolio")));
     if (!q && !idx) {
       return emptyState(v, "Digite um emissor, código de debênture, ticker da ação ou CNPJ", "Type an issuer, debenture code, share ticker or CNPJ",
         ["PETR4 DEB", "DEB SABESP", "DEB PETR17", "DEB IPCA"]);
@@ -718,6 +725,7 @@ function renderDebList(v: View, d: any) {
       "Source: SND (debentures.com.br) — terms; ANBIMA — indicative rate of the last published day (only debentures ANBIMA prices). Outstanding = quantity × current face. Click for the detail with B3 trades.")));
   v.subtitle(d.issuer_label ?? d.q ?? "");
   v.setExport(() => tableExport(`debentures_${(d.q || "busca").replace(/\s+/g, "_")}`, rows, cols));
+  if (d.brapi_error) v.body.prepend(el("span", { class: "covchip", title: d.brapi_error }, d.source));
   v.status({ source: d.source, ingested: d.ingested_at, base: t("taxas % a.a. · PU em R$", "rates % p.a. · PU in R$"),
              ...sourceBadge(d.source, d.ingested_at, 60 * 48, d.stale) });
 }
@@ -790,6 +798,7 @@ function renderDebDetail(v: View, d: any) {
   }
   v.subtitle(`${d.code}${T?.issuer ? ` · ${T.issuer}` : ""}`);
   v.setExport(() => tableExport(`deb_${d.code}_negocios`, trades, trCols));
+  if (d.brapi_error) v.body.prepend(el("span", { class: "covchip", title: d.brapi_error }, d.source));
   v.status({ source: d.source, ingested: d.ingested_at, base: t("taxas % a.a. · PU em R$", "rates % p.a. · PU in R$"),
              ...sourceBadge(d.source, d.ingested_at, 60 * 48, d.stale) });
 }

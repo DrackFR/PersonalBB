@@ -606,7 +606,7 @@ class PricesHandlerTest(unittest.TestCase):
         self.assertNotIn("share_events", q)
         with_data = app.brapi._ingest(self.T, "3mo", {"results": [{**bare["results"][0], "dividendsData": {}}]})
         self.assertEqual((with_data["dividends"], with_data["share_events"]), ([], []))
-        self.assertEqual(app.brapi.CACHE_VERSION, "v4")  # older records always carried the keys
+        self.assertGreaterEqual(int(app.brapi.CACHE_VERSION.lstrip("v")), 4)  # records before v4 always carried the keys
         # through the real quote(): COTAHIST next to brapi bars, no proceeds reported -> unavailable, events unread
         self.put([(days_ago(40 - i), 20.0) for i in range(20)], app.cotahist.SOURCE)
         with mock.patch.object(app.brapi, "get_json", return_value=bare), \

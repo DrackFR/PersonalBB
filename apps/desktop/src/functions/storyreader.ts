@@ -4,7 +4,7 @@
 // (relevance, tickers, other outlets, current news; the Annotations tab holds the user's notes on the story) beside the
 // lead. Only what the RSS terms allow is shown (title, lead and link): the full story opens on the outlet's site.
 // Translate sends the title and the lead to the user's AI key on a click (POST /api/newspages/translate, cached).
-import { post } from "../api";
+import { api, post } from "../api";
 import { dateTime, t } from "../format";
 import { settings } from "../state";
 import type { View } from "../types";
@@ -162,6 +162,7 @@ export function openStory(v: View, rows: any[], index: number, prefs: NewsPrefs)
   kw.addEventListener("focus", () => { kwFocus = true; });
   kw.addEventListener("blur", () => { if (kw.isConnected && root.isConnected) kwFocus = false; });
 
+  const articles = new Map<string, string | null>();
   function render(top: boolean) {
     const g = rows[i];
     const vd = verdictOf(g.key);
@@ -190,6 +191,17 @@ export function openStory(v: View, rows: any[], index: number, prefs: NewsPrefs)
       act(t("Ações", "Actions"), t("Ações da notícia", "Story actions"), (b) => openMenu(b, actions(), { plain: true, cls: "fa-menu" }), { arrow: true }),
       el("span", { class: "fa-title" }, t(`${i + 1} de ${rows.length}`, `${i + 1} of ${rows.length}`)))));
     const lead = g.summary ?? g.raw?.summary;
+    const articleId = g.brapi_id;
+    if (articleId && !articles.has(articleId)) {
+      articles.set(articleId, null);
+      void api(`/api/news/${encodeURIComponent(articleId)}`, { signal: v.signal }).then((data) => {
+        articles.set(articleId, data.results?.[0]?.article ?? "");
+        if (!v.signal.aborted && rows[i]?.brapi_id === articleId) render(false);
+      }, () => {
+        articles.set(articleId, "");
+        if (!v.signal.aborted && rows[i]?.brapi_id === articleId) render(false);
+      });
+    }
     const keep = top ? 0 : doc.scrollTop;
     const others = rows.slice(i + 1, i + 6);
     const sideEl = side ? el("aside", { class: "nwr-side" },
@@ -238,6 +250,8 @@ export function openStory(v: View, rows: any[], index: number, prefs: NewsPrefs)
       el("div", { class: `nwr-cols${side ? "" : " noside"}${big ? " big" : ""}` },
         sideEl,
         el("article", { class: "nwr-story" },
+          articleId ? el("div", { class: "nwr-lead", style: { whiteSpace: "pre-wrap" } },
+            articles.get(articleId) ?? t("Carregando matéria...", "Loading article...")) : null,
           lead ? el("p", { class: "nwr-lead" }, ...mark(lead))
             : el("p", { class: "nwr-lead none" }, t("O feed não traz lead para esta manchete: a matéria está no site do veículo.",
                                                     "The feed carries no lead for this headline: the story is on the outlet's site.")),

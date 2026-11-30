@@ -10,6 +10,7 @@
 // The AI summary is a button, off by default: nothing calls the model until it is pressed, and then it goes through ASK
 // (askAboutPanel): ASK opens with this panel attached and asks for the summary, under its own consent, budget and
 // personal-data opt-in (HOME is a personal panel: without "Allow portfolio access" ASK says it cannot see it).
+import { marketNews } from "./marketnews";
 import "./home.css";
 import "./news.css";
 import { api, qs } from "../api";
@@ -23,6 +24,7 @@ import { el, toast } from "../ui";
 import { watchSet } from "./alerts";
 import { openCommand } from "./embed";
 import { newsPrefs, relBars } from "./newsai";
+import { portTodayCard } from "./portview";
 
 /** One section of the worker's answer: state ok | empty | error, a reason code for empty / error, and the section's fields. */
 type Sec = { state: "ok" | "empty" | "error"; reason?: string | null; error?: string; [k: string]: any };
@@ -439,14 +441,16 @@ register({
           { kind: "screen", ref, label: "HOME" })).catch((e) => toast(errText(e)));
       },
     }, `✦ ${t("Resumo com IA", "AI summary")}`);
-    const refreshAll = async (silent = false) => { await Promise.allSettled(NAMES.map((k) => loaders[k](silent))); };
+    // "Carteira hoje" (portview.ts): holdings' news by importance, next events, look-through top-3 — its own requests
+    const portToday = portTodayCard(v, open);
+    const refreshAll = async (silent = false) => { await Promise.allSettled([...NAMES.map((k) => loaders[k](silent)), portToday.load(silent)]); };
     v.body.replaceChildren(el("div", { class: "home-root" },
       el("div", { class: "home-head" },
         el("div", { class: "home-greet" }, el("h2", {}, greeting()),
           el("span", { class: "cap" }, new Intl.DateTimeFormat(locale(), { timeZone: settings.tz, weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(new Date()))),
         el("span", { class: "tb-spacer" }), hint, summary,
         el("button", { type: "button", class: "btn sm", onclick: () => refreshAll(), title: t("Recarregar os cartões", "Reload the cards") }, t("Atualizar", "Refresh"))),
-      el("div", { class: "home-grid" }, ...NAMES.map((k) => cards[k].root))));
+      el("div", { class: "home-grid" }, ...NAMES.map((k) => cards[k].root), portToday.root), marketNews(v)));
 
     // Whether ASK may read this panel — a hint only (a status call; no model call is made here).
     api("/api/ai/status", { signal: v.signal }).then((st: any) => {

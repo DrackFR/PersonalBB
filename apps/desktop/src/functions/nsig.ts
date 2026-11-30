@@ -313,7 +313,8 @@ async function loadGlobalAndAttn(v: View, host: HTMLElement, ticker: string) {
   ]);
   if (v.signal.aborted || !host.isConnected) return;
   const gd = "d" in gdRes ? gdRes.d : null;
-  const arts = "d" in artRes ? (artRes.d.items ?? []) : [];
+  const articleFeed = "d" in artRes ? artRes.d : null;
+  const arts = articleFeed?.items ?? [];
   const at = "d" in atRes ? atRes.d : null;
   const card = (h: string, val: string, sub?: string, cls = "") =>
     el("div", { class: `ns-card ${cls}`.trim() }, el("div", { class: "ns-h" }, h), el("b", {}, val), sub ? el("div", { class: "ns-sub" }, sub) : null);
@@ -334,8 +335,9 @@ async function loadGlobalAndAttn(v: View, host: HTMLElement, ticker: string) {
        : card(t("ATENÇÃO WIKIPÉDIA", "WIKIPEDIA ATTENTION"), "—", "e" in atRes ? String(atRes.e?.message ?? atRes.e).slice(0, 80) : ""));
 
   const hlList = arts.length
-    ? el("div", { class: "ns-list" }, ...arts.map((a: any) => el("div", { class: "ns-ev" },
-        el("a", { href: a.url, target: "_blank", rel: "noopener noreferrer", class: "ns-ev-t" }, a.title),
+    ? el("div", { class: "ns-list" }, ...arts.map((a: any, i: number) => el("div", { class: "ns-ev" },
+        a.brapi_id ? el("button", { type: "button", class: "ns-ev-t", onclick: () => openStory(v, arts, i, newsPrefs()) }, a.title)
+          : el("a", { href: a.url, target: "_blank", rel: "noopener noreferrer", class: "ns-ev-t" }, a.title),
         el("div", { class: "ns-ev-s" },
           el("span", { class: "ns-pub" }, a.domain ?? "GDELT"),
           a.published_at ? el("span", { class: "ns-tm" }, dateTime(a.published_at)) : null,
@@ -345,6 +347,7 @@ async function loadGlobalAndAttn(v: View, host: HTMLElement, ticker: string) {
   fill(host,
     el("div", { class: "ns-sh" }, t("Cobertura global & tom (GDELT) · Atenção (Wikipédia)", "Global coverage & tone (GDELT) · Attention (Wikipedia)")),
     cards,
-    hlList ? el("div", { class: "ns-sh" }, t("Manchetes globais recentes (GDELT — apenas títulos e links)", "Recent global headlines (GDELT — titles and links only)")) : null,
+    hlList ? el("div", { class: "ns-sh", title: articleFeed?.brapi_error ?? "" },
+      t("Manchetes recentes", "Recent headlines"), " | ", articleFeed?.source ?? "GDELT") : null,
     hlList);
 }

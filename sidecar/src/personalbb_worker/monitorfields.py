@@ -8,6 +8,10 @@ from Yahoo Finance (analyst.py, cached per symbol), together with the YAHOO colu
 """
 
 import re
+from concurrent.futures import ThreadPoolExecutor
+from datetime import date, timedelta
+from functools import lru_cache
+from time import monotonic
 
 from . import comps, movers
 
@@ -36,9 +40,156 @@ CONSENSUS = {"target_mean", "target_high", "target_low", "target_upside", "recom
              "n_analysts"} | {k for k, *_ in YAHOO}
 
 
+V2 = [
+    ("beta", "Beta", "Beta", "multiple", "Fundamentos"),
+    ("debt_to_equity", "Dívida / patrimônio (%)", "Debt / equity (%)", "price", "Fundamentos"),
+    ("current_ratio", "Liquidez corrente", "Current ratio", "multiple", "Fundamentos"),
+    ("revenue_growth", "Crescimento da receita", "Revenue growth", "pct", "Fundamentos"),
+    ("earnings_growth", "Crescimento do lucro", "Earnings growth", "pct", "Fundamentos"),
+    ("next_earnings", "Próximo resultado", "Next earnings", "date", "Eventos"),
+    ("news_importance", "Importância da última notícia", "Latest news importance", "count", "Eventos"),
+    ("news_sentiment", "Sentimento da última notícia", "Latest news sentiment", "text", "Eventos"),
+    ("insider_net", "Saldo de insiders (30 dias)", "Net insider flow (30 days)", "money", "Eventos"),
+    ("crowding_funds", "Fundos com posi??o direta", "Funds with direct holdings", "count", "Cadastro"),
+    ("control_type", "Tipo de controle", "Control type", "text", "Cadastro"),
+    ("treasury_rate", "Taxa de venda do Tesouro (% a.a.)", "Treasury sell rate (% p.a.)", "price", "Renda fixa"),
+    ("debenture_rate", "Taxa indicativa ANBIMA", "ANBIMA indicative yield", "price", "Renda fixa"),
+]
+V2_KEYS = {key for key, *_ in V2}
+_V2_GROUPS = (
+    ("beta", "debt_to_equity", "current_ratio", "revenue_growth", "earnings_growth"),
+    ("next_earnings",), ("news_importance", "news_sentiment"), ("insider_net",),
+    ("crowding_funds",), ("control_type",), ("treasury_rate",), ("debenture_rate",),
+)
+
+
+def _batches(tickers, size=20):
+    for start in range(0, len(tickers), size):
+        yield tickers[start:start + size]
+
+
+def insider_rows(tickers):
+    from .sources import brapi_insiders, brapi_news
+
+    since, until = brapi_insiders.window(1)
+    for batch in _batches(tickers):
+        for page in range(1, brapi_insiders.MAX_PAGES + 1):
+            data = brapi_news.request("stocks/insider-transactions", {
+                "symbols": ",".join(batch), "startDate": since, "endDate": until,
+                "page": page, "limit": brapi_insiders.PAGE,
+            }, ("symbols", "startDate", "endDate", "page", "limit"))
+            more = False
+            for result in data.get("results") or []:
+                if not isinstance(result.get("data"), dict):
+                    continue
+                ticker = (result.get("requestedSymbol") or result.get("symbol") or "").upper()
+                rec = result["data"]
+                more |= bool((rec.get("pagination") or {}).get("hasMore"))
+                yield ticker, brapi_insiders.parse_transactions(rec.get("transactions"))
+            if not more:
+                break
+        else:
+            raise LookupError("Relatórios de insiders incompletos")
+
+
+@lru_cache(maxsize=128)
+def _cached_family(family, tickers, bucket):
+    try:
+        return _v2_family(family, tickers)
+    except Exception:
+        return None
+
+
+def _v2_family(family, tickers):
+    from . import company, debentures, events, funds2, tesouro
+    from .sources import brapi_news
+
+    query = {"tickers": ",".join(tickers)}
+    if family == 0:
+        return company.h_fundamentals(query)["rows"]
+    if family == 1:
+        rows = events.h_ern({**query, "days": "120"})["rows"]
+        dates = {}
+        for row in rows:
+            if row["kind"] in ("DFP", "ITR", "EARNINGS") and row["date"] >= date.today().isoformat():
+                dates.setdefault(row["ticker"], row)
+        return [{"ticker": ticker, "next_earnings": row["date"], "source": row.get("source")}
+                for ticker, row in dates.items()]
+    if family == 2:
+        latest = {}
+        for batch in _batches(tickers):
+            for row in brapi_news.news({"tickers": ",".join(batch), "limit": "100"})["groups"]:
+                for ticker in row["tickers"]:
+                    if row["published_at"] > (latest.get(ticker) or {}).get("published_at", ""):
+                        latest[ticker] = row
+        return [{"ticker": ticker, "news_importance": row.get("importance"), "news_sentiment": row.get("sentiment"),
+                 "source": "brapi"} for ticker, row in latest.items()]
+    if family == 3:
+        amounts = {}
+        seen = set()
+        for ticker, rows in insider_rows(tickers):
+            for row in rows:
+                identity = (ticker, row["id"])
+                if row["kind"] in ("buy", "sell") and row["value"] is not None and identity not in seen:
+                    seen.add(identity)
+                    amounts[ticker] = amounts.get(ticker, 0) + abs(row["value"]) * (1 if row["kind"] == "buy" else -1)
+        return [{"ticker": ticker, "insider_net": value, "source": "brapi / CVM"} for ticker, value in amounts.items()]
+    if family == 4:
+        rows = funds2.crowding({"limit": "500"})["data"]["companies"]
+        return [{"ticker": ticker, "crowding_funds": row.get("funds_count"), "source": "brapi / CVM"}
+                for row in rows for ticker in (row.get("b3_symbols") or [row.get("symbol")])]
+    if family == 5:
+        rows = []
+        for ticker, rec in company.bs.shareholders(tickers)["records"].items():
+            data = rec.get("data") or {}
+            if data.get("shareholders"):
+                control = company.control_of({"rows": company.shareholder_tree(data),
+                                              "ultimate_controllers": data.get("ultimateControllers")})
+                rows.append({"ticker": ticker, "control_type": control["control_type"], "source": rec.get("source")})
+        return rows
+    if family == 6:
+        result = tesouro.current(list(tickers))
+        return [{"ticker": row["symbol"].upper(), "treasury_rate": row.get("sell_rate"), "source": result["source"]}
+                for row in result["titles"]]
+    quotes, _, _ = debentures.anbima_latest()
+    return [{"ticker": ticker, "debenture_rate": quotes[ticker]["rate"], "source": "ANBIMA"}
+            for ticker in tickers if ticker in quotes]
+
+
+def v2_extras(tickers, fields):
+    """Fetch only the selected data families. Independent failures leave their cells empty."""
+    equities = tuple(sorted({t for t in tickers if re.fullmatch(r"[A-Z]{4}\d{1,2}", t)}))
+    treasury = tuple(sorted({t.lower() for t in tickers if t.startswith("TESOURO-")}))
+    debentures = tuple(sorted({t for t in tickers if re.fullmatch(r"[A-Z]{4}[A-Z0-9]\d", t) and t not in equities}))
+    out = {ticker: {} for ticker in tickers}
+    missing = []
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        jobs = []
+        for family, keys in enumerate(_V2_GROUPS):
+            wanted = set(keys).intersection(fields)
+            symbols = treasury if family == 6 else debentures if family == 7 else equities
+            if wanted and symbols:
+                ttl = 900 if family == 2 else 3600
+                jobs.append((wanted, pool.submit(_cached_family, family, () if family == 4 else symbols, int(monotonic() // ttl))))
+        for wanted, future in jobs:
+            rows = future.result()
+            if rows is None:
+                missing.extend(sorted(wanted))
+                continue
+            for row in rows:
+                item = out.get(row["ticker"])
+                if item is None:
+                    continue
+                for key in wanted:
+                    if row.get(key) is not None:
+                        item[key] = row[key]
+                        item.setdefault("field_sources", {})[key] = row.get("source")
+    return {"rows": [{"ticker": ticker, **row} for ticker, row in out.items()], "unavailable": missing}
+
+
 def catalogue() -> list[dict]:
     """Every column W can show, with label, kind (for formatting) and group."""
-    out = [{"key": k, "name": pt, "name_en": en, "kind": kind, "group": g} for k, pt, en, kind, g in BASE + LIST]
+    out = [{"key": k, "name": pt, "name_en": en, "kind": kind, "group": g, **({"data": "v2"} if k in V2_KEYS else {})} for k, pt, en, kind, g in BASE + LIST + V2]
     for key, pt, en, kind in comps.METRICS:
         if key in ("price", "market_cap"):
             continue

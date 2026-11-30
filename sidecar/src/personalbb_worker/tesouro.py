@@ -39,6 +39,8 @@ import time
 from datetime import date, timedelta
 from decimal import Decimal, localcontext
 
+from . import brapifirst
+from .sources import tesouro_transparente
 from . import bonds, config, store
 from .bonds import dround, dtrunc
 from .calendar_br import add_business_days, business_days, is_business_day
@@ -371,9 +373,100 @@ def _side(kind: str, maturity: date, rate_pct, published, settle: date, vna_valu
     return out
 
 
-def compare(symbol: str | None = None, ipca_proj: float | None = None, force: bool = False) -> dict:
+def _stn_snapshot(symbols=None):
+    out = tesouro_transparente.titles()
+    rows = []
+    for item in out["titles"].values():
+        base = max(item["rows"])
+        if symbols is None and (date.today() - date.fromisoformat(base)).days > 7:
+            continue
+        symbol = tesouro_transparente.slug(item["name"], item["maturity"])
+        if symbols is not None and symbol not in symbols:
+            continue
+        buy_rate, sell_rate, buy_price, sell_price, base_price = item["rows"][base]
+        rows.append(brapi_tesouro._title({
+            "symbol": symbol, "bondType": item["name"], "maturityDate": item["maturity"],
+            "indexer": {"LFT": "selic", "LTN": "prefixado", "NTN-F": "prefixado", "NTN-B": "ipca",
+                        "NTN-B-P": "ipca", "NTN-B1": "ipca", "NTN-C": "igpm"}.get(item["kind"]),
+            "couponType": "semestral" if "Juros Semestrais" in item["name"] else "zero",
+            "baseDate": base, "durationDays": (date.fromisoformat(item["maturity"]) - date.fromisoformat(base)).days,
+            "buyRate": buy_rate, "sellRate": sell_rate, "buyPrice": buy_price,
+            "sellPrice": sell_price, "basePrice": base_price,
+        }))
+    return {"titles": rows, "base_date": max((r["base_date"] for r in rows), default=None),
+            "source": out["meta"]["source"], "ingested_at": out["meta"]["fetched_at"],
+            "stale": out["meta"]["stale"]}
+
+
+def current(symbols=None, force=False, filters=None):
+    B = brapi_tesouro
+    listing = None
+
+    def brapi_catalog():
+        if not filters:
+            return B.titles(force)
+        rows = [B._title(row) for row in B._fetch_list(filters)]
+        return {"titles": rows, "base_date": max((r["base_date"] or "" for r in rows), default=None),
+                "source": B.SOURCE, "ingested_at": None, "stale": False}
+
+    def original_catalog():
+        out = B.fixture_titles() if config.MODE == "fixtures" else _stn_snapshot(symbols)
+        if filters:
+            rows = [r for r in out["titles"] if
+                    (not filters.get("search") or filters["search"].casefold() in r["name"].casefold()) and
+                    (not filters.get("indexer") or r["indexer"] == filters["indexer"]) and
+                    (not filters.get("couponType") or r["coupon_type"] == filters["couponType"])]
+            fields = {"symbol": "symbol", "bondType": "name", "maturityDate": "maturity", "durationDays": "duration_days",
+                      "baseDate": "base_date", **{k: v for k, v in B.PRICE_FIELDS.items() if k != "baseDate"}}
+            field = fields.get(filters.get("sortBy"), "maturity")
+            rows.sort(key=lambda r: (r[field] is not None, r[field]), reverse=filters.get("sortOrder") == "desc")
+            out["titles"] = rows
+        return out
+
+    def catalog():
+        nonlocal listing
+        if listing is None:
+            listing = brapifirst.prefer(brapi_catalog, original_catalog, "Tesouro list",
+                                        usable=lambda d: (filters or bool(d["titles"])) and not d["stale"])
+        return listing
+
+    def primary():
+        wanted = symbols or [r["symbol"] for r in catalog()["titles"]]
+        if not wanted:
+            return catalog()
+        results = {row["symbol"]: row for row in B.indicators(wanted)}
+        if any(symbol not in results for symbol in wanted):
+            return {"titles": []}
+        rows = [results[symbol] for symbol in wanted]
+        if not rows:
+            return {"titles": []}
+        return {"titles": rows, "base_date": max((r["base_date"] or "" for r in rows), default=None),
+                "source": B.SOURCE, "ingested_at": None, "stale": False}
+
+    def fallback():
+        out = catalog()
+        if symbols is None:
+            return out
+        rows = [r for r in out["titles"] if r["symbol"] in symbols]
+        missing = set(symbols) - {r["symbol"] for r in rows}
+        if missing and config.MODE != "fixtures" and out["source"] != tesouro_transparente.SOURCE:
+            try:
+                original = _stn_snapshot(missing)
+            except SourceError:
+                if not rows:
+                    raise
+            else:
+                rows.extend(original["titles"])
+                if original["titles"]:
+                    out = {**out, "source": f"{out['source']} + {original['source']}"}
+        return {**out, "titles": rows, "base_date": max((r["base_date"] for r in rows if r["base_date"]), default=None)}
+
+    return brapifirst.prefer(primary, fallback, "Tesouro indicators", usable=lambda d: bool(d["titles"]))
+
+
+def compare(symbol: str | None = None, ipca_proj: float | None = None, force: bool = False, filters: dict | None = None) -> dict:
     """Reprice every Tesouro Direto title with bonds.price (STN method) at its published rates."""
-    td = brapi_tesouro.titles(force)
+    td = current([symbol] if symbol else None, force, filters)
     notes = []
     fixtures = config.MODE == "fixtures"
     if not fixtures:
@@ -430,7 +523,8 @@ def compare(symbol: str | None = None, ipca_proj: float | None = None, force: bo
             "method": "bonds.price(method='stn') — STN Tabela 3; PU publicado = PU motor truncado em centavos",
             "lft_note": "Tesouro Selic: taxas publicadas com 2 casas (o PU usa mais) — validar pela taxa implícita (implied_rate)",
             "anbima": anbima, "source": td["source"], "ingested_at": td["ingested_at"], "stale": td["stale"],
-            "error": td.get("error"), "notes": notes}
+            "error": td.get("error"), "notes": notes,
+            **{k: td[k] for k in ("source_used", "brapi_error") if k in td}}
 
 
 # ------------------------------------------------------------------ routes
@@ -441,13 +535,72 @@ def _float(q: dict, key: str) -> float | None:
 
 
 def h_tesouro(q):
-    return compare(q.get("title") or None, _float(q, "ipca_proj"), q.get("refresh") == "1")
+    filters = {k: q[k] for k in brapi_tesouro.LIST_FILTERS if q.get(k) and k not in ("page", "limit")}
+    return compare(q.get("title") or None, _float(q, "ipca_proj"), q.get("refresh") == "1", filters)
 
 
 def h_history(q):
+    if q.get("symbols") or q.get("scope") or q.get("tickers"):
+        key = "symbols" if q.get("symbols") else "tickers"
+        symbols, scope = brapifirst.scope_tickers(q, key)
+        if scope == "portfolio":
+            symbols = [symbol for symbol in symbols if symbol.startswith("TESOURO-")]
+        results, errors = {}, {}
+        for symbol in symbols:
+            try:
+                results[symbol.lower()] = h_history({
+                    k: v for k, v in {**q, "title": symbol, "start": q.get("startDate") or q.get("start"),
+                                       "end": q.get("endDate") or q.get("end")}.items()
+                    if k not in ("symbols", "scope", "tickers")
+                })
+            except (SourceError, LookupError) as error:
+                errors[symbol] = str(error)
+        return {"results": results, "scope": scope, "errors": errors}
     if not q.get("title"):
         raise ValueError("informe title=<símbolo do título> (ex.: tesouro-prefixado-01012029) / provide title=<bond symbol> (e.g. tesouro-prefixado-01012029)")
-    return brapi_tesouro.history(q["title"], q.get("start"), q.get("end"), q.get("refresh") == "1")
+    sort_by, sort_order = q.get("sortBy") or "baseDate", q.get("sortOrder") or "asc"
+    if sort_by not in brapi_tesouro.PRICE_FIELDS or sort_order not in ("asc", "desc"):
+        raise ValueError("sortBy/sortOrder inválidos")
+    symbol = q["title"].strip().lower()
+    start = q.get("start") or (date.today() - timedelta(days=365)).isoformat()
+    end = q.get("end") or date.today().isoformat()
+    if date.fromisoformat(start) > date.fromisoformat(end):
+        raise ValueError("start posterior a end")
+
+    def primary():
+        return brapi_tesouro.history(symbol, start, end, q.get("refresh") == "1", sort_by, sort_order)
+
+    def fallback():
+        if config.MODE == "fixtures":
+            return primary()
+        out = tesouro_transparente.titles()
+        item = out["titles"].get(symbol)
+        if not item:
+            raise LookupError(f"{symbol}: título não encontrado no Tesouro Transparente")
+        keys = ("buy_rate", "sell_rate", "buy_price", "sell_price", "base_price")
+        points = [{"date": day, **dict(zip(keys, values)), "source": out["meta"]["source"],
+                   "ingested_at": out["meta"]["fetched_at"]} for day, values in item["rows"].items()
+                  if start <= day <= end]
+        brapi_tesouro.sort_points(points, sort_by, sort_order)
+        return {"symbol": symbol, "name": item["name"], "kind": item["kind"], "maturity": item["maturity"],
+                "points": points, "start": start, "end": end, "source": out["meta"]["source"],
+                "ingested_at": out["meta"]["fetched_at"], "stale": out["meta"]["stale"]}
+
+    return brapifirst.prefer(primary, fallback, "Tesouro history", usable=lambda d: bool(d["points"]) and not d["stale"])
+
+
+def h_listing(q):
+    return brapifirst.prefer(lambda: brapi_tesouro.listing(q), None)
+
+
+def h_indicators(q):
+    key = "symbols" if q.get("symbols") else "tickers"
+    symbols, scope = brapifirst.scope_tickers(q, key)
+    if scope == "portfolio":
+        symbols = [symbol for symbol in symbols if symbol.startswith("TESOURO-")]
+        if not symbols:
+            return {"scope": scope, "titles": []}
+    return {**current([symbol.lower() for symbol in symbols], q.get("refresh") == "1"), "scope": scope}
 
 
 def h_vna(q):
@@ -466,6 +619,8 @@ def h_vna(q):
 
 
 ROUTES_GET = [
+    (r"^/api/tesouro/list$", h_listing),
+    (r"^/api/tesouro/indicators$", h_indicators),
     (r"^/api/tesouro$", h_tesouro),
     (r"^/api/tesouro/history$", h_history),
     (r"^/api/vna$", h_vna),

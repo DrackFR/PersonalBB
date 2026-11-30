@@ -37,7 +37,8 @@ from datetime import date, timedelta
 
 from . import config
 from .calendar_br import business_days, is_business_day
-from .sources import brapi_futures
+from . import brapifirst
+from .sources import brapi_futures, brapi_futopts
 
 MONTH_CODES = "FGHJKMNQUVXZ"
 _SYMBOL = re.compile(r"^([A-Z0-9]{3})([FGHJKMNQUVXZ])(\d{2})$")
@@ -428,8 +429,8 @@ def _decorate_bars(spec: dict, bars: list[dict]) -> list[dict]:
     return out
 
 
-def contract_history(sym: str, force: bool = False, asof: date | None = None) -> dict:
-    h = brapi_futures.history(sym, force, asof)
+def contract_history(sym: str, force: bool = False, asof: date | None = None, *, filters: dict | None = None) -> dict:
+    h = brapi_futures.history(sym, force, asof, filters=filters) if filters else brapi_futures.history(sym, force, asof)
     return {**h, "bars": _decorate_bars(h["spec"], h["bars"]), "generic": False}
 
 
@@ -529,12 +530,12 @@ def h_fut_history(q, token):
         return generic_history(root, int(m.group(1)), _roll(q), force=q.get("refresh") == "1")
     if parse_symbol(contract)[0] != root:
         raise ValueError(f"{contract} não pertence a {root} / {contract} does not belong to {root}")
-    return contract_history(contract, force=q.get("refresh") == "1")
+    return contract_history(contract, force=q.get("refresh") == "1", filters=q)
 
 
 def h_fut_specs(q, token):
     root, _ = _root_and_focus(token)
-    return brapi_futures.contract_list(root, include_expired=q.get("expired") == "1", force=q.get("refresh") == "1")
+    return brapi_futures.contract_list(root, include_expired=q.get("expired") == "1", force=q.get("refresh") == "1", filters=q)
 
 
 ROUTES_GET = [
@@ -542,3 +543,155 @@ ROUTES_GET = [
     (r"^/api/fut/([A-Za-z0-9]+)/history$", h_fut_history),
     (r"^/api/fut/([A-Za-z0-9]+)/specs$", h_fut_specs),
 ]
+
+
+def _option_handler(path):
+    def handle(q):
+        return brapi_futopts.query(path, q)
+    return handle
+
+
+def h_quotes(q):
+    symbols = list(dict.fromkeys(s.strip().upper() for s in (q.get("symbols") or "").split(",") if s.strip()))
+    if not 1 <= len(symbols) <= 20:
+        raise ValueError("informe de 1 a 20 contratos")
+    roots = sorted({_root_and_focus(symbol)[0] for symbol in symbols})
+
+    def fallback():
+        curves = [brapi_futures.term_structure(root) for root in roots]
+        rows = [row for curve in curves for row in curve["contracts"] if row["symbol"] in symbols]
+        return {"quotes": rows, "source": curves[0]["source"] + " (term structure)"}
+
+    return brapifirst.prefer(lambda: brapi_futures.quotes(symbols), fallback, what="futures quote",
+                            usable=lambda out: bool(out["quotes"]), needs_token=False)
+
+
+def h_contract_specs(q):
+    symbols = list(dict.fromkeys(s.strip().upper() for s in (q.get("symbols") or "").split(",") if s.strip()))
+    if not 1 <= len(symbols) <= 20:
+        raise ValueError("informe de 1 a 20 contratos")
+    roots = sorted({_root_and_focus(symbol)[0] for symbol in symbols})
+    force = q.get("refresh") == "1"
+
+    def fallback():
+        lists = [brapi_futures.contract_list(root, include_expired=True, force=force) for root in roots]
+        rows = [row for result in lists for row in result["contracts"] if row["symbol"] in symbols]
+        return {"specs": rows, "source": lists[0]["source"] + " (contract list)",
+                "stale": any(result["stale"] for result in lists)}
+
+    return brapifirst.prefer(lambda: brapi_futures.specs(symbols, force), fallback, what="futures specs",
+                            usable=lambda out: bool(out["specs"]), needs_token=False)
+
+
+ROUTES_GET += [
+    (r"^/api/fut-quotes$", h_quotes),
+    (r"^/api/fut-contract-specs$", h_contract_specs),
+    *((rf"^/api/fut-options/{path}$", _option_handler(path)) for path in brapi_futopts.ROUTES),
+]
+
+
+def h_derivatives_portfolio(q):
+    from . import ledger, options
+    from .net import SourceError
+
+    if (q.get("scope") or "").lower() not in ("portfolio", "carteira") and (q.get("tickers") or "").upper() not in ("PORT", "CARTEIRA"):
+        raise ValueError("informe scope=portfolio")
+    # A short derivative is still an open position. The shared helper lists only positive net quantities.
+    longs = brapifirst.portfolio_tickers()
+    net: dict[str, float] = {}
+    for position in ledger.positions()["positions"]:
+        if (position.get("currency") or "BRL").upper() == "BRL":
+            ticker = position["ticker"]
+            net[ticker] = net.get(ticker, 0.0) + float(position["qty"] or 0)
+    tickers = list(dict.fromkeys([*longs, *(ticker for ticker, qty in net.items() if qty < -1e-9)]))
+    if not tickers:
+        raise ValueError("carteira vazia: nenhuma posicao aberta no LEDGER")
+    future_symbols, option_symbols, underlyings, future_roots = [], [], [], set()
+    for ticker in tickers:
+        if re.fullmatch(r"[A-Z0-9]{3}[FGHJKMNQUVXZ]\d{2}", ticker):
+            future_symbols.append(ticker)
+            future_roots.add(ticker[:3])
+        elif re.fullmatch(r"[A-Z0-9]{3}[FGHJKMNQUVXZ]\d{2}[CP]\d+", ticker) or options.infer_from_symbol(ticker, date.today()):
+            option_symbols.append(ticker)
+        elif re.fullmatch(r"[A-Z]{4}\d{1,2}", ticker) or ticker == options.fixtures.TICKER:
+            underlyings.append(ticker)
+    rows, expirations, errors, matched = [], [], [], set()
+    equity_targets = {u: {s for s in option_symbols if s[:4] == u[:4]} for u in underlyings}
+    future_targets: dict[str, set] = {root: set() for root in future_roots}
+    for symbol in option_symbols:
+        if any(symbol in held for held in equity_targets.values()):
+            continue
+        inferred = options.infer_from_symbol(symbol, date.today())
+        try:
+            history = brapi_futopts.query("historical", {"symbol": symbol})
+            root = (history.get("option") or {}).get("underlyingAsset")
+            if root:
+                future_targets.setdefault(root, set()).add(symbol)
+                continue
+        except (SourceError, LookupError):
+            pass
+        if inferred and inferred["expiration"]:
+            try:
+                history = brapi_futopts.query("historical", {"symbol": symbol,
+                                                            "expirationDate": inferred["expiration"]}, future=False)
+                u = (history.get("option") or {}).get("underlyingSymbol")
+                if u:
+                    equity_targets.setdefault(u, set()).add(symbol)
+            except (SourceError, LookupError):
+                pass
+    for future, targets in ((False, equity_targets), (True, future_targets)):
+        for u, held in targets.items():
+            try:
+                if not future and u == options.fixtures.TICKER:
+                    dates = options.fixture_market()["expirations"]
+                else:
+                    dates = brapi_futopts.query("expirations", {"underlying": u}, future=future)["expirations"]
+                dates = sorted(dates)
+                expirations.append({"underlying": u, "expirations": dates[:3]})
+                for expiry in dates:
+                    if not held - matched:
+                        break
+                    params = {"underlying": u, "expirationDate": expiry}
+                    chain = brapi_futopts.query("chain", params, future=future)
+                    selected = {(r["symbol"], r.get("strike")): dict(r)
+                                for r in chain.get("series", []) if r.get("symbol") in held}
+                    for route in ("positions", "analytics"):
+                        if route == "analytics" and not selected:
+                            continue
+                        try:
+                            answer = brapi_futopts.query(route, {**params, "date": chain.get("date")}, future=future)
+                            for row in answer.get(route, []):
+                                symbol = row.get("symbol")
+                                if symbol not in held:
+                                    continue
+                                key = (symbol, row.get("strike"))
+                                current = selected.setdefault(key, {})
+                                fields = {k: v for k, v in row.items() if v is not None and k != "date"}
+                                if (current.get("openInterestDate") or "") > (row.get("openInterestDate") or ""):
+                                    for field in ("openInterest", "openInterestChange", "openInterestDate"):
+                                        fields.pop(field, None)
+                                current.update(fields)
+                        except (SourceError, LookupError) as err:
+                            errors.append({"underlying": u, "error": str(err)})
+                    rows.extend(selected.values())
+                    matched.update(r["symbol"] for r in selected.values())
+            except (SourceError, LookupError) as err:
+                errors.append({"underlying": u, "error": str(err)})
+    quotes, sources = [], set()
+    for i in range(0, len(future_symbols), 20):
+        try:
+            answer = h_quotes({"symbols": ",".join(future_symbols[i:i + 20])})
+            quotes.extend(answer["quotes"])
+            sources.add(answer["source"])
+            if answer.get("brapi_error"):
+                errors.append({"error": answer["brapi_error"]})
+        except (SourceError, LookupError) as err:
+            errors.append({"error": str(err)})
+    return {"scope": "portfolio", "options": rows, "futures": quotes, "expirations": expirations,
+            "unresolved": sorted((set(option_symbols) - matched)
+                                 | (set(future_symbols) - {r["symbol"] for r in quotes})),
+            "errors": errors, "source": " + ".join(sorted(sources | ({brapi_futures.SOURCE} if rows else set())))
+            or brapi_futures.SOURCE}
+
+
+ROUTES_GET += [(r"^/api/derivatives/portfolio$", h_derivatives_portfolio)]

@@ -23,7 +23,8 @@ WORKERS = 6
 def restate_divs(dates: list[str], divs: dict[int, float], events: list[dict]) -> dict[int, float]:
     """Proceeds in current-share units: each amount ÷ the product of the share events (splits, reverse splits,
     bonuses; factor = new shares per old share) whose last cum date is on or after the proceed's last cum date.
-    brapi quotes cashDividends as declared (per share at the time) while its closes are restated for every later
+    The amounts must be as declared (per share at the time; brapi's own proceeds already come in current units —
+    totalreturn flags them divs_current_units and they skip this) while closes are restated for every later
     event — e.g. BBAS3's 2:1 split of 2024 doubles every earlier yield if left as is."""
     from .sources.brapi import share_events
     evs = share_events(events)

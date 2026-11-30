@@ -16,6 +16,8 @@ any filing not seen before becomes one unread alert (de-duplicated by protocol /
 """
 
 import json
+import math
+from uuid import uuid4
 import re
 import threading
 import time
@@ -348,6 +350,154 @@ def scan_sec(force: bool = False) -> dict:
     return {"tickers": len(watch), "checked": len(due), "new": new, "errors": len(errors)}
 
 
+RULES_KEY = "alerts:rules"
+RULE_KINDS = {"news", "earnings", "insider", "treasury_rate", "debenture_rate"}
+RULE_INTERVAL = 3600
+_rules_lock = threading.Lock()  # not _poll_lock: editing rules must not wait for a whole polling round
+
+
+def _rules():
+    return json.loads(store.kv_get(RULES_KEY) or "[]")
+
+
+def _rule_entity(rule):
+    return "RULE:" + rule["id"]
+
+
+def change_rule(body):
+    with _rules_lock:
+        rules = _rules()
+        if body.get("delete"):
+            rules = [rule for rule in rules if rule["id"] != body["delete"]]
+        else:
+            if len(rules) >= 12:
+                raise ValueError("Limite de 12 regras")
+            kind = body.get("kind")
+            ticker = str(body.get("ticker") or "").strip().upper()
+            event = str(body.get("event") or "").strip()
+            if kind not in RULE_KINDS or not re.fullmatch(r"[A-Z0-9-]{1,64}", ticker):
+                raise ValueError("Tipo de regra ou ativo inválido")
+            if ticker == "PORT" and kind != "news":
+                raise ValueError("PORT disponível para notícias")
+            if kind == "treasury_rate" and not ticker.startswith("TESOURO-"):
+                raise ValueError("Informe o símbolo Tesouro do TD")
+            if kind in ("news", "earnings", "insider") and ticker != "PORT" and not B3_TICKER.fullmatch(ticker):
+                raise ValueError("Informe um ticker B3")
+            try:
+                level = float(body["level"]) if body.get("level") not in (None, "") else None
+            except (ValueError, TypeError):
+                raise ValueError("Nível inválido") from None
+            if level is None:
+                if kind != "news" or not event:
+                    raise ValueError("Informe um nível")
+            elif not math.isfinite(level) or (kind == "earnings" and (not level.is_integer() or not 1 <= level <= 120)) or (
+                    kind in ("news", "insider") and level < 0):
+                raise ValueError("Nível inválido")
+            if event and not re.fullmatch(r"[a-zA-Z0-9_-]{1,64}", event):
+                raise ValueError("Tipo de evento inválido")
+            rules.append({"id": uuid4().hex, "kind": kind, "ticker": ticker, "level": level, "event": event,
+                          "direction": "below" if body.get("direction") == "below" else "above", "created": now_iso()})
+        store.kv_set(RULES_KEY, json.dumps(rules))
+    return {"rules": rules}
+
+
+def _rule_event(rule, key, ticker, subject, filed, source, link=None):
+    return {"key": f"rule:{rule['id']}:{key}", "entity": _rule_entity(rule), "ticker": ticker,
+            "company": ticker, "source": source, "category": "Regra", "type": rule["kind"],
+            "subject": subject, "filed": filed, "filed_date": filed[:10], "link": link,
+            "version": None, "importance": "high"}
+
+
+def _evaluate_rules(rules, today):
+    from . import brapifirst, monitorfields
+    from .sources import brapi_news
+
+    by_kind = {}
+    for rule in rules:
+        by_kind.setdefault(rule["kind"], []).append(rule)
+    error_count = new_count = 0
+    for kind, these in by_kind.items():
+        try:
+            symbols = {r["ticker"] for r in these if r["ticker"] != "PORT"}
+            held = set()
+            if kind == "news" and any(r["ticker"] == "PORT" for r in these):
+                held = set(brapifirst.portfolio_tickers())
+                symbols |= {ticker for ticker in held if B3_TICKER.fullmatch(ticker)}
+            rows = []
+            if kind == "news":
+                for batch in monitorfields._batches(sorted(symbols)):
+                    query = {"tickers": ",".join(batch), "from": (today - timedelta(days=2)).isoformat(), "limit": 100}
+                    while True:
+                        feed = brapi_news.news(query)
+                        rows.extend(feed["groups"])
+                        if not feed.get("nextCursor") or feed["nextCursor"] == query.get("cursor"):
+                            break
+                        query["cursor"] = feed["nextCursor"]
+                        if len(rows) >= 500 * (1 + len(symbols) // 20):
+                            break
+            elif kind == "insider":
+                rows = list(monitorfields.insider_rows(sorted(symbols)))
+            else:
+                field = "next_earnings" if kind == "earnings" else kind
+                rows = monitorfields.v2_extras(sorted(symbols), [field])["rows"]
+            by_ticker = {row["ticker"]: row for row in rows} if kind not in ("news", "insider") else {}
+            events = []
+            for rule in these:
+                ticker, level = rule["ticker"], rule["level"]
+                entity = _rule_entity(rule)
+                if kind == "news":
+                    universe = held if ticker == "PORT" else {ticker}
+                    for row in rows:
+                        matched = sorted(universe.intersection(row["tickers"]))
+                        if not matched or row["published_at"] < rule["created"]:
+                            continue
+                        importance = row.get("importance")
+                        types = row.get("eventTypes") or [row.get("eventType")]
+                        if ((level is not None and importance is not None and importance >= level)
+                                or (rule["event"] and rule["event"] in types)):
+                            events.append(_rule_event(rule, row["key"], matched[0], row["title"], row["published_at"],
+                                                      "BRAPI", row.get("url")))
+                elif kind == "insider":
+                    for symbol, trades in rows:
+                        if symbol != ticker:
+                            continue
+                        for trade in trades:
+                            value, day = trade["value"], trade["filing_date"] or trade["date"]
+                            if value is not None and abs(value) >= level and day and day >= rule["created"][:10] and trade["id"]:
+                                events.append(_rule_event(rule, trade["id"], ticker,
+                                                          f"Insider · {trade['movement']} · R$ {abs(value):,.2f}", day, "BRAPI"))
+                elif kind == "earnings":
+                    day = by_ticker.get(ticker, {}).get("next_earnings")
+                    if day and 0 <= (date.fromisoformat(day) - today).days <= level:
+                        events.append(_rule_event(rule, day, ticker, f"Resultado previsto para {day}", now_iso(), "ERN"))
+                else:
+                    value = by_ticker.get(ticker, {}).get(kind)
+                    if value is None:
+                        continue
+                    state = json.loads(store.kv_get(entity) or "{}")
+                    triggered = value <= level if rule["direction"] == "below" else value >= level
+                    if triggered and state.get("triggered") is False:
+                        source = "ANBIMA" if kind == "debenture_rate" else "TD"
+                        events.append(_rule_event(rule, state["since"], ticker, f"Taxa {value:g} cruzou {level:g}", now_iso(), source))
+                    stored = {"triggered": triggered, "since": state.get("since") if triggered == state.get("triggered") else now_iso()}
+                    if events:
+                        new_count += _ingest(events, {_rule_entity(r) for r in these}, today)
+                        events.clear()
+                    store.kv_set(entity, json.dumps(stored))
+            new_count += _ingest(events, {_rule_entity(r) for r in these}, today) if events else 0
+        except Exception:
+            error_count += 1
+    return {"new": new_count, "errors": error_count}
+
+
+def scan_rules(force=False):
+    rules = _rules()
+    if not rules or time.monotonic() < _state.get("rules_next", 0):
+        return {"checked": 0}
+    _state["rules_next"] = time.monotonic() + RULE_INTERVAL
+    return _evaluate_rules(rules, date.today())
+
+
 # ---------------------------------------------------------------- polling
 
 def poll(force: bool = False, wait: float = 0) -> dict:
@@ -358,7 +508,7 @@ def poll(force: bool = False, wait: float = 0) -> dict:
         return {"polled": False, "reason": "busy"}
     try:
         out = {"polled": True}
-        for name, fn in (("cvm", scan_cvm), ("sec", scan_sec)):
+        for name, fn in (("cvm", scan_cvm), ("sec", scan_sec), ("rules", scan_rules)):
             try:
                 out[name] = fn(force)
             except Exception as e:  # one market failing never stops the other
@@ -398,7 +548,8 @@ def items(since: int = 0, unread: bool = False, high: bool = False, source: str 
     for w in watch:
         if w["entity"]:
             by_entity.setdefault(w["entity"], []).append(w["ticker"])
-    ents = list(by_entity)
+    rules = _rules()
+    ents = [*by_entity, *(_rule_entity(rule) for rule in rules)]
     out, unread_count = [], 0
     if ents:
         marks = ",".join("?" * len(ents))
@@ -426,7 +577,7 @@ def items(since: int = 0, unread: bool = False, high: bool = False, source: str 
               "tickers": [{k: w[k] for k in ("ticker", "market", "entity", "name", "last_error")} | {"primed": bool(w["primed"])}
                           for w in watch],
               "poller": _state["poller"], "note": NOTE}
-    return {"items": out, "unread_count": unread_count, "watch": [w["ticker"] for w in watch], "status": status}
+    return {"items": out, "unread_count": unread_count, "watch": [w["ticker"] for w in watch], "status": status, "rules": rules}
 
 
 def mark_read(ids, read: bool = True) -> dict:
@@ -450,6 +601,7 @@ def h_list(q):
 
 ROUTES_GET = [(r"^/api/alerts$", h_list)]
 ROUTES_POST = [
+    (r"^/api/alerts/rules$", change_rule),
     (r"^/api/alerts/watch$", lambda body: set_watch(body.get("tickers") or [])),
     (r"^/api/alerts/read$", lambda body: mark_read(body.get("ids"), bool(body.get("read", True)))),
     (r"^/api/alerts/poll$", lambda body: poll(force=True, wait=90)),  # UI "Atualizar": waits for a running round

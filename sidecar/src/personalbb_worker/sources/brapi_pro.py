@@ -10,10 +10,19 @@ and a public-ticker sample response:
       Tickers without a quote are omitted from `results`; none -> HTTP 404.
   GET /api/quote/list                    stocks with sector, subsector,
       market_cap, volume; no token required; paginated with limit/page.
+      Now the fallback of GET /api/v2/tickers (same rows, v2 field names:
+      symbol, quote.lastPrice, assetType, logoUrl…; see v2_list_item).
 
 Ratios in defaultKeyStatistics / financialData are fractions (0.07 = 7%).
 Analyst fields (targetMeanPrice, recommendationKey, numberOfAnalystOpinions)
 exist in financialData but are often null.
+
+v2 first (user decision 2026-11-29): fundamentals() builds the same v1 record
+from the /api/v2/stocks/* endpoints (brapi_stocks.v1_records: quote, profile,
+statistics, financial-data, statements; identical field names) and asks v1
+`modules=` only for the tickers v2 did not answer (record "api": "v1", the v2
+reason in the result's "v2_error"). Consumers (COMP, sector panel, W fields,
+DES/tear sheet, FFLD via COMP) keep reading the v1 shape.
 
 Raw payloads are cached per ticker in sqlite (own tables, created lazily) with
 source + ingested_at. The token goes in the query string like brapi.py; it is
@@ -29,6 +38,8 @@ from .. import config, net, store
 from ..net import SourceError, now_iso
 
 SOURCE = "brapi Pro"
+SOURCE_V2 = "brapi v2"
+V2_FIRST = True               # False pins the v1 `modules=` path (its own tests)
 LIST_SOURCE = "brapi (lista de ativos)"
 BASE = "https://brapi.dev/api"
 MAX_PER_REQUEST = 20          # Pro plan limit (brapi.dev/pricing)
@@ -105,7 +116,8 @@ def _cached(tickers: list[str], mods: str) -> dict:
 
 def _record(row: dict, stale: bool) -> dict:
     return {"ticker": row["ticker"], "data": json.loads(row["payload_json"]), "modules": row["modules"].split(","),
-            "source": row["source"], "ingested_at": row["ingested_at"], "stale": stale}
+            "source": row["source"], "ingested_at": row["ingested_at"], "stale": stale,
+            "api": "v2" if row["source"] == SOURCE_V2 else "v1"}
 
 
 def fundamentals(tickers, modules=None, force: bool = False) -> dict:
@@ -120,7 +132,7 @@ def fundamentals(tickers, modules=None, force: bool = False) -> dict:
     mods = _modules(modules)
     cache = _cached(tickers, mods)
     now = _now()
-    records, errors = {}, []
+    records, errors, errors_v2 = {}, [], None
     need = []
     for t in tickers:
         row = cache.get(t)
@@ -135,6 +147,8 @@ def fundamentals(tickers, modules=None, force: bool = False) -> dict:
             raise TokenMissing(TOKEN_MISSING)
         errors.append(TOKEN_MISSING)
     elif need:
+        if V2_FIRST:
+            need, errors_v2 = _v2_first(need, mods, now, records, force)
         for i in range(0, len(need), MAX_PER_REQUEST):
             batch = need[i:i + MAX_PER_REQUEST]
             try:
@@ -153,18 +167,94 @@ def fundamentals(tickers, modules=None, force: bool = False) -> dict:
                 conn.execute("INSERT OR REPLACE INTO brapi_pro_quote VALUES (?,?,?,?,?,?)",
                              (t, mods, json.dumps(res), now, SOURCE, ingested))
                 records[t] = {"ticker": t, "data": res, "modules": mods.split(","), "source": SOURCE,
-                              "ingested_at": ingested, "stale": False}
+                              "ingested_at": ingested, "stale": False, "api": "v1"}
             conn.commit()
+    need = [t for t in tickers if t not in records]
     for t in need:  # fall back to stale cache for anything not refreshed
-        if t not in records and t in cache:
+        if t in cache:
             records[t] = _record(cache[t], True)
-    return {"records": records, "missing": [t for t in tickers if t not in records], "errors": errors}
+    out = {"records": records, "missing": [t for t in tickers if t not in records], "errors": errors}
+    out["source"] = SOURCE_V2 if records and all(r["api"] == "v2" for r in records.values()) else SOURCE
+    if errors_v2:
+        out["v2_error"] = errors_v2
+    return out
+
+
+def _v2_first(need: list[str], mods: str, now: float, records: dict, force: bool) -> tuple[list[str], str | None]:
+    """Fill `records` from brapi v2 (v1-shaped); returns the tickers v2 did not answer and the reason, if any."""
+    from . import brapi_stocks  # lazy: brapi_stocks imports this module
+    got, missing, reason = {}, list(need), None
+    for i in range(0, len(need), MAX_PER_REQUEST):
+        batch = need[i:i + MAX_PER_REQUEST]
+        try:
+            res = brapi_stocks.v1_records(batch, mods.split(","), force=force)
+        except (SourceError, LookupError, ValueError) as e:  # LookupError: TokenMissing; ValueError: a symbol v2 refuses
+            reason = str(e) or type(e).__name__
+            continue
+        got.update(res["records"])
+    if got:
+        ingested = now_iso()
+        conn = _db()
+        for t, data in got.items():
+            conn.execute("INSERT OR REPLACE INTO brapi_pro_quote VALUES (?,?,?,?,?,?)",
+                         (t, mods, json.dumps(data), now, SOURCE_V2, ingested))
+            records[t] = {"ticker": t, "data": data, "modules": mods.split(","), "source": SOURCE_V2,
+                          "ingested_at": ingested, "stale": False, "api": "v2"}
+        conn.commit()
+    missing = [t for t in need if t not in got]
+    if missing and reason is None:
+        reason = f"{SOURCE_V2}: sem dados para {', '.join(missing)} / no data for {', '.join(missing)}"
+    return missing, (reason if missing else None)
 
 
 # ------------------------------------------------------------------ asset list
 
+def v2_list_item(s: dict) -> dict:
+    """One /api/v2/tickers row in the /api/quote/list shape (stock, name, close, change, volume, market_cap, sector,
+    subsector, type, subType, logo). Checked on 2026-11-29: the 781 stocks of both lists agree on every field."""
+    q = s.get("quote") if isinstance(s.get("quote"), dict) else {}
+    return {"stock": s.get("symbol"), "name": s.get("name"), "close": q.get("lastPrice"), "change": q.get("changePercent"),
+            "volume": q.get("volume"), "market_cap": q.get("marketCap"), "sector": s.get("sector"),
+            "subsector": s.get("subsector"), "type": s.get("assetType"), "subType": s.get("subType"), "logo": s.get("logoUrl")}
+
+
+def v2_list_page(payload) -> tuple[list[dict], bool]:
+    """(rows in the v1 shape, has next page) of one /api/v2/tickers answer; BrapiUnusable when it is not one."""
+    from ..brapifirst import BrapiUnusable
+    rows = payload.get("results") if isinstance(payload, dict) else None
+    if not isinstance(rows, list):
+        raise BrapiUnusable("brapi v2 tickers: resposta sem results / answer without results")
+    return ([v2_list_item(s) for s in rows if isinstance(s, dict) and s.get("isActive") is not False],
+            bool((payload.get("pagination") or {}).get("hasNextPage")))
+
+
+def get_v2(path: str, params: dict, source: str):
+    """_get for a v2 path: a body that is not JSON is a SourceError (brapifirst then falls back) instead of the
+    ValueError json raises, which brapifirst would read as bad user input."""
+    try:
+        return _get(path, params, source)
+    except ValueError as e:
+        raise SourceError(source, f"{path}: resposta não é JSON / response is not JSON") from e
+
+
+def _list_pages(path: str, params: dict) -> list[dict]:
+    stocks = []
+    for page in range(1, LIST_MAX_PAGES + 1):
+        if path == "v2/tickers":
+            rows, more = v2_list_page(get_v2(path, {**params, "page": page}, LIST_SOURCE))
+        else:
+            p = _get(path, {**params, "page": page}, LIST_SOURCE)
+            rows, more = p.get("stocks") or [], p.get("hasNextPage")
+        stocks += rows
+        if not more:
+            break
+    return stocks
+
+
 def quote_list(force: bool = False) -> dict:
-    """All B3 stocks with sector / market cap / volume (paginated, cached)."""
+    """All B3 stocks with sector / market cap / volume (paginated, cached). brapi v2 /api/v2/tickers first, the v1
+    /api/quote/list when it fails (brapifirst; with a token, like the price path — without one v1 only, as before)."""
+    from .. import brapifirst
     row = _db().execute("SELECT * FROM brapi_pro_list WHERE k='stocks'").fetchone()
     if row and not force and _now() - row["fetched_epoch"] < LIST_TTL:
         return {"stocks": json.loads(row["payload_json"]), "source": row["source"],
@@ -172,12 +262,11 @@ def quote_list(force: bool = False) -> dict:
     try:
         if config.MODE == "fixtures":
             raise SourceError(LIST_SOURCE, "offline (fixtures mode)")
-        stocks = []
-        for page in range(1, LIST_MAX_PAGES + 1):
-            p = _get("quote/list", {"type": "stock", "limit": LIST_PAGE, "page": page}, LIST_SOURCE)
-            stocks += p.get("stocks") or []
-            if not p.get("hasNextPage"):
-                break
+        got = brapifirst.prefer(
+            lambda: {"stocks": _list_pages("v2/tickers", {"type": "stock", "limit": LIST_PAGE})},
+            lambda: {"stocks": _list_pages("quote/list", {"type": "stock", "limit": LIST_PAGE})},
+            what="lista de ativos", usable=lambda d: bool(d["stocks"]))
+        stocks = got["stocks"]
     except SourceError:
         if row:
             return {"stocks": json.loads(row["payload_json"]), "source": row["source"],
@@ -191,4 +280,7 @@ def quote_list(force: bool = False) -> dict:
     conn.execute("INSERT OR REPLACE INTO brapi_pro_list VALUES ('stocks',?,?,?,?)",
                  (json.dumps(stocks), _now(), LIST_SOURCE, ingested))
     conn.commit()
-    return {"stocks": stocks, "source": LIST_SOURCE, "ingested_at": ingested, "stale": False}
+    api = {"brapi_api": "v2" if got["source_used"] == "brapi" else "v1"}
+    if got.get("brapi_error") and brapifirst.brapi_ready() is None:
+        api["brapi_v2_error"] = got["brapi_error"]  # v2 was tried and failed (not merely skipped without a token)
+    return {"stocks": stocks, "source": LIST_SOURCE, "ingested_at": ingested, "stale": False, **api}

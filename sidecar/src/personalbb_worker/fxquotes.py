@@ -228,14 +228,26 @@ def quotes(b: str, q: str) -> dict:
         return hit[1]
     mb, mq = fxrates.market_pair(b, q)
     flip = (mb, mq) != (b, q)
+    from . import brapifirst
+    from .sources import brapi_mfx
+
+    spot = brapifirst.prefer(lambda: brapi_mfx.fx_quote(b, q), lambda: {}, what=key) if "BRL" in (b, q) else {}
     rows, errors = live_rows(mb, mq)
     if flip:
         rows = [_flip(r) for r in rows]
     ref = next((r["last"] for r in rows if r["kind"] == "last" and r.get("last")), None)
     rows, comp = mark(rows, ref)
+    if spot.get("source_used") == "brapi":
+        bid, ask = spot["bid"], spot["ask"]
+        rows.insert(0, {"code": "BRAPI", "name": "brapi", "kind": "exchange",
+                        "bid": bid, "ask": ask, "last": spot["price"],
+                        "time": _iso(spot["time"]), "time_kind": "quote", "source": "brapi"})
+    elif "brapi_error" in spot:
+        errors["brapi"] = spot["brapi_error"]
     fix, ferr = fixings(b, q, date.today())
     rows += fix + ndf_rows(b, q, date.today())
-    out = {"pair": key, "live": True, "rows": rows, "composite": comp, "errors": {**errors, **ferr}, "fetched_at": now_iso()}
+    out = {"pair": key, "live": True, "rows": rows, "composite": comp, "errors": {**errors, **ferr}, "fetched_at": now_iso(), "source_used": spot.get("source_used", "feeds"),
+           **({"brapi_error": spot["brapi_error"]} if "brapi_error" in spot else {})}
     with _lock:
         _mem[key] = (time.time(), out)
         for k in [k for k, v in _mem.items() if time.time() - v[0] > 120]:
@@ -245,6 +257,7 @@ def quotes(b: str, q: str) -> dict:
 
 def at_time(b: str, q: str, at: datetime) -> dict:
     """Quotes of a past moment: intraday spot (or the day's close) and the fixings of that day."""
+    # Intraday lookups and official fixings use their original time-aware sources.
     d = at.astimezone(timezone.utc).date()
     rows, errors = [], {}
     note = None
@@ -257,6 +270,19 @@ def at_time(b: str, q: str, at: datetime) -> dict:
                          "source": yahoo.LABEL, "flag": None, "url": f"https://finance.yahoo.com/quote/{''.join(fxrates.market_pair(b, q))}=X"})
     except (SourceError, LookupError, ValueError) as e:
         errors["Yahoo Finance"] = str(e)
+    source = {"source_used": "historical feeds"}
+    if not rows and "BRL" in (b, q) and d < date.today():
+        from . import brapifirst
+        from .sources import brapi_mfx
+
+        # Only completed UTC days can supply a daily close to an intraday lookup.
+        close = brapifirst.prefer(lambda: brapi_mfx.fx_close(b, q, d - timedelta(days=1)),
+                                 lambda: {}, what=b + q)
+        source = {k: close[k] for k in ("source_used", "brapi_error") if k in close}
+        if close.get("price"):
+            rows.append({"code": "BRAPI", "name": "brapi (fechamento anterior)", "kind": "last",
+                         "last": close["price"], "bid": None, "ask": None, "time": close["date"],
+                         "time_kind": "date", "source": "brapi", "flag": None})
     if not rows:
         try:
             bar = fxrates.close_at(fxrates.history(b, q, max(3, (date.today() - d).days // 365 + 2))["bars"], d.isoformat())
@@ -268,7 +294,7 @@ def at_time(b: str, q: str, at: datetime) -> dict:
             errors.setdefault("Yahoo Finance", str(e))
     fix, ferr = fixings(b, q, d)
     return {"pair": b + q, "live": False, "at": at.isoformat(timespec="seconds"), "rows": rows + fix + [r for r in ndf_rows(b, q, d) if r["time"] <= at.astimezone(timezone.utc).isoformat()[:19]], "composite": None, "errors": {**errors, **ferr}, "note": note,
-            "fetched_at": now_iso()}
+            "fetched_at": now_iso(), **source}
 
 
 def h_quotes(q, pair):

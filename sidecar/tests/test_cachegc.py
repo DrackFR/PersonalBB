@@ -201,7 +201,7 @@ class KvEvictionTest(unittest.TestCase):
 
     def test_idle_large_rows_evicted_small_recent_and_untracked_kept(self):
         big = cachegc.KV_LARGE_BYTES
-        self.put("brapi:PETR4:max:v4", big, used_days_ago=45)
+        self.put("brapi:PETR4:max:v5", big, used_days_ago=45)
         self.put("macro:fredcsv:DGS10", big, used_days_ago=5)
         self.put("cal:copom", 100, used_days_ago=90)
         self.put("doc:https://www.rad.cvm.gov.br/x", big, used_days_ago=None)  # viewer stamp: never tracked
@@ -209,7 +209,7 @@ class KvEvictionTest(unittest.TestCase):
         self.put("brapi:VALE3:max:v2", 10, used_days_ago=None)
         self.put("brapi:VALE3:3mo", 10, used_days_ago=None)
         plan = in_thread(cachegc.plan)
-        self.assertEqual([s["key"] for s in plan["kv"]["idle"]["sample"]], ["brapi:PETR4:max:v4"])
+        self.assertEqual([s["key"] for s in plan["kv"]["idle"]["sample"]], ["brapi:PETR4:max:v5"])
         self.assertEqual(plan["kv"]["superseded"]["keys"], 2)
         self.assertEqual(len(self.keys()), 7)
         r = in_thread(cachegc.collect)
@@ -221,21 +221,21 @@ class KvEvictionTest(unittest.TestCase):
         self.assertGreater(r["freed_bytes"], big)
 
     def test_row_used_after_listing_is_kept(self):
-        self.put("brapi:ITUB4:max:v4", cachegc.KV_LARGE_BYTES, used_days_ago=45)
+        self.put("brapi:ITUB4:max:v5", cachegc.KV_LARGE_BYTES, used_days_ago=45)
 
         def race():
             with cachegc._connect() as conn:
                 cutoff = self.now - cachegc.KV_IDLE_DAYS * DAY
                 idle, old = cachegc._kv_candidates(conn, cutoff)
-                conn.execute("UPDATE kv_access SET at = ? WHERE k = ?", (self.now, "brapi:ITUB4:max:v4"))
+                conn.execute("UPDATE kv_access SET at = ? WHERE k = ?", (self.now, "brapi:ITUB4:max:v5"))
                 return cachegc._kv_evict(conn, idle, old, cutoff)
 
         gone_idle, _ = in_thread(race)
         self.assertEqual(gone_idle, [])
-        self.assertIn("brapi:ITUB4:max:v4", self.keys())
+        self.assertIn("brapi:ITUB4:max:v5", self.keys())
 
     def test_vacuum_when_enough_free_pages(self):
-        self.put("brapi:BBAS3:max:v4", 400_000, used_days_ago=60)
+        self.put("brapi:BBAS3:max:v5", 400_000, used_days_ago=60)
         with mock.patch.object(cachegc, "VACUUM_MIN_FREE", 100_000):
             r = in_thread(cachegc.collect)
         self.assertTrue(r["vacuum"]["ran"])
@@ -245,7 +245,7 @@ class KvEvictionTest(unittest.TestCase):
         self.assertEqual(conn.execute("PRAGMA freelist_count").fetchone()[0], 0)
 
     def test_big_database_vacuumed_only_on_request(self):
-        self.put("brapi:BBSE3:max:v4", 400_000, used_days_ago=60)
+        self.put("brapi:BBSE3:max:v5", 400_000, used_days_ago=60)
         with mock.patch.object(cachegc, "VACUUM_MIN_FREE", 100_000), \
                 mock.patch.object(cachegc, "VACUUM_AUTO_MAX_BYTES", 10_000):
             r = in_thread(lambda: cachegc.h_gc_run({}))
@@ -259,29 +259,29 @@ class KvEvictionTest(unittest.TestCase):
         big = cachegc.KV_LARGE_BYTES
         legacy = {"epoch": self.now - 90 * DAY, "ingested_at": "2026-08-01T00:00:00+00:00"}
         self.put("infl:v2:12:2026-08-01", big, used_days_ago=None, record=legacy)
-        self.put("brapi:WEGE3:max:v4", big, used_days_ago=None, record={"epoch": self.now - 90 * DAY})
+        self.put("brapi:WEGE3:max:v5", big, used_days_ago=None, record={"epoch": self.now - 90 * DAY})
         self.put("flow:b3:hist", big, used_days_ago=None)  # not a cache record: never enrolled
         self.assertEqual(in_thread(cachegc.plan)["kv"]["enrolled"], 2)
         r = in_thread(cachegc.collect)
         self.assertEqual((r["kv"]["enrolled"], r["kv"]["idle"]["keys"]), (2, 0))  # their idle clock starts now
         tracked = in_thread(lambda: {r["k"] for r in store.rows("SELECT k FROM kv_access")})
-        self.assertEqual(tracked, {"infl:v2:12:2026-08-01", "brapi:WEGE3:max:v4"})
+        self.assertEqual(tracked, {"infl:v2:12:2026-08-01", "brapi:WEGE3:max:v5"})
         with mock.patch.object(cachegc.time, "time", return_value=self.now + 31 * DAY):
             r = in_thread(cachegc.collect)
         self.assertEqual((r["kv"]["enrolled"], r["kv"]["idle"]["keys"]), (0, 2))
         self.assertIn("flow:b3:hist", self.keys())
 
     def test_use_not_yet_written_protects_the_row(self):
-        self.put("brapi:RENT3:max:v4", cachegc.KV_LARGE_BYTES, used_days_ago=45)
-        kvcache.forget(["brapi:RENT3:max:v4"])
-        kvcache.touch("brapi:RENT3:max:v4")  # pending: the background writer has not run yet
-        self.addCleanup(kvcache._access._pending.pop, "brapi:RENT3:max:v4", None)
+        self.put("brapi:RENT3:max:v5", cachegc.KV_LARGE_BYTES, used_days_ago=45)
+        kvcache.forget(["brapi:RENT3:max:v5"])
+        kvcache.touch("brapi:RENT3:max:v5")  # pending: the background writer has not run yet
+        self.addCleanup(kvcache._access._pending.pop, "brapi:RENT3:max:v5", None)
         r = in_thread(cachegc.collect)
         self.assertEqual(r["kv"]["idle"]["keys"], 0)
-        self.assertIn("brapi:RENT3:max:v4", self.keys())
+        self.assertIn("brapi:RENT3:max:v5", self.keys())
 
     def test_no_vacuum_below_threshold(self):
-        self.put("brapi:BBDC4:max:v4", 40_000, used_days_ago=60)
+        self.put("brapi:BBDC4:max:v5", 40_000, used_days_ago=60)
         r = in_thread(cachegc.collect)
         self.assertFalse(r["vacuum"]["ran"])
         self.assertEqual(r["kv"]["idle"]["keys"], 1)

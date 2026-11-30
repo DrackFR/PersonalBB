@@ -20,7 +20,7 @@ Fields marked *unverified* were written from provider documentation or memory, n
 |---|---|---|---|---|---|---|---|
 | `cvm` | CVM Dados Abertos | none | allowed | public | sqlite_and_raw_cache | cvm | cvm_cad |
 | `bcb` | Banco Central SGS | none | allowed | public | sqlite_cache | bcb | bcb_sgs |
-| `news` | Notícias Brasil | none | personal_use | public | sqlite_cache | tests: test_newsfeed.py | news_rss |
+| `news` | Notícias Brasil | none | personal_use | personal | sqlite_cache | tests: test_newsfeed.py | news_rss |
 | `brapi` | brapi | key_optional | allowed | public | sqlite_and_raw_cache | tests: test_brapi_options_hist.py, test_comps_brapi_pro.py, test_market_sources.py | brapi |
 | `b3` | B3 COTAHIST (manual) | none | allowed | public | user_import | tests: test_cotahist_screen.py | gap |
 | `b3bdi` | B3 Boletim Diário | none | personal_use | public | sqlite_and_raw_cache | tests: test_lending.py, test_debentures.py | b3_bdi |
@@ -29,7 +29,7 @@ Fields marked *unverified* were written from provider documentation or memory, n
 | `fred` | FRED (St. Louis Fed) | key_required | allowed | public | sqlite_cache | fred | fred |
 | `edgar` | SEC EDGAR | key_required | allowed | public | raw_file_cache | edgar | sec |
 | `tiingo` | Tiingo | key_required | personal_use | public | sqlite_cache | tests: test_market_sources.py | gap |
-| `finnhub` | Finnhub | key_required | personal_use | public | sqlite_cache | gap | gap |
+| `finnhub` | Finnhub | key_required | personal_use | personal | sqlite_cache | gap | gap |
 | `alpaca` | Alpaca Market Data | key_required | personal_use | public | memory_only | tests: test_bidask.py | gap |
 | `polygon` | Polygon.io (Massive) | key_required | personal_use | public | sqlite_cache | polygon | gap |
 | `yahoo` | Yahoo Finance (não oficial) | none | personal_use | public | sqlite_cache | yahoo | yahoo_qs |
@@ -186,7 +186,7 @@ Fields marked *unverified* were written from provider documentation or memory, n
 - **Manual alternatives**: none
 - **Cache**: none declared; items kept RETENTION_DAYS=60 (newsfeed.py); polling cadence unverified
 - **Rate limits**: none documented
-- **Storage / export / ASK**: sqlite_cache / personal_use / public — title, link and lead only; personal use (connectors licence)
+- **Storage / export / ASK**: sqlite_cache / personal_use / personal — title, link and lead only; personal use (connectors licence)
 - **Declared exceptions**: none
 - **Declared gaps**: none
 - **Routes checked against ai_exposure**: `^/api/news$`
@@ -197,9 +197,9 @@ Fields marked *unverified* were written from provider documentation or memory, n
 ## brapi (`brapi`)
 
 - **Kind**: market_data; SOURCES panel connector
-- **Endpoints**: `https://brapi.dev/api/quote/`, `https://brapi.dev/api`, `https://icons.brapi.dev/icons/`
+- **Endpoints**: `https://brapi.dev/api/quote/`, `https://brapi.dev/api`, `https://icons.brapi.dev/icons/`, `https://brapi.dev/api/v2/options/`, `https://brapi.dev/api/v2/futures/`, `https://brapi.dev/api/v2/futures/options/`
 - **Auth**: key_optional — BRAPI_TOKEN as the `token` query parameter only (no Bearer header); without it only 4 public test tickers and ~3 months of history
-- **Coverage**: B3 quotes, daily history, dividends and share events; Pro: fundamentals, FIIs, funds, futures, options, Tesouro, CVM insiders
+- **Coverage**: B3 quotes, daily history, dividends and share events; v2 news, earnings calendar and stock screener; Pro: fundamentals, FIIs, funds, futures, options, Tesouro, CVM insiders
 - **Delay**: delayed — quote latency not measured here; futures/options/FII data are end of day, refreshed by brapi once a night (code comments of brapi_futures / brapi_options) (basis: unverified)
 - **Revisions**: dividend and share-event lists are replaced on each refetch (cache version v4); restated bars follow brapi's events
 - **Automatic fallback**: `fred` (preços WTI/BRENT) — WTI/BRENT only: FRED's public CSV (macroseries.py; not the keyed FRED API); quotes of other tickers have no substitute; a cached answer is served stale after a failed refresh (brapi.py stale_error); longer history: see the manual alternatives
@@ -329,7 +329,7 @@ Fields marked *unverified* were written from provider documentation or memory, n
 - **Storage / export / ASK**: raw_file_cache / allowed / public — domínio público
 - **Declared exceptions**: none
 - **Declared gaps**: none
-- **Routes checked against ai_exposure**: `^/api/fin/([A-Za-z0-9._^=\-]+)$`, `^/api/insiders/([A-Za-z0-9.\-]+)$`
+- **Routes checked against ai_exposure**: `^/api/fin/([A-Za-z0-9._^=\-]+)$`
 - **Fixtures**: `edgar` (success, empty, revision, error)
 - **Canary**: `sec`
 - **Unverified**: nothing flagged
@@ -366,7 +366,7 @@ Fields marked *unverified* were written from provider documentation or memory, n
 - **Manual alternatives**: none
 - **Cache**: none declared; short per-call caches inside finnhub.py (not constants)
 - **Rate limits**: free plan 60 calls/minute (Finnhub docs, not re-checked); code gaps `Finnhub` 0.25s
-- **Storage / export / ASK**: sqlite_cache / personal_use / public — termos Finnhub (plano gratuito: uso pessoal)
+- **Storage / export / ASK**: sqlite_cache / personal_use / personal — termos Finnhub (plano gratuito: uso pessoal)
 - **Declared exceptions**: none
 - **Declared gaps**: none
 - **Routes checked against ai_exposure**: `^/api/ern$`

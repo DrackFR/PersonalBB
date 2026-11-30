@@ -497,6 +497,15 @@ register({
     const b3 = !crypto && !world;
     const kind = (["STOCK", "FUND", "BDR"].find((x) => tails.includes(x)) ?? "STOCK").toLowerCase();
     const ibov = tails.includes("IBOV");
+    const subType = el("select", { class: "field sm", "aria-label": t("Subtipo", "Subtype") },
+      ...["", ...({ stock: ["stock", "unit"], fund: ["fii", "etf"], bdr: ["bdr"] }[kind] ?? [])]
+        .map((value) => el("option", { value }, value.toUpperCase() || t("Todos os subtipos", "All subtypes"))));
+    const sector = el("select", { class: "field sm", "aria-label": t("Setor", "Sector") },
+      el("option", { value: "" }, t("Todos os setores", "All sectors")));
+    const sortBy = el("select", { class: "field sm", "aria-label": t("Ordenar lista de negociação", "Sort active list") },
+      ...[["", t("Volume em R$", "Traded value")], ["volume", t("Quantidade", "Volume")],
+        ["change", t("Variação", "Change")], ["marketCap", t("Valor de mercado", "Market cap")]].map(([value, label]) => el("option", { value }, label)));
+    for (const control of [subType, sector, sortBy]) control.addEventListener("change", () => void paint(false));
     const go = (o: { crypto?: boolean; kind?: string; ibov?: boolean; tail?: string }) => {
       const c = o.crypto ?? crypto, k = o.kind ?? kind, i = o.ibov ?? ibov;
       if (o.tail) return v.retail([o.tail]);
@@ -525,6 +534,7 @@ register({
         ...Object.entries(IDX_TAILS).filter(([, x]) => x.tail === world.tail).map(([k, x], i) => ({ label: `${x.name} (${k})`, checked: k === idxTail, sep: i === 0, run: () => go({ tail: k }) }))])] : []),
       ...(!b3 ? [] : [
         el("span", { class: "seg", role: "group" }, ...KINDS.map(([k, pt, en]) => segBtn(kind === k, t(pt, en), () => go({ kind: k, ibov: false })))),
+        subType, sector, sortBy,
         kind === "stock" ? el("button", { type: "button", class: `chip ${ibov ? "on" : ""}`, "aria-pressed": String(ibov), onclick: () => go({ ibov: !ibov }),
                                           title: t("Só papéis da carteira do Ibovespa", "Ibovespa members only") }, "Ibovespa") : null,
       ]));
@@ -555,6 +565,10 @@ register({
         { key: "close", label: t("Último", "Last"), num: true, width: "78px", fmt: (x) => num(x, x < 1 ? 4 : 2), title: (r) => r.currency ?? undefined },
         ...(one && world ? [{ key: "currency", label: t("Moeda", "Ccy"), width: "48px", fmt: (x: any) => x ?? "—" } as Col<any>, { key: "market_cap", label: t("Valor merc. US$", "Mkt cap US$"), num: true, width: "96px", fmt: (x: any) => (x == null ? "—" : big(x)) } as Col<any>] : []),
         { key: "change_pct", label: "%", num: true, width: "64px", heat: main === "change_pct", fmt: (x) => signed(x), cls: (x) => (main === "change_pct" ? "" : signClass(x)) },
+        ...(b3 && main === "traded" && sortBy.value === "volume" ? [
+          { key: "volume", label: t("Quantidade", "Volume"), num: true, fmt: (x: number) => big(x) } as Col<any>] : []),
+        ...(b3 && main === "traded" && sortBy.value === "marketCap" ? [
+          { key: "market_cap", label: t("Val. mercado", "Market cap"), num: true, fmt: (x: number) => big(x) } as Col<any>] : []),
         { key: "traded", label: t(`Vol. ${cur}`, `Value ${cur}`), num: true, width: one ? "110px" : undefined, fmt: (x) => (x == null ? "—" : big(x)) },
       ];
       const block = (title: string, rows: any[], main: "change_pct" | "traded") => el("div", {},
@@ -563,7 +577,7 @@ register({
       const blocks: Record<string, () => HTMLElement> = {
         gainers: () => block(t("Maiores altas", "Top gainers"), d.gainers, "change_pct"),
         losers: () => block(t("Maiores baixas", "Top losers"), d.losers, "change_pct"),
-        active: () => block(t("Mais negociados", "Most traded"), d.active, "traded"),
+        active: () => block(sortBy.value ? sortBy.selectedOptions[0].text : t("Mais negociados", "Most traded"), d.active, "traded"),
       };
       const s = v.body.scrollTop;
       fill(v.body, one ? blocks[view]() : el("div", { class: "cols" }, blocks.gainers(), blocks.losers(), blocks.active()),
@@ -577,16 +591,25 @@ register({
       v.body.scrollTop = s;
       v.setExport(() => tableExport("movers", [...d.gainers, ...d.losers, ...d.active], cols("change_pct").filter((c) => c.key !== "name")));
     };
+    let request = 0;
     const paint = async (first: boolean) => {
+      const current = ++request;
       if (first) loading(v, crypto ? "CoinGecko" : world ? "TradingView" : "brapi");
       try {
-        const d = await api(`/api/movers?${qs({ market: crypto ? "CRYPTO" : world?.id ?? "B3", type: b3 ? kind : undefined, universe: world ? (idxTail ? IDX_TAILS[idxTail].sym : undefined) : ibov ? "IBOV" : undefined })}`, { signal: v.signal });
+        const d = await api(`/api/movers?${qs({ market: crypto ? "CRYPTO" : world?.id ?? "B3", type: b3 ? kind : undefined,
+          subType: b3 ? subType.value || undefined : undefined, sector: b3 ? sector.value || undefined : undefined,
+          sortBy: b3 ? sortBy.value || undefined : undefined, universe: world ? (idxTail ? IDX_TAILS[idxTail].sym : undefined) : ibov ? "IBOV" : undefined })}`, { signal: v.signal });
+        if (current !== request || v.signal.aborted) return;
+        if (b3 && sector.options.length === 1) {
+          for (const value of d.sectors ?? []) sector.append(el("option", { value }, value));
+        }
         last = d;
         draw(d);
         v.status({ source: d.source, ingested: d.as_of, base: t("clique = carregar no grupo", "click = load into group"), badge: d.stale ? "stale" : "fresh", badgeText: d.stale ? "cache" : "3 min" });
       } catch (e) {
+        if (current !== request || v.signal.aborted) return;
         if (first) showError(v, e);
-        else if (!v.signal.aborted) v.status({ source: last?.source ?? "—", ingested: last?.as_of, base: (e as Error).message, badge: "stale", badgeText: t("falha na atualização", "refresh failed") });
+        else v.status({ source: last?.source ?? "—", ingested: last?.as_of, base: (e as Error).message, badge: "stale", badgeText: t("falha na atualização", "refresh failed") });
       }
     };
     await paint(true);

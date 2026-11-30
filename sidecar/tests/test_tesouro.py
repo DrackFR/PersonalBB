@@ -416,7 +416,12 @@ class CompareRecordedTest(_Live):
         super().setUp()
         brapi_tesouro._store_titles(RECORDED, brapi_tesouro.SOURCE)
         fake_lft = lambda settle, selic_proj=None, as_of=None: {"kind": "LFT", "vna": LFT_VNA[settle]}  # noqa: E731
-        self._q = [mock.patch.object(brapi_tesouro, "_get", no_network),
+        def indicators_only(path, params, source):
+            self.assertEqual(path, "v2/treasury/indicators")
+            wanted = set(params["symbols"].split(","))
+            return page([r for r in RECORDED if r["symbol"] in wanted], False)
+
+        self._q = [mock.patch.object(brapi_tesouro, "_get", indicators_only),
                    mock.patch.object(tesouro, "get_json", no_network), mock.patch.object(tesouro, "get_bytes", no_network),
                    mock.patch.object(tesouro, "refresh_ipca", lambda: []), mock.patch.object(tesouro, "refresh_selic", lambda: []),
                    mock.patch.object(tesouro, "anbima_projection", lambda: ANBIMA_2026_10_26),
@@ -424,6 +429,7 @@ class CompareRecordedTest(_Live):
         for p in self._q:
             p.start()
         self.r = tesouro.compare()
+        self.assertEqual(self.r["source_used"], "brapi")
         self.by = {t["symbol"]: t for t in self.r["titles"]}
 
     def tearDown(self):
@@ -470,7 +476,8 @@ class CompareRecordedTest(_Live):
 
     def test_routes(self):
         pats = [p for p, _ in tesouro.ROUTES_GET]
-        self.assertEqual(pats, [r"^/api/tesouro$", r"^/api/tesouro/history$", r"^/api/vna$"])
+        self.assertEqual(pats, [r"^/api/tesouro/list$", r"^/api/tesouro/indicators$",
+                                r"^/api/tesouro$", r"^/api/tesouro/history$", r"^/api/vna$"])
         one = tesouro.h_tesouro({"title": "tesouro-ipca-15052029"})
         self.assertEqual([t["symbol"] for t in one["titles"]], ["tesouro-ipca-15052029"])
         with self.assertRaises(ValueError):

@@ -4,7 +4,7 @@
 // header rows; amber lines, pale-yellow "- / +" lines, grey ratios; no rules between rows, the newest column shaded; a chart
 // icon on every line), the key metrics under Key Stats, and the paging line with the Earnings / Download Models links.
 // Zoom is in Settings. Figures are the as-filed CVM DFP/ITR (Brazil) or SEC XBRL (US) statements.
-import { apiContract, qs } from "../api";
+import { api, apiContract, qs } from "../api";
 import { register } from "../command";
 import { date, num, t } from "../format";
 import { closeMenu, type MenuItem } from "../menus";
@@ -169,8 +169,8 @@ register({
   aliases: ["FA"],
   usage: "<TICKER> FIN [A|Q] [KEY|DRE|BS|DFC|RAT] [FILED] [ano] [N<períodos>] [D1–D4] [CUR=<moeda>]",
   help: [
-    "Análise financeira no leiaute do terminal: 1) Destaques (valor da firma, receita, margens, LPA, fluxo de caixa livre), 2) DRE, 3) Balanço, 4) DFC e 5) Indicadores, com as demonstrações consolidadas como arquivadas na CVM (DFP anual = A, ITR trimestral = Q) ou na SEC. 11) Padronizado mostra vários períodos lado a lado; 12) Como arquivado mostra o documento (coluna atual × anterior). Períodos define quantas colunas; << < > >> percorrem os anos; o ícone de cada linha abre o gráfico dela. Moeda converte pela PTAX do BCB: balanço pela taxa da data, DRE e fluxo de caixa pela média diária do período. 96) Ações, 97) Exportar e 98) Configurações (profundidade D1–D4, coluna Δ%, códigos das contas, zoom) também abrem digitando o número.",
-    "Financial analysis in the terminal's layout: 1) Key Stats (enterprise value, revenue, margins, EPS, free cash flow), 2) I/S, 3) B/S, 4) C/F and 5) Ratios, from the consolidated statements as filed with CVM (DFP annual = A, ITR quarterly = Q) or the SEC. 11) Standardized shows several periods side by side; 12) As Reported shows the filed document (current vs prior column). Periods sets the column count; << < > >> page through the years; each line's icon charts it. Cur converts at the BCB's PTAX: balance sheet at the date's rate, income statement and cash flow at the period's daily mean. 96) Actions, 97) Export and 98) Settings (depth D1–D4, Δ% column, account codes, zoom) also open by typing their number.",
+    "Análise financeira no leiaute do terminal: 1) Destaques (valor da firma, receita, margens, LPA, fluxo de caixa livre), 2) DRE, 3) Balanço, 4) DFC e 5) Indicadores, com as demonstrações consolidadas como arquivadas na CVM (DFP anual = A, ITR trimestral = Q) ou na SEC. 11) Padronizado mostra vários períodos lado a lado; 12) Como arquivado mostra o documento (coluna atual × anterior). Períodos define quantas colunas; << < > >> percorrem os anos; o ícone de cada linha abre o gráfico dela. Moeda converte pela PTAX do BCB: balanço pela taxa da data, DRE e fluxo de caixa pela média diária do período. 96) Ações, 97) Exportar e 98) Configurações (profundidade D1–D4, coluna Δ%, códigos das contas, zoom) também abrem digitando o número. Na página padronizada atual (DRE, Balanço, DFC) de uma empresa da B3 a brapi v2 responde primeiro e a CVM quando a brapi falha ou não tem o plano de contas (bancos, seguradoras); a etiqueta brapi/CVM diz quem respondeu. Anos passados, Como arquivado, Destaques e Indicadores ficam na CVM (ponto no tempo).",
+    "Financial analysis in the terminal's layout: 1) Key Stats (enterprise value, revenue, margins, EPS, free cash flow), 2) I/S, 3) B/S, 4) C/F and 5) Ratios, from the consolidated statements as filed with CVM (DFP annual = A, ITR quarterly = Q) or the SEC. 11) Standardized shows several periods side by side; 12) As Reported shows the filed document (current vs prior column). Periods sets the column count; << < > >> page through the years; each line's icon charts it. Cur converts at the BCB's PTAX: balance sheet at the date's rate, income statement and cash flow at the period's daily mean. 96) Actions, 97) Export and 98) Settings (depth D1–D4, Δ% column, account codes, zoom) also open by typing their number. On the current standardized page (I/S, B/S, C/F) of a B3 company brapi v2 answers first and CVM when brapi fails or lacks the chart of accounts (banks, insurers); the brapi/CVM tag says which answered. Past years, As Reported, Key Stats and Ratios stay on CVM (point in time).",
   ],
   async render(v) {
     const sec = v.ctx.security ?? "";
@@ -274,12 +274,20 @@ register({
     try {
       const base = { doc: st.doc, year: st.year, n: st.n, depth: st.tab === "RAT" || st.tab === "KEY" ? undefined : st.depth,
                      view: st.filed ? "filed" : undefined };
-      const get = (stmt: string): Promise<any> => apiContract("fin.v1", `/api/fin/${sec}?${qs({ ...base, stmt })}`, { signal: v.signal });
+      const cvmGet = (stmt: string): Promise<any> => apiContract("fin.v1", `/api/fin/${sec}?${qs({ ...base, stmt })}`, { signal: v.signal });
+      // The current standardized page of a B3 company is brapi first, CVM when brapi fails or is unusable (banks,
+      // insurers): /api/company/statements. Past years and "As Reported" stay on CVM (point in time: receipt dates
+      // and versions per period), and so do Key Stats and Ratios (their engine reads CVM account codes).
+      const brapiFirst = !us && !st.filed && !st.year && (st.tab === "DRE" || st.tab === "BS" || st.tab === "DFC");
+      const get = (stmt: string): Promise<any> => brapiFirst
+        ? api(`/api/company/statements/${sec}?${qs({ ...base, stmt })}`, { signal: v.signal }) : cvmGet(stmt);
       let d: any;
       let manifests: unknown[];  // C12: the answer(s) the exported table comes from
       if (st.tab === "BS") {
         // The balance sheet is one page: assets, then liabilities & equity (same balance dates).
-        const [a, p] = await Promise.all([get("BPA"), get("BPP")]);
+        let [a, p] = await Promise.all([get("BPA"), get("BPP")]);
+        // One source per page: brapi and CVM differ in scale and period set, so a half-brapi page is re-read from CVM.
+        if (brapiFirst && a.source_used !== p.source_used) [a, p] = await Promise.all([cvmGet("BPA"), cvmGet("BPP")]);
         d = { ...a, rows: [...a.rows, ...p.rows], columns: a.columns.length ? a.columns : p.columns };
         manifests = [a.manifest, p.manifest];
       } else {
@@ -289,7 +297,10 @@ register({
       nameEl.textContent = d.security?.name ?? "";
       noteEl.replaceChildren(...[
         d.restated ? el("span", { class: "badge warn" }, t("Reapresentado", "Restated")) : d.fixture ? el("span", { class: "badge fixture" }, "FIXTURE") : null,
-        d.metadata?.stale ? el("span", { class: "badge stale" }, t("Desatualizado", "Stale")) : null,
+        d.metadata?.stale || d.stale ? el("span", { class: "badge stale" }, t("Desatualizado", "Stale")) : null,
+        d.source_used === "brapi" ? el("span", { class: "badge info", title: t("Demonstrações da brapi v2 (arquivos da CVM), códigos no estilo do plano CVM; sem data de recebimento por período",
+          "brapi v2 statements (from the CVM filings), CVM-style account codes; no receipt date per period") }, "brapi")
+          : d.source_used === "fallback" ? el("span", { class: "badge warn", title: `${t("brapi indisponível, CVM respondeu", "brapi unavailable, CVM answered")}: ${d.brapi_error ?? ""}` }, "CVM") : null,
       ].filter((x): x is HTMLSpanElement => !!x));
       noteEl.title = d.metadata?.stale_reason ?? "";
       if (!st.n) nInput.value = String(d.columns.length || "");
@@ -510,11 +521,12 @@ register({
         rows: grid.filter((r) => r.kind !== "sep" && r.kind !== "sec").map((r) => [label(r), ...cols.map((c) => value(r, c))]),
       });
       v.setExport(exportData, { manifests });
-      v.status({ source: d.fixture ? "FIXTURE" : us ? `SEC EDGAR ${d.doc ?? ""}` : `CVM ${st.doc} v${d.versao ?? ""}`, event: d.dt_refer, published: d.available_at,
+      const fromBrapi = d.source_used === "brapi";
+      v.status({ source: d.fixture ? "FIXTURE" : us ? `SEC EDGAR ${d.doc ?? ""}` : fromBrapi ? `brapi v2 ${st.doc}` : `CVM ${st.doc} v${d.versao ?? ""}`, event: d.dt_refer, published: d.available_at,
                  ingested: d.meta?.fetched_at, base: converting
                    ? t(`${cur} milhões, convertido de ${reporting} por ${fx!.source}: balanço na data, fluxos pela média do período${fx!.errors.length ? ` — ${fx!.errors.join("; ")}` : ""}`,
                        `${cur} millions, converted from ${reporting} at ${fx!.source}: balance sheet on the date, flows at the period mean${fx!.errors.length ? ` — ${fx!.errors.join("; ")}` : ""}`)
-                   : t(`${cur} milhões`, `${cur} millions`), ...sourceBadge(d.fixture ? "FIXTURE" : "CVM", d.meta?.fetched_at, 60 * 24 * 7) });
+                   : t(`${cur} milhões`, `${cur} millions`), ...sourceBadge(d.fixture ? "FIXTURE" : fromBrapi ? "brapi" : "CVM", d.meta?.fetched_at, 60 * 24 * 7, !!d.stale) });
     } catch (e) {
       showError(v, e);
     }

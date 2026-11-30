@@ -113,7 +113,8 @@ class BrazilTest(unittest.TestCase):
             conn.execute("INSERT INTO anbima_deb (code, date, name, index_label, rate, duration, source, ingested_at) "
                          "VALUES (?,?,?,?,?,?,?,?)", ("XPTO11", d, "XPTO SA", "DI + 1%", rate, 300.0, "ANBIMA", "x"))
         conn.commit()
-        with mock.patch.object(config, "MODE", "live"), mock.patch.object(debentures, "anbima_days", return_value=({}, [])), \
+        with mock.patch.object(config, "BRAPI_TOKEN", None), \
+                mock.patch.object(config, "MODE", "live"), mock.patch.object(debentures, "anbima_days", return_value=({}, [])), \
                 mock.patch.object(C, "_td_ntnb", return_value=({}, None)), \
                 mock.patch.object(debentures, "snd", side_effect=LookupError("offline")):
             b = C.br_block()

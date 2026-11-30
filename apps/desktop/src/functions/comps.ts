@@ -12,7 +12,7 @@ import { withBar } from "./actbar";
 import { fsConfigured, fsForward, fsNotice, type FsForward } from "./factsetkit";
 import "./factset.css";
 
-interface Metric { key: string; pt: string; en: string; kind: "multiple" | "pct" | "money" | "price" | "count" | "text"; third_party: boolean }
+interface Metric { key: string; pt: string; en: string; kind: "multiple" | "pct" | "money" | "price" | "count" | "ratio" | "text"; third_party: boolean; optional?: boolean }
 
 const fmtBy = (kind: Metric["kind"]) => (x: any) => {
   if (x === null || x === undefined) return null;
@@ -22,6 +22,7 @@ const fmtBy = (kind: Metric["kind"]) => (x: any) => {
     case "money": return big(x);
     case "price": return num(x, 2);
     case "count": return num(x, 0);
+    case "ratio": return num(x, 2);
     default: return recoText(String(x));
   }
 };
@@ -32,18 +33,29 @@ const isTicker = (s: string) => isB3(s) || /^[A-Z0-9][A-Z0-9-]{0,9}\.[A-Z]{1,4}$
 type Basis = "PRO" | "TV" | "FIL";
 const BASES: [Basis, string, string][] = [["PRO", "brapi Pro", "brapi Pro"], ["TV", "TradingView (12 meses)", "TradingView (TTM)"], ["FIL", "Balanços CVM/SEC", "CVM/SEC filings"]];
 const HIDDEN = "pbb.comp.hidden";
+/** Optional columns (brapi v2 statistics / financial-data: beta, debt/equity, current ratio, PEG, growth) the user
+ *  turned on; they start hidden. */
+const OPTIONAL_ON = "pbb.comp.optional";
+/** The column is off: a regular one the user hid, or an optional one not turned on. */
+const isOff = (m: Metric) => (m.optional ? !loadPref<string[]>(OPTIONAL_ON, []).includes(m.key) : loadPref<string[]>(HIDDEN, []).includes(m.key));
+function toggleColumn(m: Metric) {
+  const key = m.optional ? OPTIONAL_ON : HIDDEN;
+  const set = new Set(loadPref<string[]>(key, []));
+  if (set.has(m.key)) set.delete(m.key); else set.add(m.key);
+  savePref(key, [...set]);
+}
 
 register({
   name: "COMP",
   title: ["Comparáveis (múltiplos)", "Comparable companies"],
   needsSecurity: true,
   aliases: ["RV"],
-  tails: ["PRO", "TV", "FIL", "GLOBAL", "SETOR", "USD"],
-  usage: "COMP <ticker> [par par …] [n] [PRO|TV|FIL] [GLOBAL] [SETOR] [USD]",
+  tails: ["PRO", "TV", "FIL", "GLOBAL", "SETOR", "USD", "ATV"],
+  usage: "COMP <ticker> [par par …] [n] [PRO|TV|FIL] [GLOBAL] [SETOR] [USD] [ATV]",
   examples: ["PETR4 COMP", "AAPL.US COMP", "VALE3 COMP FIL"],
   help: [
-    "Comparáveis de qualquer empresa listada. Fonte: brapi Pro (B3, com BRAPI_TOKEN), TradingView (sem chave, qualquer bolsa) ou balanços CVM/SEC recalculados aqui (B3 e EUA); sem token a tela usa o TradingView. Pares editáveis na própria tela (× remove, campo adiciona); colunas, moeda (local ou US$), setor ou indústria e mercado ou mundo nos campos do topo. Com a brapi: preço, valor de mercado, EV, P/L, P/VP, EV/EBITDA, EV/Receita, dividend yield, ROE, ROIC, margens bruta/EBITDA/líquida e dívida líquida/EBITDA. Sem pares informados, usa empresas do mesmo setor da lista brapi, ordenadas pela proximidade do valor de mercado (uma classe de ação por empresa; um número na linha define quantos pares). Valores fornecidos pela brapi são usados como estão; quando a brapi traz os insumos mas não o índice, ele é calculado aqui e aparece em itálico (passe o mouse para ver). ROIC (NOPAT anual ÷ PL + dívida líquida) e dívida líquida/EBITDA são sempre calculados. Múltiplos negativos (ex.: P/L com prejuízo) ficam em branco, assim como dados ausentes — nunca zero. Mediana e média consideram só os pares; prêmio/desconto = alvo ÷ mediana − 1. Preço-alvo, recomendação e nº de analistas são consenso de terceiros repassado pela brapi, não estimativas próprias.",
-    "Comparables of any listed company. Source: brapi Pro (B3, with BRAPI_TOKEN), TradingView (no key, any exchange) or CVM/SEC filings recomputed here (B3 and US); without a token the screen uses TradingView. Peers are edited on the screen (× removes, the field adds); columns, currency (local or US$), sector or industry and market or world in the fields at the top. With brapi: price, market cap, EV, P/E, P/B, EV/EBITDA, EV/Revenue, dividend yield, ROE, ROIC, gross/EBITDA/net margins and net debt/EBITDA. Without explicit peers it takes same-sector companies from brapi's asset list ranked by market-cap closeness (one share class per company; a number on the line sets how many peers). Values brapi provides are used as-is; when brapi has the inputs but not the ratio it is computed here and shown in italics (hover for details). ROIC (annual NOPAT ÷ equity + net debt) and net debt/EBITDA are always computed. Negative multiples (e.g. P/E with a loss) are blank, like missing data — never zero. Median and mean cover peers only; premium/discount = target ÷ median − 1. Target price, recommendation and analyst count are third-party consensus passed through by brapi, not in-house estimates.",
+    "Comparáveis de qualquer empresa listada. Fonte: brapi Pro (B3, com BRAPI_TOKEN), TradingView (sem chave, qualquer bolsa) ou balanços CVM/SEC recalculados aqui (B3 e EUA); sem token a tela usa o TradingView. Pares editáveis na própria tela (× remove, campo adiciona); colunas, moeda (local ou US$), setor ou indústria e mercado ou mundo nos campos do topo. Com a brapi, 'Grupo → Mesma atividade' (ATV) usa como pares os emissores com receita na principal atividade da empresa (fontes de receita da brapi v2, SEGM), e 'Colunas' traz também beta, dívida/PL, liquidez corrente, PEG e crescimento de receita e lucro (brapi v2, desligadas de início). Com a brapi: preço, valor de mercado, EV, P/L, P/VP, EV/EBITDA, EV/Receita, dividend yield, ROE, ROIC, margens bruta/EBITDA/líquida e dívida líquida/EBITDA. Sem pares informados, usa empresas do mesmo setor da lista brapi, ordenadas pela proximidade do valor de mercado (uma classe de ação por empresa; um número na linha define quantos pares). Valores fornecidos pela brapi são usados como estão; quando a brapi traz os insumos mas não o índice, ele é calculado aqui e aparece em itálico (passe o mouse para ver). ROIC (NOPAT anual ÷ PL + dívida líquida) e dívida líquida/EBITDA são sempre calculados. Múltiplos negativos (ex.: P/L com prejuízo) ficam em branco, assim como dados ausentes — nunca zero. Mediana e média consideram só os pares; prêmio/desconto = alvo ÷ mediana − 1. Preço-alvo, recomendação e nº de analistas são consenso de terceiros repassado pela brapi, não estimativas próprias.",
+    "Comparables of any listed company. Source: brapi Pro (B3, with BRAPI_TOKEN), TradingView (no key, any exchange) or CVM/SEC filings recomputed here (B3 and US); without a token the screen uses TradingView. Peers are edited on the screen (× removes, the field adds); columns, currency (local or US$), sector or industry and market or world in the fields at the top. With brapi, 'Group → Same activity' (ATV) takes as peers the issuers with revenue in the company's main activity (brapi v2 revenue sources, SEGM), and 'Columns' also offers beta, debt/equity, current ratio, PEG and revenue and earnings growth (brapi v2, off at first). With brapi: price, market cap, EV, P/E, P/B, EV/EBITDA, EV/Revenue, dividend yield, ROE, ROIC, gross/EBITDA/net margins and net debt/EBITDA. Without explicit peers it takes same-sector companies from brapi's asset list ranked by market-cap closeness (one share class per company; a number on the line sets how many peers). Values brapi provides are used as-is; when brapi has the inputs but not the ratio it is computed here and shown in italics (hover for details). ROIC (annual NOPAT ÷ equity + net debt) and net debt/EBITDA are always computed. Negative multiples (e.g. P/E with a loss) are blank, like missing data — never zero. Median and mean cover peers only; premium/discount = target ÷ median − 1. Target price, recommendation and analyst count are third-party consensus passed through by brapi, not in-house estimates.",
   ],
   async render(v) {
     const sec = v.ctx.security!;
@@ -79,17 +91,19 @@ register({
                          onclick: () => setPeers(shown.filter((x) => x !== p)) }, "×"))),
         add,
         peers.length ? el("button", { type: "button", class: "btn sm ghost", title: t("Voltar aos pares do setor", "Back to the sector's peers"), onclick: () => setPeers([]) }, t("Automático", "Automatic")) : null);
-      const hidden = new Set(loadPref<string[]>(HIDDEN, []));
-      const columns = (): MenuItem[] => ((cur?.metrics ?? []) as Metric[]).map((m) => ({ label: t(m.pt, m.en), checked: !hidden.has(m.key), run: () => {
-        if (hidden.has(m.key)) hidden.delete(m.key); else hidden.add(m.key);
-        savePref(HIDDEN, [...hidden]);
-        draw();
-      } }));
+      const columns = (): MenuItem[] => ((cur?.metrics ?? []) as Metric[]).map((m, i, all) => ({ label: t(m.pt, m.en), checked: !isOff(m),
+        ...(m.optional && !all[i - 1]?.optional ? { head: t("brapi v2 (opcionais)", "brapi v2 (optional)"), sep: true } : {}),
+        run: () => { toggleColumn(m); draw(); } }));
       const src = pickField(t(...(BASES.find(([k]) => k === used)!.slice(1) as [string, string])), () => BASES.map(([k, pt, en]) => ({ label: t(pt, en), checked: k === used,
         disabled: (k === "PRO" && !b3) || (k === "FIL" && !b3 && !sec.endsWith(".US")), run: () => set((x) => ["PRO", "TV", "FIL"].includes(x), k) })));
       const count = pickField(nTail ?? "8", () => ["5", "8", "10", "15", "20"].map((n) => ({ label: n, checked: n === (nTail ?? "8"), disabled: peers.length > 0, run: () => set((x) => /^\d{1,2}$/.test(x), n) })));
+      const byAct = tails.includes("ATV");
+      const group = pickField(byAct ? t("Mesma atividade", "Same activity") : t("Setor (brapi)", "Sector (brapi)"), () => [
+        { label: t("Setor (lista da brapi)", "Sector (brapi list)"), checked: !byAct, disabled: peers.length > 0, run: () => byAct && word("ATV") },
+        { label: t("Mesma atividade (fontes de receita, SEGM)", "Same activity (revenue sources, SEGM)"), checked: byAct, disabled: peers.length > 0,
+          run: () => { if (!byAct) word("ATV"); } }]);
       const row = el("div", { class: "fa-line", style: { flexWrap: "wrap" } }, el("label", { class: "fa-lbl" }, t("Fonte", "Source")), src, el("label", { class: "fa-lbl" }, t("Pares", "Peers")), count,
-        ...(used === "PRO" ? [] : [
+        ...(used === "PRO" ? [el("label", { class: "fa-lbl" }, t("Grupo", "Group")), group] : [
           el("label", { class: "fa-lbl" }, t("Grupo", "Group")), pickField(tails.includes("SETOR") ? t("Setor", "Sector") : t("Indústria", "Industry"), () => [
             { label: t("Indústria", "Industry"), checked: !tails.includes("SETOR"), run: () => tails.includes("SETOR") && word("SETOR") },
             { label: t("Setor", "Sector"), checked: tails.includes("SETOR"), run: () => { if (!tails.includes("SETOR")) word("SETOR"); } }]),
@@ -114,7 +128,8 @@ register({
         const foreign = peers.some((p) => !isB3(p));
         if (basis === "PRO" && b3 && !foreign) {
           try {
-            d = await api(`/api/comps/${sec}?${qs({ peers: peers.join(","), n: nTail, refresh: refresh ? 1 : undefined })}`, { signal: v.signal });
+            d = await api(`/api/comps/${sec}?${qs({ peers: peers.join(","), n: nTail, refresh: refresh ? 1 : undefined,
+              peers_by: tails.includes("ATV") && !peers.length ? "activity" : undefined })}`, { signal: v.signal, timeoutMs: tails.includes("ATV") ? 60_000 : undefined });
           } catch (e) {
             if ((e as any)?.name === "AbortError" || asked === "PRO") throw e;
             d = await free("TV");  // no token, or brapi could not answer: the keyless source, and why
@@ -172,8 +187,7 @@ const median = (xs: number[]) => {
 
 function renderComps(v: View, d: any, fwd?: Map<string, FsForward>, fwdError?: string) {
   if (!d.rows?.length) return emptyState(v, "Sem dados para comparar", "No data to compare");
-  const off = new Set(loadPref<string[]>(HIDDEN, []));
-  const metrics: Metric[] = d.metrics.filter((m: Metric) => !off.has(m.key));
+  const metrics: Metric[] = d.metrics.filter((m: Metric) => !isOff(m));
   const label = (m: Metric) => t(m.pt, m.en);
   const basisTitle = (r: any, k: string) =>
     r.basis?.[k] === "tv" ? t("Publicado pelo TradingView (12 meses)", "Published by TradingView (TTM)")
@@ -243,7 +257,14 @@ function renderComps(v: View, d: any, fwd?: Map<string, FsForward>, fwdError?: s
       el("span", { class: "covchip" }, sel.method === "sector"
         ? t(`Pares por ${sel.level === "industry" ? "indústria" : "setor"}: ${sel.sector} · ${d.peers.length}/${sel.candidates} por proximidade de valor de mercado`,
             `${sel.level === "industry" ? "Industry" : "Sector"} peers: ${sel.sector} · ${d.peers.length}/${sel.candidates} by market-cap closeness`)
+        : sel.method === "activity"
+        ? el("span", { role: "button", title: t(`Atividade ${sel.activity} (${pct(sel.activity_share ?? null)} da receita de ${sel.activity_year ?? "—"}; brapi v2) — abrir em SEGM`,
+                                               `Activity ${sel.activity} (${pct(sel.activity_share ?? null)} of ${sel.activity_year ?? "—"} revenue; brapi v2) — open in SEGM`),
+                       onclick: () => v.run(`SEGM ATV ${sel.activity}`) },
+            t(`Pares da mesma atividade: ${sel.activity_label ?? sel.activity} · ${d.peers.length}/${sel.candidates} listados na B3 (de ${sel.issuers} emissores)`,
+              `Same-activity peers: ${sel.activity_label ?? sel.activity} · ${d.peers.length}/${sel.candidates} listed on B3 (of ${sel.issuers} issuers)`))
         : t(`Pares informados: ${d.peers.length}`, `Explicit peers: ${d.peers.length}`)),
+      sel.activity_error ? el("span", { class: "covchip err-chip", title: sel.activity_error }, t("Atividade indisponível: pares do setor", "Activity unavailable: sector peers")) : null,
       d.missing?.length ? el("span", { class: "covchip", title: t("Sem dados na fonte", "No data from the source") },
         `${t("Sem dados", "No data")}: ${d.missing.join(", ")}`) : null,
       el("span", { class: "covchip comp-calc" }, t("itálico = calculado", "italic = computed")),

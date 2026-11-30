@@ -204,16 +204,6 @@ def _cache(msg: str, errors: list, stale: list | None) -> None:
         stale.append(msg)
 
 
-def _sgs(code: str, years: int, errors: list, stale: list | None = None) -> tuple[list[tuple[str, float | None]], str | None]:
-    s = bcb.series(code, years)
-    if s.get("error"):
-        if s["obs"]:
-            _cache(f"BCB SGS {code}: {s['error']} (servindo cache)", errors, stale)
-        else:
-            errors.append(f"BCB SGS {code}: {s['error']}")
-    return [(o["date"], o["value"]) for o in s["obs"]], s.get("ingested_at")
-
-
 def _brapi_hist(symbol: str, rng: str, token: bool) -> tuple[list, str, bool]:
     """[[date, open, high, low, close]] from brapi daily history (cached TTL)."""
     def fetch():
@@ -300,8 +290,13 @@ def prices(sid: str, years: int | None = None) -> dict:
     yrs = max(1, min(int(years or (YEARS_MONTHLY if k == "accm" else YEARS)), 40))
     start = (date.today() - timedelta(days=int(365.25 * yrs))).isoformat()
     if k in ("acc", "accm", "sgs"):
-        obs, ing = _sgs(spec["sgs"], yrs, errors, stale)
-        src = f"BCB SGS {spec['sgs']}"
+        data = bcb.market_series(spec["sgs"], yrs)
+        obs = [(r["date"], r["value"]) for r in data["obs"]]
+        ing = data["ingested_at"]
+        src = "brapi" if data["source_used"] == "brapi" else f"BCB SGS {spec['sgs']}"
+        if data.get("error"):
+            message = f"BCB SGS {spec['sgs']}: {data['error']}"
+            _cache(f"{message} (servindo cache)" if obs else message, errors, stale if obs else None)
         pts = accumulate(obs) if k == "acc" else accumulate_monthly(obs) if k == "accm" else [(d, v) for d, v in obs if v is not None]
         bars = [_bar(d, v, src, ing) for d, v in pts]
     elif k == "ibov":
@@ -314,7 +309,9 @@ def prices(sid: str, years: int | None = None) -> dict:
         errors.append(f"{sid}: sem observações")
     return {"security": sec, "bars": bars, "sources": sorted({b["source"] for b in bars}), "dividends": [], "errors": errors,
             "ingested_at": max((b["ingested_at"] for b in bars if b["ingested_at"]), default=None),
-            "notes": notes(sid), "stale_reason": stale[0] if stale else None}
+            "notes": notes(sid), "stale_reason": stale[0] if stale else None,
+            **({key: data[key] for key in ("source_used", "brapi_error") if key in data}
+               if k in ("acc", "accm", "sgs") else {})}
 
 
 def notes(sid: str) -> list[str]:

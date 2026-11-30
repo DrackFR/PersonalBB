@@ -171,10 +171,10 @@ def _cached_titles() -> tuple[list[dict], dict | None]:
     return [json.loads(r["payload_json"]) for r in rows], (dict(mark) if mark else None)
 
 
-def _fetch_list() -> list[dict]:
+def _fetch_list(filters: dict | None = None) -> list[dict]:
     items = []
     for page in range(1, LIST_MAX_PAGES + 1):
-        p = _get("v2/treasury/list", {"limit": LIST_PAGE, "page": page}, SOURCE)
+        p = _get("v2/treasury/list", {"limit": LIST_PAGE, "page": page, **(filters or {})}, SOURCE)
         items += p.get("results") or []
         if not (p.get("pagination") or {}).get("hasNextPage"):
             break
@@ -209,6 +209,25 @@ def titles(force: bool = False) -> dict:
             "stale": error is not None, "error": error}
 
 
+LIST_FILTERS = ("search", "indexer", "couponType", "sortBy", "sortOrder", "page", "limit")
+PRICE_FIELDS = {"baseDate": "date", "buyRate": "buy_rate", "sellRate": "sell_rate",
+                "buyPrice": "buy_price", "sellPrice": "sell_price", "basePrice": "base_price"}
+
+
+def listing(q: dict) -> dict:
+    params = {k: q[k] for k in LIST_FILTERS if q.get(k) not in (None, "")}
+    payload = _get("v2/treasury/list", params, SOURCE)
+    return {**payload, "source": SOURCE, "source_used": "brapi"}
+
+
+def indicators(symbols: list[str]) -> list[dict]:
+    items = []
+    for i in range(0, len(symbols), MAX_SYMBOLS):
+        payload = _get("v2/treasury/indicators", {"symbols": ",".join(symbols[i:i + MAX_SYMBOLS])}, SOURCE)
+        items.extend(payload.get("results") or [])
+    return [_title(item) for item in items]
+
+
 def title(symbol: str) -> dict | None:
     """One cached title (after titles() has populated the cache)."""
     row = _db().execute("SELECT payload_json FROM brapi_td_title WHERE symbol=?", (symbol,)).fetchone()
@@ -217,17 +236,27 @@ def title(symbol: str) -> dict | None:
 
 # ------------------------------------------------------------------ history
 
-def history(symbol: str, start: str | None = None, end: str | None = None, force: bool = False) -> dict:
+def sort_points(points, sort_by, sort_order):
+    field = PRICE_FIELDS[sort_by]
+    points.sort(key=lambda row: (row[field] is not None, row[field]), reverse=sort_order == "desc")
+
+
+def history(symbol: str, start: str | None = None, end: str | None = None, force: bool = False, sort_by: str = "baseDate", sort_order: str = "asc") -> dict:
     """Daily buy/sell rates and PUs for one title, ascending by date."""
+    if sort_by not in PRICE_FIELDS or sort_order not in ("asc", "desc"):
+        raise ValueError("sortBy/sortOrder inv?lidos")
     symbol = symbol.strip().lower()
     if not symbol:
         raise ValueError("informe o título (title=tesouro-...) / enter the bond (title=tesouro-...)")
     start = start or (date.today() - timedelta(days=365)).isoformat()
     end = end or date.today().isoformat()
     if config.MODE == "fixtures":
-        return fixture_history(symbol, start, end)
+        out = fixture_history(symbol, start, end)
+        sort_points(out["points"], sort_by, sort_order)
+        return out
     conn = _db()
-    mark = conn.execute("SELECT * FROM brapi_td_fetch WHERE k=?", (f"hist:{symbol}",)).fetchone()
+    key = f"hist:{symbol}:{end}:{sort_by}:{sort_order}"
+    mark = conn.execute("SELECT * FROM brapi_td_fetch WHERE k=?", (key,)).fetchone()
     covered = mark and not force and _now() - mark["fetched_epoch"] < HISTORY_TTL and (mark["covers_from"] or "9") <= start
     error, failure, meta = None, None, None
     if not covered:
@@ -236,7 +265,7 @@ def history(symbol: str, start: str | None = None, end: str | None = None, force
         else:
             try:
                 p = _get("v2/treasury/indicators/history", {"symbols": symbol, "startDate": start, "endDate": end,
-                                                            "sortOrder": "asc"}, SOURCE)
+                                                            "sortBy": sort_by, "sortOrder": sort_order}, SOURCE)
                 ingested = now_iso()
                 for s in p.get("results") or []:
                     if (s.get("symbol") or "").lower() != symbol:
@@ -253,10 +282,10 @@ def history(symbol: str, start: str | None = None, end: str | None = None, force
                                   json.dumps({k: v for k, v in s.items() if k != "history"}, ensure_ascii=False),
                                   SOURCE, ingested))
                 conn.execute("INSERT OR REPLACE INTO brapi_td_fetch VALUES (?,?,?,?,?)",
-                             (f"hist:{symbol}", _now(), min(start, (mark["covers_from"] if mark else None) or start),
+                             (key, _now(), min(start, (mark["covers_from"] if mark else None) or start),
                               SOURCE, ingested))
                 conn.commit()
-                mark = conn.execute("SELECT * FROM brapi_td_fetch WHERE k=?", (f"hist:{symbol}",)).fetchone()
+                mark = conn.execute("SELECT * FROM brapi_td_fetch WHERE k=?", (key,)).fetchone()
             except SourceError as e:
                 error, failure = str(e), e
     points = store.rows("SELECT base_date AS date, buy_rate, sell_rate, buy_price, sell_price, base_price, source, ingested_at"
@@ -264,6 +293,7 @@ def history(symbol: str, start: str | None = None, end: str | None = None, force
                         (symbol, start, end))
     if not points and failure:
         raise failure
+    sort_points(points, sort_by, sort_order)
     info = title(symbol) or (_title(meta) if meta else {"symbol": symbol, "name": None, "kind": None})
     return {"symbol": symbol, "name": info.get("name"), "kind": info.get("kind"), "maturity": info.get("maturity"),
             "rate_type": info.get("rate_type"), "start": start, "end": end, "points": points,

@@ -36,6 +36,7 @@ import re
 import statistics
 from datetime import date, timedelta
 
+from . import brapifirst
 from . import config, fixtures, screen, store
 from .net import SourceError
 from .sources import brapi, brapi_fii
@@ -317,17 +318,29 @@ def detail(symbol: str, force: bool = False, asof: date | None = None, sort: str
 
 
 def fund_list(segment: str | None = None, seg_type: str | None = None, expr: str | None = None,
-              policy: str = "exclude", sort: str | None = "-dy", limit: int = 500, force: bool = False) -> dict:
+              policy: str = "exclude", sort: str | None = "-dy", limit: int = 500, force: bool = False, filters: dict | None = None) -> dict:
     if config.MODE == "fixtures":
         lst = {"fiis": brapi_fii.fixture_list(), "source": fixtures.SOURCE, "ingested_at": None, "stale": False}
+    elif segment or seg_type or filters:
+        params = {"segmentoAtuacao": segment, "segmentType": seg_type, "limit": 100,
+                  "refresh": "1" if force else None, **(filters or {})}
+        rows = []
+        page = 1
+        while True:
+            lst = brapi_fii.endpoint("list", {**params, "page": page})
+            rows.extend(brapi_fii.parse_fund(row) for row in lst.get("fiis") or [])
+            if not (lst.get("pagination") or {}).get("hasNextPage"):
+                break
+            page += 1
+        lst["fiis"] = rows
     else:
         lst = brapi_fii.fii_list(force)
     allf = lst["fiis"]
     rows = allf
-    if segment:
+    if segment and config.MODE == "fixtures":
         s = segment.strip().lower()
         rows = [f for f in rows if (f.get("segment") or "").lower() == s]
-    if seg_type:
+    if seg_type and config.MODE == "fixtures":
         s = seg_type.strip().lower()
         rows = [f for f in rows if (f.get("segment_type") or "").lower() == s]
     universe = len(rows)
@@ -575,10 +588,37 @@ def h_fii(q, symbol):
 
 def h_fii_list(q):
     return fund_list(q.get("segment"), q.get("type"), q.get("expr"), q.get("policy") or "exclude",
-                     q.get("sort") or "-dy", int(q.get("limit") or 500), force=q.get("refresh") == "1")
+                     q.get("sort") or "-dy", int(q.get("limit") or 500), force=q.get("refresh") == "1",
+                     filters={k: q[k] for k in ("mandate", "tipoGestao") if q.get(k)})
+
+
+def _endpoint_handler(endpoint):
+    def handler(q):
+        if (q.get("scope") or "").lower() not in ("portfolio", "carteira") and (
+            q.get("symbols") or q.get("tickers") or ""
+        ).strip().upper() not in ("PORT", "CARTEIRA"):
+            return brapi_fii.endpoint(endpoint, q)
+        symbols, scope = brapifirst.scope_tickers(q, "symbols" if q.get("symbols") else "tickers")
+        funds, errors = {}, {}
+        for symbol in symbols:
+            if not _FII.match(symbol):
+                continue
+            try:
+                funds[symbol] = brapi_fii.endpoint(endpoint, {**q, "symbols": symbol})
+            except (SourceError, LookupError) as error:
+                errors[symbol] = str(error)
+        return {"scope": scope, "funds": funds, "errors": errors}
+    return handler
+
+
+FII_ENDPOINT_ROUTES = [
+    (rf"^/api/v2/fii/{endpoint}$", _endpoint_handler(endpoint))
+    for endpoint in brapi_fii.API_PARAMS
+]
 
 
 ROUTES_GET = [
+    *FII_ENDPOINT_ROUTES,
     (r"^/api/fii/([A-Za-z0-9]+)$", h_fii),
     (r"^/api/fii/([A-Za-z0-9]+)/history$", h_fii_history),
     (r"^/api/fii/([A-Za-z0-9]+)/portfolio$", h_fii_portfolio),

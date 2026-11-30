@@ -76,6 +76,7 @@ LOCAL_TABLES = {
     "air_track": "posições gravadas por este computador (refeitas pelo AIR)",
     "bi_feed_state": "estado de coleta dos feeds do BI neste computador (ETag, última leitura; o liga/desliga de cada feed fica local)",
     "ivhist_b3": "dados de mercado capturados por este computador",
+    "brapi_ticker_cache": "cache de respostas públicas da brapi (tickers/resolve, cobertura, dicionário), refeito sob demanda",
     "nse_pdoc": "índice de busca, refeito a partir do log do ALRT",
     "nse_pfts": "índice de busca, refeito a partir do log do ALRT",
     "nse_state": "estado do índice de busca",

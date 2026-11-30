@@ -109,7 +109,7 @@ const BUILTIN_COLS = new Set([...DEFAULT_COLS, "volume", "name", "date", "open",
 type WCol = Col<any> & { kind?: string; /** why a row has no value here */ why?: (r: any) => string | undefined };
 const MAX_COLS = 14;
 const WLIB_FAV_KEY = "pbb.wlib.favs";
-interface FieldDef { key: string; name: string; name_en: string; kind: string; group: string }
+interface FieldDef { key: string; name: string; name_en: string; kind: string; group: string; data?: string }
 /** Columns worked out here, not by the worker: in the pickers, never in a formula. */
 const LOCAL_FIELDS: FieldDef[] = [
   { key: "d2", name: "Gráfico de 2 dias", name_en: "2-Day Graph", kind: "local", group: "Preço" },
@@ -408,7 +408,8 @@ function extraCol(d: FieldDef): WCol {
              headTitle: `${label} — ${t("consenso FactSet; preço da lista", "FactSet consensus; list price")} · ${fsNotice()}`,
              title: (r: any) => [r._fs_fy ? `FY1 = ${r._fs_fy}` : "", r._fs_fx].filter(Boolean).join(" · ") || undefined, why: (r: any) => r._fs_why || (r._fs_fy ? fsBlank() : undefined) };
   }
-  return { key: d.key, label, kind: d.kind, num: d.kind !== "text", fmt: d.key === "sector" ? (x) => sectorName(x) : f, headTitle: full };
+  return { key: d.key, label, kind: d.kind, num: d.kind !== "text", fmt: d.key === "sector" ? (x) => sectorName(x) : f, headTitle: full,
+    title: (r) => r.field_sources?.[d.key] };
 }
 
 // ---- row glyphs: volume bars, bell, badge, last-tick arrow, d/xd flag, in-cell bar
@@ -1642,6 +1643,8 @@ register({
           return drawGrid();
         }
         const extra = keys.filter((k) => !BUILTIN_COLS.has(k) && !isFsField(k) && !isFxKey(k));
+        const v2 = extra.filter((key) => defs.some((def) => def.key === key && def.data === "v2"));
+        const legacy = extra.filter((key) => !v2.includes(key));
         // Ticked formula columns: asked as formulas=<ids>, read from f_<id>; one deleted elsewhere is dropped silently.
         const fxAll = keys.some(isFxKey) ? await loadFormulas() : null;
         const fxOn = (fxAll ?? []).filter((f) => keys.includes(fxKey(f.id)));
@@ -1656,7 +1659,7 @@ register({
         // pieces of MAX_ROWS, the first one with BENCH (the grouped view's root row).
         const pieces: string[][] = [];
         for (let i = 0; i < list.length; i += MAX_ROWS) pieces.push(list.slice(i, i + MAX_ROWS));
-        const got = await Promise.allSettled(pieces.map((part, i) => api(`/api/monitor?${qs({ tickers: (i === 0 && grouped() ? [...part, BENCH] : part).join(","), fields: extra.join(",") || undefined,
+        const got = await Promise.allSettled(pieces.map((part, i) => api(`/api/monitor?${qs({ tickers: (i === 0 && grouped() ? [...part, BENCH] : part).join(","), fields: legacy.join(",") || undefined,
                                                          formulas: fxOn.map((f) => f.id).join(",") || undefined,
                                                          group: grouped() && gp.by === "sector" ? "sector" : undefined })}`, { signal: v.signal, timeoutMs: list.length > MAX_ROWS ? 90_000 : undefined })));
         const failed = got.find((x): x is PromiseRejectedResult => x.status === "rejected");
@@ -1678,6 +1681,27 @@ register({
         for (const r of rows) setFs(r, fsHeld(r.ticker), fsFault); // what is in memory now; the rest comes after the list is drawn
         last = { rows, bench, defs, fx: fxCols };
         drawGrid();
+        if (v2.length) {
+          const snapshot = last;
+          void Promise.allSettled(pieces.map((part) => api(`/api/monitor?${qs({
+            tickers: part.join(","), fields: v2.join(","), data: "v2",
+          })}`, { signal: v.signal }))).then((results) => {
+            if (v.signal.aborted || last !== snapshot) return;
+            const byTicker = new Map(rows.map((row) => [row.ticker, row]));
+            for (const result of results) {
+              if (result.status === "fulfilled") {
+                for (const row of result.value.rows) {
+                  const target = byTicker.get(row.ticker);
+                  if (target) Object.assign(target, row);
+                }
+              }
+            }
+            drawGrid();
+            if (first && results.some((r) => r.status === "rejected" || r.value.unavailable.length)) {
+              toast(t("Alguns campos adicionais estão indisponíveis", "Some additional fields are unavailable"));
+            }
+          });
+        }
         void loadD2();
         void loadFs();
         void loadInd();
@@ -1917,7 +1941,7 @@ register({
                                          link: x.link, alert: x.alert ?? x.category === "Fato Relevante", delivered: x.delivered, reference: x.reference,
                                          version: x.version, subject: x.subject || x.type })),
         ...news.groups.map((g: any) => ({ when: g.published_at ?? g.collected_at, title: g.title, src: g.publisher, category: null, link: g.url, alert: g.alert,
-                                          others: g.others })),
+                                          others: g.others, story: g })),
       ].sort((a, b) => String(b.when).localeCompare(String(a.when)));
       if (!items.length) return emptyState(v, "Sem notícias no período", "No news in this period");
       const cols: Col<any>[] = [
@@ -1928,9 +1952,10 @@ register({
         { key: "when", label: t("Data", "Date"), width: "92px", num: true, fmt: (x) => newsTime(x) },
       ];
       fill(v.body, table(items, cols, { numbered: true, fit: true, kit: false, rowClass: (r) => (r.alert ? "alert" : ""),
-        onRow: (r) => (canView(r.link) ? openDoc(v, r, () => v.retail(v.ctx.tails)) : r.link && window.open(r.link, "_blank", "noopener")) }));
+        onRow: (r) => r.story?.brapi_id ? openStory(v, news.groups, news.groups.indexOf(r.story), newsPrefs())
+          : (canView(r.link) ? openDoc(v, r, () => v.retail(v.ctx.tails)) : r.link && window.open(r.link, "_blank", "noopener")) }));
       v.setExport(() => tableExport(`${s}_noticias`, items, cols));
-      v.status({ source: br ? "CVM IPE + feed Brasil" : "SEC + Finnhub", badge: "fresh", badgeText: `${items.length}` });
+      v.status({ source: br ? (news.source_used === "brapi" ? "CVM IPE + brapi" : "CVM IPE + feed Brasil") : "SEC + Finnhub", base: news.brapi_error, badge: "fresh", badgeText: `${items.length}` });
     } catch (e) {
       showError(v, e);
     }
@@ -2096,6 +2121,18 @@ register({
         set((x) => x === qTails[qTails.length - 1]);
       } else if (e.key === "Escape") input.blur();
     });
+    const portfolio = v.ctx.tails.includes("PORT");
+    const newsFilter = (key: string, label: string, values: string[]) => {
+      const head = key + "=";
+      const current = v.ctx.tails.find((x) => x.startsWith(head))?.slice(head.length).toLowerCase() ?? "";
+      return el("select", { class: "field", "aria-label": label,
+        onchange: (e: Event) => {
+          const value = (e.currentTarget as HTMLSelectElement).value;
+          v.retail([...v.ctx.tails.filter((x) => !x.startsWith(head)), ...(value ? [head + value.toUpperCase()] : [])]);
+        } }, el("option", { value: "" }, label),
+        ...values.map((x) => el("option", { value: x, selected: x === current }, x)));
+    };
+    const newsParam = (key: string) => v.ctx.tails.find((x) => x.startsWith(key + "="))?.split("=")[1].toLowerCase();
     const aiSt = el("span", { class: "nws-aist" });
     const HINT_KEY = "pbb.news.keyhint.dismissed";
     const hintGone = () => { try { return localStorage.getItem(HINT_KEY) === "1"; } catch { return false; } };
@@ -2125,6 +2162,13 @@ register({
         title: t("Resumo por IA das manchetes das últimas 24 h do feed Brasil, por tema, com links", "AI summary of the Brazil feed's last 24 h of headlines, by theme, with links") },
         (() => { const s = el("span", { class: "nws-spark" }); s.innerHTML = SPARK; return s; })(), t("Resumo IA", "AI summary")) : "",
       el("div", { class: "nws-search", onclick: (e: Event) => { if (e.target === e.currentTarget) input.focus(); } }, ...tokens, input),
+      ...(hasBR ? [
+        el("button", { class: "chip", "aria-pressed": String(portfolio),
+          onclick: () => v.retail(portfolio ? v.ctx.tails.filter((x) => x !== "PORT") : [...v.ctx.tails, "PORT"]) }, t("Carteira", "Portfolio")),
+        newsFilter("EVENT", t("Tipo de evento", "Event type"), "earnings dividends guidance mna financing buyback rating analyst management legal_regulatory operations market_move macro other".split(" ")),
+        newsFilter("SENT", t("Sentimento", "Sentiment"), ["positive", "neutral", "negative", "mixed"]),
+        newsFilter("IMPORTANCE", t("Importância mínima", "Minimum importance"), ["1", "2", "3", "4", "5"]),
+      ] : []),
       aiSt);
     paintAi();
     const keepScroll = (draw: () => void) => { const s = v.body.scrollTop; draw(); v.body.scrollTop = s; };
@@ -2134,7 +2178,9 @@ register({
     // Every region is fetched each minute (the worker caches Finnhub and the CVM file); rows from several regions
     // merge into one list by time.
     const fetchRegion = (r: string) => (r === "BR"
-      ? api(`/api/news?${qs({ kind: kinds.length === 1 ? kinds[0] : "", topic: topics.join(","), publisher: pubs.join(","), q })}`, { signal: v.signal })
+      ? api(`/api/news?${qs({ kind: kinds.length === 1 ? kinds[0] : "", topic: topics.join(","), publisher: pubs.join(","), q,
+          scope: portfolio ? "portfolio" : undefined, eventTypes: newsParam("EVENT"),
+          sentiment: newsParam("SENT"), minImportance: newsParam("IMPORTANCE") })}`, { signal: v.signal })
       : api(`/api/news?${qs({ limit: 200, region: r, q })}`, { signal: v.signal }));
     const paint = async (first: boolean) => {
       const got = await Promise.all(regions.map((r) => fetchRegion(r).then((d) => ({ r, d }), (e) => ({ r, e }))));
@@ -2143,12 +2189,16 @@ register({
       const failed = got.filter((x): x is { r: string; e: any } => "e" in x);
       if (!ok.length) return first ? showError(v, failed[0].e) : undefined;
       const br = ok.find((x) => x.r === "BR")?.d;
-      if (br) feed = br;
+      if (br) {
+        feed = br;
+        if (br.brapi_error) aiSt.title = br.brapi_error;
+      }
       const all = ok.flatMap(({ r, d }) => (r === "BR" ? d.groups.map((g: any) => ({ ...g, region: r })) : d.items.map((x: any) => flatRow(x, r))));
       if (ok.length > 1) all.sort((a: any, b: any) => (Date.parse(b.latest) || 0) - (Date.parse(a.latest) || 0));
       const draw = () => {
-        if (showSources && br) return fill(v.body, sourcesTable(v, br.sources));
+        if (showSources && br) return fill(v.body, sourcesTable(v, br.sources ?? []));
         const rows = arrange(all, (g: any) => g.key, prefs, storyWeight);
+        if (portfolio) rows.sort((a: any, b: any) => (b.importance ?? Number(!!b.alert)) - (a.importance ?? Number(!!a.alert)));
         fill(v.body, rows.length ? storyTable(v, rows, prefs)
           : el("div", { class: "empty" }, all.length ? t("Nenhuma notícia relevante (4–5) agora — veja Opções.", "No relevant (4–5) news right now — see Options.")
             : t("Nenhuma notícia com esses filtros (a primeira coleta leva ~1 min).", "No news with these filters (the first poll takes ~1 min).")));
@@ -2157,15 +2207,16 @@ register({
                                       g.tickers.join(" "), g.topics.join(" "), g.url, g.others.map((o: any) => o.publisher).join(" ")]) }));
       };
       first ? draw() : keepScroll(draw);
-      const hiddenTotal = br ? Object.values(br.hidden as Record<string, number>).reduce((a, n) => a + n, 0) : 0;
+      const hiddenTotal = br ? Object.values((br.hidden ?? {}) as Record<string, number>).reduce((a, n) => a + n, 0) : 0;
       const newsTab = v.tool.querySelector(".nws-tabs button");
       if (newsTab) newsTab.setAttribute("title", br && hiddenTotal
         ? `${t("Fora do tema", "Off-topic")}: ${Object.entries(br.hidden as Record<string, number>).map(([k, n]) => `${offReason(k)} ${n}`).join(", ")}` : "");
       const counts = ok.map(({ r, d }) => `${regionLabel(r)} ${r === "BR" ? d.total_groups : d.items.length}`);
-      v.status({ source: [...new Set([br ? t(`${br.sources.filter((s: any) => s.enabled).length} fontes`, `${br.sources.filter((s: any) => s.enabled).length} sources`) : "",
+      v.status({ source: [...new Set([br?.source_used === "brapi" ? "brapi" : br ? t(`${br.sources.filter((s: any) => s.enabled).length} fontes`, `${br.sources.filter((s: any) => s.enabled).length} sources`) : "",
                           ...ok.filter((x) => x.r !== "BR").map((x) => (x.r === "DOCS" ? "CVM IPE" : x.r === "GLOBAL" ? "GDELT" : "Finnhub"))])].filter(Boolean).join(" + "),
-                 base: [regions.length > 1 ? counts.join(" · ") : br ? `${br.total_groups} ${t("notícias", "stories")} · ${br.items} ${t("matérias", "items")}` : `${all.length} ${t("notícias", "stories")}`,
+                 base: [regions.length > 1 ? counts.join(" · ") : br ? `${br.total_groups} ${t("notícias", "stories")} · ${Array.isArray(br.items) ? br.items.length : br.items} ${t("matérias", "items")}` : `${all.length} ${t("notícias", "stories")}`,
                         br ? `${hiddenTotal} ${t("fora do tema", "off-topic")}` : "",
+                        br?.brapi_error,
                         ...failed.map((x) => `${regionLabel(x.r)}: ${t("erro", "error")} — ${String(x.e?.message ?? x.e)}`)].filter(Boolean).join(" · "),
                  badge: failed.length ? "stale" : "fresh", badgeText: t("ao vivo", "live") });
       if (first && (again === "topic" || again === "pub")) openMenu(optsBtn, again === "topic" ? topicItems() : pubItems(), { plain: true });

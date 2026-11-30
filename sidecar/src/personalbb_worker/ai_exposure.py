@@ -37,6 +37,16 @@ CLASSES = (PUBLIC, PERSONAL, NEVER)
 
 # Every registered GET route, by the app.ROUTE_MODULES entry that registers it, keyed by its exact pattern.
 ROUTES: dict[str, dict[str, str]] = {
+    "brapi_mfx_routes": {
+        r"^/api/brapi/macro$": PUBLIC,
+        r"^/api/brapi/macro/latest$": PUBLIC,
+        r"^/api/brapi/macro/available$": PUBLIC,
+        r"^/api/brapi/currency$": PERSONAL,
+        r"^/api/brapi/currency/historical$": PUBLIC,
+        r"^/api/brapi/currency/available$": PUBLIC,
+        r"^/api/brapi/crypto$": PERSONAL,
+        r"^/api/brapi/crypto/available$": PUBLIC,
+    },
     "ratescredit": {
         r"^/api/banks$": PUBLIC,
         r"^/api/fedm$": PUBLIC,
@@ -58,7 +68,10 @@ ROUTES: dict[str, dict[str, str]] = {
         r"^/api/ledger$": PERSONAL,
         # W rows are public; formulas=<id>,… adds the user's saved formula columns (AF-5.3): personal, PUBLIC_WHEN
         r"^/api/monitor$": PERSONAL,
-        r"^/api/news$": PUBLIC,
+        r"^/api/news$": PERSONAL,
+        r"^/api/news/market$": PUBLIC,
+        r"^/api/news/([A-Za-z0-9_-]+)$": PUBLIC,
+        r"^/api/stocks/screener$": PERSONAL,
         r"^/api/connectors$": NEVER,
         r"^/api/crypto/markets$": PUBLIC,
         r"^/api/bars/([A-Za-z0-9._^=\-]+)$": PUBLIC,
@@ -78,9 +91,28 @@ ROUTES: dict[str, dict[str, str]] = {
     "options": {
         r"^/api/opt/([A-Za-z0-9.]+)$": PUBLIC,
         r"^/api/opt/([A-Za-z0-9.]+)/history$": PUBLIC,
+        r"^/api/opt-data/expirations$": PUBLIC,
+        r"^/api/opt-data/strikes$": PUBLIC,
+        r"^/api/opt-data/chain$": PUBLIC,
+        r"^/api/opt-data/historical$": PUBLIC,
+        r"^/api/opt-data/analytics$": PUBLIC,
+        r"^/api/opt-data/analytics/history$": PUBLIC,
+        r"^/api/opt-data/positions$": PUBLIC,
+        r"^/api/opt-data/positions/history$": PUBLIC,
         r"^/api/opt-strategy$": PUBLIC,
     },
     "futures": {
+        r"^/api/fut-options/expirations$": PUBLIC,
+        r"^/api/fut-options/strikes$": PUBLIC,
+        r"^/api/fut-options/chain$": PUBLIC,
+        r"^/api/fut-options/historical$": PUBLIC,
+        r"^/api/fut-options/analytics$": PUBLIC,
+        r"^/api/fut-options/analytics/history$": PUBLIC,
+        r"^/api/fut-options/positions$": PUBLIC,
+        r"^/api/fut-options/positions/history$": PUBLIC,
+        r"^/api/derivatives/portfolio$": PERSONAL,
+        r"^/api/fut-quotes$": PUBLIC,
+        r"^/api/fut-contract-specs$": PUBLIC,
         r"^/api/fut/([A-Za-z0-9]+)$": PUBLIC,
         r"^/api/fut/([A-Za-z0-9]+)/history$": PUBLIC,
         r"^/api/fut/([A-Za-z0-9]+)/specs$": PUBLIC,
@@ -91,17 +123,23 @@ ROUTES: dict[str, dict[str, str]] = {
         r"^/api/fii/([A-Za-z0-9]+)/portfolio$": PUBLIC,
         r"^/api/fii/([A-Za-z0-9]+)/reports$": PUBLIC,
         r"^/api/fii-list$": PUBLIC,
+        **{rf"^/api/v2/fii/{endpoint}$": PERSONAL for endpoint in (
+            "list", "indicators", "indicators/history", "historical", "portfolio", "properties",
+            "properties/history", "portfolio/history", "reports", "dividends", "financials", "annual-reports",
+        )},
     },
     "funds": {
         r"^/api/fund/([A-Za-z0-9]+)$": PUBLIC,
         r"^/api/funds-list$": PUBLIC,
     },
     "insiders": {
-        r"^/api/insiders/([A-Za-z0-9.\-]+)$": PUBLIC,  # B3 (CVM via brapi) and .US (SEC Form 4)
+        r"^/api/insiders/([A-Za-z0-9.\-]+)$": PERSONAL,  # B3 (CVM via brapi) and .US (SEC Form 4)
     },
     "tesouro": {
+        r"^/api/tesouro/indicators$": PERSONAL,
+        r"^/api/tesouro/list$": PUBLIC,
         r"^/api/tesouro$": PUBLIC,
-        r"^/api/tesouro/history$": PUBLIC,
+        r"^/api/tesouro/history$": PERSONAL,
         r"^/api/vna$": PUBLIC,
     },
     "stats_api": {
@@ -279,6 +317,9 @@ ROUTES: dict[str, dict[str, str]] = {
         r"^/api/rels/([A-Za-z0-9.\-]+)$": PUBLIC,
     },
     "debentures": {
+        r"^/api/debentures/profile$": PERSONAL,
+        r"^/api/debentures/list$": PUBLIC,
+        r"^/api/income-portfolio$": PERSONAL,
         r"^/api/deb$": PUBLIC,
         r"^/api/deb/([A-Za-z0-9]+)$": PUBLIC,
     },
@@ -296,7 +337,7 @@ ROUTES: dict[str, dict[str, str]] = {
         r"^/api/xl/addin\.bas$": NEVER,
     },
     "events": {
-        r"^/api/ern$": PUBLIC,
+        r"^/api/ern$": PERSONAL,
         r"^/api/ern/([A-Za-z0-9.\-]+)$": PUBLIC,
         r"^/api/evts$": PUBLIC,
     },
@@ -1019,6 +1060,47 @@ ROUTES: dict[str, dict[str, str]] = {
         r"^/api/push/stream$": NEVER,
         r"^/api/push/status$": NEVER,
     },
+    "company": {
+        # brapi v2 company data; scope=portfolio (or tickers/symbols=PORT|CARTEIRA) reads the LEDGER: personal,
+        # PUBLIC_WHEN lets the ticker form through
+        r"^/api/company/v2/(profile|statistics|financial-data|balance-sheet|income-statement|cash-flow|value-added|shareholders)$": PERSONAL,
+        r"^/api/company/statements/([A-Za-z0-9.]+)$": PUBLIC,
+        r"^/api/company/control$": PERSONAL,
+        r"^/api/company/fundamentals$": PERSONAL,
+        r"^/api/company/ownership-network$": PUBLIC,
+        r"^/api/revenue-sources$": PERSONAL,
+        r"^/api/revenue-sources/compare$": PUBLIC,
+        r"^/api/revenue-sources/activities$": PUBLIC,
+        r"^/api/revenue-sources/exposure$": PERSONAL,  # always the LEDGER portfolio
+    },
+    # brapi v2 tickers / dictionary / stocks routes: public data for typed tickers; scope=portfolio (or tickers=PORT)
+    # reads the LEDGER (PUBLIC_WHEN). The LEDGER check names the held codes: personal unless tickers= are typed.
+    "brapitickers": {
+        r"^/api/brapi/tickers$": PUBLIC,
+        r"^/api/brapi/tickers/resolve$": PERSONAL,
+        r"^/api/brapi/tickers/renames$": PERSONAL,
+        r"^/api/brapi/tickers/coverage$": PERSONAL,
+        r"^/api/brapi/tickers/check$": PERSONAL,
+        r"^/api/brapi/dictionary$": PUBLIC,
+        r"^/api/brapi/stocks/quote$": PERSONAL,
+        r"^/api/brapi/stocks/historical$": PERSONAL,
+        r"^/api/brapi/stocks/dividends$": PERSONAL,
+        r"^/api/brapi/stocks/raw-bars/([A-Za-z0-9]+)$": PUBLIC,  # stored as-traded bars of one typed ticker
+    },
+    # brapi v2 funds / ETFs (public data); scope=portfolio (or symbols=PORT…) reads the LEDGER -> PUBLIC_WHEN below.
+    # LOOK (lookthrough) is the LEDGER's look-through exposure: always personal.
+    "funds2": {
+        **{rf"^/api/fundsv2/{p}$": PERSONAL for p in (
+            "holdings", "exposure", "holders", "crowding", "crowding/timeline", "holdings/history", "indexes/composition",
+            "screener", "list", "indicators", "nav/history", "dividends", "profile", "portfolio", "fiagro/reports",
+            "fiagro/portfolio", "fidc/reports", "fidc/portfolio", "fip/reports")},
+        r"^/api/fundsv2/crowding/history$": PUBLIC,
+        r"^/api/fundsv2/lookthrough$": PERSONAL,
+    },
+    # PORT "Visão geral" / HOME "Carteira hoje": summaries of the open LEDGER positions (look-through, events, news…)
+    "portview": {
+        r"^/api/portview$": PERSONAL,
+    },
 }
 
 # Personal routes that read no personal data when the query names it explicitly: {pattern: predicate(q, groups)}.
@@ -1031,6 +1113,16 @@ def _explicit_tickers(q: dict, g: tuple = ()) -> bool:
     toks = [t for t in re.split(r"[\s,;]+", str(q.get("tickers") or "")) if t]
     vals = " ".join(str(v) for v in q.values()).upper()
     return bool(toks) and not any(w in vals for w in ("LEDGER", "CURRENT"))
+
+
+def _portfolio_scope(q: dict) -> bool:
+    """brapifirst.scope_tickers' spellings of "the LEDGER portfolio"."""
+    return str(q.get("scope") or "").strip().lower() in ("portfolio", "carteira") or any(
+        str(q.get(k) or "").strip().upper() in ("PORT", "CARTEIRA", "LEDGER") for k in ("tickers", "symbols"))
+def _brapi_typed(q: dict, g: tuple = ()) -> bool:
+    """brapitickers routes: True unless the query asks for the LEDGER portfolio (brapifirst.scope_tickers' spellings)."""
+    raw = str(q.get("symbols") or q.get("tickers") or "").strip().upper()
+    return str(q.get("scope") or "").strip().lower() not in ("portfolio", "carteira") and raw not in ("PORT", "CARTEIRA")
 
 
 def _not_b3_watch(q: dict, g: tuple) -> bool:
@@ -1067,7 +1159,31 @@ def _chart_side_effect(q, g):
     return chartfields.side_effect_query(q, g[0])
 
 
+def _public_market_scope(q, _):
+    return ((q.get("scope") or "").lower() not in ("portfolio", "carteira")
+            and (q.get("symbols") or q.get("tickers") or "").strip().upper() not in ("PORT", "CARTEIRA"))
+
+
+def _public_brapi_scope(q, groups):
+    from .sources.brapi_news import public_scope
+    return public_scope(q) and all(g.upper() not in ("PORT", "CARTEIRA") for g in groups)
+def _funds2_public(q) -> bool:
+    """funds2.portfolio_public, imported lazily like fscores; exposure without positions= is the LEDGER look-through."""
+    from . import funds2
+    return funds2.portfolio_public(q)
+
+
 PUBLIC_WHEN = {
+    **{route: _public_market_scope for route in ROUTES["fii"] if route.startswith(r"^/api/v2/fii/")},
+    r"^/api/tesouro/indicators$": _public_market_scope,
+    r"^/api/tesouro/history$": _public_market_scope,
+    r"^/api/debentures/profile$": _public_market_scope,
+    r"^/api/news$": _public_brapi_scope,
+    r"^/api/ern$": _public_brapi_scope,
+    r"^/api/stocks/screener$": _public_brapi_scope,
+    r"^/api/insiders/([A-Za-z0-9.\-]+)$": _public_brapi_scope,
+    r"^/api/brapi/currency$": lambda q, groups: (q.get("scope") or "").lower() not in ("portfolio", "carteira"),
+    r"^/api/brapi/crypto$": lambda q, groups: (q.get("scope") or "").lower() not in ("portfolio", "carteira"),
     r"^/api/ernnote/([A-Za-z0-9.\-]+)$": lambda q, g: str(q.get("own") or "").strip() in ("", "0"),   # CLIO without the user's own estimates
     r"^/api/portopt$": _explicit_tickers,
     r"^/api/btst$": _explicit_tickers,
@@ -1088,6 +1204,22 @@ PUBLIC_WHEN = {
     # GDELT signals / ATTN rank: public when no user watch-list tickers= are supplied
     r"^/api/gdelt/signals$": lambda q, g: not str(q.get("tickers") or "").strip(),
     r"^/api/attn/rank$": lambda q, g: not str(q.get("tickers") or "").strip(),
+    # company.py: public unless the query names the LEDGER portfolio (scope=portfolio, tickers/symbols=PORT|CARTEIRA)
+    r"^/api/company/v2/(profile|statistics|financial-data|balance-sheet|income-statement|cash-flow|value-added|shareholders)$":
+        lambda q, g: not _portfolio_scope(q),
+    r"^/api/company/control$": lambda q, g: not _portfolio_scope(q),
+    r"^/api/company/fundamentals$": lambda q, g: not _portfolio_scope(q),
+    r"^/api/revenue-sources$": lambda q, g: not _portfolio_scope(q),
+    # brapitickers: the typed-ticker form is public, scope=portfolio / tickers=PORT reads the LEDGER
+    **{p: _brapi_typed for p in (r"^/api/brapi/tickers/resolve$", r"^/api/brapi/tickers/renames$",
+                                 r"^/api/brapi/tickers/coverage$", r"^/api/brapi/stocks/quote$",
+                                 r"^/api/brapi/stocks/historical$", r"^/api/brapi/stocks/dividends$")},
+    r"^/api/brapi/tickers/check$": lambda q, g: _brapi_typed(q, g) and bool(str(q.get("tickers") or q.get("symbols") or "").strip()),
+    # brapi v2 funds (funds2.portfolio_public): public with explicit tickers / CNPJs / positions, personal on the LEDGER
+    **{rf"^/api/fundsv2/{p}$": (lambda q, g: _funds2_public(q)) for p in (
+        "holdings", "exposure", "holders", "crowding", "crowding/timeline", "holdings/history", "indexes/composition",
+        "screener", "list", "indicators", "nav/history", "dividends", "profile", "portfolio", "fiagro/reports",
+        "fiagro/portfolio", "fidc/reports", "fidc/portfolio", "fip/reports")},
 }
 
 # Refusal text for a PUBLIC_WHEN route whose predicate failed, when the default one does not fit.
@@ -1365,6 +1497,7 @@ REDACT = {
     r"^/api/nse$": _drop_nse_personal,
     r"^/api/nse/stats$": _drop_nse_personal,
     r"^/api/news$": _drop_news_source_state,
+    r"^/api/news/market$": _drop_news_source_state,
     r"^/api/doc$": _drop_doc_history,
     r"^/api/doc/text$": _drop_doc_text_history,
     r"^/api/docsearch$": _drop_docsearch_personal,
@@ -1533,9 +1666,14 @@ TABLES: dict[str, str] = {
     # public data caches
     "algo_cvm_fact": PUBLIC, "algo_cvm_loaded": PUBLIC, "anbima_deb": PUBLIC, "bdi_raw": PUBLIC,
     "brapi_fii_data": PUBLIC, "brapi_fii_list": PUBLIC, "brapi_fund_data": PUBLIC, "brapi_fund_list": PUBLIC,
+    "brapi_funds2_cache": PUBLIC,  # public queries only: exposure answers (the user's positions) are never written
     "brapi_fut_bar": PUBLIC, "brapi_fut_snapshot": PUBLIC, "brapi_insider": PUBLIC, "brapi_opt_capture": PUBLIC,
     "brapi_opt_hist": PUBLIC, "brapi_opt_raw": PUBLIC, "brapi_pro_list": PUBLIC, "brapi_pro_quote": PUBLIC,
+    "brapi_v2_stock": PUBLIC, "brapi_v2_doc": PUBLIC,  # company.py / brapi_stocks: public brapi v2 company data
     "brapi_td_fetch": PUBLIC, "brapi_td_price": PUBLIC, "brapi_td_title": PUBLIC,
+    "brapi_bar_raw": PUBLIC,  # sources/brapi.py: as-traded daily prices of brapi v2 includeRaw, next to price_bar
+    # brapitickers.py: public answers, but keyed by the tickers the LEDGER check looked up (the held codes)
+    "brapi_ticker_cache": PERSONAL,
     "brapi_opt_hist_usage": NEVER,  # request budget bookkeeping
     "cvmf_cda_agg": PUBLIC, "cvmf_cda_fund": PUBLIC, "cvmf_cda_pos": PUBLIC, "cvmf_fii": PUBLIC, "cvmf_flow": PUBLIC,
     "cvmf_loaded": PUBLIC, "cvmf_reg": PUBLIC,
@@ -1616,6 +1754,7 @@ KV: dict[str, str] = {
     # BRDTH's state lists every ticker of the universes asked for (tickers= can be a W list); DVDCAL caches one key
     # per ticker of the user's portfolio / list (DVDCAL is a personal route)
     "brdth": PERSONAL, "dvdcal": PERSONAL,
+    "portview": PERSONAL,  # PORT / HOME portfolio overview: one key per part and positions signature (portview.py)
     # DG-4 caches keyed by the security / company the user opened (IDS, GOVC, CO2), like newspages:yrss
     "secm": PERSONAL, "govc": PERSONAL, "co2": PERSONAL,
     # SPLC: chains, AI readings, name resolutions and XBRL readings keyed by the companies the user opened
@@ -1633,7 +1772,7 @@ KV: dict[str, str] = {
     "settings": NEVER, "sync": NEVER, "cloud": NEVER,
     # public data caches and their freshness stamps
     **{ns: PUBLIC for ns in (
-        "alfred-info", "alfred-vd", "anp", "bdi", "bea", "bench", "bis", "bls", "brapi", "cal", "cenb", "cftc",
+        "alfred-info", "alfred-vd", "anp", "bdi", "bea", "bench", "bis", "bls", "brapi", "brapi-mfx", "cal", "cenb", "cftc",
         "ckan", "coingecko", "comex", "crypto", "curve", "curveanalytics", "cvm", "cvmfunds", "cycl", "dbn", "dcf",
         "defi", "draw", "ecb", "edgar", "eeg", "eia", "ern", "estat", "events", "fact", "finnhub",
         "finra", "fiscal", "flow", "focus", "fred", "fredsearch", "forensic", "fscore", "fxh", "garch", "geqs", "glco", "gmm",

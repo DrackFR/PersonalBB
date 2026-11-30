@@ -2,6 +2,7 @@
 // S splits, R rating changes, F filings, I insiders, M macro releases — and, with News on, a count per bar over them. Hover
 // lists what happened; a click opens it (the filing, ERN, DIV, ANR, INS, CAL, the story). Dividends and splits come with the
 // prices; the rest from GET /api/chart/events, one request per type so that a slow or failing one never hides the others.
+// News of a B3 equity add brapi v2's ranked stories (importance >= 3; 4-5 drawn as alerts).
 // What a source does not cover is said in the note under the badges, never drawn.
 import type { IChartApi, Time } from "lightweight-charts";
 import { api, qs } from "../api";
@@ -58,7 +59,10 @@ export function eventText(e: ChartEvent): string {
     : e.type === "insiders" ? [`${t("compras", "buys")} ${num(d.buy ?? 0, 0)} · ${t("vendas", "sells")} ${num(d.sell ?? 0, 0)} ${d.currency ?? ""}`]
     : e.type === "macro" ? [d.actual?.value != null ? `${t("atual", "actual")} ${num(d.actual.value)}` : "", d.consensus?.value != null ? `${t("consenso", "cons.")} ${num(d.consensus.value)}` : "",
        d.prior?.value != null ? `${t("anterior", "prior")} ${num(d.prior.value)}` : ""]
-    : e.type === "news" ? [e.publisher ?? "", e.also ? `+${e.also}` : ""] : [e.category ?? ""];
+    : e.type === "news" ? [e.publisher ?? "", e.also ? `+${e.also}` : "",
+       // brapi v2 stories: importance 1-5 and event type (chartfields.brapi_news_events)
+       d.importance != null ? `${t("importância", "importance")} ${d.importance}/5` : "", d.event_type ? String(d.event_type).replace(/_/g, " ") : ""]
+    : [e.category ?? ""];
   const name = EVENT_TYPES.find(([k]) => k === e.type);
   const head = ["filings", "ratings", "macro", "news"].includes(e.type) ? "" : `${name ? t(name[2], name[3]) : e.type}: `;
   const tail = extra.filter(Boolean).join(" · ");

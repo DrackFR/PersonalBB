@@ -133,7 +133,8 @@ class SearchTest(unittest.TestCase):
     def test_search_by_ticker_cnpj_and_name(self):
         rows = deb.parse_snd(SND_TEXT)
         anb = {r["code"]: r for r in deb.parse_anbima(ANBIMA_TEXT, "2026-10-27")}
-        with mock.patch.object(deb, "snd", return_value=(rows, {"fetched_at": "x"})), \
+        with mock.patch.object(deb.config, "BRAPI_TOKEN", None), \
+             mock.patch.object(deb, "snd", return_value=(rows, {"fetched_at": "x"})), \
              mock.patch.object(deb, "anbima_latest", return_value=(anb, "2026-10-27", [])), \
              mock.patch.object(deb, "cnpj_for", return_value=("33000167000101", "PETROBRAS")):
             d = deb.search("PETR4")

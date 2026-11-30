@@ -212,7 +212,10 @@ function brCredit(v: View, br: any): HTMLElement {
     el("div", {}, el("div", { class: "rp-sub" }, t("DI+ por duration (último dia)", "DI+ by duration (latest day)")), table(br.buckets, bCols)),
     el("div", {}, el("div", { class: "rp-sub" }, t("Maiores spreads DI+", "Widest DI+")), el("div", { class: "rp-scroll rp-short" }, table(br.widest, nCols, { onRow: (r) => v.run(r.cmd) }))),
     el("div", {}, el("div", { class: "rp-sub" }, t("Menores spreads DI+", "Tightest DI+")), el("div", { class: "rp-scroll rp-short" }, table(br.tightest, nCols, { onRow: (r) => v.run(r.cmd) })))));
-  if (br.issuance) parts.push(issuanceBlock(br.issuance));
+  if (br.issuance) {
+    const source = br.fields_from?.issuance ?? "SND";
+    parts.push(el("span", { class: "covchip", title: br.issuance.brapi_error }, source), issuanceBlock(br.issuance));
+  }
   parts.push(note(
     `ANBIMA (mercado secundário, taxa indicativa de ${date(br.date)}): nas DI+ a taxa já é o spread sobre o DI. Só os últimos 5 dias úteis ficam online; cada arquivo lido é guardado, então o histórico (${br.days_stored} dias) cresce enquanto o app é usado. Sem rating (fonte paga). Emissões: cadastro do SND — a taxa de juros é o critério vigente (após repactuação, o novo spread).`,
     `ANBIMA (secondary market, indicative rate of ${date(br.date)}): for DI+ issues the rate is the spread over DI. Only the last 5 business days are online; every file read is stored, so the history (${br.days_stored} days) grows while the app is used. No ratings (paid source). Issuance: SND register — the coupon is the current criterion (after a repricing, the new spread).`));

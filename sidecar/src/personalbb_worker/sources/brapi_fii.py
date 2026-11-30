@@ -52,10 +52,12 @@ import json
 import math
 import threading
 import time
+import zipfile
 from datetime import date, datetime, timedelta, timezone
 
 from .. import config, fixtures, store
-from ..net import SourceError, now_iso
+from ..net import SourceError, cached_file, now_iso
+from . import cvm_funds
 from .brapi_pro import TOKEN_MISSING, TokenMissing, _get
 
 SOURCE = "brapi Pro (FII)"
@@ -381,6 +383,104 @@ def _for(symbol: str, key: str):
     def pick(payload):
         return next((x for x in payload.get(key) or [] if (x.get("symbol") or "").upper() == symbol), None)
     return pick
+
+
+API_PARAMS = {
+    "list": "page limit sortBy sortOrder symbols cnpjs search segmentType segmentoAtuacao mandate tipoGestao",
+    "indicators": "symbols",
+    "indicators/history": "symbols startDate endDate sortBy sortOrder",
+    "historical": "symbols startDate endDate sortOrder",
+    "portfolio": "symbols referenceDate include allVersions",
+    "properties": "symbols referenceDate sortBy sortOrder allVersions",
+    "properties/history": "symbols startDate endDate sortBy sortOrder allVersions",
+    "portfolio/history": "symbols startDate endDate sortBy sortOrder allVersions",
+    "reports": "symbols startDate endDate sortBy sortOrder page limit allVersions",
+    "dividends": "symbols startDate endDate sortBy sortOrder",
+    "financials": "symbols cnpjs year startDate endDate sortBy sortOrder page limit",
+    "annual-reports": "symbols cnpjs year startDate endDate sortBy sortOrder page limit include",
+}
+
+
+FILING_ROWS = {"reports": "reports", "portfolio": "fiis", "properties": "fiis",
+               "portfolio/history": "history", "properties/history": "history"}
+
+
+def _delivery_dates(year: str, quarterly: bool, wanted: set) -> dict:
+    kind = "trimestral" if quarterly else "mensal"
+    filename = f"inf_{kind}_fii_{year}.zip"
+    path, _ = cached_file(f"{cvm_funds.BASE}/FII/DOC/INF_{kind.upper()}/DADOS/{filename}",
+                          cvm_funds.SOURCE, filename, DOC_TTL)
+    with zipfile.ZipFile(path) as archive:
+        member = cvm_funds.member(archive, "_geral_")
+        if not member:
+            raise SourceError(cvm_funds.SOURCE, f"arquivo geral ausente em {filename}")
+        with cvm_funds.Csv(archive, member, cvm_funds.FII_ALIASES) as csv:
+            cnpj, ref, version, delivered = [csv.need(k) for k in (
+                "CNPJ_Fundo_Classe", "Data_Referencia", "Versao", "Data_Entrega")]
+            out = {}
+            for row in csv:
+                key = (cvm_funds.digits(row[cnpj]), _day(row[ref]), row[version].strip())
+                if key in wanted and row[delivered]:
+                    # Keep the latest date if the archive publishes conflicting metadata for one version.
+                    out[key] = max(out.get(key, ""), _day(row[delivered]))
+            return out
+
+
+def _filter_filings(name: str, payload: dict, as_of: str) -> dict:
+    field = FILING_ROWS[name]
+    rows = payload.get(field) or []
+    keys = [(cvm_funds.digits(r.get("cnpj")), _day(r.get("referenceDate")), str(r.get("version"))) for r in rows]
+    wanted = {}
+    for key in keys:
+        cnpj, reference, version = key
+        if cnpj and reference and reference <= as_of and version != "None":
+            wanted.setdefault(reference[:4], set()).add(key)
+    dates, errors = {}, []
+    for year, year_keys in wanted.items():
+        try:
+            dates.update(_delivery_dates(year, name != "reports", year_keys))
+        except (SourceError, zipfile.BadZipFile) as error:
+            errors.append(str(error))
+    verified = [{**row, "deliveryDate": dates[key]} for row, key in zip(rows, keys)
+                if key in dates and dates[key] <= as_of]
+    return {**payload, field: verified, "filingCutoff": as_of, "deliveryDateSource": cvm_funds.SOURCE,
+            "unverifiedVersions": sum(key not in dates for key in keys if key[1] and key[1] <= as_of),
+            "filingErrors": errors}
+
+
+def _snapshot_as_filed(name: str, q: dict, cutoff: str) -> dict:
+    start = (date.fromisoformat(cutoff) - timedelta(days=366)).isoformat()
+    history = endpoint(f"{name}/history", {**q, "startDate": start, "endDate": cutoff,
+                                            "sortBy": "referenceDate", "sortOrder": "desc"})
+    references = {}
+    for row in history.get("history") or []:
+        symbol, reference = row.get("symbol"), _day(row.get("referenceDate"))
+        if symbol and reference:
+            references[symbol] = max(references.get(symbol, ""), reference)
+    snapshots = [endpoint(name, {**q, "symbols": symbol, "referenceDate": ref})
+                 for symbol, ref in references.items()]
+    return {**{k: v for k, v in history.items() if k != "history"},
+            "fiis": [row for snapshot in snapshots for row in snapshot.get("fiis") or []],
+            "stale": history.get("stale") or any(snapshot.get("stale") for snapshot in snapshots)}
+
+
+def endpoint(name: str, q: dict) -> dict:
+    """Preserve the provider envelope and separate cache entries by complete query."""
+    _check_online()
+    params = {k: q[k] for k in API_PARAMS[name].split() if q.get(k) not in (None, "")}
+    as_of = q.get("filedBy") if name in FILING_ROWS else None
+    if as_of:
+        as_of = date.fromisoformat(as_of).isoformat()
+        if name in ("portfolio", "properties") and not params.get("referenceDate"):
+            return _snapshot_as_filed(name, q, as_of)
+        params["allVersions"] = "true"
+        if "startDate" in API_PARAMS[name].split():
+            params["endDate"] = min(params.get("endDate") or as_of, as_of)
+    key = json.dumps(params, sort_keys=True, separators=(",", ":"))
+    result = _cached(key, f"endpoint:{name}", f"v2/fii/{name}", params, lambda payload: payload,
+                     TTL, q.get("refresh") == "1")
+    payload = {**(result["raw"] or {}), **{k: v for k, v in result.items() if k != "raw"}, "source_used": "brapi"}
+    return _filter_filings(name, payload, as_of) if as_of else payload
 
 
 def indicators(symbol: str, force: bool = False) -> dict:

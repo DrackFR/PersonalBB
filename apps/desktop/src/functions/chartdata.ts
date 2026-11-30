@@ -2,7 +2,7 @@
 // the field histories of the worker (/api/chart/…), and currency conversion by dated rates. No DOM.
 import { api, apiContract, qs } from "../api";
 import type { PricesV1, SecurityRefV1 } from "../contracts.gen";
-import { bilingual, t } from "../format";
+import { bilingual, date, t } from "../format";
 import type { View } from "../types";
 import { clientField, finite, joinHist, minorUnit, type CBar, type HistPoint, type Shape } from "./chart-core";
 
@@ -81,6 +81,30 @@ function splitsOf(d: PricesV1): { date: string; title: string }[] {
     prev = f;
   }
   return out;
+}
+
+/** "Sem ajuste" (CHART tail SEMAJ): a B3 subject's bars as traded — brapi v2's raw OHLC stored with includeRaw
+ *  (GET /api/brapi/stocks/raw-bars, no request to brapi) on the dates that have them, volume from the price answer.
+ *  No dividend-adjusted close (ADJ means nothing on unadjusted prices). `note` says the span, or why there is none. */
+export async function asTraded(sub: Loaded, signal: AbortSignal): Promise<{ sub: Loaded; note: string; ok: boolean }> {
+  if (sub.series || !/^[A-Z]{4}\d{1,2}[A-Z]?$/.test(sub.id)) {
+    return { sub, ok: false, note: t("sem ajuste: só ações da B3 (barras como negociadas da brapi)", "unadjusted: B3 equities only (brapi as-traded bars)") };
+  }
+  try {
+    const d = await api<any>(`/api/brapi/stocks/raw-bars/${enc(sub.id)}`, { signal });
+    const raw: any[] = d.bars ?? [];
+    if (!raw.length) return { sub, ok: false, note: t("sem ajuste indisponível: nenhuma barra como negociada armazenada (plano da brapi sem includeRaw?) — preços no padrão da fonte",
+      "unadjusted unavailable: no as-traded bars stored (brapi plan without includeRaw?) — prices on the source's basis") };
+    const vol = new Map(sub.bars.map((b) => [b.date, b.volume ?? null]));
+    const bars = raw.filter((b) => b.close != null).map((b): CBar => ({ date: b.date, open: b.open, high: b.high, low: b.low, close: b.close, adj_close: null, volume: vol.get(b.date) ?? null }));
+    const first = bars[0]?.date, cut = sub.bars.find((b) => b.date < first);
+    return { sub: { ...sub, bars, sources: [...new Set([...sub.sources, d.source ?? "brapi v2 (includeRaw)"])] }, ok: true,
+      note: t(`sem ajuste (como negociado, brapi): ${date(first)} a ${date(bars[bars.length - 1].date)}${cut ? "; antes disso não há barra crua" : ""}`,
+              `unadjusted (as traded, brapi): ${date(first)} to ${date(bars[bars.length - 1].date)}${cut ? "; no raw bar before that" : ""}`) };
+  } catch (e) {
+    if ((e as Error)?.name === "AbortError") throw e;
+    return { sub, ok: false, note: `${t("sem ajuste indisponível", "unadjusted unavailable")}: ${(e as Error).message}` };
+  }
 }
 
 export function loadHist(id: string, field: string, tenor: string | undefined, start: string, signal: AbortSignal): Promise<Hist> {

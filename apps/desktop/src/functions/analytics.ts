@@ -179,7 +179,35 @@ register({
       el("option", { value: "fail" }, t("ausente: reprovar", "missing: fail"))) as HTMLSelectElement;
     const sort = el("input", { class: "field", value: "-roe", style: { width: "90px" }, title: t("Ordenação", "Sort") }) as HTMLInputElement;
     const go = el("button", { class: "btn primary", onclick: () => runScreen() }, t("Executar", "Run"));
-    v.tool.replaceChildren(expr, year, policy, sort, go);
+    const portfolio = v.ctx.tails.includes("PORT");
+    const ranges = [["marketCap", t("Valor de mercado", "Market cap")], ["trailingPE", "P/L"],
+      ["dividendYield", "DY"], ["returnOnEquity", "ROE"], ["lastPrice", t("Preço", "Price")]];
+    const fields = ranges.flatMap(([key, label]) => ["Min", "Max"].map((bound) => {
+      const name = `${label} ${bound.toLowerCase()}`;
+      return [key + bound, el("input", { class: "field", type: "number", step: "any",
+        placeholder: name, "aria-label": name }) as HTMLInputElement] as const;
+    }));
+    v.tool.replaceChildren(...(portfolio ? [] : [expr, year, policy, sort, go]),
+      el("button", { class: "chip", "aria-pressed": String(portfolio),
+        onclick: () => v.retail(portfolio ? [] : ["PORT"]) }, t("Carteira", "Portfolio")),
+      ...fields.map(([, field]) => field),
+      el("button", { class: "btn", onclick: () => void marketScreen() }, t("Triar mercado", "Screen market")));
+
+    async function marketScreen() {
+      loading(v, "brapi");
+      try {
+        const ranges = Object.fromEntries(fields.filter(([, field]) => field.value).map(([key, field]) => [key, field.value]));
+        const d = await api(`/api/stocks/screener?${qs({ ...ranges, scope: portfolio ? "portfolio" : undefined })}`, { signal: v.signal });
+        const cols: Col<any>[] = [{ key: "symbol", label: t("Ativo", "Security") },
+          { key: "name", label: t("Companhia", "Company") }, ...fields.filter(([key]) => key.endsWith("Min"))
+            .map(([key, field]) => ({ key: key.slice(0, -3), label: field.placeholder.replace(/ min$/, ""), num: true }))];
+        const rows = d.results.map((r: any) => ({ ...r, ...r.metrics, lastPrice: r.quote?.lastPrice, marketCap: r.quote?.marketCap }));
+        v.body.replaceChildren(el("div", { class: "note" }, `${rows.length} / ${d.pagination.total} | brapi`),
+          table(rows, cols, { sortable: true, onRow: (r) => v.run(`${r.symbol} DESC`) }));
+      } catch (e) {
+        showError(v, e);
+      }
+    }
     expr.addEventListener("keydown", (e) => e.key === "Enter" && runScreen());
 
     async function runScreen() {
@@ -211,7 +239,8 @@ register({
         showError(v, e);
       }
     }
-    runScreen();
+    if (portfolio) void marketScreen();
+    else runScreen();
   },
 });
 

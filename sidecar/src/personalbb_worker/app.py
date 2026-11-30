@@ -142,7 +142,27 @@ def h_search(q):
                             "ORDER BY ticker LIMIT 8", (f"%{term}%", term + "%"))
     if len(items) < 15 and config.MODE != "fixtures":
         items += markets.search(term)
+    if not any(i.get("ticker") == term for i in items):  # an old B3 code: brapi v2 resolve offers the current one
+        from . import brapitickers
+        if hit := brapitickers.search_item(term):
+            items.insert(0, hit)
     return {"items": enrich(items[:15]), "universe": _warm["tickers"]}
+
+
+def _follow_rename(sec: dict) -> dict | None:
+    """A code the price path found nothing for (not in the CVM registry, no bars, no quote): brapi v2's resolution of
+    it, `followed` only for a plain rename (brapitickers.redirect; a conversion keeps its own history, only reported)."""
+    if not sec.get("unresolved") or config.MODE == "fixtures":
+        return None
+    from . import brapitickers
+    return brapitickers.redirect(sec["ticker"])
+
+
+def _resolved(ticker: str, moved: dict | None) -> dict:
+    """The keys an answer for an old code carries: resolution (brapi's) and, when followed, resolved_from."""
+    if not moved:
+        return {}
+    return {"resolution": moved, **({"resolved_from": ticker.upper()} if moved.get("followed") else {})}
 
 
 def h_security(q, ticker):
@@ -167,6 +187,8 @@ def h_security(q, ticker):
         if last:
             out["quote"] = {"price": last["close"], "time": last["date"], "source": last["source"],
                             "ingested_at": last["ingested_at"], "stale": True}
+        elif moved := _follow_rename(sec):  # nothing at all for this code: an old one? (brapi v2 resolve)
+            out = {**(h_security(q, moved["current"]) if moved.get("followed") else out), **_resolved(ticker, moved)}
     return out
 
 
@@ -290,12 +312,13 @@ def _brapi_stale(quote: dict) -> str | None:
     return f"brapi: falha ao atualizar ({quote.get('stale_error') or 'erro'}); cache de {quote.get('ingested_at') or '?'}"
 
 
-def h_prices(q, ticker):
+def _h_prices(q, ticker):
     years = int(q["years"]) if (q.get("years") or "").isdigit() and int(q["years"]) > 0 else None
     if r := markets.route(ticker):
         # Macro ids: 'years' only trims. The series keeps its default window — and so the same base-100 origin as
         # W/DES/CHART for CDI/SELIC/IPCA — unless more history than that window is asked for.
-        window = years if years and markets.is_macro(r) and years > markets.macroseries.default_years(r.id) else None
+        window = years if years and (r.market == "CRYPTO" or
+                                    (markets.is_macro(r) and years > markets.macroseries.default_years(r.id))) else None
         return _last_years(markets.prices(r, window), years)
     sec = resolve(ticker)
     t = sec["ticker"]
@@ -360,6 +383,15 @@ def h_prices(q, ticker):
     return _last_years({"security": sec, "bars": adjusted(bars, divs_adj), "sources": sorted({b["source"] for b in bars}),
                         "dividends": divs, **extra, "errors": errors,
                         "ingested_at": max((b["ingested_at"] for b in bars), default=None)}, years)
+
+
+def h_prices(q, ticker):
+    out = _h_prices(q, ticker)
+    if not out.get("bars") and (moved := _follow_rename(out.get("security") or {})):  # an old code: brapi v2 resolve
+        if moved.get("followed"):
+            out = _h_prices(q, moved["current"])
+        out = {**out, **_resolved(ticker, moved)}
+    return out
 
 
 EVENTS_MAX_AGE = 7 * 86400  # a cached brapi answer older than this is refreshed before its share events are trusted
@@ -447,6 +479,9 @@ def _monitor_row(ticker: str) -> dict:
 def h_monitor(q):
     tickers = [t for t in re.split(r"[,\s]+", (q.get("tickers") or "").upper()) if t]
     tickers = tickers[:60] + [t for t in tickers[60:61] if t == "IBOV.IDX"]  # W's grouped view appends its IBOV root row
+    if q.get("data") == "v2":
+        from . import monitorfields
+        return monitorfields.v2_extras(tickers, (q.get("fields") or "").split(","))
     with ThreadPoolExecutor(max_workers=4) as pool:
         rows = list(pool.map(_monitor_row, tickers))
     fields = [f for f in (q.get("fields") or "").split(",") if f]
@@ -469,6 +504,59 @@ def h_monitor(q):
 
 
 def h_news(q):
+    from . import brapifirst
+    from .sources import brapi_news
+
+    portfolio = not brapi_news.public_scope(q)
+    if portfolio and not q.get("tickers") and q.get("ticker"):
+        q = {**q, "tickers": q["ticker"]}
+    raw_tickers = q.get("tickers")
+    if portfolio:
+        tickers, _ = brapifirst.scope_tickers(q)
+    else:
+        tickers = [t.strip().upper() for t in (raw_tickers or "").split(",") if t.strip()]
+
+    def fallback():
+        if not tickers:
+            return _legacy_news(q)
+        feeds = [_legacy_news({**q, "region": "BR", "ticker": ticker}) for ticker in tickers]
+        unique = {r["key"]: r for feed in feeds for r in feed.get("groups", [])}
+        rows = sorted(unique.values(), key=lambda r: (bool(r.get("alert")) if portfolio else False,
+                      r.get("latest") or r.get("published_at") or ""), reverse=True)
+        return {**feeds[0], "groups": rows[:int(q.get("limit") or 150)], "total_groups": len(rows)}
+
+    if not portfolio and (q.get("region") or "BR").upper() != "BR":
+        return _legacy_news(q)
+    if not portfolio and any(q.get(k) for k in ("q", "kind", "publisher", "topic")):
+        return fallback()
+    def primary():
+        data = brapi_news.news(q)
+        sources = newsfeed.source_catalogue()
+        return {**data, "sources": sources, "publishers": sorted({s["publisher"] for s in sources if s["enabled"]})}
+
+    return brapifirst.prefer(primary, fallback, what="news",
+                             usable=lambda out: bool(out.get("results")) or any(q.get(k) for k in
+                                 ("eventTypes", "sentiment", "minImportance", "cursor", "from", "to")))
+
+
+def h_news_market(q):
+    """Brazilian market news, independent of company or portfolio scope."""
+    from .sources.brapi_news import NEWS
+    return h_news({k: q[k] for k in (*NEWS, "hours") if k in q})
+
+
+def h_news_detail(q, story_id):
+    from .sources.brapi_news import detail
+    return detail(q, story_id)
+
+
+def h_stock_screener(q):
+    from . import brapifirst
+    from .sources import brapi_news
+    return brapifirst.prefer(lambda: brapi_news.screen(q), None, what="stock screener")
+
+
+def _legacy_news(q):
     region = (q.get("region") or "BR").upper()
     if region in ("US", "CRYPTO") and config.MODE != "fixtures":
         if not config.FINNHUB_API_KEY:  # keyless: the international RSS stories (newspages.py)
@@ -561,7 +649,8 @@ def h_macro(q, region):
         raise ValueError("MACRO region must be BR or US")
     def tile(sid):
         try:
-            s = _series(sid, 2)
+            # This dashboard shows current observations. /api/series retains the SGS vintage recorder.
+            s = bcb.market_series(sid[4:], 2) if region == "BR" and config.MODE != "fixtures" else _series(sid, 2)
             obs = [o for o in s["obs"] if o["value"] is not None]
             return {**{k: v for k, v in s.items() if k != "obs"},
                     "last": obs[-1] if obs else None, "prev": obs[-2] if len(obs) > 1 else None,
@@ -638,6 +727,9 @@ _OWN_ROUTES = {
         (r"^/api/connectors$", h_connectors),
         (r"^/api/crypto/markets$", h_crypto_markets),
         (r"^/api/bars/([A-Za-z0-9._^=\-]+)$", h_bars),
+        (r"^/api/news/market$", h_news_market),
+        (r"^/api/news/([A-Za-z0-9_-]+)$", h_news_detail),
+        (r"^/api/stocks/screener$", h_stock_screener),
     ]),
     APP_POST: SimpleNamespace(ROUTES_POST=[
         (r"^/api/news/poll$", lambda body: newsfeed.poll(force=True)),
@@ -796,6 +888,11 @@ ROUTE_MODULES = (
     "pushserver",  # PL-3: /api/push/stream, /api/push/subs, /api/push/status — push channel (docs/push.md)
     "cloudsync",  # personal data in the account: encrypted backup + one-machine-at-a-time sync (/api/cloud/*)
     "splc",  # SPLC: supply chain map — SEC XBRL customer concentration (own + reverse), 13F, 13D/G, CVM FRE, peers, AI reading
+    "brapi_mfx_routes",
+    "company",  # brapi v2 company data: FIN statements brapi-first, control, fundamentals, ownership network, revenue sources
+    "brapitickers",  # brapi v2 tickers / resolve / renames / coverage / dictionary, stocks routes, LEDGER ticker check
+    "funds2",  # brapi v2 funds/ETFs: holdings, exposure, holders, crowding, index composition, screener; LOOK look-through
+    "portview",  # PORT Visão geral / HOME Carteira hoje: cached look-through, events, news, currency, income, derivatives
 )
 
 

@@ -30,6 +30,7 @@ PROVIDERS = {
     "WB": "worldbank", "DBN": "dbnomics", "ESTAT": "eurostat", "OECD": "oecd", "BIS": "bis",
     "BLS": "bls", "BEA": "bea", "EIA": "eia", "FISCAL": "fiscaldata", "CFTC": "cftc", "YF": "yahoo",
     "CIX": "cix",  # custom indices saved in CIX
+    "BRAPI": "brapi_mfx",
     "SKPI": "skpi",  # Brazilian regulator sector KPIs (SUSEP, ANAC, ANS, ANATEL, ANP E&P, CONAB)
 }
 SEARCH_TIMEOUT = 20  # seconds per provider inside one ECON search

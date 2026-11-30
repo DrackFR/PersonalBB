@@ -27,7 +27,7 @@ export const FN_CATS: Readonly<Record<string, readonly [Cat, Pic]>> = {
   BRDTH: ["market", "area"], CRYPTO: ["market", "list"], PERP: ["market", "quotes"], DOM: ["market", "bars"], TAS: ["market", "list"], MT5: ["market", "quotes"],
   PRED: ["market", "bars"], DEFI: ["market", "bars"], GLCO: ["market", "heat"], COMM: ["market", "list"], CT: ["market", "table"],
   CCRV: ["market", "curve"], CFVL: ["market", "bands"], LINE: ["market", "map"], DSET: ["market", "table"], CFTC: ["market", "gauge"],
-  COTR: ["market", "bars"], FUT: ["market", "curve"], OPT: ["market", "table"], OPTA: ["market", "bars"], OPTUS: ["market", "table"],
+  COTR: ["market", "bars"], FUT: ["market", "curve"], FUTOPT: ["market", "table"], OPT: ["market", "table"], OPTA: ["market", "bars"], OPTUS: ["market", "table"],
   OSTR: ["market", "line"], VXC: ["market", "curve"], FII: ["market", "big"], FIIS: ["market", "list"], FIIM: ["market", "table"],
   FUND: ["market", "big"], FUNDS: ["market", "list"], FFLOW: ["market", "bars"], MEMB: ["market", "donut"], HP: ["market", "table"],
   COT: ["market", "quotes"], CIX: ["market", "line"], HOME: ["market", "grid"],
@@ -44,6 +44,7 @@ export const FN_CATS: Readonly<Record<string, readonly [Cat, Pic]>> = {
   TEAR: ["company", "doc"], CACS: ["company", "calendar"], MGMT: ["company", "people"], FH: ["company", "table"], SETOR: ["company", "bars"], TRNS: ["company", "doc"], THEMIS: ["company", "gauge"], SKPI: ["company", "bars"],
   IDS: ["company", "tree"], CNPJ: ["company", "table"], GOVC: ["company", "list"], CO2: ["company", "bars"],  // DG-4
   SPLC: ["company", "tree"],  // supply chain map
+  SEGM: ["company", "bars"], OWNN: ["company", "tree"], FDMT: ["company", "table"],  // brapi v2 company data (companyv2.ts)
   // Quant: statistics, factor research, back-tests
   BETA: ["quant", "scatter"], CORR: ["quant", "matrix"], REG: ["quant", "scatter"], STAT: ["quant", "table"], SDIAG: ["quant", "volhist"],
   HRH: ["quant", "hist"], FACT: ["quant", "line"], BENCH: ["quant", "bars"], NEFIN: ["quant", "line"], BTST: ["quant", "area"],
@@ -63,6 +64,7 @@ export const FN_CATS: Readonly<Record<string, readonly [Cat, Pic]>> = {
   CYCL: ["macro", "quadrant"], INFL: ["macro", "heat"], SURP: ["macro", "bars"], NOWC: ["macro", "line"], TERMP: ["macro", "curve"],
   CRED: ["macro", "bars"], CRPR: ["macro", "list"], USD: ["macro", "line"], LIQ: ["macro", "area"], FLOW: ["macro", "bars"],
   CROSS: ["macro", "matrix"], FXIP: ["macro", "grid"], FXFC: ["macro", "table"], FXFM: ["macro", "cone"], FRD: ["macro", "table"],
+  BRMFX: ["macro", "table"],
   ALLQ: ["macro", "quotes"], FXCA: ["macro", "big"], WCR: ["macro", "table"], DMMV: ["macro", "bars"], OVML: ["macro", "line"],
   SDRV: ["macro", "bars"], BNEF: ["macro", "bars"], ALT: ["macro", "line"], ATLAS: ["macro", "tree"],
   // Notícias e IA (and alternative data)
@@ -74,12 +76,14 @@ export const FN_CATS: Readonly<Record<string, readonly [Cat, Pic]>> = {
   // Ferramentas / Sistema
   HELP: ["tools", "doc"], LAST: ["tools", "list"], FAV: ["tools", "list"], RTN: ["tools", "list"], LP: ["tools", "grid"],
   IMPORT: ["tools", "code"], FONTS: ["tools", "doc"], STATUS: ["tools", "gauge"], PTIM: ["tools", "gauge"], SOURCES: ["tools", "list"], USERS: ["tools", "people"], TSDB: ["tools", "gauge"],
-  FLDS: ["tools", "table"], XL: ["tools", "grid"], QL: ["tools", "code"], SNAP: ["tools", "doc"], APIDOC: ["tools", "code"],
+  FLDS: ["tools", "table"], BFLD: ["tools", "table"], TKRS: ["company", "list"], XL: ["tools", "grid"], QL: ["tools", "code"], SNAP: ["tools", "doc"], APIDOC: ["tools", "code"],
   MCP: ["tools", "code"], CLOCK: ["tools", "clock"],
   BANKS: ["company", "table"], FEDM: ["macro", "table"], TRACE: ["macro", "table"],
   // DG-7: QuantLib pricers (pricing pack) and pdfplumber extractions (pdf pack)
   YASQ: ["macro", "curve"], CDSW: ["macro", "table"], SWPM: ["macro", "table"], OVMX: ["macro", "line"],
   DDIS: ["company", "bars"], TBLX: ["tools", "table"],
+  // brapi v2 funds / ETFs: look-through, holdings, fund money by company, index composition, fund screener
+  LOOK: ["risk", "tree"], FCOMP: ["market", "tree"], CROWD: ["market", "bars"], ICOMP: ["market", "donut"], FSCR: ["market", "table"],
 };
 
 /** The category of a function ("tools" for one without a mapping). */
@@ -90,7 +94,7 @@ export const catLabel = (c: Cat): [string, string] => { const x = CATS.find(([k]
 /** Screens of one family, closer to each other than the rest of their category. */
 export const FN_FAMILY: readonly (readonly string[])[] = [
   ["FXIP", "FXFC", "FXFM", "FRD", "ALLQ", "FXCA", "WCR", "DMMV", "OVML", "CRPR", "CROSS", "USD", "SDRV"],
-  ["COMM", "CT", "CCRV", "CFVL", "LINE", "DSET", "GLCO", "CFTC", "COTR", "FUT", "BNEF"],
+  ["COMM", "CT", "CCRV", "CFVL", "LINE", "DSET", "GLCO", "CFTC", "COTR", "FUT", "BNEF", "FUTOPT"],
   ["BI", "BNEF", "DS", "DOCV", "TOP", "FIRS", "NSE"], ["TOP", "FIRS", "NEWS", "BI", "NSIG", "ATTN", "DS", "TV"],
   ["W", "WLIB", "WSL", "CGRID", "COT", "MOST"], ["WEI", "MOST", "IMAP", "MMAP", "GMM", "GICS", "MKT", "BRDTH"],
   ["SDRV", "SWAP", "CURVE", "AUCT", "CRED", "DEB"], ["CAL", "ECON", "FOCUS", "SURP", "NOWC", "INFL"],

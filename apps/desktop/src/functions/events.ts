@@ -123,7 +123,8 @@ register({
     const tails = v.ctx.tails;
     const isOpt = (x: string) => ERN_DAYS.includes(x) || ERN_YEARS.includes(x) || ["ALL", "AMC", "BMO"].includes(x);
     const listName = tails.find((x) => x.startsWith("@"))?.slice(1) || null;
-    const tickers = tickersIn(tails, isOpt);
+    const tickers = tickersIn(tails, (x) => isOpt(x) || x === "PORT");
+    if (tails.includes("PORT")) return ernList(v, [], null);
     if (tickers.length === 1 && !listName) return ernTicker(v, tickers[0]);
     return ernList(v, listName ? listTickers(listName.toUpperCase()) : tickers.length ? tickers : listTickers(null), listName);
   },
@@ -133,6 +134,7 @@ async function ernList(v: View, tickers: string[], listName: string | null) {
   const tails = v.ctx.tails;
   const daysTok = tails.find((x) => ERN_DAYS.includes(x)) ?? "90D";
   const all = tails.includes("ALL");
+  const portfolio = tails.includes("PORT");
   const keep = tails.filter((x) => !ERN_DAYS.includes(x) && x !== "ALL");
   const lists = [mainListName(), ...Object.keys(load<Record<string, string[]>>("pbb.lists", {}))];
   const input = el("input", { class: "field wide", value: listName ? "" : tickers.join(" "), placeholder: t("tickers (vazio = todas as listas do W)", "tickers (empty = every W list)") }) as HTMLInputElement;
@@ -146,11 +148,13 @@ async function ernList(v: View, tickers: string[], listName: string | null) {
     gap(),
     ...lists.map((n) => el("button", { class: `chip ${listName && resolveListId(listName) === resolveListId(n) ? "on" : ""}`, title: t("Lista do W", "W list"),
                                        onclick: () => v.retail([`@${n}`, daysTok, ...(all ? ["ALL"] : [])]) }, `@${n}`)),
+    el("button", { class: "chip", "aria-pressed": String(portfolio),
+      onclick: () => v.retail(portfolio ? [daysTok] : ["PORT", daysTok]) }, t("Carteira", "Portfolio")),
     input);
-  if (!tickers.length) return emptyState(v, "Nenhum ticker — adicione ativos ao W ou digite tickers", "No tickers — add securities to W or type tickers", ["ERN PETR4 VALE3 ITUB4 WEGE3", "W"]);
+  if (!portfolio && !tickers.length) return emptyState(v, "Nenhum ticker — adicione ativos ao W ou digite tickers", "No tickers — add securities to W or type tickers", ["ERN PETR4 VALE3 ITUB4 WEGE3", "W"]);
   loading(v, t("calendários da CVM (IPE), entregas ITR/DFP e Finnhub", "CVM calendars (IPE), ITR/DFP deliveries and Finnhub"));
   try {
-    const d = await api(`/api/ern?${qs({ tickers: tickers.join(","), days: daysTok.replace("D", ""), all: all ? 1 : undefined })}`, { signal: v.signal });
+    const d = await api(`/api/ern?${qs({ tickers: tickers.join(","), days: daysTok.replace("D", ""), scope: portfolio ? "portfolio" : undefined, all: all ? 1 : undefined })}`, { signal: v.signal });
     const rows = d.rows.map((r: any) => ({ ...r, last: d.last[r.ticker] }));
     const cols: Col<any>[] = [
       { key: "ticker", label: "Ticker", title: (r) => r.name ?? undefined, cls: () => "ern-tk", width: "108px", fmt: (x) => withMark(logo(x), x) },
@@ -238,9 +242,9 @@ async function ernList(v: View, tickers: string[], listName: string | null) {
       errs.length ? el("div", { class: "note warn" }, t("Sem dados: ", "No data: "), errs.map(([k, e]) => `${k} (${e})`).join("; ")) : null,
       el("div", { class: "note" }, [...d.notes, t("Clique numa linha para o histórico de divulgações e a reação do preço.", "Click a row for the release history and price reaction.")].join(" ")));
     v.setExport(() => tableExport(`ern_${daysTok}`, rows, cols.filter((c) => c.key !== "link")));
-    v.subtitle(listName ? `@${listName}` : tickers.length > 6 ? `${tickers.length} ${t("ativos", "securities")}` : tickers.join(" "));
-    v.status({ source: t("CVM IPE (calendário) · CVM ITR/DFP (DT_RECEB) · Finnhub", "CVM IPE (calendar) · CVM ITR/DFP (DT_RECEB) · Finnhub"),
-               base: `${d.today} → +${d.days} d`, ingested: d.generated_at, badge: "fresh", badgeText: t(`${nOff} oficiais`, `${nOff} official`) });
+    v.subtitle(portfolio ? t("Carteira", "Portfolio") : listName ? `@${listName}` : tickers.length > 6 ? `${tickers.length} ${t("ativos", "securities")}` : tickers.join(" "));
+    v.status({ source: d.source_used === "brapi" ? "brapi" : t("CVM IPE (calendário) · CVM ITR/DFP (DT_RECEB) · Finnhub", "CVM IPE (calendar) · CVM ITR/DFP (DT_RECEB) · Finnhub"),
+               base: d.brapi_error || `${d.today} → +${d.days} d`, ingested: d.generated_at, badge: "fresh", badgeText: t(`${nOff} oficiais`, `${nOff} official`) });
   } catch (e) {
     showError(v, e);
   }

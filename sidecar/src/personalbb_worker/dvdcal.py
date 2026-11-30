@@ -7,8 +7,10 @@ and tags each one: "com_futura" (data-com still ahead), "a_pagar" (data-com pass
 
 Yield on price = amount per share / last close in price_bar (the bar DIV's brapi call just stored). Yield on cost
 uses the ledger's weighted average cost over every account holding the ticker (ledger.positions); "receivable"
-is amount per share x quantity held, for proceeds not yet paid. Amounts are per current share (brapi restates
-them for later splits and bonus shares) and JCP is gross.
+is amount per share x quantity held, for proceeds not yet paid. Amounts are per current share (restated once for
+later splits and bonus shares, sources/brapi.py proceeds_current_units); `rate_declared` is the amount as declared
+when it differs (`rate_basis` "brapi": estimated from brapi's factors) and JCP is gross. A FII whose DIV answer has no
+proceeds gets them from brapi v2 /fii/dividends. scope=portfolio uses the open LEDGER positions.
 
 Routes are exposed via ROUTES_GET for app.py to mount.
 """
@@ -22,6 +24,7 @@ from .kvcache import cached
 from .net import now_iso
 
 TTL = 6 * 3600
+_FII = re.compile(r"^[A-Z]{4}11[A-Z]?$")  # fii._FII without the 12–15 classes; units (TAEE11) have DIV proceeds
 MAX_TICKERS = 120  # IBrA-sized universes stay out: one brapi request per ticker on a cold cache
 WORKERS = 4
 DEFAULT_BACK, DEFAULT_AHEAD = 60, 180
@@ -29,10 +32,32 @@ DEFAULT_BACK, DEFAULT_AHEAD = 60, 180
 
 def _fetch(ticker: str) -> dict:
     from .app import h_div  # lazy: app imports this module
-    d = h_div({}, ticker)
+    try:
+        d = h_div({}, ticker)
+    except Exception as e:
+        if not _FII.fullmatch(ticker):
+            raise
+        return _fii_income(ticker, e)
     sec = d.get("security") or {}
+    if not d.get("items") and _FII.fullmatch(ticker):
+        return _fii_income(ticker, None, sec.get("name"))
     return {"items": d.get("items") or [], "source": d.get("source"), "name": sec.get("name"),
             "currency": sec.get("currency") or "BRL", "stale": bool(d.get("stale"))}
+
+
+def _fii_income(ticker: str, err: Exception | None, name: str | None = None) -> dict:
+    """A FII without proceeds in DIV's answer: its rendimentos / amortizações from brapi v2 /fii/dividends (R$ per
+    unit as declared; FIIs have no share events, so declared = current). Re-raises DIV's error when that fails too."""
+    from .sources import brapi_fii
+    try:
+        d = brapi_fii.dividends(ticker)
+    except Exception:
+        if err is not None:
+            raise err
+        return {"items": [], "source": "brapi", "name": name, "currency": "BRL", "stale": False}
+    items = [{"ex_date": x["ex_date"], "pay_date": x["pay_date"], "label": x["label"], "rate": x["rate"],
+              "related": x.get("related"), "approved": x.get("approved")} for x in d["items"] if x.get("rate") is not None]
+    return {"items": items, "source": "brapi v2 FII", "name": name, "currency": "BRL", "stale": bool(d.get("stale"))}
 
 
 def _dividends(ticker: str) -> dict:
@@ -82,6 +107,10 @@ def ticker_rows(ticker: str, items: list[dict], last: dict | None, hold: dict | 
         st = status(it, iso)
         rows.append({"ticker": ticker, "ex_date": com or None, "pay_date": pay or None, "label": it.get("label"),
                      "related": it.get("related"), "approved": it.get("approved") or None, "rate": it["rate"],
+                     # declared amount when later share events restate it (rate is per current share); rate_basis
+                     # "brapi" = the declared figure is estimated from brapi's own factors (sources/brapi.py)
+                     "rate_declared": it.get("rate_declared"), "share_factor": it.get("share_factor"),
+                     "rate_basis": it.get("rate_basis"),
                      "status": st, "yield": _ratio(it["rate"], price),
                      "yoc": _ratio(it["rate"], hold["avg"]) if hold else None,
                      "receivable": it["rate"] * hold["qty"] if hold and st != "pago" else None})
@@ -160,7 +189,17 @@ def _days(q: dict, key: str, default: int) -> int:
 def h_dvdcal(q):
     """DVDCAL dividend/JCP calendar with yields on price and on ledger cost.
 
-    q: tickers= comma list (or index=); index= B3 index code (IBOV, IDIV…); back= days (default 60); ahead= days (default 180)"""
+    q: tickers= comma list (or index=, or scope=portfolio / tickers=PORT: the open LEDGER positions); index= B3 index
+    code (IBOV, IDIV…); back= days (default 60); ahead= days (default 180)"""
+    if (q.get("scope") or "").lower() in ("portfolio", "carteira") or (q.get("tickers") or "").strip().upper() in ("PORT", "CARTEIRA"):
+        from . import brapifirst
+        tickers, note = brapifirst.portfolio_tickers()[:MAX_TICKERS], None
+        if not tickers:
+            return {"rows": [], "tickers": [], "errors": [], "receivable": None, "source": None, "ingested_at": None,
+                    "stale": False, "time": now_iso(), "index": None, "note": None, "scope": "portfolio", "empty": True,
+                    "window": {"from": None, "to": None}}
+        out = calendar(tickers, _days(q, "back", DEFAULT_BACK), _days(q, "ahead", DEFAULT_AHEAD))
+        return {**out, "index": None, "note": note, "scope": "portfolio"}
     tickers, note = universe(q.get("tickers"), q.get("index"))
     out = calendar(tickers, _days(q, "back", DEFAULT_BACK), _days(q, "ahead", DEFAULT_AHEAD))
     return {**out, "index": (q.get("index") or "").upper() or None, "note": note}

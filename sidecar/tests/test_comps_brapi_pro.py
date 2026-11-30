@@ -44,10 +44,12 @@ def clear_cache():
 
 
 class _Live(unittest.TestCase):
-    """Live mode with a fake token; every test patches the network itself."""
+    """Live mode with a fake token; every test patches the network itself. These tests pin the v1 `modules=` path
+    (brapi_pro.V2_FIRST off), which is the fallback once v2 fails; the v2-first path is test_brapi_stocks.py."""
 
     def setUp(self):
-        self._p = [mock.patch.object(config, "MODE", "live"), mock.patch.object(config, "BRAPI_TOKEN", "tok-test")]
+        self._p = [mock.patch.object(config, "MODE", "live"), mock.patch.object(config, "BRAPI_TOKEN", "tok-test"),
+                   mock.patch.object(brapi_pro, "V2_FIRST", False)]
         for p in self._p:
             p.start()
         clear_cache()
@@ -230,7 +232,9 @@ class BrapiProSourceTest(_Live):
     def test_quote_list_paginates_and_caches(self):
         pages = [{"stocks": [list_item("AAAA3", B)], "hasNextPage": True},
                  {"stocks": [list_item("BBBB3", B)], "hasNextPage": False}]
-        with mock.patch.object(net, "get_json", side_effect=pages) as g:
+        # the v1 list (/api/quote/list): pinned to the no-token path, where v2 is not tried; the v2 list (/api/v2/tickers,
+        # tried first with a token) has its own pagination test in test_brapi_v2_stocks
+        with mock.patch.object(config, "BRAPI_TOKEN", ""), mock.patch.object(net, "get_json", side_effect=pages) as g:
             lst = brapi_pro.quote_list()
             self.assertEqual([s["stock"] for s in lst["stocks"]], ["AAAA3", "BBBB3"])
             self.assertEqual(g.call_count, 2)

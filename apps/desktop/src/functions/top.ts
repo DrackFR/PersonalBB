@@ -4,6 +4,7 @@
 // the Spotlight chart and the First Word column.
 // Data: /api/top (newspages.py: the Brazil feed, international press, trade press, central banks and research, ranked by
 // coverage without AI; the AI score of the headline goes first when the user turned it on). More » lists a whole block.
+import { marketNews } from "./marketnews";
 import { api, post, qs } from "../api";
 import { register } from "../command";
 import { dateTime, t } from "../format";
@@ -284,7 +285,7 @@ register({
     // ---- the page
     const left = el("div", { class: "top-left", "data-stories": "" });
     const fwHost = el("section", { class: "top-fw" });
-    const grid = el("div", { class: `top-grid${listId ? " solo" : ""}` }, left, listId ? null : el("aside", { class: "top-right" }, spotHost, fwHost));
+    const grid = el("div", { class: `top-grid${listId ? " solo" : ""}` }, left, listId ? null : el("aside", { class: "top-right" }, spotHost, marketNews(v), fwHost));
     function draw() {
       const y = v.body.scrollTop;
       const focus = (document.activeElement as HTMLElement | null)?.closest?.<HTMLElement>(".top-left [data-key]")?.dataset.key;

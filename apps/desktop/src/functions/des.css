@@ -73,3 +73,18 @@ svg.des-chart { display: block; }
 .des-bf { width: 100%; background: var(--series-4); }
 .des-bf.neg { background: var(--down); }
 .des-bx { color: var(--bb-amber-text); font-size: var(--fs-sm); }
+
+/* ---- brapi v2 view (revenue by activity, control, earnings, news, funds, insiders) ------------------------------- */
+.des-v2 { margin-top: 6px; }
+.des-v2h { display: flex; align-items: baseline; gap: 10px; margin: 0 0 2px; }
+.des-v2h .des-note { margin: 0; }
+.des-v2 .scr-kv .scr-k { min-width: 0; }
+.des-ell { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; max-width: 100%; }
+.des-news { gap: 8px; }
+.des-news .scr-k { flex: none; }
+.des-news a.scr-v { color: var(--text-primary); text-decoration: none; text-align: right; }
+.des-news a.scr-v:hover { text-decoration: underline; }
+.des-imp { display: inline-block; min-width: 14px; margin-left: 4px; padding: 0 3px; border-radius: 3px; text-align: center;
+  font-size: var(--fs-sm); line-height: 14px; color: var(--text-muted); border: 1px solid var(--border-strong); }
+.des-imp.i4, .des-imp.i5 { color: var(--warn); border-color: var(--warn); background: var(--warn-soft); }
+.des-v2f { justify-content: space-between; }

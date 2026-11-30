@@ -159,9 +159,74 @@ function render(v: View, d: any) {
       el("div", { class: "sec-card" }, el("div", { class: "sect" }, t("Distribuição dos múltiplos", "Multiples distribution")),
          ...ms.map((m) => boxPlot(m, d.boxes[m.key], rows, d.highlight))),
       el("div", { class: "sec-card" }, el("div", { class: "sect" }, "ROE × P/VP"), scatter(rows, d.fit, d.highlight))),
+    sectorBrapi(v, d, rows),
     el("div", { class: "sect" }, t("Ranking (nota = média dos percentis orientados)", "Ranking (score = mean oriented percentile)")),
     table(rows, cols, { sortable: true, onRow: (r) => v.link(r.ticker), rowClass: (r) => (r.ticker === d.highlight ? "sec-hlrow" : r.has_data ? "" : "sec-nodata") }));
   v.setExport(() => tableExport(`setor_${d.sector.id}`, rows, cols));
   v.status({ source: d.members_source === d.source ? d.source : `${d.members_source} + ${d.source}`, ingested: d.ingested_at, base: t("múltiplos como no COMP", "multiples as in COMP"),
              ...sourceBadge(d.source, d.ingested_at, 24 * 60, d.stale) });
+}
+
+function sectorBrapi(v: View, d: any, members: { ticker: string }[]) {
+  const medianHost = el("div", { class: "note", "aria-live": "polite" });
+  const crowdHost = el("div", { class: "note", "aria-live": "polite" });
+  const revenueHost = el("div", { class: "note", "aria-live": "polite" });
+  const unavailable = t("Dados brapi indisponíveis.", "brapi data unavailable.");
+  const activity = el("select", { class: "field sm", "aria-label": t("Atividade de receita", "Revenue activity") },
+    el("option", { value: "" }, t("Comparar receita por atividade", "Compare revenue by activity")));
+  const cmd = (label: string, command: string) => el("button", { type: "button", class: "btn sm", onclick: () => v.run(command) }, label);
+  const panel = el("details", {}, el("summary", { class: "sect" }, t("Dados setoriais (brapi)", "Sector data (brapi)")),
+    medianHost, crowdHost, el("div", { class: "chips" }, activity, cmd("SEGM", "SEGM LIST"), cmd("CROWD", "CROWD BRASIL")), revenueHost);
+  async function medians() {
+    const pending = new Set(members.map((r) => r.ticker));
+    const metrics: Record<string, number>[] = [];
+    for (let page = 1; page <= 20 && pending.size; page++) {
+      const response = await api("/api/stocks/screener?" + qs({ page, limit: 100 }), { signal: v.signal });
+      for (const row of response.results) if (pending.delete(row.symbol)) metrics.push(row.metrics ?? {});
+      if (!response.pagination?.hasMore) break;
+    }
+    const formatted = ([key, label]: [string, string]) => {
+      const xs = metrics.map((r) => r[key]).filter(Number.isFinite).sort((a, b) => a - b);
+      const n = xs.length;
+      const value = n ? (xs[Math.floor((n - 1) / 2)] + xs[Math.floor(n / 2)]) / 2 : null;
+      return label + " " + (key === "trailingPE" ? num(value, 2) : pct(value, 2)) + " (" + n + ")";
+    };
+    medianHost.textContent = t("Medianas da amostra IBrA (n por indicador)", "IBrA sample medians (n per metric)") + " | " +
+      ([["trailingPE", "P/L"], ["dividendYield", "DY"], ["returnOnEquity", "ROE"]] as [string, string][]).map(formatted).join(" | ");
+  }
+  async function crowding() {
+    const response = await api("/api/fundsv2/crowding?region=brazil", { signal: v.signal });
+    const normalize = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z]/g, "");
+    const row = (response.data?.sectors ?? []).find((r: { sector: string }) => [d.sector.id, d.sector.pt, d.sector.en]
+      .some((key) => normalize(key) === normalize(r.sector ?? "")));
+    crowdHost.textContent = row ? t("Fundos CVM", "CVM funds") + " | R$ " + big(row.value) + " | " +
+      t("Saldo", "Net flow") + " R$ " + big(row.flow_value) : t("Setor sem correspondência em CROWD.", "No matching sector in CROWD.");
+  }
+  async function activities() {
+    const response = await api("/api/revenue-sources/activities", { signal: v.signal });
+    for (const r of response.activities ?? []) if (r.comparable) activity.append(el("option", { value: r.code }, r.label));
+  }
+  let opened = false;
+  panel.addEventListener("toggle", () => {
+    if (opened || !panel.open) return;
+    opened = true;
+    for (const [load, host] of [[medians, medianHost], [crowding, crowdHost], [activities, revenueHost]] as const) {
+      void load().catch(() => { if (!v.signal.aborted) host.textContent = unavailable; });
+    }
+  });
+  activity.addEventListener("change", async () => {
+    const code = activity.value;
+    revenueHost.replaceChildren();
+    if (!code) return;
+    try {
+      const response = await api("/api/revenue-sources/compare?" + qs({ activity: code }), { signal: v.signal });
+      if (v.signal.aborted || activity.value !== code) return;
+      const rows = (response.issuers ?? []).slice(0, 3).map((r: any) => r.name + " " + pct(r.latestGrowth, 1));
+      revenueHost.replaceChildren(rows.join(" | ") || t("Sem emissores.", "No issuers."),
+        cmd("SEGM", "SEGM ATV " + code));
+    } catch {
+      if (!v.signal.aborted && activity.value === code) revenueHost.textContent = unavailable;
+    }
+  });
+  return panel;
 }

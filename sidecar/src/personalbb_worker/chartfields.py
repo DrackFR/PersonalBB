@@ -1383,7 +1383,40 @@ def parse_news(d: dict, symbol: str) -> list[dict]:
     return sorted(out, key=lambda r: r["at"], reverse=True)
 
 
-def news_events(kind: str, sid: str, start: str, end: str) -> tuple[list[dict], str, list[str]]:
+NEWS_MIN_IMPORTANCE = 3  # brapi news importance (1-5) shown as chart markers by default
+
+
+def brapi_news_events(sid: str, start: str, end: str, min_importance: int = NEWS_MIN_IMPORTANCE) -> tuple[list[dict], list[str]]:
+    """brapi v2 news of one B3 ticker with importance >= min_importance, as chart events of type "news" (detail:
+    importance, event type, sentiment; alert = importance >= 4). One request per ticker / window / threshold, cached
+    30 min (brapi's monthly quota). ([], [note]) when brapi is not ready (no token, fixtures) or fails."""
+    from . import brapifirst
+    from .sources import brapi_news
+    why = brapifirst.brapi_ready()
+    if why is not None:
+        return [], []
+
+    def fetch():
+        d = brapi_news.request("news", {"tickers": sid, "minImportance": min_importance, "from": start, "to": end,
+                                        "limit": 100}, [*brapi_news.NEWS, "tickers"])
+        return [{"at": r.get("publishedAt"), "title": r.get("title"), "url": r.get("url"),
+                 "publisher": ((r.get("sources") or [{}])[0] or {}).get("name") or "brapi",
+                 "importance": r.get("importance"), "event_type": r.get("eventType"),
+                 "sentiment": (r.get("sentiment") or {}).get("label") if isinstance(r.get("sentiment"), dict) else r.get("sentiment")}
+                for r in d.get("results") or [] if r.get("publishedAt") and r.get("title")]
+    try:
+        rows = kvcache.cached(f"chart:bnews:{sid}:{start}:{end}:{min_importance}", 30 * 60, fetch)[0]
+    except (SourceError, LookupError, KeyError, TypeError, ValueError) as e:
+        return [], [_both(f"notícias brapi indisponíveis: {e}", f"brapi news unavailable: {e}")]
+    out = [_ev(r["at"][:10], "news", r["title"], at=r["at"], publisher=r["publisher"], link=r["url"], also=0,
+               alert=(r.get("importance") or 0) >= 4,
+               detail={"importance": r.get("importance"), "event_type": r.get("event_type"), "sentiment": r.get("sentiment"),
+                       "source": "brapi"}) for r in rows]
+    return out, [_both(f"brapi: {len(out)} notícias com importância ≥ {min_importance}",
+                       f"brapi: {len(out)} stories with importance ≥ {min_importance}")]
+
+
+def news_events(kind: str, sid: str, start: str, end: str, min_importance: int = NEWS_MIN_IMPORTANCE) -> tuple[list[dict], str, list[str]]:
     from . import eeg, newsfeed
     from .sources import yahoo
     out, notes, srcs = [], [], []
@@ -1394,6 +1427,14 @@ def news_events(kind: str, sid: str, start: str, end: str) -> tuple[list[dict], 
             at = g["published_at"] or g["collected_at"]
             out.append(_ev(at[:10], "news", g["title"], at=at, publisher=g["publisher"], link=g["url"], also=len(g["others"])))
         srcs.append("NEWS (feed local)")
+        if kind == "B3":  # brapi's ranked stories (importance, event type); same title as a feed story = one marker
+            bevs, bnotes = brapi_news_events(sid, start, end, min_importance)
+            seen = {(e["date"], (e["title"] or "").strip().lower()) for e in out}
+            fresh = [e for e in bevs if (e["date"], (e["title"] or "").strip().lower()) not in seen]
+            out.extend(fresh)
+            notes.extend(bnotes)
+            if bevs:
+                srcs.append("brapi v2")
         first = (store.one("SELECT MIN(coalesce(published_at, collected_at)) AS m FROM news_item") or {}).get("m")
         notes.append(_both(f"notícias do feed local desde {first[:10]}", f"news from the local feed since {first[:10]}") if first
                      else _both("feed local do NEWS ainda vazio", "local NEWS feed still empty"))
@@ -1428,6 +1469,14 @@ def macro_events(kind: str, sid: str, start: str, end: str) -> tuple[list[dict],
     return out, f"CAL {region}", [*notes, _both("agenda dos últimos 90 dias", "calendar of the last 90 days")]
 
 
+def _importance(q: dict) -> int:
+    """minImportance= of /api/chart/events?type=news (brapi importance 1-5; default NEWS_MIN_IMPORTANCE)."""
+    try:
+        return max(1, min(5, int(q.get("minImportance") or NEWS_MIN_IMPORTANCE)))
+    except (TypeError, ValueError):
+        raise ValueError("minImportance entre 1 e 5 / minImportance between 1 and 5") from None
+
+
 def events_of(raw: str, q: dict) -> dict:
     kind, sid = kind_of(raw)
     typ = str(q.get("type") or "").lower()
@@ -1440,7 +1489,7 @@ def events_of(raw: str, q: dict) -> dict:
         return {"ticker": sid, "type": typ, "events": [], "source": "", "notes": [], "applies": False}
     fn = {"earnings": lambda: earnings_events(kind, sid, start, end), "filings": lambda: filing_events(kind, sid, start, end),
           "ratings": lambda: rating_events(sid, start, end), "insiders": lambda: insider_events(sid, start, end),
-          "news": lambda: news_events(kind, sid, start, end), "macro": lambda: macro_events(kind, sid, start, end)}[typ]
+          "news": lambda: news_events(kind, sid, start, end, _importance(q)), "macro": lambda: macro_events(kind, sid, start, end)}[typ]
     evs, src, notes = fn()
     evs.sort(key=lambda e: (e["date"], e.get("at") or ""))
     return {"ticker": sid, "type": typ, "events": evs[-2000:], "source": src, "notes": notes[:6], "applies": True, "ingested_at": now_iso()}

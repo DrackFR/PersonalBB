@@ -102,3 +102,48 @@ def search(term: str) -> list[dict]:
     t = term.upper()
     return [{"ticker": f"{sym}-USD.CRYPTO", "name": f"{name} (cripto, USD)"} for sym, name in NAMES.items()
             if sym.startswith(t) or name.upper().startswith(t)][:6]
+
+
+def brapi_bars(pair: str, years: int) -> list[dict]:
+    from . import brapi_mfx
+
+    coin, currency = pair.split("-")
+    now = datetime.now(timezone.utc)
+    start = (now - timedelta(days=365 * years)).date().isoformat()
+    data = brapi_mfx.coin_data(coin, currency, startDate=start, endDate=now.date().isoformat(), interval="1d")
+    output = {}
+    for row in data.get("historicalDataPrice") or []:
+        try:
+            day = datetime.fromtimestamp(row["date"], timezone.utc).date().isoformat()
+        except (ValueError, OverflowError, OSError, TypeError):
+            continue
+        close = brapi_mfx.positive(row.get("close"))
+        if close and start <= day <= now.date().isoformat():
+            output[day] = {**{k: row.get(k) for k in ("open", "high", "low", "volume")},
+                           "date": day, "close": close, "adj_close": close, "source": "brapi",
+                           "ingested_at": data["ingested_at"]}
+    return [output[d] for d in sorted(output)]
+
+
+def quote(pair: str, fallback=None) -> dict:
+    from .. import brapifirst
+    from . import brapi_mfx, coingecko
+
+    coin, currency = pair.split("-")
+
+    def primary():
+        row = brapi_mfx.coin_data(coin, currency)
+        return {"price": brapi_mfx.positive(row.get("regularMarketPrice")), "time": row["regularMarketTime"],
+                "change_pct": row.get("regularMarketChangePercent"), "market_cap": row.get("marketCap"),
+                "volume": row.get("regularMarketVolume"), "source": "brapi", "ingested_at": row["ingested_at"]}
+
+    def secondary():
+        try:
+            row = coingecko.profile(coin, currency) or {}
+        except SourceError:
+            row = {}
+        if price := brapi_mfx.positive(row.get("price")):
+            return {"price": price, "source": "CoinGecko", "market_cap": row.get("mcap"), "volume": row.get("volume")}
+        return fallback() if fallback else {"price": None, "source": "CoinGecko"}
+
+    return brapifirst.prefer(primary, secondary, what=pair, usable=lambda q: bool(q["price"]))

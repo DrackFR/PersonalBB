@@ -4,6 +4,7 @@ import { LineSeries, createChart, type IChartApi, type Time } from "lightweight-
 import { api, qs } from "../api";
 import { register } from "../command";
 import { date, num, pct, t } from "../format";
+import type { View } from "../types";
 import { settings } from "../state";
 import { el, emptyState, fill, loading, showError, sourceBadge, table, tableExport, toast, type Col } from "../ui";
 import { themeChart, tok } from "./macrokit";
@@ -35,12 +36,13 @@ register({
   name: "TD",
   title: ["Tesouro Direto", "Tesouro Direto (retail treasuries)"],
   usage: "TD [ipca <proj % a.m.>]",
-  tails: ["IPCA", "REFRESH"],
+  tails: ["IPCA", "REFRESH", "CARTEIRA"],
   help: [
     "Títulos do Tesouro Direto (brapi Pro, arquivo diário do Tesouro): taxas e PUs de compra/venda, comparados ao motor DU/252 no método STN (Tabela 3 da Metodologia de Cálculo). Compra liquida em D+1 e venda em D+0; o PU publicado é o PU do motor truncado em centavos (0 ≤ Δ < R$ 0,01 = verde). VNA da NTN-B pelo número-índice do IPCA (IBGE) com projeção ANBIMA pro rata dias corridos — informe sua projeção com TD IPCA 0,35. Tesouro Selic: taxa publicada com 2 casas, então a checagem é pela taxa implícita. Renda+/Educa+ (NTN-B1) e IGP-M+ (NTN-C) não são suportados pelo motor. Clique numa linha para abrir BOND; ▸ mostra o histórico. Investimento mínimo é derivado (0,01 título × PU de compra).",
     "Tesouro Direto titles (brapi Pro, Tesouro's daily file): buy/sell rates and PUs, compared with the DU/252 engine under the STN method (Tabela 3 of the Metodologia de Cálculo). Buys settle T+1 and sells T+0; the published PU is the engine PU truncated to cents (0 ≤ Δ < R$ 0.01 = green). NTN-B VNA from the IBGE IPCA index with the ANBIMA projection pro rata calendar days — enter your own with TD IPCA 0.35. Tesouro Selic: the rate is published with 2 decimals, so the check uses the implied rate. Renda+/Educa+ (NTN-B1) and IGP-M+ (NTN-C) are not supported by the engine. Click a row to open BOND; ▸ shows the history. Minimum investment is derived (0.01 title × buy PU).",
   ],
   async render(v) {
+    const portfolio = v.ctx.tails.includes("CARTEIRA");
     const at = v.ctx.tails.indexOf("IPCA");
     const proj = at >= 0 ? v.ctx.tails[at + 1]?.replace(",", ".") : undefined;
     const projIn = el("input", { type: "number", class: "field num", step: "0.01", value: proj ?? "", placeholder: t("proj. IPCA % a.m.", "IPCA proj. % m/m"),
@@ -48,12 +50,32 @@ register({
                                  style: { width: "110px" } }) as HTMLInputElement;
     const apply = () => v.retail(projIn.value ? ["IPCA", projIn.value] : []);
     projIn.addEventListener("keydown", (e) => e.key === "Enter" && apply());
+    const search = el("input", { class: "field", type: "search", placeholder: t("Título", "Bond") }) as HTMLInputElement;
+    const indexer = el("select", { class: "field", "aria-label": t("Indexador", "Indexer") },
+      ...["", "selic", "prefixado", "ipca", "igpm"].map(value => el("option", { value }, value || t("Indexador", "Indexer")))) as HTMLSelectElement;
+    const coupon = el("select", { class: "field", "aria-label": t("Cupom", "Coupon") },
+      ...["", "zero", "semestral"].map(value => el("option", { value }, value || t("Cupom", "Coupon")))) as HTMLSelectElement;
+    const sort = el("select", { class: "field", "aria-label": t("Ordenação", "Sort") },
+      ...Object.entries({ maturityDate: t("Vencimento", "Maturity"), buyRate: t("Taxa compra", "Buy rate"), buyPrice: t("PU compra", "Buy price") })
+        .map(([value, label]) => el("option", { value }, label))) as HTMLSelectElement;
     v.tool.replaceChildren(el("label", { class: "muted" }, "IPCA "), projIn,
       el("button", { class: "btn", onclick: apply }, t("Aplicar", "Apply")),
       el("button", { class: "btn", onclick: () => v.retail([...v.ctx.tails.filter((x) => x !== "REFRESH"), "REFRESH"]) }, t("Atualizar", "Refresh")));
+    v.tool.append(el("button", { class: "btn", "aria-pressed": String(portfolio),
+      onclick: () => v.retail(portfolio ? v.ctx.tails.filter(x => x !== "CARTEIRA") : [...v.ctx.tails, "CARTEIRA"]) },
+      t("Carteira", "Portfolio")));
+    if (portfolio) {
+      await renderIncomePortfolio(v, "Tesouro Direto");
+      return;
+    }
+    v.tool.append(search, indexer, coupon, sort,
+      el("button", { class: "btn", onclick: () => void loadTitles() }, t("Filtrar", "Filter")));
+    await loadTitles();
+
+    async function loadTitles() {
     loading(v, "brapi Pro (Tesouro Direto)");
     try {
-      const d = await api(`/api/tesouro?${qs({ ipca_proj: proj, refresh: v.ctx.tails.includes("REFRESH") ? 1 : undefined })}`, { signal: v.signal });
+      const d = await api(`/api/tesouro?${qs({ ipca_proj: proj, search: search.value || undefined, indexer: indexer.value || undefined, couponType: coupon.value || undefined, sortBy: sort.value, sortOrder: "asc", refresh: v.ctx.tails.includes("REFRESH") ? 1 : undefined })}`, { signal: v.signal });
       if (!d.titles?.length) return emptyState(v, "Nenhum título retornado pela brapi", "No titles returned by brapi");
       const rows = d.titles.map((x: any) => ({ ...x, eng_buy: x.buy?.engine_pu, eng_sell: x.sell?.engine_pu,
                                                 d_buy: x.buy?.diff, d_sell: x.sell?.diff, year: x.maturity?.slice(0, 4) }));
@@ -68,9 +90,10 @@ register({
           el("button", { class: `chip ${mode === "pu" ? "on" : ""}`, onclick: () => showHistory(r, "pu") }, "PU"));
         chartBox.replaceChildren(el("div", { class: "skeleton" }, el("div")));
         try {
-          const h = await api(`/api/tesouro/history?${qs({ title: r.symbol })}`, { signal: v.signal });
+          const h = await api(`/api/tesouro/history?${qs({ title: r.symbol, sortBy: "baseDate", sortOrder: "asc" })}`, { signal: v.signal });
           chart?.remove();
           chartBox.replaceChildren();
+          chartHead.append(el("span", { class: "covchip", title: h.brapi_error }, h.source));
           if (!h.points.length) {
             chartBox.append(el("div", { class: "empty" }, t("Sem histórico", "No history")));
             return;
@@ -140,11 +163,35 @@ register({
       const first = rows.find((r: any) => r.supported);
       if (first) showHistory(first);
       v.setExport(() => tableExport(`tesouro_direto_${d.base_date}`, rows, cols.filter((c) => c.key !== "hist")));
+      if (d.brapi_error) v.body.prepend(el("span", { class: "covchip", title: d.brapi_error }, d.source));
       v.status({ source: d.source, event: d.base_date, ingested: d.ingested_at,
                  base: t("compra D+1 · venda D+0 · PU publicado truncado em centavos", "buy T+1 · sell T+0 · published PU truncated to cents"),
                  ...sourceBadge(d.source, d.ingested_at, 180, d.stale) });
     } catch (e) {
       showError(v, e);
     }
+    }
   },
 });
+
+export async function renderIncomePortfolio(v: View, kind?: string): Promise<void> {
+  loading(v, "LEDGER");
+  try {
+    const data = await api("/api/income-portfolio?" + qs({ scope: "portfolio", kind }), { signal: v.signal });
+    const rows = data.rows;
+    const cols: Col<any>[] = [
+      { key: "symbol", label: t("Ativo", "Asset") }, { key: "kind", label: t("Tipo", "Type") },
+      { key: "maturity", label: t("Vencimento", "Maturity"), fmt: date },
+      { key: "rate", label: t("Taxa", "Rate"), fmt: rate }, { key: "pu", label: "PU", fmt: x => num(x, 2) },
+      { key: "duration", label: t("Duration (dias)", "Duration (days)"), fmt: x => num(x, 0) },
+      { key: "dy", label: "DY 12m", fmt: rate }, { key: "pvp", label: "P/VP", fmt: x => num(x, 2) },
+      { key: "vacancy", label: t("Vacância", "Vacancy"), fmt: rate },
+      { key: "dividend", label: t("Próximo rendimento", "Next distribution"),
+        fmt: x => x ? `${date(x.pay_date)} · R$ ${num(x.rate, 4)}` : null },
+      { key: "source", label: t("Fonte", "Source"),
+        fmt: (value, row) => el("span", { class: "covchip", title: row.brapi_error }, value) },
+    ];
+    fill(v.body, rows.length ? table(cols, rows) : el("div", { class: "muted" }, t("Nenhuma posição encontrada", "No positions found")), ...data.errors.map((error: string) => el("div", { class: "muted" }, error)));
+    v.status({ source: "LEDGER" });
+  } catch (error) { showError(v, error); }
+}

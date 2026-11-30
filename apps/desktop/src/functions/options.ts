@@ -1,4 +1,5 @@
 // OPT: B3 options chain (brapi Pro) with in-house Black-Scholes IV/greeks on DU/252, legs and payoff chart.
+import { portfolioToggle } from "./futoptions";
 import { api, qs } from "../api";
 import { register } from "../command";
 import { date, num, pct, signClass, t } from "../format";
@@ -70,11 +71,24 @@ register({
       el("option", { value: "mid" }, t("prêmio: meio bid/ask", "premium: bid/ask mid"))) as HTMLSelectElement;
     const rIn = el("input", { type: "number", step: "0.01", placeholder: "CDI", class: "field num", style: { width: "76px" },
                               title: t("Taxa livre de risco % a.a. (vazio = CDI)", "Risk-free rate % p.a. (empty = CDI)") }) as HTMLInputElement;
+    const side = el("select", { "aria-label": t("Tipo de opção", "Option side") },
+      el("option", { value: "" }, t("Calls e puts", "Calls and puts")),
+      el("option", { value: "call" }, "Calls"),
+      el("option", { value: "put" }, "Puts")) as HTMLSelectElement;
+    const strikeInput = (label: string) => el("input", { class: "field sm num", type: "number",
+      min: "0", step: "any", placeholder: label, "aria-label": label }) as HTMLInputElement;
+    const minStrike = strikeInput(t("Strike mín.", "Min strike"));
+    const maxStrike = strikeInput(t("Strike máx.", "Max strike"));
+    side.addEventListener("change", () => load());
+    for (const input of [minStrike, maxStrike]) {
+      input.addEventListener("change", () => load());
+    }
     expSel.addEventListener("change", () => { expiry = expSel.value; load(); });
     basisSel.addEventListener("change", () => load());
     rIn.addEventListener("keydown", (e) => e.key === "Enter" && load());
     v.tool.replaceChildren(withBar(v, { sec, title: t("Monitor de opções", "Option Monitor"), refresh: () => void load(true), fns: [["IVS", t("Superfície de volatilidade", "Volatility surface")], ["OPTA", t("Análise agregada", "Aggregated analysis")], ["OSTR", t("Estratégias", "Strategies")], ["HIVG", t("Volatilidade implícita histórica", "Historical implied volatility")], ["OBT", t("Back-test de opções", "Options back-test")]] },
-      expSel, basisSel, el("span", { class: "cap" }, "r %"), rIn, el("span", { class: "tb-sep" }),
+      portfolioToggle(v, () => void load()),
+      expSel, side, minStrike, maxStrike, basisSel, el("span", { class: "cap" }, "r %"), rIn, el("span", { class: "tb-sep" }),
       el("button", { class: "btn", onclick: () => load(true), title: t("Ignorar cache e consultar a brapi", "Bypass cache and query brapi") },
         t("Atualizar", "Refresh")),
       el("span", { class: "tb-spacer" }),
@@ -96,7 +110,8 @@ register({
     async function load(refresh = false) {
       if (!chain) loading(v, "brapi Pro");
       try {
-        const d: Chain = await api(`/api/opt/${sec}?${qs({ expiry, r: rIn.value || undefined, price: basisSel.value, refresh: refresh ? 1 : undefined })}`,
+        const d: Chain = await api(`/api/opt/${sec}?${qs({ expiry, side: side.value || undefined, minStrike: minStrike.value || undefined,
+          maxStrike: maxStrike.value || undefined, r: rIn.value || undefined, price: basisSel.value, refresh: refresh ? 1 : undefined })}`,
                                    { signal: v.signal });
         chain = d;
         expiry = d.expiry;
@@ -290,7 +305,7 @@ register({
     async function showHistory(g: Leg) {
       histBox.replaceChildren(el("div", { class: "sect" }, `${t("Histórico", "History")} ${g.symbol}`), el("div", { class: "skeleton" }, el("div"), el("div")));
       try {
-        const h = await api(`/api/opt/${g.symbol}/history?${qs({ expiry: g.expiry, strike: g.strike, r: rIn.value || undefined })}`, { signal: v.signal });
+        const h = await api(`/api/opt/${g.symbol}/history?${qs({ positions: 1, expiry: g.expiry, strike: g.strike, r: rIn.value || undefined })}`, { signal: v.signal });
         const bars = h.bars as any[];
         const cols: Col<any>[] = [
           { key: "date", label: t("Data", "Date"), fmt: date },
@@ -315,6 +330,12 @@ register({
             h.inferred?.length ? el("span", { class: "covchip" }, `${t("inferido", "inferred")}: ${h.inferred.join(", ")}`) : null,
             ...(h.errors ?? []).map((e: string) => el("span", { class: "covchip down" }, e))),
           table(bars.slice().reverse(), cols, { sortable: true }));
+        if (h.positions?.length) {
+          histBox.append(el("div", { class: "sect" }, `OI · ${h.positions_source}`),
+            table(h.positions, [{ key: "reportDate", label: t("Data da apuração", "Report date") },
+              { key: "openInterest", label: "OI", fmt: (x) => num(x, 0) },
+              { key: "openInterestChange", label: "Δ OI", fmt: (x) => num(x, 0) }], { sortable: true }));
+        }
       } catch (e) {
         if ((e as Error)?.name !== "AbortError") histBox.replaceChildren(el("div", { class: "err" }, (e as Error).message));
       }

@@ -9,7 +9,10 @@ import { kpiTile, ownCard, ownCards, ownHead } from "./ownkit";
 import "./ownership.css";
 import { fundStart, looksLikeFund } from "./fundpick";
 
-const TYPES: [string, string, string][] = [["fiinfra", "FI-Infra", "FI-Infra"], ["fiagro", "FIAGRO", "FIAGRO"], ["fidc", "FIDC", "FIDC"], ["fip", "FIP", "FIP"]];
+const TYPES: [string, string, string][] = [["fiinfra", "FI-Infra", "FI-Infra"], ["fiagro", "FIAGRO", "FIAGRO"], ["fidc", "FIDC", "FIDC"], ["fip", "FIP", "FIP"],
+  ["etf", "ETF", "ETF"], ["fif", "FIF (servidor)", "FIF (server)"], ["other", "Outros", "Other"]];
+const cnpjOf = (xs: (string | undefined)[]) => xs.map((x) => (x ?? "").replace(/\D/g, "")).find((x, i) => x.length === 14 && !/[A-Za-z]/.test(xs[i] ?? ""));
+const REF_MONTH = /^\d{4}-\d{2}$/;
 const typeName = (k?: string | null) => TYPES.find(([x]) => x === k)?.[1] ?? k ?? "—";
 
 const sect = (pt: string, en: string, extra = "") => el("div", { class: "sect" }, t(pt, en) + (extra ? ` · ${extra}` : ""));
@@ -226,17 +229,20 @@ const fundDef: FnDef = {
   title: ["Fundo listado (FI-Infra, FIAGRO, FIDC, FIP)", "Listed fund (FI-Infra, FIAGRO, FIDC, FIP)"],
   needsSecurity: true,
   examples: ["FUND ISNT11", "FUND KNCA11", "FUND OPIM11", "FUND AZIN11", "DEMH11 FUNDO", "FUNDS"],
-  usage: "FUND <TICKER>   ex.: FUND ISNT11 · FUND KNCA11",
+  usage: "FUND <TICKER|CNPJ> [AAAA-MM]   ex.: FUND ISNT11 · FUND KNCA11 · FUND 08935128000159",
   help: [
-    "Ficha de fundo listado não-FII na brapi Pro (requer BRAPI_TOKEN): cadastro (tipo, classificações CVM/ANBIMA/B3, administrador, gestor, taxas), indicadores (cotação, VP/cota, P/VP, PL, cotistas, retorno e DY do mês), histórico do VP/cota, proventos e o que os endpoints do tipo devolvem — FIAGRO: relatórios mensais e carteira por classe (CRA, CRI, FIDC…); FIDC: relatórios e carteira (setores, vencimentos, inadimplência); FIP: relatórios (capital comprometido/integralizado, composição de investidores); FI-Infra e demais FI/FIF: carteira CDA e perfil mensal. Calculado aqui (itálico): DY 12m (proventos dos 12 meses completos ÷ cotação), P/VP, meses pagos, variação e queda do VP/cota. Percentuais que a brapi informa em pontos (1,04 = 1,04%) são convertidos. Ausente fica em branco, nunca zero. Como FUND também é qualificador, use a forma FUND <ticker> (ou <ticker> FUNDO).",
-    "Sheet for a listed non-FII fund on brapi Pro (needs BRAPI_TOKEN): registry (type, CVM/ANBIMA/B3 classifications, administrator, manager, fees), indicators (price, NAV/unit, P/NAV, net assets, unitholders, monthly return and yield), NAV/unit history, distributions and whatever the type-specific endpoints return — FIAGRO: monthly reports and portfolio by class (CRA, CRI, FIDC…); FIDC: reports and portfolio (sectors, maturities, delinquency); FIP: reports (committed/paid-in capital, investor mix); FI-Infra and other FI/FIF: CDA portfolio and monthly profile. Computed in-house (italics): 12m yield (12 complete months of distributions ÷ price), P/NAV, months paid, NAV/unit change and drawdown. Percentages brapi gives in points (1.04 = 1.04%) are converted. Missing is blank, never zero. FUND is also a qualifier, so type FUND <ticker> (or <ticker> FUNDO).",
+    "Ficha de fundo listado não-FII na brapi Pro (requer BRAPI_TOKEN): cadastro (tipo, classificações CVM/ANBIMA/B3, administrador, gestor, taxas), indicadores (cotação, VP/cota, P/VP, PL, cotistas, retorno e DY do mês), histórico do VP/cota, proventos e o que os endpoints do tipo devolvem — FIAGRO: relatórios mensais e carteira por classe (CRA, CRI, FIDC…); FIDC: relatórios e carteira (setores, vencimentos, inadimplência); FIP: relatórios (capital comprometido/integralizado, composição de investidores); FI-Infra e demais FI/FIF: carteira CDA e perfil mensal. Calculado aqui (itálico): DY 12m (proventos dos 12 meses completos ÷ cotação), P/VP, meses pagos, variação e queda do VP/cota. Percentuais que a brapi informa em pontos (1,04 = 1,04%) são convertidos. Ausente fica em branco, nunca zero. Como FUND também é qualificador, use a forma FUND <ticker> (ou <ticker> FUNDO). FUND <CNPJ> abre fundos sem ticker (FIF, FIDC…); AAAA-MM escolhe o mês da carteira e do perfil (brapi v2 com referenceDate). O botão Composição abre o FCOMP (look-through).",
+    "Sheet for a listed non-FII fund on brapi Pro (needs BRAPI_TOKEN): registry (type, CVM/ANBIMA/B3 classifications, administrator, manager, fees), indicators (price, NAV/unit, P/NAV, net assets, unitholders, monthly return and yield), NAV/unit history, distributions and whatever the type-specific endpoints return — FIAGRO: monthly reports and portfolio by class (CRA, CRI, FIDC…); FIDC: reports and portfolio (sectors, maturities, delinquency); FIP: reports (committed/paid-in capital, investor mix); FI-Infra and other FI/FIF: CDA portfolio and monthly profile. Computed in-house (italics): 12m yield (12 complete months of distributions ÷ price), P/NAV, months paid, NAV/unit change and drawdown. Percentages brapi gives in points (1.04 = 1.04%) are converted. Missing is blank, never zero. FUND is also a qualifier, so type FUND <ticker> (or <ticker> FUNDO). FUND <CNPJ> opens funds without a ticker (FIF, FIDC…); YYYY-MM picks the month of the portfolio and profile (brapi v2 with referenceDate). The Holdings button opens FCOMP (look-through).",
   ],
   async render(v) {
-    if (!looksLikeFund(v.ctx.security)) return fundStart(v, { fn: "FUNDO", what: ["um fundo listado (FI-Infra, FIAGRO, FIDC, FIP)", "a listed fund (FI-Infra, FIAGRO, FIDC, FIP)"], list: "FUNDS", listLabel: ["Lista de fundos", "Fund list"], examples: ["ISNT11", "KNCA11", "AZIN11"] });
+    const cnpj = cnpjOf([v.ctx.security, ...v.ctx.tails]);
+    const ref = v.ctx.tails.find((x) => REF_MONTH.test(x));
+    const ident = cnpj ?? v.ctx.security;
+    if (!cnpj && !looksLikeFund(v.ctx.security)) return fundStart(v, { fn: "FUNDO", what: ["um fundo listado (FI-Infra, FIAGRO, FIDC, FIP)", "a listed fund (FI-Infra, FIAGRO, FIDC, FIP)"], list: "FUNDS", listLabel: ["Lista de fundos", "Fund list"], examples: ["ISNT11", "KNCA11", "AZIN11"] });
     const load = async (refresh = false) => {
       loading(v, "brapi Pro");
       try {
-        const d = await api(`/api/fund/${v.ctx.security}?${qs({ refresh: refresh ? 1 : undefined })}`, { signal: v.signal });
+        const d = await api(`/api/fund/${ident}?${qs({ refresh: refresh ? 1 : undefined, referenceDate: ref })}`, { signal: v.signal });
         renderFund(v, d);
       } catch (e) {
         showError(v, e);
@@ -244,6 +250,7 @@ const fundDef: FnDef = {
     };
     v.tool.replaceChildren(
       el("button", { class: "btn", onclick: () => v.run("FUNDS") }, t("Lista de fundos", "Fund list")),
+      el("button", { class: "btn", onclick: () => v.run(`FCOMP ${ident}`), title: t("Composição com look-through (brapi)", "Holdings with look-through (brapi)") }, t("Composição", "Holdings")),
       el("button", { class: "btn", onclick: () => load(true), title: t("Ignorar cache e consultar a brapi", "Bypass cache and query brapi") }, t("Atualizar", "Refresh")));
     await load();
   },
@@ -396,10 +403,10 @@ register({
   name: "FUNDS",
   title: ["Lista / screening de fundos listados", "Listed fund list / screen"],
   tails: TYPES.map(([k]) => k.toUpperCase()),
-  usage: "FUNDS [FIINFRA|FIAGRO|FIDC|FIP] [expressão]   ex.: FUNDS FIAGRO pvp < 0.9",
+  usage: "FUNDS [FIINFRA|FIAGRO|FIDC|FIP|ETF|FIF|OTHER] [expressão]   ex.: FUNDS FIAGRO pvp < 0.9 · FUNDS ETF",
   help: [
-    "Catálogo da brapi Pro (requer BRAPI_TOKEN) por tipo — FI-Infra, FIAGRO, FIDC ou FIP — com cotação, VP/cota, P/VP, patrimônio, cotistas, taxa total, administrador e gestor (valores da brapi). Por padrão mostra só fundos com ticker; marque 'todos' para incluir os sem negociação em bolsa (a maioria dos FIDCs). Use a gramática do SCREEN com preco, vp_cota, pvp, pl, cotistas e taxa (ex.: pvp < 0.95 and cotistas > 10000 and taxa < 1%). Cobertura e política de dados ausentes explícitas. Clique numa linha para abrir FUND.",
-    "brapi Pro catalogue (needs BRAPI_TOKEN) by type — FI-Infra, FIAGRO, FIDC or FIP — with price, NAV/unit, P/NAV, net assets, unitholders, total fee, administrator and manager (brapi values). Listed funds only by default; tick 'all' to include unlisted ones (most FIDCs). Use the SCREEN grammar with preco, vp_cota, pvp, pl, cotistas and taxa (e.g. pvp < 0.95 and cotistas > 10000 and taxa < 1%). Coverage and missing-data policy are explicit. Click a row to open FUND.",
+    "Catálogo da brapi Pro (requer BRAPI_TOKEN) por tipo — FI-Infra, FIAGRO, FIDC ou FIP — com cotação, VP/cota, P/VP, patrimônio, cotistas, taxa total, administrador e gestor (valores da brapi). Por padrão mostra só fundos com ticker; marque 'todos' para incluir os sem negociação em bolsa (a maioria dos FIDCs). Use a gramática do SCREEN com preco, vp_cota, pvp, pl, cotistas e taxa (ex.: pvp < 0.95 and cotistas > 10000 and taxa < 1%). Cobertura e política de dados ausentes explícitas. Clique numa linha para abrir FUND. ETF, FIF e Outros, e a busca, consultam o /api/v2/funds/list da brapi no servidor (sem o catálogo inteiro em cache); para filtros por rentabilidade, DY ou captação use FSCR.",
+    "brapi Pro catalogue (needs BRAPI_TOKEN) by type — FI-Infra, FIAGRO, FIDC or FIP — with price, NAV/unit, P/NAV, net assets, unitholders, total fee, administrator and manager (brapi values). Listed funds only by default; tick 'all' to include unlisted ones (most FIDCs). Use the SCREEN grammar with preco, vp_cota, pvp, pl, cotistas and taxa (e.g. pvp < 0.95 and cotistas > 10000 and taxa < 1%). Coverage and missing-data policy are explicit. Click a row to open FUND. ETF, FIF and Other, and the search, query brapi's /api/v2/funds/list server-side (no whole cached catalogue); for filters on returns, yield or net flows use FSCR.",
   ],
   render(v) {
     const tailType = v.ctx.tails.find((x) => TYPES.some(([k]) => k.toUpperCase() === x))?.toLowerCase();
@@ -411,8 +418,11 @@ register({
       el("option", { value: "fail" }, t("ausente: reprovar", "missing: fail"))) as HTMLSelectElement;
     const sort = el("input", { value: "-pl", style: { width: "70px" }, title: t("Ordenação", "Sort") }) as HTMLInputElement;
     const all = el("input", { type: "checkbox", class: "switch", title: t("Incluir fundos sem ticker", "Include unlisted funds") }) as HTMLInputElement;
+    const search = el("input", { class: "field", placeholder: t("busca (nome, ticker, CNPJ)", "search (name, ticker, CNPJ)"), style: { width: "150px" },
+      title: t("Busca no servidor da brapi (/api/v2/funds/list)", "Server-side search at brapi (/api/v2/funds/list)") }) as HTMLInputElement;
+    search.addEventListener("keydown", (e) => e.key === "Enter" && run());
     const go = el("button", { class: "btn primary", onclick: () => run() }, t("Executar", "Run"));
-    v.tool.replaceChildren(typ, expr, policy, sort, el("label", {}, all, t("todos", "all")), go);
+    v.tool.replaceChildren(typ, search, expr, policy, sort, el("label", {}, all, t("todos", "all")), go);
     expr.addEventListener("keydown", (e) => e.key === "Enter" && run());
     typ.addEventListener("change", () => run());
     all.addEventListener("change", () => run());
@@ -420,7 +430,8 @@ register({
     async function run() {
       loading(v, t("brapi Pro (catálogo pode exigir várias páginas na 1ª vez)", "brapi Pro (catalogue may take several pages the first time)"));
       try {
-        const d = await api(`/api/funds-list?${qs({ type: typ.value, expr: expr.value.trim(), policy: policy.value, sort: sort.value, all: all.checked ? 1 : undefined })}`, { signal: v.signal });
+        const d = await api(`/api/funds-list?${qs({ type: typ.value, expr: expr.value.trim(), policy: policy.value, sort: sort.value, all: all.checked ? 1 : undefined,
+          search: search.value.trim() || undefined })}`, { signal: v.signal });
         if (!d.funds.length) return emptyState(v, "Nenhum fundo atende aos filtros", "No fund matches the filters");
         const cols: Col<any>[] = [
           { key: "symbol", label: "Ticker", title: (r) => r.cnpj ?? undefined },
@@ -443,7 +454,7 @@ register({
             el("span", { class: "covchip" }, `${t("métricas", "metrics")}: ${d.metrics.join(" ")}`),
             d.truncated ? el("span", { class: "covchip down" }, t("catálogo truncado", "catalogue truncated")) : null),
           d.fixture ? el("div", { class: "note warn" }, t("Dados FICTÍCIOS (modo fixtures) — apenas para testar a interface.", "FICTIONAL data (fixtures mode) — UI testing only.")) : null,
-          table(d.funds, cols, { sortable: true, onRow: (r) => r.symbol && v.run(`FUND ${r.symbol}`) }));
+          table(d.funds, cols, { sortable: true, onRow: (r) => (r.symbol || r.cnpj) && v.run(`FUND ${r.symbol ?? r.cnpj}`) }));
         v.setExport(() => tableExport(`fundos_${d.type}`, d.funds, cols));
         v.status({ source: d.source, ingested: d.ingested_at, base: `${t("política", "policy")}: ${d.policy}`,
                    ...sourceBadge(d.source, d.ingested_at, 60 * 24, d.stale) });

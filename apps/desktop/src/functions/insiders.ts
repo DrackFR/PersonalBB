@@ -32,17 +32,44 @@ register({
   async render(v) {
     const per = v.ctx.tails.find((x) => x in PERIODS) ?? "12M";
     const us = isUS(v.ctx.security ?? "");
+    const portfolio = v.ctx.tails.includes("PORT");
+    const select = (key: string, label: string, values: string[]) => [key,
+      el("select", { class: "field", "aria-label": label }, el("option", { value: "" }, label),
+        ...values.map((value) => el("option", { value }, value))) as HTMLSelectElement] as const;
+    const filters = [
+      select("companyRelation", t("Relação societária", "Company relation"), ["company", "parent", "subsidiary", "all"]),
+      select("direction", t("Direção", "Direction"), ["credit", "debit"]),
+      select("roleGroup", t("Grupo do cargo", "Role group"), ["controller", "board", "director", "fiscalCouncil", "statutoryBody"]),
+      select("allVersions", t("Todas as versões", "All versions"), ["true", "false"]),
+      ["movementType", el("input", { class: "field", placeholder: t("Movimento", "Movement") }) as HTMLInputElement] as const,
+    ];
     const load = async (refresh = false) => {
       loading(v, us ? "SEC EDGAR (Form 4)" : "brapi Pro (CVM)");
       try {
-        const d = await api(`/api/insiders/${v.ctx.security}?${qs({ months: PERIODS[per], refresh: refresh ? 1 : undefined })}`, { signal: v.signal });
-        renderIns(v, d);
+        const d = await api(`/api/insiders/${portfolio ? "PORT" : v.ctx.security}?${qs({ months: PERIODS[per], scope: portfolio ? "portfolio" : undefined,
+          ...Object.fromEntries(filters.map(([key, field]) => [key, field.value])), refresh: refresh ? 1 : undefined })}`, { signal: v.signal });
+        if (!portfolio) return renderIns(v, d);
+        const rows = (d.companies ?? []).flatMap((company: any) =>
+          company.transactions.map((r: any) => ({ ...r, ticker: company.symbol, currency: company.currency, source: company.source })));
+        rows.sort((a: any, b: any) => String(b.date).localeCompare(String(a.date)));
+        v.body.replaceChildren(...Object.entries(d.errors ?? {}).map(([symbol, error]) =>
+          el("div", { class: "note warn" }, `${symbol}: ${error}`)),
+          table(rows, [
+            { key: "ticker", label: t("Ativo", "Security") }, { key: "date", label: t("Data", "Date") },
+            { key: "role_group", label: t("Cargo", "Role") }, { key: "kind", label: t("Movimento", "Movement") },
+            { key: "version", label: t("Versão", "Version") },
+            { key: "qty", label: t("Quantidade", "Quantity") }, { key: "value", label: t("Valor", "Value") },
+            { key: "currency", label: t("Moeda", "Currency") }, { key: "source", label: t("Fonte", "Source") },
+          ], { sortable: true }));
       } catch (e) {
         showError(v, e);
       }
     };
     v.tool.replaceChildren(ownTabs(v, "INS"), el("span", { class: "tb-sep" }),
       segOf(Object.keys(PERIODS).map((k) => ({ label: k, on: k === per, run: () => v.retail([...v.ctx.tails.filter((x) => !(x in PERIODS)), k]) }))),
+      el("button", { class: "chip", "aria-pressed": String(portfolio),
+        onclick: () => v.retail(portfolio ? [per] : [per, "PORT"]) }, t("Carteira", "Portfolio")),
+      ...(!us || portfolio ? filters.map(([, field]) => field) : []),
       el("span", { class: "tb-spacer" }),
       el("button", { class: "btn", onclick: () => load(true), title: us ? t("Reler a lista de filings da SEC", "Re-read the SEC filing list") : t("Ignorar cache e consultar a brapi", "Bypass cache and query brapi") }, t("Atualizar", "Refresh")));
     await load();
@@ -63,7 +90,7 @@ function renderIns(v: View, d: any) {
       d.latest_filing ? [us ? t("Último Form 4 na SEC", "Latest SEC Form 4") : t("Última entrega CVM", "Latest CVM filing"), date(d.latest_filing)] : null]),
     d.fixture ? el("div", { class: "note warn" }, t("Dados FICTÍCIOS (modo fixtures) — apenas para testar a interface.", "FICTIONAL data (fixtures mode) — UI testing only.")) : null,
     ...(d.notes ?? []).map((n: string) => el("div", { class: "note warn" }, n)),
-    ownCards(
+    d.all_versions ? null : ownCards(
       ownCard(t("Atividade", "Activity"), [[t("Compras", "Buys"), `${s.buys ?? 0} · ${cur} ${big(s.buy_value)}`, "up"], [t("Vendas", "Sells"), `${s.sells ?? 0} · ${cur} ${big(s.sell_value)}`, "down"],
         s.others ? [t("Outras", "Other"), String(s.others), "", us ? t("Códigos A, M, F, G, derivativos etc. — fora das somas", "Codes A, M, F, G, derivatives etc. — not summed")
           : t("Posse, saída, transferências etc. — fora das somas", "Grants, departures, transfers etc. — not summed")] : null],
@@ -119,6 +146,7 @@ function renderIns(v: View, d: any) {
   const txCols: Col<any>[] = [
     { key: "date", label: t("Data", "Date"), fmt: date },
     { key: "filing_date", label: filedLabel, fmt: date },
+    ...(d.all_versions ? [{ key: "version", label: t("Versão", "Version"), num: true }] : []),
     ...(us ? [{ key: "name", label: t("Insider", "Insider"), title: (r: any) => (r.owner_cik ? `CIK ${r.owner_cik}` : undefined) }] : []),
     { key: "role", label: t("Cargo", "Role") },
     { key: "kind", label: t("Tipo", "Type"), fmt: (x) => (KIND[x] ? t(...KIND[x]) : x), cls: (x) => (x === "buy" ? "up" : x === "sell" ? "down" : "") },
@@ -138,8 +166,9 @@ function renderIns(v: View, d: any) {
   paintTx();
 
   fill(v.body, ...head, ...chart,
+    ...(d.all_versions ? [] : [
     ownSect(t("Por cargo (calculado)", "By role (computed)")),
-    ownTable(table(d.by_role ?? [], roleCols, { sortable: true })),
+    ownTable(table(d.by_role ?? [], roleCols, { sortable: true }))]),
     ownSect(t("Movimentações", "Movements"), el("div", { class: "chips" },
       s.buy_qty != null && s.sell_qty != null && s.buy_qty + s.sell_qty > 0
         ? el("span", { class: "own-note" }, `${t("compras", "buys")} ${pct(s.buy_qty / (s.buy_qty + s.sell_qty), 0)} ${t("das ações negociadas", "of shares traded")}`) : null, kindSel)),

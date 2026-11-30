@@ -4,6 +4,7 @@
 // is a tail token, so the panel keeps it:
 //   <TICKER> OPTA [AAAA-MM-DD | AAAA-MM | ALL [N<n>]] [SIGNA | SIGNB | SIGNU] [IVBRAPI] [IVSTALE] [AGE<n>] [OI<n>]
 import "./opta.css";
+import { portfolioToggle } from "./futoptions";
 import { api, qs } from "../api";
 import { register } from "../command";
 import { big, date, num, pct, t } from "../format";
@@ -703,9 +704,36 @@ register({
       el("label", {}, t("OI mínimo", "min OI"), oiIn),
       el("button", { class: "btn sm", onclick: applyFilters }, t("Aplicar", "Apply")),
       (o.maxAge != null || o.minOi) ? el("button", { class: "btn sm ghost", onclick: () => go({ maxAge: null, minOi: null }) }, t("Limpar", "Clear")) : null);
+    const oiDate = el("input", { type: "date", class: "field sm", "aria-label": "Data histórica do OI" }) as HTMLInputElement;
+    const oiHistory = el("div");
+    const loadOi = async () => {
+      const expiry = data?.selected[0];
+      if (!expiry || !oiDate.value) return;
+      try {
+        const args = qs({ underlying: sec, expirationDate: expiry, date: oiDate.value });
+        const result = await api<{
+          positions: { strike: number; side: string; openInterest: number | null; openInterestDate: string }[];
+          source: string;
+        }>(`/api/opt-data/positions?${args}`, { signal: v.signal });
+        const grouped = new Map<string, { strike: number; side: string; date: string; oi: number | null }>();
+        for (const r of result.positions) {
+          const key = `${r.strike}|${r.side}|${r.openInterestDate}`;
+          const row = grouped.get(key) ?? { strike: r.strike, side: r.side, date: r.openInterestDate, oi: null };
+          if (r.openInterest != null) row.oi = (row.oi ?? 0) + r.openInterest;
+          grouped.set(key, row);
+        }
+        fill(oiHistory, el("div", { class: "sect" }, `OI por strike · ${expiry} · ${result.source}`),
+          table([...grouped.values()], [{ key: "strike", label: "Strike" }, { key: "side", label: "Tipo" },
+            { key: "date", label: "Data da apuração" }, { key: "oi", label: "OI" }], { sortable: true }));
+      } catch (error) {
+        fill(oiHistory, el("div", { class: "note" }, String(error)));
+      }
+    };
+    filters.append(oiDate, el("button", { class: "btn sm", onclick: () => void loadOi() }, "OI por data"));
     const hdr = el("div", { class: "opta-hdr" });
     const right = el("span", {}, t("Análise agregada de opções", "Aggregated options analysis"));
-    v.tool.replaceChildren(head(redBar({ sec, acts: [bExp, bSign, bIv, bRef], right: [right] }), filters, hdr));
+    v.tool.replaceChildren(head(redBar({ sec, acts: [bExp, bSign, bIv, bRef], right: [right] }), filters, hdr, oiHistory),
+      portfolioToggle(v, () => void paint()));
     numberKeys(v, (n) => {
       const b = ({ 96: bExp, 97: bSign, 98: bIv, 99: bRef } as Record<number, HTMLElement>)[n];
       if (b) { b.click(); return true; }
@@ -717,7 +745,7 @@ register({
       refreshNow = false;
       loading(v, t("brapi Pro · cadeias de opções da B3", "brapi Pro · B3 option chains"));
       try {
-        const q = qs({ expiry: o.all ? "all" : o.expiry ?? undefined, n: o.all ? o.n : undefined, sign: o.sign, iv: o.iv, stale_iv: o.staleIv,
+        const q = qs({ positions: 1, expiry: o.all ? "all" : o.expiry ?? undefined, n: o.all ? o.n : undefined, sign: o.sign, iv: o.iv, stale_iv: o.staleIv,
                        max_age: o.maxAge ?? undefined, min_oi: o.minOi ?? undefined, refresh: refresh ? 1 : undefined });
         const d = await api<Opta>(`/api/opta/${encodeURIComponent(sec)}?${q}`, { signal: v.signal, timeoutMs: 180_000 });
         data = d;

@@ -524,14 +524,16 @@ function fieldBox(v: View, o: BarOpts): HTMLInputElement {
 /** »: adjustment of the price history, comparison and how it is shown, one-click comparisons by market. */
 function moreItems(v: View, o: BarOpts): MenuItem[] {
   const tails = v.ctx.tails, vs = comparisonOf(tails), go = (next: string[]) => v.retail(next);
-  const adj = tails.includes("ADJ"), tr = tails.includes("RAW");
+  const adj = tails.includes("ADJ"), tr = tails.includes("RAW"), raw = tails.includes("SEMAJ");
   const noVs = removeComparison(tails);
-  const drop = (l: string[]) => l.filter((x) => x !== "ADJ" && x !== "RAW");
+  const drop = (l: string[]) => l.filter((x) => x !== "ADJ" && x !== "RAW" && x !== "SEMAJ");
+  const b3 = /^[A-Z]{4}\d{1,2}[A-Z]?$/.test(o.id);
   const bench = o.list?.benchmarks ?? [];
   const daily = !o.iv && !isSeries(o.id);
   return [
-    { label: t("Desdobramentos (padrão da fonte)", "Splits (the source's basis)"), head: t("Ajuste", "Adjust"), checked: !adj && !tr, disabled: !daily, run: () => go(drop(tails)) },
+    { label: t("Desdobramentos (padrão da fonte)", "Splits (the source's basis)"), head: t("Ajuste", "Adjust"), checked: !adj && !tr && !raw, disabled: !daily, run: () => go(drop(tails)) },
     { label: t("Desdobramentos + proventos (retorno total)", "Splits + dividends (total return)"), checked: adj, disabled: !daily, run: () => go([...drop(tails), "ADJ"]) },
+    { label: t("Sem ajuste (como negociado, brapi)", "Unadjusted (as traded, brapi)"), checked: raw, disabled: !daily || !b3, run: () => go([...drop(tails), "SEMAJ"]) },
     { label: t("Só preço nas comparações com CDI / IPCA", "Price only against CDI / IPCA"), checked: tr, disabled: !daily, run: () => go([...drop(tails), ...(tr ? [] : ["RAW"])]) },
     ...bench.map((b, i): MenuItem => ({ label: b, checked: vs === b, ...(i ? {} : { head: t("Comparar com", "Compare with"), sep: true }), run: () => go(vs === b ? noVs : [...noVs, "VS", b]) })),
     { label: t("Outro ativo…", "Another security…"), ...(bench.length ? {} : { head: t("Comparar com", "Compare with"), sep: true }), run: () => setTimeout(() => {

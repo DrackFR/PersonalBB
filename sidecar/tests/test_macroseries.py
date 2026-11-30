@@ -76,6 +76,8 @@ class MathTest(unittest.TestCase):
 
 class PricesTest(unittest.TestCase):
     def setUp(self):
+        # These cases exercise the original providers with mocked responses.
+        self.enterContext(mock.patch.object(config, "BRAPI_TOKEN", ""))
         _clear()
 
     def test_cdi_prices_shape_and_closes(self):

@@ -34,7 +34,7 @@ from datetime import date, timedelta
 from . import config, fixtures, store
 from .calendar_br import business_days, is_business_day
 from .net import SourceError
-from .sources import bcb
+from .sources import bcb, brapi_futopts
 from .sources import brapi_options as src
 
 DAYS = 252
@@ -389,7 +389,14 @@ def chain_view(underlying: str, expiry: str | None = None, q: dict | None = None
         fx = fixture_market()
         exps, meta = fx["expirations"], {"source": fixtures.SOURCE, "ingested_at": None, "stale": False}
         expiry = pick_expiry(exps, expiry or q.get("expiry"), fx["date"])
-        ch = {"underlying": u, "expiration": expiry, "date": fx["date"], "series": fx["chains"][expiry],
+        bounds = src.option_filters(q)
+        side = bounds.get("side")
+        if side and side not in ("call", "put"):
+            raise ValueError("side deve ser call ou put")
+        lower, upper = float(bounds.get("minStrike", "-inf")), float(bounds.get("maxStrike", "inf"))
+        series = [row for row in fx["chains"][expiry]
+                  if lower <= row["strike"] <= upper and (not side or row["side"] == side)]
+        ch = {"underlying": u, "expiration": expiry, "date": fx["date"], "series": series,
               **meta, "error": None}
         an = None
         spot, spot_src = fx["spot"], fixtures.SOURCE
@@ -401,11 +408,14 @@ def chain_view(underlying: str, expiry: str | None = None, q: dict | None = None
         if not exps:
             raise LookupError(f"{u}: sem opções negociadas na brapi / {u}: no options traded on brapi")
         expiry = pick_expiry(exps, expiry or q.get("expiry"), date.today().isoformat())
-        ch = src.chain(u, expiry, q.get("date") or None, force)
+        args = (u, expiry, q.get("date") or None, force)
+        filters = src.option_filters(q)
+        ch = src.chain(*args, **({"filters": filters} if filters else {}))
         if ch.get("error"):
             errors.append(ch["error"])
         try:
-            an = src.analytics(u, expiry, q.get("date") or None, force)
+            filters = src.option_filters(q, analytics=True)
+            an = src.analytics(*args, **({"filters": filters} if filters else {}))
         except (SourceError, LookupError) as e:  # cross-check only
             an = None
             errors.append(f"analytics: {e}")
@@ -466,7 +476,11 @@ def option_history(symbol: str, q: dict | None = None) -> dict:
         h = fixture_history(s, expiry)
         fixed = risk_free(q.get("r")) if q.get("r") else fixture_rate()
     else:
-        h = src.history(s, expiry, strike, q.get("refresh") == "1")
+        args = (s, expiry, strike, q.get("refresh") == "1")
+        if any(q.get(k) for k in ("startDate", "endDate", "sortOrder")) or q.get("positions") == "1":
+            h = src.history(*args, filters=q, positions=q.get("positions") == "1")
+        else:
+            h = src.history(*args)
         errors += h.get("errors") or []
         fixed = risk_free(q["r"]) if q.get("r") else None
         curve = None if fixed else rate_curve()
@@ -494,7 +508,8 @@ def option_history(symbol: str, q: dict | None = None) -> dict:
                      "iv": iv, "iv_reason": reason})
     caps = [] if fixture else src.captures(s, opt.get("expiration") or expiry)
     return {"symbol": s, "option": opt, "expiry": opt.get("expiration") or expiry, "side": side, "strike": K,
-            "bars": bars, "captures": caps, "inferred": inferred, "rate_series": (curve or {}).get("series"),
+            "bars": bars, "captures": caps, "positions": h.get("positions", []),
+            "positions_source": h.get("positions_source"), "inferred": inferred, "rate_series": (curve or {}).get("series"),
             "source": h.get("source"), "ingested_at": h.get("ingested_at"), "stale": h.get("stale", False),
             "errors": errors, "fixture": fixture, "first_bar": bars[0]["date"] if bars else None}
 
@@ -699,3 +714,12 @@ ROUTES_GET = [
     (r"^/api/opt/([A-Za-z0-9.]+)/history$", h_history),
     (r"^/api/opt-strategy$", h_strategy),
 ]
+
+
+def _provider_handler(path):
+    def handle(q):
+        return brapi_futopts.query(path, q, future=False)
+    return handle
+
+
+ROUTES_GET += [(rf"^/api/opt-data/{path}$", _provider_handler(path)) for path in brapi_futopts.ROUTES]

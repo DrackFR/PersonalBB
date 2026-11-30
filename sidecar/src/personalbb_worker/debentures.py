@@ -27,6 +27,8 @@ import threading
 import time
 from datetime import date, timedelta
 
+from . import brapifirst
+from .sources import brapi_debentures
 from . import config, store
 from .calendar_br import is_business_day
 from .net import SourceError, cached_file, now_iso
@@ -273,7 +275,8 @@ def _norm(s: str) -> str:
 
 
 def search(q: str = "", active_only: bool = True, index: str | None = None) -> dict:
-    rows, meta = snd()
+    result = issue_catalog(q, active_only, index)
+    rows, meta = result["rows"], result.get("meta", {})
     term = (q or "").strip().upper()
     how, label = "all", None
     if re.match(r"^[A-Z]{4}\d{1,2}[A-Z]?$", term) and not any(r["code"] == term for r in rows):
@@ -298,8 +301,8 @@ def search(q: str = "", active_only: bool = True, index: str | None = None) -> d
     if active_only and how != "code":
         hits = [r for r in hits if r["active"]]
     if index:
-        ix = index.upper()
-        hits = [r for r in hits if (r["index"] or "").upper().startswith(ix)]
+        ix = _norm(index)
+        hits = [r for r in hits if _norm(r["index"] or "").startswith(ix)]
     anb, anb_date, errors = anbima_latest()
     out = []
     for r in hits:
@@ -308,17 +311,77 @@ def search(q: str = "", active_only: bool = True, index: str | None = None) -> d
                     "anbima_duration": a and a["duration"], "anbima_label": a and a["index_label"]})
     out.sort(key=lambda r: (not r["active"], r["anbima_rate"] is None, -(r["outstanding"] or 0)))
     return {"q": q, "match": how, "issuer_label": label, "count": len(out), "rows": out[:MAX_RESULTS],
-            "truncated": len(out) > MAX_RESULTS, "anbima_date": anb_date, "source": "SND (debentures.com.br) + ANBIMA",
+            "truncated": len(out) > MAX_RESULTS, "anbima_date": anb_date,
+            **{k: result[k] for k in ("source_used", "brapi_error") if k in result},
+            "fields_from": {"terms": result["source_used"], "rate": "ANBIMA", "pu": "ANBIMA", "duration": "ANBIMA"},
+            "source": ("brapi" if result["source_used"] == "brapi" else "SND (debentures.com.br)") + " + ANBIMA",
             "ingested_at": meta.get("fetched_at"), "stale": bool(meta.get("stale")), "errors": errors}
+
+
+def issue_catalog(term="", active_only=False, index=None):
+    def primary():
+        params = {"limit": 100, "sortBy": "symbol", "sortOrder": "asc"}
+        term_clean = term.strip().upper()
+        if re.fullmatch(r"[A-Z]{4}\d{1,2}[A-Z]?", term_clean):
+            cnpj, _ = cnpj_for(term_clean)
+            params["cnpjs" if cnpj else "search"] = cnpj or term_clean
+        elif len(re.sub(r"\D", "", term_clean)) == 14:
+            params["cnpjs"] = re.sub(r"\D", "", term_clean)
+        elif term_clean:
+            params["search"] = term_clean
+        elif active_only:
+            params["status"] = "active"
+        if index:
+            params["index"] = _norm(index).lower().replace(" ", "-")
+        rows = []
+        page = 1
+        while True:
+            payload = brapi_debentures.request("list", {**params, "page": page})
+            if payload.get("stale") or (page > 1 and not payload.get("results")):
+                raise SourceError(brapi_debentures.SOURCE, "paginação incompleta")
+            rows.extend(brapi_debentures.terms(row) for row in payload.get("results", []))
+            if not (payload.get("pagination") or {}).get("hasNextPage"):
+                return {"rows": rows, "meta": {"fetched_at": payload.get("ingested_at")}}
+            page += 1
+
+    def fallback():
+        rows, meta = snd()
+        return {"rows": rows, "meta": meta}
+
+    return brapifirst.prefer(primary, fallback, "debenture catalog", usable=lambda d: bool(d["rows"]))
+
+
+def _brapi_terms(code, force=False):
+    payload = brapi_debentures.request("profile", {"symbols": code, "refresh": "1" if force else None})
+    if payload.get("stale"):
+        raise brapifirst.BrapiUnusable("perfil brapi desatualizado")
+    return {"terms": next((brapi_debentures.terms(r) for r in payload.get("results", [])
+                           if r.get("symbol") == code), None),
+            "meta": {"fetched_at": payload.get("ingested_at")}}
+
+
+def _snd_terms(code):
+    rows, meta = snd()
+    return {"terms": next((r for r in rows if r["code"] == code), None), "meta": meta}
 
 
 def detail(code: str, days: int = 90, force: bool = False) -> dict:
     c = code.upper().strip()
     errors: list[str] = []
-    rec, meta = None, {}
+    rec, meta, provenance = None, {}, {}
     try:
-        rows, meta = snd()
-        rec = next((r for r in rows if r["code"] == c), None)
+        result = brapifirst.prefer(lambda: _brapi_terms(c, force), lambda: _snd_terms(c),
+                                   "debenture profile", usable=lambda d: bool(d["terms"]))
+        rec, meta = result["terms"], result.get("meta", {})
+        provenance = {k: result[k] for k in ("source_used", "brapi_error") if k in result}
+        if rec and rec.get("vna") is None and result["source_used"] == "brapi":
+            try:
+                snd_rec = _snd_terms(c)["terms"]
+                if snd_rec and snd_rec.get("vna") is not None:
+                    rec = {**rec, "vna": snd_rec["vna"], "vna_date": snd_rec.get("vna_date")}
+                    provenance["vna_source"] = "SND"
+            except (SourceError, LookupError) as e:
+                errors.append(str(e))
     except (SourceError, LookupError, ValueError) as e:
         errors.append(str(e))
     _, aerr = anbima_days(5)
@@ -347,7 +410,11 @@ def detail(code: str, days: int = 90, force: bool = False) -> dict:
         notes.append("CRI/CRA: características (devedor, indexador, lastro) não têm arquivo gratuito estruturado — só "
                      "ANBIMA Data (tela) e documentos na CVM; aqui aparecem apenas os negócios da B3.")
     return {"code": c, "kind": kind, "terms": rec, "anbima": anb, "trades": trades, "days": days,
-            "source": "SND (debentures.com.br) + ANBIMA + B3 BDI", "ingested_at": meta.get("fetched_at") or tmeta.get("ingested_at"),
+            **provenance,
+            "fields_from": {"terms": "brapi" if provenance.get("source_used") == "brapi" else "SND",
+                            "rate": "ANBIMA", "pu": "ANBIMA", "duration": "ANBIMA", "trades": "B3 BDI",
+                            "vna": provenance.get("vna_source") or ("brapi" if provenance.get("source_used") == "brapi" else "SND")},
+            "source": ("brapi" if provenance.get("source_used") == "brapi" else "SND") + " + ANBIMA + B3 BDI", "ingested_at": meta.get("fetched_at") or tmeta.get("ingested_at"),
             "stale": bool(meta.get("stale") or tmeta.get("stale")), "errors": errors, "notes": notes}
 
 
@@ -388,7 +455,90 @@ def h_deb_detail(q, code):
     return detail(code, int(q.get("days") or 90), q.get("refresh") == "1")
 
 
+def h_income_portfolio(q):
+    from . import fii, tesouro
+
+    if (q.get("scope") or "").lower() not in ("portfolio", "carteira"):
+        raise ValueError("informe scope=portfolio")
+    kind = q.get("kind")
+    if kind not in (None, "", "Debenture", "Tesouro Direto", "FII"):
+        raise ValueError("kind inválido")
+    symbols = brapifirst.portfolio_tickers(("BRL",))
+    if not symbols:
+        return {"rows": [], "errors": [], "scope": "portfolio"}
+    rows, errors = [], []
+    debt_codes = {s for s in symbols if re.fullmatch(r"[A-Z]{4}[0-9A-Z]{2,3}", s)}
+    if debt_codes and kind in (None, "", "Debenture"):
+        try:
+            catalog = issue_catalog()
+            anbima, _, notes = anbima_latest()
+            errors.extend(notes)
+            for terms in catalog["rows"]:
+                if terms["code"] in debt_codes:
+                    quote = anbima.get(terms["code"], {})
+                    rows.append({"symbol": terms["code"], "kind": "Debenture", "maturity": terms["maturity"],
+                                 "rate": quote.get("rate"), "pu": quote.get("pu"), "duration": quote.get("duration"),
+                                 "source": "ANBIMA", "brapi_error": catalog.get("brapi_error")})
+        except (SourceError, LookupError) as e:
+            errors.append(str(e))
+    treasury = [s.lower() for s in symbols if s.startswith("TESOURO-")]
+    if treasury and kind in (None, "", "Tesouro Direto"):
+        try:
+            out = tesouro.current(treasury)
+            rows.extend({"symbol": r["symbol"], "kind": "Tesouro Direto", "maturity": r["maturity"],
+                         "rate": r["sell_rate"], "pu": r["sell_price"], "duration": r["duration_days"],
+                         "source": out["source"], "brapi_error": out.get("brapi_error")} for r in out["titles"])
+        except (SourceError, LookupError) as e:
+            errors.append(str(e))
+    today = date.today().isoformat()
+    for symbol in symbols if kind in (None, "", "FII") else []:
+        if not fii._FII.fullmatch(symbol):
+            continue
+        try:
+            out = fii.detail(symbol)
+        except (SourceError, LookupError) as e:
+            errors.append(f"{symbol}: {e}")
+            continue
+        metrics = {m["key"]: m["value"] for m in out["metrics"]}
+        upcoming = [d for d in out.get("rendimentos") or [] if d.get("pay_date") and d["pay_date"] >= today
+                    and fii._is_income(d)]
+        rows.append({"symbol": symbol, "kind": "FII", "dy": metrics["dy_12m"] if metrics["dy_12m"] is not None else metrics["dy_calc"],
+                     "pvp": metrics["p_vp"] if metrics["p_vp"] is not None else metrics["p_vp_calc"],
+                     "vacancy": metrics["vacancy"], "dividend": min(upcoming, key=lambda d: d["pay_date"], default=None),
+                     "source": out["source"]})
+    return {"rows": rows, "errors": errors, "scope": "portfolio"}
+
+
+def h_brapi_list(q):
+    return brapi_debentures.request("list", q)
+
+
+def h_brapi_profile(q):
+    if (q.get("scope") or "").lower() not in ("portfolio", "carteira") and (
+        q.get("symbols") or q.get("tickers") or ""
+    ).strip().upper() not in ("PORT", "CARTEIRA"):
+        return brapi_debentures.request("profile", q)
+    held, scope = brapifirst.scope_tickers(q, "symbols" if q.get("symbols") else "tickers")
+    catalog = issue_catalog()
+    codes = {r["code"] for r in catalog["rows"]}
+    symbols = [symbol for symbol in held if symbol in codes]
+    rows, errors = [], {}
+    for symbol in symbols:
+        try:
+            result = brapifirst.prefer(lambda: _brapi_terms(symbol, q.get("refresh") == "1"),
+                                       lambda: _snd_terms(symbol), "debenture profile",
+                                       usable=lambda data: bool(data["terms"]))
+            if result["terms"]:
+                rows.append(result)
+        except (SourceError, LookupError) as error:
+            errors[symbol] = str(error)
+    return {"results": rows, "scope": scope, "errors": errors}
+
+
 ROUTES_GET = [
+    (r"^/api/income-portfolio$", h_income_portfolio),
+    (r"^/api/debentures/list$", h_brapi_list),
+    (r"^/api/debentures/profile$", h_brapi_profile),
     (r"^/api/deb$", h_deb_search),
     (r"^/api/deb/([A-Za-z0-9]+)$", h_deb_detail),
 ]

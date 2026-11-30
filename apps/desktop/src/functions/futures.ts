@@ -1,4 +1,5 @@
 // FUT: B3 futures from brapi Pro — contracts table, DI curve (rate vs DU + forwards), contract history.
+import { portfolioToggle } from "./futoptions";
 import { api, qs } from "../api";
 import { register } from "../command";
 import { big, date, num, pct, signClass, t } from "../format";
@@ -215,6 +216,8 @@ function toolbar(v: View, root: string, load: (refresh?: boolean) => void, roots
   v.tool.replaceChildren(
     seg(list.map((r) => ({ label: r.root, on: r.root === root, title: r.pt ? t(r.pt, r.en ?? r.pt) : undefined, run: () => v.retail([r.root]) }))),
     el("span", { class: "tb-gap" }),
+    portfolioToggle(v, () => void load()),
+    el("button", { class: "btn", onclick: () => v.run(`FUTOPT ${root}`) }, "Opções"),
     el("button", { class: "btn", onclick: () => load(true), title: t("Ignorar cache e consultar a brapi", "Bypass cache and query brapi") },
       t("Atualizar", "Refresh")));
 }
@@ -226,6 +229,8 @@ function renderBoard(v: View, d: any, pick?: string) {
   const live = rows.filter((r) => !r.expired);
   const cols = columns(isRate);
   const histBox = el("div", {});
+  const quoteBox = el("div");
+  void showQuotes(v, quoteBox, live.slice(0, 20).map((r) => r.symbol), isRate);
   const showHist = (sym: string) => loadHistory(v, histBox, d.root, sym, isRate);
   const grid = table(live, cols, { sortable: true, numbered: true, onRow: (r) => showHist(r.symbol) });
   const g = d.generic ?? {};
@@ -246,6 +251,7 @@ function renderBoard(v: View, d: any, pick?: string) {
     d.curve?.vertices?.length ? el("div", { style: { padding: "0 6px" } }, curveChart(d.curve, showHist)) : null,
     sect(t(`Contratos ${d.root}`, `${d.root} contracts`)),
     grid,
+    quoteBox,
     histBox,
     el("div", { class: "note" }, ...(d.limits ?? []).map((l: any) => el("div", {}, t(l.pt, l.en)))));
   const first = rows[0];
@@ -288,5 +294,24 @@ async function loadHistory(v: View, box: HTMLElement, root: string, contract: st
     if ((e as any)?.name === "AbortError") return;
     fill(box, sect(`${t("Histórico", "History")} · ${contract}`), chips,
       el("div", { class: "err", role: "alert" }, e instanceof Error ? e.message : String(e)));
+  }
+}
+
+
+async function showQuotes(v: View, box: HTMLElement, symbols: string[], isRate: boolean) {
+  if (!symbols.length) return;
+  try {
+    const d = await api(`/api/fut-quotes?${qs({ symbols: symbols.join(",") })}`, { signal: v.signal });
+    fill(box, sect(t("Últimas cotações da sess?o", "Latest session quotes")),
+      el("span", { class: "covchip", title: d.brapi_error }, d.source),
+      table(d.quotes, [
+        { key: "symbol", label: t("Contrato", "Contract") },
+        { key: "date", label: t("Sessão", "Session"), fmt: date },
+        { key: "close", label: t("Último", "Last"), fmt: (x) => isRate ? rate(x) : num(x, 2) },
+        { key: "settle", label: t("Ajuste", "Settlement"), fmt: (x) => num(x, 2) },
+        { key: "volume", label: t("Contratos", "Contracts"), fmt: (x) => big(x, 0) },
+      ], { sortable: true }));
+  } catch (error) {
+    fill(box, el("div", { class: "note" }, String(error)));
   }
 }

@@ -113,8 +113,31 @@ def parse(idx: str, raw: dict) -> dict:
             "hhi": sum((r["weight"] or 0) ** 2 for r in rows) or None}
 
 
-def members(index: str, force: bool = False) -> dict:
+def members(index: str, force: bool = False, source: str | None = None) -> dict:
+    """B3's portfolio of the day; brapi's composition (funds2.index_members: the tracking ETF's monthly CDA,
+    approximated) when B3 fails with nothing cached, or first with source="brapi". Same shape either way, plus
+    source_used ("b3" | "brapi" | "fallback") and, after a fallback, the reason."""
     idx = code(index)
+    if (source or "").lower() == "brapi":
+        from . import brapifirst, funds2
+        out = brapifirst.prefer(lambda: funds2.index_members(idx, force), lambda: _b3_members(idx, force),
+                                what=f"MEMB {idx}")
+        return {**out, "source_used": "brapi" if out["source_used"] == "brapi" else "b3",
+                **({"brapi_error": out["brapi_error"]} if out.get("brapi_error") else {})}
+    try:
+        return {**_b3_members(idx, force), "source_used": "b3"}
+    except SourceError as e:
+        from . import brapifirst, funds2
+        if brapifirst.brapi_ready() is not None:
+            raise
+        try:
+            out = funds2.index_members(idx)
+        except Exception:  # noqa: BLE001 — brapi is only the second source here: B3's error is the one to show
+            raise e from None
+        return {**out, "source_used": "fallback", "b3_error": str(e)}
+
+
+def _b3_members(idx: str, force: bool = False) -> dict:
     key = f"memb:{idx}"
     data = None
     if force:
@@ -140,7 +163,8 @@ def weights(index: str = "IBOV") -> dict[str, float]:
 # ------------------------------------------------------------------ routes
 
 def h_members(q, index):
-    return members(index, force=q.get("refresh") == "1")
+    """MEMB: q: refresh=1; source=brapi asks brapi's approximated composition first (B3 then answers on failure)."""
+    return members(index, force=q.get("refresh") == "1", source=q.get("source"))
 
 
 def h_indexes(q):

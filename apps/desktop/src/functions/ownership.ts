@@ -4,7 +4,7 @@ import { register } from "../command";
 import { big, date, num, pct, t } from "../format";
 import type { View } from "../types";
 import { el, emptyState, fill, loading, showError, sourceBadge, table, tableExport, type Col } from "../ui";
-import { ownBar, ownCard, ownCards, ownHead, ownSect, ownTable, ownTabs, segOf } from "./ownkit";
+import { ownBar, ownCard, ownCards, ownHead, ownSect, ownTable, ownTabs, segOf, type CardRow } from "./ownkit";
 import "./ownership.css";
 
 const p2 = (x: number | null | undefined, d = 2) => (x == null ? null : pct(x, d));
@@ -13,6 +13,11 @@ const link = (url: string, label = "↗") =>
   el("a", { href: url, target: "_blank", rel: "noopener noreferrer", title: t("Abrir na fonte", "Open at source") }, label);
 
 // ------------------------------------------------------------------ HDS
+
+const KIND_PT: Record<string, () => string> = {
+  government: () => t("governo", "government"), foreign: () => t("estrangeiro", "foreign"), person: () => t("pessoa física", "individual"),
+  fund: () => t("fundo", "fund"), company: () => t("empresa", "company"),
+};
 
 const YEARS = Array.from({ length: 6 }, (_, i) => String(new Date().getFullYear() - i));
 
@@ -26,8 +31,8 @@ register({
   aliases: ["OWN"],
   usage: "<TICKER> HDS [ALL] [ano]",
   help: [
-    "Brasil: estrutura acionária do Formulário de Referência (FRE, item 15) nos dados abertos da CVM — controladores e titulares de 5% ou mais de uma espécie, com quantidade e % de ON, PN e total, marcação de controlador e de acordo de acionistas, data da última alteração de cada acionista; ALL mostra a cadeia completa (acionistas dos acionistas). Mostra também ações em circulação (free float) por espécie, número de acionistas PF/PJ/institucionais e capital integralizado. Ponto no tempo: ano de referência, versão do FRE e data de recebimento pela CVM; um ano na linha (ex.: 2024) mostra o FRE daquele ano. Os dados abertos trazem só a versão mais recente de cada ano. EUA (ex.: AAPL US): beneficiários com mais de 5% pelos Schedule 13D/13G estruturados da SEC (desde dez/2024), último documento de cada declarante nos últimos 3 anos; a lista completa de institucionais (13F) está em HDSI.",
-    "Brazil: shareholder structure from the Reference Form (FRE, item 15) in CVM open data — controllers and holders of 5% or more of a class, with ON, PN and total quantity and %, controller and shareholder-agreement flags and each holder's last-change date; ALL shows the full chain (holders of holders). Also shows shares in free float by class, number of individual/corporate/institutional holders and paid-in capital. Point in time: reference year, FRE version and CVM receipt date; a year on the line (e.g. 2024) shows that year's FRE. Open data carries only the latest version of each year. US (e.g. AAPL US): beneficial owners above 5% from SEC structured Schedule 13D/13G filings (since Dec 2024), latest filing per reporting person over 3 years; the full institutional (13F) list is in HDSI.",
+    "Brasil: estrutura acionária do Formulário de Referência (FRE, item 15) — a versão mais recente pela brapi v2 primeiro (com o controle final e as participações da empresa; etiqueta brapi/CVM), os dados abertos da CVM quando a brapi falha e sempre que um ano é pedido — controladores e titulares de 5% ou mais de uma espécie, com quantidade e % de ON, PN e total, marcação de controlador e de acordo de acionistas, data da última alteração de cada acionista; ALL mostra a cadeia completa (acionistas dos acionistas). Mostra também ações em circulação (free float) por espécie, número de acionistas PF/PJ/institucionais e capital integralizado. Ponto no tempo: ano de referência, versão do FRE e data de recebimento pela CVM; um ano na linha (ex.: 2024) mostra o FRE daquele ano. Os dados abertos trazem só a versão mais recente de cada ano. EUA (ex.: AAPL US): beneficiários com mais de 5% pelos Schedule 13D/13G estruturados da SEC (desde dez/2024), último documento de cada declarante nos últimos 3 anos; a lista completa de institucionais (13F) está em HDSI.",
+    "Brazil: shareholder structure from the Reference Form (FRE, item 15) — the latest version from brapi v2 first (with the ultimate controllers and the company's stakes; brapi/CVM tag), CVM open data when brapi fails and whenever a year is asked — controllers and holders of 5% or more of a class, with ON, PN and total quantity and %, controller and shareholder-agreement flags and each holder's last-change date; ALL shows the full chain (holders of holders). Also shows shares in free float by class, number of individual/corporate/institutional holders and paid-in capital. Point in time: reference year, FRE version and CVM receipt date; a year on the line (e.g. 2024) shows that year's FRE. Open data carries only the latest version of each year. US (e.g. AAPL US): beneficial owners above 5% from SEC structured Schedule 13D/13G filings (since Dec 2024), latest filing per reporting person over 3 years; the full institutional (13F) list is in HDSI.",
   ],
   async render(v) {
     const all = v.ctx.tails.includes("ALL");
@@ -81,7 +86,7 @@ function renderBrHolders(v: View, d: any, all: boolean, setAll: (all: boolean) =
     { name: t("Ações em circulação (free float)", "Free float (shares outstanding)"), on_pct: ff.on_pct, pn_pct: ff.pn_pct, total_pct: ff.total_pct,
       on_qty: ff.on_qty, pn_qty: ff.pn_qty },
     { name: t("Controladores (diretos)", "Controllers (direct)"), on_pct: s.controllers_on_pct, pn_pct: s.controllers_pn_pct, total_pct: s.controllers_total_pct },
-    { name: t("Capital integralizado (ações)", "Paid-in capital (shares)"), on_qty: s.capital?.on, pn_qty: s.capital?.pn,
+    { name: s.capital?.computed ? t("Ações (soma do FRE, calculado)", "Shares (FRE sum, computed)") : t("Capital integralizado (ações)", "Paid-in capital (shares)"), on_qty: s.capital?.on, pn_qty: s.capital?.pn,
       total_pct: null, updated: s.capital?.approved },
   ].map((r) => ({ depth: 0, kind: "summary", ...r }));
   const versions: any[] = d.versions ?? [];
@@ -90,7 +95,10 @@ function renderBrHolders(v: View, d: any, all: boolean, setAll: (all: boolean) =
     ownHead(d.ticker, d.name, [
       ["FRE", `${d.year} · v${d.version}`], [t("Recebido pela CVM", "Received by CVM"), date(d.received)],
       cls ? [t("Espécie", "Class"), cls] : null,
-      ff.holders_pf != null ? [t("Acionistas", "Holders"), `PF ${num(ff.holders_pf, 0)} · PJ ${num(ff.holders_pj, 0)} · ${t("instit.", "instit.")} ${num(ff.holders_institutional, 0)}`] : null]),
+      ff.holders_pf != null ? [t("Acionistas", "Holders"), `PF ${num(ff.holders_pf, 0)} · PJ ${num(ff.holders_pj, 0)} · ${t("instit.", "instit.")} ${num(ff.holders_institutional, 0)}`] : null,
+      d.source_used ? [t("Fonte", "Source"), el("span", { class: `badge ${d.source_used === "brapi" ? "info" : "warn"}`,
+        title: d.source_used === "brapi" ? t("brapi v2 (Formulário de Referência da CVM lido pela brapi)", "brapi v2 (CVM Reference Form read by brapi)")
+          : `${t("brapi indisponível, dados abertos da CVM", "brapi unavailable, CVM open data")}: ${d.brapi_error ?? ""}` }, d.source_used === "brapi" ? "brapi" : "CVM")] : null]),
     ...(d.errors ?? []).map((e: string) => el("div", { class: "note warn" }, e)),
     ownBar(t("Estrutura acionária", "Register"), t("conforme o FRE", "as reported"), [
       { label: t("Controladores", "Controllers"), value: s.controllers_total_pct, color: "var(--series-3)" },
@@ -100,14 +108,21 @@ function renderBrHolders(v: View, d: any, all: boolean, setAll: (all: boolean) =
       ownCard(t("Controle", "Control"), [[t("Controladores", "Controllers"), p2(s.controllers_total_pct)], ["ON", p2(s.controllers_on_pct)], ["PN", p2(s.controllers_pn_pct)]]),
       ownCard("Free float", [["ON", p2(ff.on_pct)], ["PN", p2(ff.pn_pct)], [t("Total", "Total"), p2(ff.total_pct)]],
         t("ações em circulação", "shares outstanding")),
-      ownCard(t("Capital integralizado", "Paid-in capital"), [[t("Ações ON", "ON shares"), s.capital?.on == null ? null : big(s.capital.on)],
-        [t("Ações PN", "PN shares"), s.capital?.pn == null ? null : big(s.capital.pn)], [t("Aprovado em", "Approved"), s.capital?.approved ? date(s.capital.approved) : null]])),
+      ownCard(s.capital?.computed ? t("Ações (soma do FRE)", "Shares (FRE sum)") : t("Capital integralizado", "Paid-in capital"), [[t("Ações ON", "ON shares"), s.capital?.on == null ? null : big(s.capital.on)],
+        [t("Ações PN", "PN shares"), s.capital?.pn == null ? null : big(s.capital.pn)], [t("Aprovado em", "Approved"), s.capital?.approved ? date(s.capital.approved) : null]],
+        s.capital?.computed ? t("calculado", "computed") : null),
+      (d.ultimate_controllers ?? []).length ? ownCard(t("Controle final", "Ultimate control"), (d.ultimate_controllers as any[]).slice(0, 4).map((u): CardRow =>
+        [u.name ?? "—", u.symbol ?? KIND_PT[u.kind]?.() ?? u.kind ?? null]), "brapi") : null,
+      (d.stakes ?? []).length ? ownCard(t("Participações da empresa", "Company's stakes"), (d.stakes as any[]).slice(0, 5).map((x): CardRow =>
+        [x.company?.symbol ?? x.company?.name ?? "—", x.totalPercent == null ? null : `${r2(x.totalPercent)}${x.isController ? " · C" : ""}`, "", x.company?.name]), "brapi") : null),
     ownSect(t("Maiores acionistas", "Largest holders"), el("div", { class: "chips" },
       segOf([{ label: t("Diretos", "Direct"), on: !all, run: () => setAll(false) },
              { label: t("Cadeia completa", "Full chain"), on: all, run: () => setAll(true),
                title: t("Inclui os acionistas dos acionistas (cadeia de controle)", "Includes holders of holders (control chain)") }]),
       d.link ? el("button", { class: "btn sm", title: versions.map((x) => `v${x.version} · ${t("recebido", "received")} ${date(x.received)}`).join("\n") || undefined,
-        onclick: () => window.open(d.link, "_blank", "noopener") }, t("Abrir FRE ↗", "Open FRE ↗")) : null)),
+        onclick: () => window.open(d.link, "_blank", "noopener") }, t("Abrir FRE ↗", "Open FRE ↗")) : null,
+      el("button", { class: "btn sm", title: t("Rede de participações (brapi v2): quem detém quem, para cima e para baixo", "Ownership network (brapi v2): who holds whom, up and down"),
+        onclick: () => v.run(`${d.ticker} OWNN`) }, t("Rede ↗", "Network ↗")))),
     ownTable(table(rows, cols, { fit: true, rowClass })),
     ownSect(t("Resumo", "Summary")),
     ownTable(table(ffRows, cols, { fit: true, rowClass: () => "own-total" })),

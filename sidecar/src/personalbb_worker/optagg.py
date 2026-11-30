@@ -624,6 +624,13 @@ def load(u: str, p: dict) -> dict:
             ch = src.chain(u, e, None, p["refresh"])
             if ch.get("error"):
                 errors.append(f"{e}: {ch['error']}")
+            if p.get("positions"):
+                try:
+                    snapshot = src.enrich_positions(ch, u, e, p["refresh"])
+                    if snapshot.get("error"):
+                        errors.append(f"{e} OI: {snapshot['error']}")
+                except (SourceError, LookupError) as err:
+                    errors.append(f"{e} OI: {err}")
             an_rows = {}
             try:
                 an = src.analytics(u, e, None, p["refresh"])
@@ -759,6 +766,7 @@ def view(underlying: str, q: dict | None = None) -> dict:
     if markets.route(u) is not None:
         raise LookupError("OPTA: só opções listadas da B3 — a fonte de opções (brapi) não cobre EUA, cripto ou índices macro / OPTA: only B3-listed options — the options source (brapi) does not cover US, crypto or macro indices")
     p = params(q)
+    p["positions"] = q.get("positions") == "1"
     d = load(u, p)
     spot, rate = d["spot"], d["rate"]
     du_fn = _du_cache()

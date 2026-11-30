@@ -239,29 +239,39 @@ def expirations(underlying: str, force: bool = False) -> dict:
     return _wrap(res, {"underlying": u, "expirations": exps})
 
 
-def chain(underlying: str, expiration: str, on: str | None = None, force: bool = False) -> dict:
+def chain(underlying: str, expiration: str, on: str | None = None, force: bool = False, *, filters: dict | None = None) -> dict:
     """One expiry's series; `on` (YYYY-MM-DD) asks for a past session."""
     u = underlying.upper()
     params = {"underlying": u, "expirationDate": expiration, **({"date": on} if on else {})}
-    res = _fetch("chain", f"{u}|{expiration}|{on or ''}", "v2/options/chain", params,
+    selected = option_filters(filters, analytics=False)
+    params.update(selected)
+    suffix = json.dumps(selected, sort_keys=True) if selected else ""
+    res = _fetch("chain", f"{u}|{expiration}|{on or ''}{suffix}", "v2/options/chain", params,
                  PAST_TTL if on else CHAIN_TTL, force, u)
     return _wrap(res, parse_chain(res["payload"]))
 
 
-def analytics(underlying: str, expiration: str, on: str | None = None, force: bool = False) -> dict:
+def analytics(underlying: str, expiration: str, on: str | None = None, force: bool = False, *, filters: dict | None = None) -> dict:
     u = underlying.upper()
     params = {"underlying": u, "expirationDate": expiration, **({"date": on} if on else {})}
-    res = _fetch("analytics", f"{u}|{expiration}|{on or ''}", "v2/options/analytics", params,
+    selected = option_filters(filters, analytics=True)
+    params.update(selected)
+    suffix = json.dumps(selected, sort_keys=True) if selected else ""
+    res = _fetch("analytics", f"{u}|{expiration}|{on or ''}{suffix}", "v2/options/analytics", params,
                  PAST_TTL if on else CHAIN_TTL, force, u)
     return _wrap(res, parse_analytics(res["payload"]))
 
 
-def history(symbol: str, expiration: str, strike: float | None = None, force: bool = False) -> dict:
+def history(symbol: str, expiration: str, strike: float | None = None, force: bool = False, *, filters: dict | None = None, positions: bool = False) -> dict:
     """Daily bars (sessions with trades) + brapi's daily IV/underlying for one series."""
     s = symbol.upper()
     params = {"symbol": s, "expirationDate": expiration, "sortOrder": "asc",
               **({"strike": strike} if strike is not None else {})}
     key = f"{s}|{expiration}|{strike if strike is not None else ''}"
+    selected = {k: filters[k] for k in ("startDate", "endDate", "sortOrder") if filters and filters.get(k)}
+    if selected:
+        params.update(selected)
+        key += json.dumps(selected, sort_keys=True)
     h = _fetch("hist", key, "v2/options/historical", params, HIST_TTL, force, s)
     errors = [h["error"]] if h["error"] else []
     try:
@@ -272,8 +282,19 @@ def history(symbol: str, expiration: str, strike: float | None = None, force: bo
         a = None
         errors.append(str(e))
     out = parse_history(h["payload"], a["payload"] if a else None)
+    oi = None
+    if positions:
+        try:
+            oi = endpoint("positions/history", params, s, force)
+            if oi.get("error"):
+                errors.append(oi["error"])
+        except (SourceError, TokenMissing) as e:
+            errors.append(str(e))
+    if selected.get("sortOrder") == "desc":
+        out["bars"].reverse()
     return {**out, "source": SOURCE, "ingested_at": h["ingested_at"], "stale": h["stale"] or bool(a and a["stale"]),
-            "errors": errors}
+            "errors": errors, "positions": (oi or {}).get("option", {}).get("positions", []),
+            "positions_source": (oi or {}).get("source")}
 
 
 # ------------------------------------------------------------------ local captures
@@ -306,3 +327,33 @@ def first_capture(underlying: str) -> str | None:
     r = _db().execute("SELECT MIN(trade_date) AS d FROM brapi_opt_capture WHERE underlying=?",
                       (underlying.upper(),)).fetchone()
     return r["d"] if r else None
+
+
+def option_filters(q: dict | None, *, analytics: bool = False) -> dict:
+    keys = ("side", "minStrike", "maxStrike", "limit") if analytics else ("side", "minStrike", "maxStrike")
+    return {key: q[key] for key in keys if q and q.get(key) not in (None, "")}
+
+
+def endpoint(path: str, params: dict, gate: str, force: bool = False, *, family: str = "options") -> dict:
+    """Return the provider's v2 envelope with local provenance."""
+    key = json.dumps(params, sort_keys=True)
+    result = _fetch(f"{family}/{path}", key, f"v2/{family}/{path}", params, HIST_TTL if path.endswith("history")
+                    else CHAIN_TTL, force, gate)
+    return {**_wrap(result, result["payload"]), "source_used": "brapi"}
+
+
+def enrich_positions(chain_data: dict, underlying: str, expiration: str, force: bool = False) -> dict:
+    params = {"underlying": underlying, "expirationDate": expiration}
+    if chain_data.get("date"):
+        params["date"] = chain_data["date"]
+    snapshot = endpoint("positions", params, underlying, force)
+    positions = {(row["symbol"], _num(row.get("strike"))): row for row in snapshot.get("positions", [])}
+    for series in chain_data["series"]:
+        row = positions.get((series["symbol"], series.get("strike")))
+        if not row or row.get("openInterest") is None:
+            continue
+        if series.get("oi_date") and (row.get("openInterestDate") or "") < series["oi_date"]:
+            continue
+        series.update(open_interest=_num(row["openInterest"]), oi_change=_num(row.get("openInterestChange")),
+                      oi_date=row.get("openInterestDate"), oi_source=snapshot["source"])
+    return snapshot

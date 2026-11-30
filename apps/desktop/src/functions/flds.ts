@@ -23,7 +23,8 @@ register({
     const search = el("input", { class: "field", value: query, placeholder: t("buscar campo (ex.: dividend, selic, margem)", "search fields (e.g. dividend, selic, margin)"),
                                  style: { width: "260px" } }) as HTMLInputElement;
     search.addEventListener("keydown", (e) => { if (e.key === "Enter") v.retail(search.value.trim().toUpperCase().split(/\s+/).filter(Boolean)); });
-    v.tool.replaceChildren(search);
+    v.tool.replaceChildren(search, el("button", { type: "button", class: "btn sm ghost", title: t("Campos das respostas da brapi (dicionário público)", "Fields of brapi's answers (public dictionary)"),
+                                              onclick: () => v.run("BFLD") }, t("Dicionário brapi (BFLD)", "brapi dictionary (BFLD)")));
     loading(v, t("catálogo", "catalogue"));
     try {
       const d = await api(`/api/fields?${qs({ q: query })}`, { signal: v.signal });

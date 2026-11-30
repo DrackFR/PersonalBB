@@ -302,8 +302,13 @@ def br_block() -> dict:
            "widest": [pick(r) for r in di_rows[::-1][:TOP_N]], "tightest": [pick(r) for r in di_rows[:TOP_N]],
            "errors": errors}
     try:
-        recs, meta = debentures.snd()
-        out["issuance"] = {**issuance(recs, date.today()), "ingested_at": meta.get("fetched_at"), "stale": bool(meta.get("stale"))}
+        catalog = debentures.issue_catalog()
+        meta = catalog.get("meta", {})
+        out["issuance"] = {**issuance(catalog["rows"], date.today()), "ingested_at": meta.get("fetched_at"),
+                           "stale": bool(meta.get("stale")),
+                           **{k: catalog[k] for k in ("source_used", "brapi_error") if k in catalog}}
+        out["fields_from"] = {"issuance": "brapi" if catalog["source_used"] == "brapi" else "SND",
+                              "indicative_rates": "ANBIMA", "duration": "ANBIMA"}
     except (SourceError, LookupError, ValueError) as e:
         out["issuance"] = None
         errors.append(f"SND: {e}")

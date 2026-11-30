@@ -248,7 +248,9 @@ class BrapiQuoteTest(unittest.TestCase):
         ticker = f"SFQ{next(_ids)}"
         gate = Gate(result=self.PAYLOAD)
         key = brapi.cache_key(ticker, "1mo")
-        with mock.patch.object(brapi, "get_json", gate):
+        # one v1 request per key: pinned to the no-token path (v1 only), whatever test key the machine holds; the v2
+        # round (three requests per key, still one flight) is covered in test_brapi_v2_stocks
+        with mock.patch.object(brapi.config, "BRAPI_TOKEN", None), mock.patch.object(brapi, "get_json", gate):
             threads, out = run_threads(4, lambda: brapi.quote(ticker, "1mo"))
             finish(threads, gate, lambda: brapi._flights.active(key))
             self.assertEqual(gate.calls, 1)

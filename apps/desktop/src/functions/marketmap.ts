@@ -272,7 +272,7 @@ async function renderMap(v: View, home: string) {
   const markSel = () => paintIdx(list0);
   const count = el("span", { class: "mmap-count" });
   const viewBtn = (m: ViewMode, label: string) => el("button", { class: m === viewMode ? "on" : "", "aria-pressed": String(m === viewMode), "data-view": m,
-    onclick: () => { if (m === viewMode) return; viewMode = m; try { localStorage.setItem(VIEW_KEY, m); } catch { /* storage off */ } syncView(); redraw(); } }, label);
+    "data-mmap-view": m, onclick: () => { if (m === viewMode) return; viewMode = m; try { localStorage.setItem(VIEW_KEY, m); } catch { /* storage off */ } syncView(); redraw(); } }, label);
   const views = el("div", { class: "seg sm mmap-views", role: "group", "aria-label": t("Visualização", "View") },
     viewBtn("pie", t("Pizza", "Pie")), viewBtn("heat", "Heatmap"), viewBtn("table", t("Tabela", "Table")));
   // Crimson bar (94–97), then the amber control line: index buttons, views and the member count.
@@ -362,11 +362,13 @@ async function renderMap(v: View, home: string) {
   let zoom: string | null = null;
   const cap = mode === "region" ? 0.02 : 0.03;
   const capTxt = `${num(cap * 100, 0)}%`;
+  const low = el("span", {});
+  const high = el("span", {});
+  const noData = el("span", {});
   legend.replaceChildren(
-    el("span", {}, `−${capTxt}`),
+    low,
     el("span", { class: "mmap-scale", style: { background: `linear-gradient(to right, ${heat(-cap, cap)}, ${heat(-cap / 4, cap)}, ${heat(-1e-4, cap)} 49%, ${FLAT} 49%, ${FLAT} 51%, ${heat(1e-4, cap)} 51%, ${heat(cap / 4, cap)}, ${heat(cap, cap)})` } }),
-    el("span", {}, `+${capTxt}`),
-    el("span", { class: "mmap-noq" }), el("span", {}, t("sem cotação", "no quote")), info);
+    high, el("span", { class: "mmap-noq" }), noData, info);
 
   const act = (m: Member) => {
     if (tv) return v.link(tvId(m));
@@ -684,6 +686,106 @@ async function renderMap(v: View, home: string) {
     }
   };
 
+  type Listed = { stock: string; sector?: string; subsector?: string; subType?: string; market_cap?: number };
+  const listed = new Map<string, Listed>();
+  const metrics = new Map<string, Record<string, number | null>>();
+  const held = new Set<string>();
+  const select = (label: string, values: [string, string][]) =>
+    el("select", { class: "field sm", "aria-label": label }, ...values.map(([value, text]) => el("option", { value }, text)));
+  const subtype = select(t("Tipo", "Type"), [["", t("Todos os tipos", "All types")], ["stock", t("Ações", "Stocks")],
+    ["unit", "Units"], ["bdr", "BDR"], ["etf", "ETF"], ["fii", "FII"]]);
+  const sector = select(t("Setor", "Sector"), [["", t("Todos os setores", "All sectors")]]);
+  const subsector = select(t("Subsetor", "Subsector"), [["", t("Todos os subsetores", "All subsectors")]]);
+  const color = select(t("Cor", "Color"), [["", t("Retorno do dia", "Day return")], ["trailingPE", "P/L"], ["dividendYield", "DY"],
+    ["returnOnEquity", "ROE"], ["enterpriseToEbitda", "EV/EBITDA"], ["fiftyTwoWeekChange", t("Variação 12m", "12m change")]]);
+  const size = select(t("Tamanho", "Size"), [["", t("Peso no índice", "Index weight")], ["cap", t("Valor de mercado", "Market cap")]]);
+  const portfolio = el("input", { type: "checkbox" });
+  const note = el("span", { class: "note", "aria-live": "polite" });
+  const controls = el("div", { hidden: true }, el("div", { class: "chips" }, subtype, sector, subsector, color, size,
+    el("label", {}, portfolio, t("Carteira", "Portfolio")), note));
+  function updateOptions(field: HTMLSelectElement, key: "sector" | "subsector", rows: Listed[]) {
+    const options = [...new Set(rows.map((r) => r[key]).filter((x): x is string => !!x))].sort();
+    field.replaceChildren(field.options[0], ...options.map((value) => el("option", { value }, value)));
+  }
+  let universeLoaded = false;
+  let screenLoaded: Promise<void> | undefined;
+  if (!tv && mode === "sector") {
+    const toggle = el("button", { class: "chip", type: "button", "aria-expanded": "false", onclick: async () => {
+      controls.hidden = !controls.hidden;
+      toggle.setAttribute("aria-expanded", String(!controls.hidden));
+      if (!controls.hidden) {
+        v.tool.querySelector<HTMLButtonElement>('[data-mmap-view="heat"]')?.click();
+        if (!universeLoaded) {
+          universeLoaded = true;
+          try {
+            const d = await api("/api/brapi/tickers?limit=2000", { signal: v.signal });
+            for (const row of d.rows as Listed[]) listed.set(row.stock, row);
+            const rows = [...listed.values()];
+            updateOptions(sector, "sector", rows);
+            updateOptions(subsector, "subsector", rows);
+            note.textContent = d.source;
+          } catch {
+            universeLoaded = false;
+            note.textContent = t("Cadastro brapi indisponível.", "brapi ticker list unavailable.");
+          }
+        }
+      }
+      redraw();
+    } }, t("Métricas e filtros (brapi)", "Metrics and filters (brapi)"));
+    v.tool.append(toggle, controls);
+  }
+  sector.addEventListener("change", () => {
+    updateOptions(subsector, "subsector", [...listed.values()].filter((r) => !sector.value || r.sector === sector.value));
+  });
+  for (const field of [sector, subsector, subtype, size]) field.addEventListener("change", () => redraw());
+  color.addEventListener("change", async () => {
+    if (color.value) {
+      try {
+        screenLoaded ??= (async () => {
+          for (let page = 1; page <= 20; page++) {
+            const d = await api("/api/stocks/screener?" + qs({ page, limit: 100 }), { signal: v.signal });
+            for (const row of d.results) metrics.set(row.symbol, row.metrics ?? {});
+            if (!d.pagination?.hasMore || data?.groups.every((g) => g.members.every((m) => metrics.has(m.ticker)))) break;
+          }
+        })();
+        note.textContent = t("Carregando screener brapi...", "Loading brapi screener...");
+        await screenLoaded;
+        note.textContent = t("brapi | Cor por valor relativo: vermelho = menor, verde = maior", "brapi | Relative color: red = lower, green = higher");
+      } catch {
+        screenLoaded = undefined;
+        color.value = "";
+        note.textContent = t("Screener brapi indisponível.", "brapi screener unavailable.");
+      }
+    }
+    redraw();
+  });
+  portfolio.addEventListener("change", async () => {
+    if (portfolio.checked && !held.size) {
+      try {
+        const d = await api("/api/ledger", { signal: v.signal });
+        const positions = new Map<string, number>();
+        for (const p of d.positions) positions.set(p.ticker, (positions.get(p.ticker) ?? 0) + p.qty);
+        for (const [ticker, qty] of positions) if (qty > 1e-9) held.add(ticker);
+        if (!held.size) note.textContent = t("Carteira sem posições abertas.", "No open positions.");
+      } catch {
+        portfolio.checked = false;
+        note.textContent = t("Carteira indisponível.", "Portfolio unavailable.");
+      }
+    }
+    redraw();
+  });
+  const heatGroups = (d: Data) => {
+    if (controls.hidden) return shown(d);
+    const groups = shown(d).map((group) => ({
+      ...group, members: group.members.filter((m) => {
+        const row = listed.get(m.ticker);
+        return (!subtype.value || row?.subType === subtype.value) && (!sector.value || row?.sector === sector.value)
+          && (!subsector.value || row?.subsector === subsector.value);
+      }).map((m) => size.value ? { ...m, weight: listed.get(m.ticker)?.market_cap ?? 0 } : m),
+    }));
+    return groups.filter((g) => g.members.length);
+  };
+
   const drawHeat = () => {
     const d = data;
     if (!d || !heatBox.isConnected) return;
@@ -691,7 +793,8 @@ async function renderMap(v: View, home: string) {
     heatBox.replaceChildren();
     hideTip();
     const vw = view(d);
-    header(d, vw, vw.g ? vw.g.n : d.total.n);
+    const groups = heatGroups(d);
+    header(d, vw, groups.reduce((n, g) => n + g.members.length, 0));
     if (W < 60 || H < 60) return;
     const abs = (cls: string, r: Rect, ...kids: (HTMLElement | null)[]) => {
       const n = el("div", { class: cls }, ...kids.filter((k): k is HTMLElement => k !== null));
@@ -701,7 +804,11 @@ async function renderMap(v: View, home: string) {
     const strip = (cls: string, r: Rect, label: string, ret: number | null) =>
       abs(cls, r, el("span", { class: "mmap-hn" }, label), el("span", { class: `mmap-hr ${dir(ret)}` }, plain(ret)));
     const frag = document.createDocumentFragment();
-    const blocks = squarify(shown(d).map((g) => ({ v: weightOf(g.members), d: g })), { x: 0, y: 0, w: W, h: H });
+    const metric = controls.hidden ? "" : color.value;
+    const metricValue = (m: Member) => metrics.get(m.ticker)?.[metric] ?? null;
+    const values = [...new Set(groups.flatMap((g) => g.members.map(metricValue)).filter((x): x is number => x != null))].sort((a, b) => a - b);
+    const ranks = new Map(values.map((x, i) => [x, values.length > 1 ? cap * (2 * i / (values.length - 1) - 1) : 0]));
+    const blocks = squarify(groups.map((g) => ({ v: weightOf(g.members), d: g })), { x: 0, y: 0, w: W, h: H });
     for (const { d: g, r } of blocks) {
       const hh = r.w > 56 && r.h > 34 ? 20 : 0;
       const inner: Rect = { x: r.x, y: r.y + hh, w: r.w, h: r.h - hh };
@@ -728,25 +835,32 @@ async function renderMap(v: View, home: string) {
         }
         const area: Rect = { x: cr.x, y: cr.y + sh, w: cr.w, h: cr.h - sh };
         for (const { d: m, r: tr } of squarify(sub.ms.map((x) => ({ v: x.weight ?? 0, d: x })), area)) {
-          const label = memberLabel(m, mode);
+          const inPortfolio = !controls.hidden && portfolio.checked && held.has(m.ticker);
+          const label = memberLabel(m, mode) + (inPortfolio ? " *" : "");
+          const value = metricValue(m);
+          const display = !metric ? signed(m.ret) : value == null ? "\u2014" :
+            ["trailingPE", "enterpriseToEbitda"].includes(metric) ? num(value, 2) + "x" : pct(value, 2);
+          const tint = metric ? ranks.get(value ?? NaN) ?? null : m.ret;
           const base = Math.min(tr.w / Math.max(3, label.length * 0.64), tr.h * 0.4, 22);
           const kids: HTMLElement[] = [];
           if (tr.w >= 24 && tr.h >= 14 && base >= 8) {
             kids.push(el("b", { style: { fontSize: `${base.toFixed(1)}px` } }, label));
-            if (tr.h >= base * 2.3 && tr.w >= 38) kids.push(el("span", { class: "mmap-tp", style: { fontSize: `${Math.max(8, base * 0.62).toFixed(1)}px` } }, m.ret == null ? "—" : signed(m.ret)));
+            if (tr.h >= base * 2.3 && tr.w >= 38) kids.push(el("span", { class: "mmap-tp", style: { fontSize: `${Math.max(8, base * 0.62).toFixed(1)}px` } }, display));
           }
           const tile = abs("mmap-tile", tr, ...kids);
-          tile.style.background = heat(m.ret, cap);
-          tile.style.color = ink(m.ret, cap);
+          tile.style.background = heat(tint, cap);
+          tile.style.color = ink(tint, cap);
+          if (inPortfolio) tile.style.boxShadow = "inset 0 0 0 2px var(--text-primary)";
+          if (metric) tile.title = color.selectedOptions[0].text + " " + display;
           tile.setAttribute("role", "button");
           tile.tabIndex = 0;
-          tile.setAttribute("aria-label", `${label} ${m.ret == null ? "" : signed(m.ret)}`);
+          tile.setAttribute("aria-label", `${label} ${display}`);
           hook(tile, memberItem(m), () => act(m));
           frag.append(tile);
         }
       }
     }
-    heatBox.append(frag);
+    heatBox.append(blocks.length ? frag : el("div", { class: "empty" }, t("Sem ativos com estes filtros e pesos.", "No members with these filters and weights.")));
   };
 
   // ---- table: every member of the map (or of the focused group), sortable
@@ -786,6 +900,10 @@ async function renderMap(v: View, home: string) {
   /** Repaints the active view; a resize leaves the table (its sort order) and the side list alone. */
   const redraw = (resize = false) => {
     if (!data) return;
+    const metric = viewMode === "heat" && !controls.hidden && color.value;
+    low.textContent = metric ? t("Menor", "Lower") : `−${capTxt}`;
+    high.textContent = metric ? t("Maior", "Higher") : `+${capTxt}`;
+    noData.textContent = metric ? t("Sem indicador", "No metric") : t("sem cotação", "no quote");
     if (viewMode === "pie") drawPie();
     else if (viewMode === "heat") drawHeat();
     else if (!resize || !tblBox.firstChild) drawTable();

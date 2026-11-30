@@ -1,6 +1,8 @@
 // TEAR: one-page printable tear sheet for a security, assembled from the endpoints DES, CHART, COMP, DIV and DOCS
 // already use (no worker module of its own). "Exportar PDF" prints only the sheet (window.print on a light copy
-// of it; the system dialog saves it as PDF).
+// of it; the system dialog saves it as PDF). A B3 equity also gets the brapi v2 blocks of DESC (secbrief.ts: revenue
+// by activity, control, next earnings, important news, fund money, insiders) and the multiples of the last fiscal
+// years (v2 statistics, mode=history), added to the sheet as they arrive: the first draw never waits for them.
 import { api, qs } from "../api";
 import type { PricesV1 } from "../contracts.gen";
 import { register } from "../command";
@@ -8,6 +10,7 @@ import { big, curSym, date, dateTime, num, pct, signClass, t } from "../format";
 import type { View } from "../types";
 import { el, loading, showError } from "../ui";
 import "./tearsheet.css";
+import * as brief from "./secbrief";
 
 const SVG = "http://www.w3.org/2000/svg";
 const N_DIVS = 8;
@@ -107,8 +110,8 @@ register({
   needsSecurity: true,
   usage: "<TICKER> TEAR",
   help: [
-    "Tear sheet de uma página do ativo, para imprimir ou salvar em PDF: descrição (perfil da brapi Pro, ou o cadastro CVM), indicadores-chave (mesmo cálculo do COMP), gráfico de 1 ano (fechamento ajustado por proventos), proventos recentes com a soma de 12 meses e os últimos documentos entregues à CVM. 'Exportar PDF' abre a impressão só com a folha, em fundo claro; escolha 'Salvar como PDF' no diálogo do sistema. Cada bloco vem da sua fonte; se uma falhar, o bloco fica vazio e o resto da folha sai.",
-    "One-page tear sheet of the security, to print or save as PDF: description (brapi Pro profile, or the CVM registry), key ratios (same computation as COMP), 1-year chart (dividend-adjusted close), recent dividends with the trailing-12-month sum and the latest CVM filings. 'Export PDF' prints only the sheet, on a light background; pick 'Save as PDF' in the system dialog. Each block comes from its own source; if one fails, that block is left empty and the rest of the sheet still prints.",
+    "Tear sheet de uma página do ativo, para imprimir ou salvar em PDF: descrição (perfil da brapi Pro, ou o cadastro CVM), indicadores-chave (mesmo cálculo do COMP), gráfico de 1 ano (fechamento ajustado por proventos), proventos recentes com a soma de 12 meses e os últimos documentos entregues à CVM. Numa ação da B3 entram ainda, assim que chegam, os blocos da brapi v2: receita por atividade, controle e free float, próximo resultado, notícias importantes, dinheiro dos fundos, saldo dos insiders e os múltiplos dos últimos exercícios (P/L, P/VP, EV/EBITDA, DY, margem). 'Exportar PDF' abre a impressão só com a folha, em fundo claro; escolha 'Salvar como PDF' no diálogo do sistema. Cada bloco vem da sua fonte; se uma falhar, o bloco fica vazio e o resto da folha sai.",
+    "One-page tear sheet of the security, to print or save as PDF: description (brapi Pro profile, or the CVM registry), key ratios (same computation as COMP), 1-year chart (dividend-adjusted close), recent dividends with the trailing-12-month sum and the latest CVM filings. A B3 equity also gets, as they arrive, the brapi v2 blocks: revenue by activity, control and free float, next earnings, important news, fund money, insider net flow and the multiples of the last fiscal years (P/E, P/B, EV/EBITDA, DY, margin). 'Export PDF' prints only the sheet, on a light background; pick 'Save as PDF' in the system dialog. Each block comes from its own source; if one fails, that block is left empty and the rest of the sheet still prints.",
   ],
   async render(v) {
     const tk = v.ctx.security!;
@@ -178,5 +181,65 @@ function render(v: View, tk: string, d: Record<string, any>) {
                                          onclick: () => printSheet(sheet) }, t("Exportar PDF", "Export PDF")));
   v.subtitle(name);
   v.body.replaceChildren(el("div", { class: "tear-wrap" }, sheet));
+  if (brief.isB3(tk) && !s.market) fillBrief(v, tk, sheet, sheet.querySelector("footer")!);
   v.status({ source: sources.join(" + ") || "—", ingested: q?.ingested_at ?? null, base: t("preço ajustado por proventos", "dividend-adjusted price") });
+}
+
+/** brapi v2 blocks, inserted before the footer as each arrives (none = nothing added). */
+function fillBrief(v: View, tk: string, sheet: HTMLElement, foot: HTMLElement) {
+  const p1 = (x: number | null | undefined) => (x == null ? "—" : pct(x, 1));
+  const sg = (x: number | null | undefined, fmt: (y: number) => string) => (x == null ? "—" : el("span", { class: signClass(x) }, `${x > 0 ? "+" : x < 0 ? "−" : ""}${fmt(Math.abs(x))}`));
+  const blk = (title: string, ...kids: (Node | null)[]) => el("section", { class: "tear-blk" }, el("div", { class: "sect" }, title), ...kids.filter((k): k is Node => !!k));
+  const muted = (x: string) => el("div", { class: "muted tear-pad" }, x);
+  // two rows of two blocks + the multiples history; slots keep the order whatever arrives first
+  const rows = [el("div", { class: "tear-grid" }), el("div", { class: "tear-grid" }), el("div", {})];
+  const slots: (HTMLElement | null)[][] = [[null, null], [null, null], [null]];
+  const put = (r: number, i: number, node: HTMLElement | null) => {
+    if (v.signal.aborted || !node) return;
+    slots[r][i] = node;
+    rows[r].replaceChildren(...slots[r].filter((x): x is HTMLElement => !!x));
+    if (!rows[r].isConnected) sheet.insertBefore(rows[r], [rows[r + 1], rows[r + 2]].find((x) => x?.isConnected) ?? foot);
+  };
+  void brief.revenue(tk).then((r) => put(0, 0, r && blk(`${t("Receita por atividade", "Revenue by activity")} · ${r.lookThrough ? t("carteira do fundo", "fund portfolio") : `${t("exercício", "FY")} ${r.year ?? "—"}`}`,
+    miniTable([t("Atividade", "Activity"), t("Parte", "Share"), t("Cresc. a/a", "YoY growth")],
+      r.acts.slice(0, 5).map((a) => [a.label, p1(a.share), sg(a.growth, (y) => pct(y, 1))]), [1, 2]))));
+  void brief.control(tk).then((c) => put(0, 1, c && blk(t("Controle acionário", "Shareholder control"),
+    kv([[t("Tipo", "Type"), brief.controlLabel(c.type) + (c.agreement ? t(" (acordo de acionistas)", " (shareholder agreement)") : "")],
+        [t("Controlador", "Controller"), c.controllers.slice(0, 3).join(", ") || (c.largest ? `${c.largest} (${p1(c.largestPct)})` : "—")],
+        [t("Controle ON / total", "Control voting / total"), `${p1(c.votingPct)} / ${p1(c.totalPct)}`],
+        ["Free float", p1(c.freeFloat)],
+        [t("Fonte", "Source"), `${c.fallback ? "CVM FRE" : "brapi v2 (FRE)"}${c.asOf ? ` · ${date(c.asOf)}` : ""}`]]))));
+  const ernNews = { e: undefined as brief.ErnBrief | null | undefined, n: undefined as Awaited<ReturnType<typeof brief.news>> | undefined };
+  const drawEn = () => {
+    if (ernNews.e === undefined || ernNews.n === undefined || (!ernNews.e && !ernNews.n)) return;
+    const e = ernNews.e, n = ernNews.n;
+    put(1, 0, blk(t("Próximo resultado e notícias", "Next earnings and news"),
+      e ? kv([[e.next ? `${e.next.kind}${e.next.period ? ` ${e.next.period}` : ""}` : t("Próximo resultado", "Next earnings"),
+               e.next ? `${date(e.next.date)}${e.next.status ? ` (${e.next.status})` : ""}` : "—"],
+              [t("Último entregue", "Last filed"), e.last ? `${date(e.last.date)}${e.last.period ? ` · ${e.last.period}` : ""}` : "—"]]) : null,
+      n ? miniTable([t("Data", "Date"), t("Imp.", "Imp."), t("Manchete", "Headline")],
+        n.items.map((x) => [date(x.at), x.importance != null ? `${x.importance}/5` : "—", `${x.event ? `[${x.event}] ` : ""}${x.title}`]), [1])
+        : muted(t("Sem notícias", "No news"))));
+  };
+  void brief.earnings(tk).then((e) => { ernNews.e = e; drawEn(); });
+  void brief.news(tk).then((n) => { ernNews.n = n; drawEn(); });
+  const fi = { f: undefined as brief.FundsBrief | null | undefined, i: undefined as brief.InsBrief | null | undefined };
+  const drawFi = () => {
+    if (fi.f === undefined || fi.i === undefined || (!fi.f && !fi.i)) return;
+    const f = fi.f, x = fi.i;
+    put(1, 1, blk(t("Fundos e insiders", "Funds and insiders"), kv([
+      ...(f ? [[t("Dinheiro dos fundos", "Fund money"), `R$ ${big(f.value)}${f.funds != null ? ` · ${num(f.funds, 0)} ${t("fundos", "funds")}` : ""}`],
+               [t("Variação no mês", "Month's change"), sg(f.change, (y) => `R$ ${big(y)}`)],
+               [t("Carteiras CVM de", "CVM portfolios of"), date(f.month)]] as [string, string | Node][] : []),
+      ...(x ? [[t(`Insiders: saldo ${x.months}M`, `Insiders: net ${x.months}M`), sg(x.net, (y) => `R$ ${big(y)}`)],
+               [t("Compras / vendas", "Buys / sells"), `${x.buys} / ${x.sells}`]] as [string, string | Node][] : [])])));
+  };
+  void brief.funds(tk).then((f) => { fi.f = f; drawFi(); });
+  void brief.insiders(tk).then((x) => { fi.i = x; drawFi(); });
+  const mx = (y: number | null) => (y == null ? "—" : `${num(y, 1)}x`);
+  void brief.statHistory(tk).then((h) => put(2, 0, h && el("section", { class: "tear-blk" },
+    el("div", { class: "sect" }, t("Múltiplos por exercício (brapi v2, preço do fim do exercício)", "Multiples by fiscal year (brapi v2, fiscal year-end price)")),
+    miniTable([t("Exercício", "FY"), t("P/L", "P/E"), t("P/VP", "P/B"), "EV/EBITDA", "DY", t("Margem líq.", "Net margin"), t("Valor de mercado", "Market cap")],
+      h.map((r) => [r.year, mx(r.pe), mx(r.pb), mx(r.evEbitda), r.dy == null ? "—" : pct(r.dy, 1), r.margin == null ? "—" : pct(r.margin, 1), r.mcap == null ? "—" : big(r.mcap)]),
+      [1, 2, 3, 4, 5, 6]))));
 }

@@ -1149,8 +1149,23 @@ def h_fhld(q, code):
     managers, concentration, shorts, history.
 
     q: period= YYYYMM of a loaded month (default the newest complete one); months= history length 3–13 (default 3);
-    budget= files to load in this call, 1–6 (default 2; the rest is listed in `missing`); refresh=1"""
-    return holders(code, q.get("period"), int(q.get("months") or KEEP_POSITIONS), q.get("budget") or 2, q.get("refresh") == "1")
+    budget= files to load in this call, 1–6 (default 2; the rest is listed in `missing`); refresh=1;
+    scope= direct|indirect|all (brapi only: funds holding it through other funds); source=cvm skips brapi.
+    brapi first (funds2.fhld_brapi, /api/v2/funds/holders), this CVM pipeline on failure, for an ISIN and for months>3."""
+    from . import brapifirst, funds2
+    months = int(q.get("months") or KEEP_POSITIONS)
+    force = q.get("refresh") == "1"
+
+    def cvm():
+        return holders(code, q.get("period"), months, q.get("budget") or 2, force)
+
+    def brapi():
+        if months > KEEP_POSITIONS:
+            raise brapifirst.BrapiUnusable("brapi: histórico de 13 meses só pela CVM / 13-month history: CVM only")
+        if (q.get("source") or "").lower() == "cvm":
+            raise brapifirst.BrapiUnusable("brapi: pulada (source=cvm) / skipped (source=cvm)")
+        return funds2.fhld_brapi(code, q.get("period"), q.get("scope"), force)
+    return brapifirst.prefer(brapi, cvm, what=f"FHLD {code}", usable=lambda d: bool(d.get("holders")))
 
 
 def h_fflow(q):
@@ -1165,8 +1180,17 @@ def h_fflow(q):
 def h_fflow_fund(q, cnpj):
     """FFLOW <CNPJ>: one fund month by month — net assets, subscriptions, redemptions, quota return, holders.
 
-    q: budget= 1–6; refresh=1"""
-    return fund_flow(cnpj, q.get("budget") or 3, q.get("refresh") == "1")
+    q: budget= 1–6; refresh=1; source=cvm skips brapi.
+    brapi first (funds2.fund_flow_brapi, /api/v2/funds/nav/history by CNPJ), this CVM informe diário on failure."""
+    from . import brapifirst, funds2
+    force = q.get("refresh") == "1"
+
+    def brapi():
+        if (q.get("source") or "").lower() == "cvm":
+            raise brapifirst.BrapiUnusable("brapi: pulada (source=cvm) / skipped (source=cvm)")
+        return funds2.fund_flow_brapi(cnpj, force)
+    return brapifirst.prefer(brapi, lambda: fund_flow(cnpj, q.get("budget") or 3, force), what=f"FFLOW {cnpj}",
+                             usable=lambda d: bool(d.get("months")))
 
 
 def h_fiim_list(q):

@@ -144,3 +144,33 @@ def series(code: str, years: int = 5) -> dict:
         "source": SOURCE, "url": f"https://www3.bcb.gov.br/sgspub/ (série {code})",
         "ingested_at": key.split("|")[1] if key else None, "stale": stale, "error": error,
     }
+
+
+def market_series(code: str, years: int) -> dict:
+    """Current observations for display. Explicit SGS/vintage reads stay on series()."""
+    from .. import brapifirst
+    from . import brapi_mfx
+
+    def primary():
+        slug, unit, frequency = brapi_mfx.SGS[code]
+        catalog = brapi_mfx.request("macro/available")["results"]
+        if not any((r["slug"], r["unit"], r["frequency"]) == (slug, unit, frequency) for r in catalog):
+            raise brapifirst.BrapiUnusable("brapi: serie equivalente ausente do catalogo")
+        today = date.today()
+        start = (today - timedelta(days=365 * years)).isoformat()
+        data = brapi_mfx.request("macro", symbols=slug, startDate=start, endDate=today.isoformat(),
+                                 sortOrder="asc", limit=366 * years + 1)
+        rows = next((r["observations"] for r in data["results"] if r["series"]["slug"] == slug), [])
+        obs = sorted((r for r in rows if start <= r["date"] <= today.isoformat()
+                      and isinstance(r["value"], (int, float)) and math.isfinite(r["value"])),
+                     key=lambda r: r["date"])
+        if not obs or data["stale"]:
+            raise brapifirst.BrapiUnusable("brapi: historico macro indisponivel")
+        label, unit, freq = meta(code)
+        return {"id": f"SGS:{code}", "label": label, "unit": unit, "freq": freq, "obs": obs,
+                "source": "brapi", "url": "https://brapi.dev/docs/macro",
+                "ingested_at": data["ingested_at"], "stale": False, "error": None}
+
+    if code not in brapi_mfx.SGS:
+        return {**series(code, years), "source_used": SOURCE}
+    return brapifirst.prefer(primary, lambda: series(code, years), what=f"SGS:{code}")

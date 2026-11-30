@@ -1,0 +1,22 @@
+/* brapi v2 company screens (SEGM, OWNN, FDMT): the ownership kit (ownership.css) plus the network graph and the
+   exposure bars. Tokens only, both themes. */
+.own-src { display: flex; gap: 6px; padding: 6px var(--pad) 0; }
+
+/* ---- exposure bar cell ------------------------------------------------------------------------------------------ */
+.cv2-bar { display: block; width: var(--w); height: 8px; border-radius: var(--r-xs); background: var(--accent); }
+
+/* ---- ownership network ------------------------------------------------------------------------------------------ */
+.cv2-netbox { padding: 4px var(--pad) 8px; overflow-x: auto; }
+.cv2-net { display: block; width: 100%; min-width: 720px; height: auto; }
+.cv2-e { stroke: var(--border-strong); stroke-width: 1; }
+.cv2-e.ctrl { stroke: var(--accent); stroke-width: 2.5; }
+.cv2-el { fill: var(--text-muted); font-size: 10px; text-anchor: middle; paint-order: stroke; stroke: var(--bg-panel); stroke-width: 3px; }
+.cv2-n rect { fill: var(--bg-raised); stroke: var(--c); stroke-width: 1.5; }
+.cv2-n.root rect { fill: var(--accent-soft); stroke-width: 2.5; }
+.cv2-n.link { cursor: pointer; }
+.cv2-n.link:hover rect { fill: var(--bg-hover); }
+.cv2-nt { fill: var(--text-primary); font-size: 11px; font-weight: 600; text-anchor: middle; }
+.cv2-ns { fill: var(--text-muted); font-size: 9px; text-anchor: middle; }
+.cv2-leg { display: flex; flex-wrap: wrap; gap: 4px 16px; padding: 4px var(--pad); color: var(--text-muted); font-size: var(--fs-sm); }
+.cv2-leg i { display: inline-block; width: 9px; height: 9px; margin-right: 6px; border: 1.5px solid var(--c); border-radius: calc(2px * var(--r-on, 1)); vertical-align: -1px; }
+.cv2-ctrlk { display: inline-block; width: 16px; height: 0; margin-right: 6px; border-top: 2.5px solid var(--accent); vertical-align: 3px; }

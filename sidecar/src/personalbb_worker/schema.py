@@ -170,15 +170,19 @@ CATALOGUE: dict[str, Obj] = {
     **_tables("sources.b3_bdi", "bdi_raw"),
     **_tables("sources.brapi_fii", "brapi_fii_list", "brapi_fii_data"),
     **_tables("sources.brapi_funds", "brapi_fund_list", "brapi_fund_data"),
+    **_tables("sources.brapi_funds2", "brapi_funds2_cache"),
     **_tables("sources.brapi_futures", "brapi_fut_snapshot", "brapi_fut_bar"),
     **_tables("sources.brapi_insiders", "brapi_insider"),
     **_tables("sources.brapi_options", "brapi_opt_raw", "brapi_opt_capture"),
     **_on("index", "sources.brapi_options", "brapi_opt_capture", "ix_brapi_opt_capture_u"),
     **_tables("sources.brapi_options_hist", "brapi_opt_hist", "brapi_opt_hist_usage"),
     **_tables("sources.brapi_pro", "brapi_pro_quote", "brapi_pro_list"),
+    **_tables("sources.brapi_stocks", "brapi_v2_stock", "brapi_v2_doc"),
     **_tables("sources.brapi_tesouro", "brapi_td_title", "brapi_td_price", "brapi_td_fetch"),
     **_tables("sources.edgar", "us_security"),
     **_tables("sources.tiingo", "tiingo_extra", also=("markets",)),
+    **_tables("sources.brapi", "brapi_bar_raw"),  # brapi v2 includeRaw: as-traded daily prices (Pro)
+    **_tables("brapitickers", "brapi_ticker_cache"),  # brapi v2 tickers / resolve / renames / coverage / dictionary
     # ql.py: a TEMP table of its own read-only connection, never stored in the file
     "kv_public": Obj("temp", "ql", "kv_public", also=("aidocs",)),
 }

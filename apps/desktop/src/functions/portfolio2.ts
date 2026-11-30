@@ -17,9 +17,18 @@ const CLASSES: [id: string, bucket: string, pt: string, en: string][] = [
   ["sector", "by_sector", "Setor (B3 / brapi)", "Sector (B3 / brapi)"], ["class", "by_class", "Classe de ativo", "Asset class"],
   ["ccy", "by_currency", "Moeda (exposição econômica)", "Currency (economic exposure)"], ["regime", "by_regime", "Regime HMM", "HMM regime"],
   ["vol", "by_vol_state", "Estado de vol (GARCH)", "Vol state (GARCH)"],
+  // from other routes, fetched only when chosen (portview.ts extraGrouping): LOOK's final issuers / sectors, SEGM's activities
+  ["lt_issuer", "", "Look-through: emissor final", "Look-through: final issuer"], ["lt_sector", "", "Look-through: setor (brapi)", "Look-through: sector (brapi)"],
+  ["activity", "", "Atividade econômica (fontes de receita)", "Economic activity (revenue sources)"],
 ];
 import "./portfolio2.css";
 import { withBar } from "./actbar";
+import { portfolioTickerNotice } from "./brapitkr";
+import { extraGrouping, lookKpi, type ExtraGrouping } from "./portview";
+
+/** EXPO's notice about held codes brapi v2 sees as renamed / unknown / not covered: one check per panel render. */
+const tickerNotices = new WeakMap<View, HTMLElement>();
+const tickerNotice = (v: View) => tickerNotices.get(v) ?? (tickerNotices.set(v, portfolioTickerNotice(v)).get(v) as HTMLElement);
 
 const signed = (x: number | null | undefined, d = 1) => (x == null ? "—" : `${x > 0 ? "+" : ""}${pct(x, d)}`);
 const brl = (x: number | null | undefined) => (x == null ? "—" : `R$ ${big(x)}`);
@@ -87,7 +96,9 @@ register({
       navSec(t("Classificação", "Classification"), st.select("cls", CLASSES.map(([id, , pt, en]) => [id, t(pt, en)]))),
       navSec(t("Relacionadas", "Related"), el("div", { class: "pf-nav-links" },
         el("button", { class: "btn sm", onclick: () => v.run("FACT"), title: t("Pesquisa de fatores", "Factor research") }, "FACT"),
-        el("button", { class: "btn sm", onclick: () => v.run("FRSK"), title: t("Risco fatorial", "Factor risk") }, "FRSK"))),
+        el("button", { class: "btn sm", onclick: () => v.run("FRSK"), title: t("Risco fatorial", "Factor risk") }, "FRSK"),
+        el("button", { class: "btn sm", onclick: () => v.run("LOOK"), title: t("Look-through: fundos e ETFs abertos até os ativos finais", "Look-through: funds and ETFs opened to the final assets") }, "LOOK"),
+        el("button", { class: "btn sm", onclick: () => v.run("SEGM PORT N1"), title: t("Exposição econômica por atividade (fontes de receita)", "Economic exposure by activity (revenue sources)") }, "SEGM"))),
       st.foot));
     sh.into(() => loading(v, t("preços das posições, setores e betas", "holding prices, sectors and betas")));
     let d: any;
@@ -125,6 +136,7 @@ function drawExpo(v: View, sh: Shell, d: any, states: string) {
     kpi(t("Beta Ibovespa", "Ibovespa beta"), num(d.beta.portfolio, 2), t(`diário 1A · cobre ${pct(d.beta.coverage, 0)}`, `daily 1Y · covers ${pct(d.beta.coverage, 0)}`)),
     kpi(t("Nº efetivo", "Effective N"), num(c.effective_n, 1), `HHI ${num(c.hhi, 3)}`),
     kpi(t("Maior peso", "Largest weight"), pct(c.top1, 1), t(`top 5: ${pct(c.top5, 0)}`, `top 5: ${pct(c.top5, 0)}`)),
+    lookKpi(v),
     kpi(t("Fora do real", "Non-BRL"), pct(usd, 1), t("USD (inclui BDRs) + cripto", "USD (incl. BDRs) + crypto")));
 
   const cards = el("div", { class: "pf-cards" },
@@ -198,7 +210,8 @@ function drawExpo(v: View, sh: Shell, d: any, states: string) {
     { key: "n", label: t("Posições", "Holdings"), num: true },
   ];
   const byTk = new Map(rows.map((r) => [r.ticker, r]));
-  const agg = buckets.length ? expandable(groupHead(table(aggRows, aggCols, { rowClass: (r: any) => (r._total ? "risk-total" : "") }), aggCols,
+  const extra = cdef[1] === "";
+  const agg = extra ? extraAgg(v, cdef[0], d.value) : buckets.length ? expandable(groupHead(table(aggRows, aggCols, { rowClass: (r: any) => (r._total ? "risk-total" : "") }), aggCols,
     (k) => (k === "weight" ? [WG] : k === "mv" ? [t("Valor", "Value")] : null)),
     (i) => aggRows[i]._total ? [] : (aggRows[i].tickers as string[]).map((tk) => {
       const h = byTk.get(tk);
@@ -217,7 +230,7 @@ function drawExpo(v: View, sh: Shell, d: any, states: string) {
   else if (states !== "done") notes.push(states);
   else if (d.states_for < d.n) notes.push(t(`Regime/vol calculados para as ${d.states_for} maiores posições.`, `Regime/vol computed for the ${d.states_for} largest holdings.`));
 
-  sh.show(el("div", { class: "pf-page" },
+  sh.show(el("div", { class: "pf-page" }, tickerNotice(v),
     card(t(`Exposição agregada — ${t(cdef[2], cdef[3])}`, `Aggregate exposure — ${t(cdef[2], cdef[3])}`), null, agg),
     kpis, cards, facCard,
     card(t("Posições — clique para abrir o REGM", "Holdings — click to open REGM"), null, tbl),
@@ -236,6 +249,36 @@ function drawExpo(v: View, sh: Shell, d: any, states: string) {
   v.setExport(() => tableExport("expo", rows, cols));
   v.status({ source: t("LEDGER + preços CHART + B3/brapi + REGM/VOLS", "LEDGER + CHART prices + B3/brapi + REGM/VOLS"),
              base: `${d.as_of} · ${d.seconds}s`, ingested: undefined, badge: "fresh", badgeText: t("calculado", "computed") });
+}
+
+/** Aggregate table of a classification EXPO does not compute (look-through, economic activity): "…" until its route
+ *  answers, then Total + one row per bucket opening onto its parts; a failing route leaves a short note. */
+const extraCache = new WeakMap<View, Map<string, Promise<ExtraGrouping>>>();
+function extraAgg(v: View, id: string, value: number): HTMLElement {
+  const box = el("div", { class: "pf-empty" }, t("Carregando…", "Loading…"));
+  const per = extraCache.get(v) ?? (extraCache.set(v, new Map()).get(v) as Map<string, Promise<ExtraGrouping>>);
+  const p = per.get(id) ?? (per.set(id, extraGrouping(id, value)).get(id) as Promise<ExtraGrouping>);
+  p.then((g) => {
+    if (v.signal.aborted) return;
+    if (!g.buckets.length) { box.textContent = t("Sem dados para esta classificação.", "No data for this classification."); return; }
+    const rows: any[] = [{ id: "_total", pt: "Total", en: "Total", weight: g.buckets.reduce((s, b) => s + b.weight, 0), mv: null, n: null, _total: true, kids: [] }, ...g.buckets];
+    const cols: Col<any>[] = [
+      { key: "pt", label: t("Classe", "Class"), fmt: (_x, r) => t(r.pt, r.en || r.pt) },
+      { key: "weight", label: "Port", num: true, fmt: (x) => num(x * 100, 2) },
+      { key: "mv", label: "R$", num: true, fmt: (x) => (x == null ? "—" : big(x)) },
+      { key: "n", label: t("Partes", "Parts"), num: true, fmt: (x) => (x ? String(x) : "") },
+    ];
+    const tbl = expandable(groupHead(table(rows, cols, { rowClass: (r: any) => (r._total ? "risk-total" : "") }), cols,
+      (k) => (k === "weight" ? [t("% Peso", "% Wgt")] : k === "mv" ? [t("Valor", "Value")] : null)),
+      (i) => (rows[i].kids as [string, number][]).map(([label, w]) => el("tr", {}, el("td", { class: "pf-cl" }, label),
+        el("td", { class: "n" }, num(w * 100, 2)), el("td", { class: "n" }, big(w * value)), el("td", {}, ""))));
+    tbl.classList.add("pf-find");
+    box.replaceWith(el("div", { class: "pf-scroll" }, tbl), el("div", { class: "pf-foot2" }, g.source, " ", g.note));
+  }).catch((e) => {
+    per.delete(id);
+    if (!v.signal.aborted) box.textContent = `${t("Indisponível", "Unavailable")}: ${e instanceof Error ? e.message : String(e)}`;
+  });
+  return box;
 }
 
 const CLASS_PT: Record<string, string> = { br_eq: "Ações BR", fii: "FII", fund: "ETF/fundo", bdr: "BDR", us_eq: "Ações EUA", crypto: "Cripto", macro: "Macro" };

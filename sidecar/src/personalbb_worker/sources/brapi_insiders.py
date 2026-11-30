@@ -122,7 +122,7 @@ def window(months: int, today: date | None = None) -> tuple[str, str]:
     return start, end.isoformat()
 
 
-def transactions(symbol: str, months: int = 12, force: bool = False, today: date | None = None) -> dict:
+def transactions(symbol: str, months: int = 12, force: bool = False, today: date | None = None, *, filters: dict | None = None) -> dict:
     """Insider movements of the company behind `symbol` over the last `months` months.
 
     Returns {"company", "transactions", "total", "truncated", "source", "ingested_at", "stale", ...}.
@@ -130,7 +130,9 @@ def transactions(symbol: str, months: int = 12, force: bool = False, today: date
     """
     symbol = symbol.upper()
     start, end = window(months, today)
-    row = _db().execute("SELECT * FROM brapi_insider WHERE symbol=? AND months=?", (symbol, months)).fetchone()
+    filters = filters or {}
+    cache_symbol = symbol if not filters else symbol + ":" + json.dumps(filters, sort_keys=True)
+    row = _db().execute("SELECT * FROM brapi_insider WHERE symbol=? AND months=?", (cache_symbol, months)).fetchone()
     if row and not force and _now() - row["fetched_epoch"] < TTL:
         return _out(json.loads(row["payload_json"]), row["source"], row["ingested_at"], False)
     try:
@@ -142,7 +144,7 @@ def transactions(symbol: str, months: int = 12, force: bool = False, today: date
         for page in range(1, MAX_PAGES + 1):
             try:
                 p = _get("v2/stocks/insider-transactions",
-                         {"symbols": symbol, "startDate": start, "endDate": end, "page": page, "limit": PAGE}, SOURCE)
+                         {"symbols": symbol, "startDate": start, "endDate": end, "page": page, "limit": PAGE, **filters}, SOURCE)
             except SourceError as e:
                 if e.status == 404 and page == 1:
                     raise LookupError(f"{symbol}: sem relatórios de negociação de insiders na brapi / {symbol}: no insider trading reports on brapi") from e
@@ -168,7 +170,7 @@ def transactions(symbol: str, months: int = 12, force: bool = False, today: date
     ingested = now_iso()
     conn = _db()
     conn.execute("INSERT OR REPLACE INTO brapi_insider VALUES (?,?,?,?,?,?)",
-                 (symbol, months, json.dumps(payload), _now(), SOURCE, ingested))
+                 (cache_symbol, months, json.dumps(payload), _now(), SOURCE, ingested))
     conn.commit()
     return _out(payload, SOURCE, ingested, False)
 

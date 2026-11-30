@@ -119,3 +119,7 @@ an ETF is a proxy, not the original index; a daily close is not today's move. Ev
 
 Wiring (lead integrator): append `"capabilities"` to `app.ROUTE_MODULES` and copy `capabilities.EXPOSURE` into
 `ai_exposure.ROUTES["capabilities"]`; `test_capabilities` then also checks that the two agree.
+
+## Descoberta brapi v2
+
+ASK associa os comandos TKRS, BFLD, SEGM, OWNN, FDMT, LOOK, FCOMP, CROWD, ICOMP, FSCR, FUTOPT e BRMFX às rotas regidas por EXPOSURE. O índice consulta termos em portuguàs e inglàs e inclui os filtros de NEWS, ERN, INS, EQS, TD, DEB e FIIS. As consultas com escopo de carteira seguem a opção de privacidade do ASK.

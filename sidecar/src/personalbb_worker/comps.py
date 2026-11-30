@@ -10,8 +10,16 @@ meaningful and become null too (noted per row).
 
 Peers: an explicit list, else same `sector` from brapi's asset list ranked by
 closeness of market cap (|log(mcap / target mcap)|), one share class per
-company. Median/mean rows cover peers only (not the target), and the target's
-premium/discount is target / median - 1.
+company. peers_by=activity takes instead the issuers brapi v2 lists under the
+target's main revenue activity (/revenue-sources/compare: the activity with the
+largest share of the latest fiscal year's segment sum), mapped to their most
+liquid B3 class and ranked the same way; when brapi cannot answer it falls back
+to the sector (said in `selection.activity_error`). Median/mean rows cover peers
+only (not the target), and the target's premium/discount is target / median - 1.
+
+Optional columns (OPTIONAL, hidden by default in the UI): beta, debt/equity,
+current ratio, PEG and revenue / earnings growth — brapi v2 statistics /
+financial-data fields the original table did not show, always "provided".
 
 Routes are exposed via ROUTES_GET for app.py to mount.
 """
@@ -21,6 +29,7 @@ import re
 import statistics
 
 from . import config, fixtures
+from .net import SourceError
 from .sources import brapi_pro
 
 TAX_RATE = 0.34  # IR + CSLL, used only when brapi has no cleanNopat
@@ -46,8 +55,19 @@ METRICS = [
     ("n_analysts", "Nº analistas (terceiros)", "# analysts (third-party)", "count"),
     ("recommendation", "Recomendação (terceiros)", "Recommendation (third-party)", "text"),
 ]
+# Optional columns (brapi v2 statistics / financial-data as given; hidden by default in the UI). Kept apart from
+# METRICS, which W (monitorfields), FLDS (fields) and the keyless COMP (compfree) also list.
+OPTIONAL_METRICS = [
+    ("beta", "Beta", "Beta", "ratio"),
+    ("debt_to_equity", "Dívida/PL", "Debt/Equity", "ratio"),
+    ("current_ratio", "Liquidez corrente", "Current ratio", "ratio"),
+    ("peg", "PEG", "PEG", "ratio"),
+    ("revenue_growth", "Cresc. receita", "Revenue growth", "pct"),
+    ("earnings_growth", "Cresc. lucro", "Earnings growth", "pct"),
+]
+OPTIONAL = {k for k, *_ in OPTIONAL_METRICS}
 # Peer statistics skip absolute prices, counts and text (a median share price means nothing).
-STAT_KEYS = [k for k, *_, kind in METRICS if kind not in ("text", "price", "count")]
+STAT_KEYS = [k for k, *_, kind in METRICS + OPTIONAL_METRICS if kind not in ("text", "price", "count")]
 POSITIVE_ONLY = {"pe", "pvp", "ev_ebitda", "ev_revenue"}
 THIRD_PARTY = ["target_mean", "target_high", "target_low", "target_upside", "recommendation",
                "recommendation_mean", "n_analysts"]
@@ -196,6 +216,12 @@ def metrics(rec: dict, list_item: dict | None = None) -> dict:
     put("net_margin", [fd.get("profitMargins"), fd.get("netMargin"), ks.get("profitMargins")],
         lambda: _div(net_income, revenue))
     put("net_debt_ebitda", [], lambda: _div(net_debt, ebitda) if ebitda and ebitda > 0 else None)
+    put("beta", [ks.get("beta"), d.get("beta")])
+    put("debt_to_equity", [fd.get("debtToEquity")])
+    put("current_ratio", [fd.get("currentRatio")])
+    put("peg", [ks.get("pegRatio")])
+    put("revenue_growth", [fd.get("revenueGrowth")])
+    put("earnings_growth", [fd.get("earningsGrowth")])
     if ebitda is not None and ebitda <= 0:
         notes.append("EBITDA não positivo: EV/EBITDA e dív. líq./EBITDA nulos")
 
@@ -264,6 +290,56 @@ def select_peers(ticker: str, stocks: list[dict], n: int = 8) -> tuple[list[str]
                                                       "target_market_cap": mcap}
 
 
+def main_activity(ticker: str, force: bool = False) -> dict | None:
+    """{"activity", "label", "share", "year"} of the target's largest revenue activity (brapi v2 revenue sources,
+    latest fiscal year with segments), or None when brapi has none."""
+    from .sources import brapi_stocks as bs
+    res = bs.revenue_sources([ticker], force=force)
+    for r in res["results"]:
+        years = [y for y in r.get("years") or [] if y.get("activities")]
+        if not years:
+            continue
+        y = max(years, key=lambda y: y.get("fiscalYear") or 0)
+        a = max(y["activities"], key=lambda a: _f(a.get("share")) or 0)
+        return {"activity": a.get("activity"), "label": a.get("activityLabel"), "share": _f(a.get("share")),
+                "year": y.get("fiscalYear")}
+    return None
+
+
+def activity_peers(ticker: str, stocks: list[dict], n: int = 8, force: bool = False) -> tuple[list[str], dict]:
+    """Issuers with revenue in the target's main activity (brapi v2 /revenue-sources/compare), each as its most
+    liquid B3 share class in brapi's asset list, ranked by market-cap closeness like select_peers."""
+    from .sources import brapi_stocks as bs
+    act = main_activity(ticker, force)
+    if not act or not act.get("activity"):
+        raise LookupError(f"brapi v2 não tem fontes de receita para {ticker} / brapi v2 has no revenue sources for {ticker}")
+    cmp = bs.revenue_compare(act["activity"], force=force).get("data") or {}
+    issuers = cmp.get("issuers") or []
+    roots = {str(x.get("issuerCode") or "").upper() for x in issuers if x.get("issuerCode")}
+    roots.discard(root(ticker))
+    by_t = {s["stock"].upper(): s for s in stocks if s.get("stock")}
+    mcap = _f((by_t.get(ticker.upper()) or {}).get("market_cap"))
+    best = {}
+    for t, s in by_t.items():
+        if root(t) not in roots or _is_fractional(t) or s.get("type") not in (None, "stock"):
+            continue
+        if _f(s.get("market_cap")) is None or _f(s["market_cap"]) <= 0:
+            continue
+        cur = best.get(root(t))
+        if cur is None or (_f(s.get("volume")) or 0) > (_f(cur.get("volume")) or 0):
+            best[root(t)] = s
+
+    def dist(s):
+        return abs(math.log(_f(s["market_cap"]) / mcap)) if mcap and mcap > 0 else 0.0
+    ranked = sorted(best.values(), key=lambda s: (dist(s), -(_f(s.get("volume")) or 0), s["stock"]))
+    if not ranked:
+        raise LookupError(f"nenhum emissor listado na B3 em {act['activity']} / no B3-listed issuer in {act['activity']}")
+    return [s["stock"].upper() for s in ranked[:n]], {
+        "activity": act["activity"], "activity_label": act.get("label"), "activity_share": act.get("share"),
+        "activity_year": act.get("year"), "issuers": len(issuers), "candidates": len(best),
+        "target_market_cap": mcap, "activity_source": bs.SOURCE}
+
+
 # ------------------------------------------------------------------ main
 
 def _build(ticker: str, peers: list[str], records: dict, list_by_t: dict, selection: dict,
@@ -280,8 +356,8 @@ def _build(ticker: str, peers: list[str], records: dict, list_by_t: dict, select
     return {
         "ticker": ticker, "target": target, "peers": rows, "rows": [target, *rows],
         "median": med, "mean": mean, "count": cnt, "premium_vs_median": premium(target, med),
-        "metrics": [{"key": k, "pt": pt, "en": en, "kind": kind, "third_party": k in THIRD_PARTY}
-                    for k, pt, en, kind in METRICS],
+        "metrics": [{"key": k, "pt": pt, "en": en, "kind": kind, "third_party": k in THIRD_PARTY,
+                     "optional": k in OPTIONAL} for k, pt, en, kind in METRICS + OPTIONAL_METRICS],
         "third_party_fields": THIRD_PARTY,
         "selection": selection, "missing": missing, "errors": errors,
         "source": source, "ingested_at": min(ingested) if ingested else None,
@@ -315,7 +391,7 @@ def yahoo_consensus(rows: list[dict], errors: list[str]) -> None:
         errors.append(f"consenso Yahoo indisponível para {fails} ativo(s)")
 
 
-def comps(ticker: str, peers=None, n: int = 8, force: bool = False) -> dict:
+def comps(ticker: str, peers=None, n: int = 8, force: bool = False, peers_by: str | None = None) -> dict:
     ticker = ticker.upper()
     n = max(1, min(int(n), 30))
     explicit = [p for p in parse_tickers(peers) if p != ticker]
@@ -331,13 +407,26 @@ def comps(ticker: str, peers=None, n: int = 8, force: bool = False) -> dict:
             lst = None
     else:
         lst = brapi_pro.quote_list(force)
-        explicit, info = select_peers(ticker, lst["stocks"], n)
-        selection = {"method": "sector", **info, "list_source": lst["source"], "list_ingested_at": lst["ingested_at"]}
+        selection, act_error = None, None
+        if peers_by == "activity":
+            try:
+                explicit, info = activity_peers(ticker, lst["stocks"], n, force)
+                selection = {"method": "activity", **info, "list_source": lst["source"],
+                             "list_ingested_at": lst["ingested_at"]}
+            except (LookupError, SourceError, ValueError) as e:  # TokenMissing is a LookupError
+                act_error = str(e)
+        if selection is None:
+            explicit, info = select_peers(ticker, lst["stocks"], n)
+            selection = {"method": "sector", **info, "list_source": lst["source"], "list_ingested_at": lst["ingested_at"],
+                         **({"activity_error": act_error} if act_error else {})}
     if lst:
         list_by_t = {s["stock"].upper(): s for s in lst["stocks"] if s.get("stock")}
     res = brapi_pro.fundamentals([ticker, *explicit], force=force)
-    return _build(ticker, explicit, res["records"], list_by_t, selection, res["missing"], res["errors"],
-                  brapi_pro.SOURCE)
+    out = _build(ticker, explicit, res["records"], list_by_t, selection, res["missing"], res["errors"],
+                 res.get("source") or brapi_pro.SOURCE)
+    if res.get("v2_error"):  # brapi v2 first; these rows came from the v1 `modules=` fallback (brapi_pro)
+        out["v2_error"] = res["v2_error"]
+    return out
 
 
 # ------------------------------------------------------------------ fixtures (FICTIONAL)
@@ -402,7 +491,11 @@ def fixture_comps(ticker: str, peers: list[str], n: int) -> dict:
 # ------------------------------------------------------------------ routes
 
 def h_comps(q, ticker):
-    return comps(ticker, q.get("peers"), int(q.get("n") or 8), force=q.get("refresh") == "1")
+    """q: peers= explicit list, n= peer count, peers_by=sector (default) | activity (brapi v2 revenue sources)."""
+    by = (q.get("peers_by") or "").lower() or None
+    if by not in (None, "sector", "activity"):
+        raise ValueError("peers_by deve ser sector ou activity / peers_by must be sector or activity")
+    return comps(ticker, q.get("peers"), int(q.get("n") or 8), force=q.get("refresh") == "1", peers_by=by)
 
 
 def h_pro(q, ticker):
@@ -415,7 +508,7 @@ def h_pro(q, ticker):
     if t not in res["records"]:
         det = f" ({'; '.join(res['errors']).replace(' / ', ' | ')})" if res["errors"] else ""
         raise LookupError(f"{t}: sem dados na brapi Pro{det} / {t}: no data on brapi Pro{det}")
-    return {**res["records"][t], "errors": res["errors"]}
+    return {**res["records"][t], "errors": res["errors"], **({"v2_error": res["v2_error"]} if res.get("v2_error") else {})}
 
 
 def h_pro_list(q):

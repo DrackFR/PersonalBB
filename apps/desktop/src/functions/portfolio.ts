@@ -13,6 +13,7 @@ import type { View } from "../types";
 import { openMenu, type MenuItem } from "../menus";
 import { el, fill, loading, showError, table, tableExport, toast, type Col } from "../ui";
 import { withBar } from "./actbar";
+import { portOverview } from "./portview";
 
 type Kid = HTMLElement | SVGElement | string | null | undefined | false;
 const kids = (xs: Kid[]) => xs.filter((x) => x !== null && x !== undefined && x !== false) as (HTMLElement | SVGElement | string)[];
@@ -378,6 +379,8 @@ register({
           fact(t("TWR desde o início", "TWR since inception"), perfCell),
           fact(t("Base de custo", "Cost basis"), fv("muted", d.basis)),
           ...d.cash.map((c: any) => fact(`${t("Caixa", "Cash")} ${c.account} ${c.currency}`, fv(signClass(c.balance), num(c.balance))))),
+        // Visão geral (portview.ts): look-through, events, news, currency, income, derivatives — each card lazy and on its own
+        open.some((p: any) => Math.abs(p.qty) > 1e-9) ? portOverview(v) : null,
         open.length ? findable(groupHead(table(open, shown, { sortable: true }), shown, (k) => GROUPS[k] ?? null))
           : el("div", { class: "empty" }, t("Sem posições — registre operações em LEDGER", "No positions — record trades in LEDGER"),
               el("div", { class: "ex" }, el("button", { class: "chip", onclick: () => v.run("LEDGER") }, "LEDGER"))),

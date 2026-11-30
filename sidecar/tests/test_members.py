@@ -95,7 +95,8 @@ class FetchTest(unittest.TestCase):
         self.assertEqual(d["count"], 4)
 
     def test_empty_portfolio_is_an_error(self):
-        with mock.patch.object(members, "get_json", return_value=page([])):
+        # brapi (the second source since 2026-11-29) fails too: B3's error is the one raised
+        with mock.patch.object(members, "get_json", return_value=page([])),                 mock.patch("personalbb_worker.funds2.index_members", side_effect=SourceError("brapi", "HTTP 503", 503)):
             with self.assertRaises(SourceError):
                 members.members("IDIV")
 

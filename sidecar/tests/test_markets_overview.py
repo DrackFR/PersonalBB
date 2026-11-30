@@ -52,7 +52,8 @@ class MoversTest(unittest.TestCase):
         pages = [{"stocks": [{"stock": "AAAA3", "close": 1, "change": 2.5, "volume": 1, "market_cap": 1, "sector": "X"}], "hasNextPage": True},
                  {"stocks": [{"stock": "BBBB3", "close": 1, "change": -1.0, "volume": 1, "market_cap": 1}], "hasNextPage": False}]
         movers.store.db().execute("DELETE FROM kv WHERE k LIKE 'movers:%'")
-        with mock.patch.object(movers, "get_json", side_effect=pages) as g:
+        # the v1 list, pinned to the no-token path whatever test key the machine holds (v2: test_brapi_v2_stocks)
+        with mock.patch.object(movers.config, "BRAPI_TOKEN", None), mock.patch.object(movers, "get_json", side_effect=pages) as g:
             u = movers.universe("stock")
             movers.universe("stock")
         self.assertEqual(g.call_count, 2)  # two pages, then cached

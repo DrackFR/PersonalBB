@@ -8,6 +8,8 @@ Routes:
                              evaluates a watch-list-driven universe (personal in ai_exposure.py, capped politely)
 """
 
+import re
+
 from . import config
 from .net import SourceError, now_iso
 from .sources import gdelt
@@ -71,6 +73,31 @@ def h_timeline(q):
 
 
 def h_articles(q):
+    from . import brapifirst
+    from .sources import brapi_news
+
+    ticker = (q.get("ticker") or "").strip().upper()
+    country = (q.get("country") or "").strip().upper()
+    if (country not in ("", "BR") or q.get("q") or q.get("theme")
+            or (not ticker and country != "BR") or (ticker and not re.fullmatch(r"[A-Z]{4}[0-9]{1,2}", ticker))):
+        return _legacy_articles(q)
+    window = re.fullmatch(r"([1-9][0-9]*)(h|d|w|m)", (q.get("timespan") or "1m").lower())
+    if not window:
+        return _legacy_articles(q)
+    hours = int(window[1]) * {"h": 1, "d": 24, "w": 168, "m": 720}[window[2]]
+
+    def primary():
+        result = brapi_news.news({"ticker": ticker, "hours": hours, "limit": q.get("limit") or 30})
+        items = [{**g, "date": g["published_at"][:10], "domain": g["publisher"],
+                  "country": "Brazil", "language": "Portuguese"} for g in result["groups"]]
+        return {"items": items, "ticker": ticker or None, "query": ticker or "BR", "country": country or None,
+                "source": "brapi", "ingested_at": result.get("requestedAt"), "stale": False}
+
+    return brapifirst.prefer(primary, lambda: _legacy_articles(q), what="Brazil articles",
+                             usable=lambda out: bool(out["items"]))
+
+
+def _legacy_articles(q):
     query, ticker = _resolve_q(q)
     theme = (q.get("theme") or "").strip() or None
     country = (q.get("country") or "").strip().upper() or None

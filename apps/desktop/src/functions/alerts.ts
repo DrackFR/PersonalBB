@@ -75,6 +75,67 @@ function when(iso: string | null | undefined): string {
   return new Intl.DateTimeFormat("pt-BR", { timeZone: settings.tz, ...fmt }).format(d);
 }
 
+type AlertRule = { id: string; kind: string; ticker: string; level: number | null; event: string; direction: string };
+const RULE_LABELS: Record<string, [string, string]> = {
+  news: ["Notícia", "News"], earnings: ["Resultado próximo", "Upcoming earnings"],
+  insider: ["Negociação de insider", "Insider transaction"],
+  treasury_rate: ["Taxa do Tesouro", "Treasury yield"], debenture_rate: ["Taxa de debênture", "Debenture yield"],
+};
+
+function ruleEditor(rules: AlertRule[], changed: () => void) {
+  const kind = el("select", { class: "field", "aria-label": t("Tipo de alerta", "Alert type") },
+    ...Object.entries(RULE_LABELS).map(([value, label]) => el("option", { value }, t(...label)))) as HTMLSelectElement;
+  const ticker = el("input", { class: "field", required: true, "aria-label": t("Ativo", "Security") }) as HTMLInputElement;
+  const level = el("input", { class: "field", type: "number", step: "any" }) as HTMLInputElement;
+  const event = el("input", { class: "field", placeholder: t("Código do evento (NEWS)", "Event code (NEWS)"),
+    "aria-label": t("Código do evento", "Event code") }) as HTMLInputElement;
+  const direction = el("select", { class: "field", "aria-label": t("Direção do cruzamento", "Crossing direction") },
+    el("option", { value: "above" }, t("Cruzou para cima", "Crossed above")),
+    el("option", { value: "below" }, t("Cruzou para baixo", "Crossed below"))) as HTMLSelectElement;
+  const update = () => {
+    const rate = kind.value.endsWith("_rate");
+    event.hidden = kind.value !== "news";
+    direction.hidden = !rate;
+    ticker.placeholder = ({ news: "PETR4 / PORT", earnings: "PETR4", insider: "PETR4",
+      treasury_rate: "tesouro-prefixado-01012027", debenture_rate: "Código ANBIMA" })[kind.value] ?? "";
+    level.placeholder = kind.value === "news" ? t("Importância mínima", "Minimum importance")
+      : kind.value === "earnings" ? t("Dias até o resultado", "Days until earnings")
+      : kind.value === "insider" ? t("Valor em R$", "Value in BRL")
+      : t("Taxa publicada", "Published yield");
+    level.setAttribute("aria-label", level.placeholder);
+    level.required = kind.value !== "news";
+  };
+  kind.addEventListener("change", update);
+  update();
+  const submit = async (body: object, button: HTMLButtonElement) => {
+    button.disabled = true;
+    try {
+      await post("/api/alerts/rules", body);
+      changed();
+    } catch (e) {
+      toast(String((e as Error).message ?? e));
+      button.disabled = false;
+    }
+  };
+  const save = el("button", { type: "submit", class: "btn sm" }, t("Adicionar", "Add")) as HTMLButtonElement;
+  const form = el("form", { class: "toolbar" }, kind, ticker, level, event, direction, save);
+  form.addEventListener("submit", (e) => {
+    e.preventDefault();
+    void submit({ kind: kind.value, ticker: ticker.value, level: level.value,
+      event: event.hidden ? undefined : event.value, direction: direction.value }, save);
+  });
+  return el("details", { class: "alrt-note" }, el("summary", {}, t("Regras de alerta", "Alert rules")), form,
+    ...rules.map((rule) => {
+      const label = t(...RULE_LABELS[rule.kind]);
+      const comparison = rule.kind.endsWith("_rate") && rule.direction === "below" || rule.kind === "earnings" ? "≤" : "≥";
+      const value = rule.level == null ? "" : ` ${comparison} ${rule.level}`;
+      const remove = el("button", { type: "button", class: "btn sm ghost",
+        "aria-label": `${t("Remover", "Remove")} ${label} ${rule.ticker}` }, t("Remover", "Remove")) as HTMLButtonElement;
+      remove.addEventListener("click", () => void submit({ delete: rule.id }, remove));
+      return el("div", { class: "toolbar" }, `${rule.ticker} — ${label}${value}${rule.event ? ` — ${rule.event}` : ""}`, remove);
+    }));
+}
+
 register({
   name: "ALRT",
   title: ["Alertas de fatos relevantes / 8-K", "Material fact / 8-K alerts"],
@@ -158,7 +219,7 @@ register({
       try {
         if (first) await syncWatch(true).catch(() => null); // the worker keeps watching even if this send fails
         const d = await api(`/api/alerts?limit=500${filter === "NL" ? "&unread=1" : ""}${filter === "ALTA" ? "&importance=high" : ""}`, { signal: v.signal });
-        const rows: any[] = d.items.filter((r: any) => (!market || (market === "BR" ? r.source === "CVM" : r.source === "SEC"))
+        const rows: any[] = d.items.filter((r: any) => (!market || (market === "BR" ? r.source !== "SEC" : r.source === "SEC"))
                                                      && (!only || r.tickers.includes(only)));
         const errs = (d.status?.tickers ?? []).filter((x: any) => x.last_error);
         const note = el("div", { class: "alrt-note muted" },
@@ -167,7 +228,7 @@ register({
             `${t("Sem acompanhamento", "Not tracked")}: ${errs.slice(0, 6).map((x: any) => x.ticker).join(", ")}${errs.length > 6 ? ` +${errs.length - 6}` : ""}`
             + ` — ${errs[0].last_error}`) : null);
         const scroll = v.body.scrollTop;
-        fill(v.body, note, rows.length
+        fill(v.body, ruleEditor(d.rules ?? [], () => v.retail(tails)), note, rows.length
           ? table(rows, cols, { fit: true, numbered: true, onRow: open,
                                 rowClass: (r) => [r.importance === "high" ? "alert" : "", r.read ? "" : "alrt-unread"].join(" ").trim() })
           : el("div", { class: "empty" }, !d.watch.length

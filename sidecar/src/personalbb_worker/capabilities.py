@@ -273,6 +273,7 @@ ENRICHED: list[dict] = [
     _cap("cap.company.news", "company", "NEWS", r"^/api/news$", "/api/news",
          problem=_t("Notícias recentes (IBGE, BCB, CVM e veículos) filtradas por ativo, tema ou região.",
                     "Recent news (IBGE, BCB, CVM and outlets) filtered by security, topic or region."),
+         declared_privacy=PERSONAL,
          inputs=[_in("ticker", False, "ticker", "Ativo", "Security"), _in("topic", False, "text", "Tema", "Topic"),
                  _in("hours", False, "int", "Janela em horas", "Window in hours")],
          markets=["BR", "GLOBAL"], frequency="intraday", units="n/a",
@@ -439,6 +440,7 @@ ENRICHED: list[dict] = [
     _cap("cap.start.ern", "start_of_day", "ERN", r"^/api/ern$", "/api/ern",
          problem=_t("Calendário de resultados: próximas divulgações (ITR, DFP, teleconferências) de uma lista de ativos.",
                     "Earnings calendar: upcoming releases (ITR, DFP, calls) for a list of securities."),
+         declared_privacy=PERSONAL,
          inputs=[TICKERS, _in("days", False, "int", "Dias à frente", "Days ahead")], markets=["BR", "US"], frequency="event",
          outputs=["items (ticker, date, kind, confirmed)"], connectors=["cvm", "edgar", "yahoo"], sources=["cvm", "edgar", "yahoo"],
          keys=[_key("edgar", "Datas de resultados dos EUA pela SEC", "US results dates from the SEC", markets=["US"], essential=False)],
@@ -839,11 +841,54 @@ def _auto_discovered(contracts_by: dict) -> list[dict]:
     return items
 
 
+BRAPI_DISCOVERY = (
+    ("TKRS", "/api/brapi/tickers", "Cadastro, renomes, cobertura e busca por setor", "Ticker registry, renames, coverage and sector search",
+     "search sortBy sector subsector type subType"),
+    ("BFLD", "/api/brapi/dictionary", "Dicionário de campos, definições e unidades", "Field dictionary, definitions and units", ""),
+    ("SEGM", "/api/revenue-sources", "Receitas por segmento e atividade", "Revenue breakdown by segment and activity", "tickers scope"),
+    ("OWNN", "/api/company/ownership-network", "Rede societária, acionistas e controle", "Ownership network, shareholders and control", "ticker"),
+    ("FDMT", "/api/company/fundamentals", "Fundamentos, múltiplos e estatísticas", "Fundamentals, multiples and statistics", "tickers scope"),
+    ("LOOK", "/api/fundsv2/lookthrough", "Exposição indireta da carteira por fundos", "Portfolio look-through and indirect fund exposure", ""),
+    ("FCOMP", "/api/fundsv2/holdings", "Composição de fundos e ETFs", "Fund and ETF holdings composition", "symbols cnpjs month scope"),
+    ("CROWD", "/api/fundsv2/crowding", "Concentração, compras e posições dos fundos", "Fund crowding, purchases and holdings", "month region scope"),
+    ("ICOMP", "/api/fundsv2/indexes/composition", "Composição, pesos e constituintes de índices", "Index composition, weights and constituents", "symbols scope"),
+    ("FSCR", "/api/fundsv2/screener", "Busca e filtros de fundos", "Investment fund screener and filters", "search"),
+    ("FUTOPT", "/api/fut-options/expirations", "Opções sobre futuros, vencimentos, strikes e posições", "Futures options, expirations, strikes and positions", ""),
+    ("BRMFX", "/api/brapi/macro", "Macroeconomia, câmbio e cripto", "Macroeconomics, foreign exchange and crypto", "q"),
+    ("BRMFX", "/api/brapi/currency", "Cotações de câmbio e moedas", "Foreign exchange and currency quotes", ""),
+    ("BRMFX", "/api/brapi/crypto", "Cotações de criptomoedas", "Cryptocurrency quotes", ""),
+    ("NEWS", "/api/news", "Notícias por importância, sentimento e evento", "News filtered by importance, sentiment and event", "tickers scope minImportance sentiment eventTypes from to cursor"),
+    ("ERN", "/api/ern", "Resultados por situação, data estimada ou confirmada", "Earnings calendar by status and estimated or confirmed date", "symbols scope status dateStatus types updatedSince from to"),
+    ("INS", "/api/insiders/{ticker}", "Negociações de insiders por período, cargo e operação", "Insider transactions by date, role and operation", "scope"),
+    ("EQS", "/api/stocks/screener", "Filtro de ações por setor, crescimento e valuation", "Equity screener by sector, growth and valuation", "scope sector subsector trailingPEMin trailingPEMax revenueGrowthMin"),
+    ("TD", "/api/tesouro/list", "Títulos do Tesouro por tipo, vencimento e indexador", "Treasury bonds by type, maturity and indexer", ""),
+    ("DEB", "/api/debentures/list", "Debêntures por emissor, indexador e situação", "Debentures by issuer, indexer and status", "search cnpjs index status"),
+    ("FIIS", "/api/v2/fii/list", "Fundos imobiliários por segmento e categoria", "Real estate funds by segment and category", "scope"),
+)
+
+
+def _apply_brapi_discovery(items):
+    # Copy records here because auto-discovered records are shared across requests.
+    by_route = {}
+    for item in items:
+        by_route.setdefault(item["route_template"], []).append(item)
+    for command, route, pt, en, params in BRAPI_DISCOVERY:
+        for item in by_route.get(route, []):
+            item["command"] = command
+            item["keywords"] = list(dict.fromkeys([*item["keywords"], command, pt, en, *params.split()]))
+            if item["coverage_status"] == "auto_discovered":
+                item["problem"] = _t(pt, en)
+            existing = {value["name"] for value in item["inputs"]}
+            item["inputs"] = [*item["inputs"], *(
+                _in(name, False, "query", name, name) for name in params.split() if name not in existing)]
+    return items
+
+
 def catalogue(*, include_auto: bool = True) -> list[dict]:
     """Every capability: the enriched ones first (FLOWS order), then one auto-discovered record per remaining GET route."""
     contracts_by = _contracts_by_pattern()
     out = [_materialise(c, contracts_by) for c in ENRICHED]
-    return out + (_auto_discovered(contracts_by) if include_auto else [])
+    return _apply_brapi_discovery(out + ([dict(c) for c in _auto_discovered(contracts_by)] if include_auto else []))
 
 
 def get(cap_id: str) -> dict | None:

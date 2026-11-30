@@ -331,7 +331,7 @@ def _f(fid, pt, en, cat, unit, freq, markets, source, kind, fn, dpt="", den=""):
 
 
 def catalogue() -> list[dict]:
-    from . import comps, focus, ratios
+    from . import comps, focus, monitorfields, ratios
     from . import ecst
     from .sources import bcb, fred
     out = [_f(*row) for row in STATIC]
@@ -345,6 +345,11 @@ def catalogue() -> list[dict]:
                       "terceiros" if third else "fonte / calculado", "COMP",
                       "Consenso de terceiros repassado pela brapi." if third else "Da brapi; calculado aqui quando só os insumos existem (itálico em COMP).",
                       "Third-party consensus passed through by brapi." if third else "From brapi; computed here when only the inputs exist (italics in COMP)."))
+    for key, pt, en, kind, group in monitorfields.V2:
+        unit = {"debt_to_equity": "%", "treasury_rate": "% a.a.", "debenture_rate": "conforme indexador"}.get(key)
+        source = {"debenture_rate": "ANBIMA", "treasury_rate": "brapi / STN", "next_earnings": "brapi / CVM"}.get(key, "brapi")
+        out.append(_f(f"W_{key.upper()}", pt, en, group, unit or UNIT_EN.get(kind, kind), "sob demanda", BR,
+                      source, "calculado" if key in ("control_type", "insider_net") else "fonte", "W"))
     seen = set()
     for code, (name, unit, freq) in bcb.CATALOG.items():
         sid = f"SGS:{code}"

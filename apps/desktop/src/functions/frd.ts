@@ -78,7 +78,7 @@ export function loadPair(base: string, quote: string): Promise<PairData> {
       if (!lastBar) throw new Error("no bars");
       const x = (v: number | null | undefined) => (v == null || !(v > 0) ? null : flip ? 1 / v : v);
       const q = await live;
-      const yh = q?.rows.find((r) => r.kind === "last" && r.last != null);
+      const yh = q?.rows.find((r) => r.code === "BRAPI") ?? q?.rows.find((r) => r.kind === "last" && r.last != null);
       const today = new Date().toISOString().slice(0, 10);
       const last = yh?.last ?? x(lastBar.close)!;
       const prevBar = lastBar.date >= today || !yh ? bars[bars.length - 2] : lastBar;
@@ -87,7 +87,7 @@ export function loadPair(base: string, quote: string): Promise<PairData> {
       const hi = ohlc ? x(flip ? lastBar.low : lastBar.high) : null, lo = ohlc ? x(flip ? lastBar.high : lastBar.low) : null;
       return { base, quote, last, prev, chg: prev ? last - prev : null, pct: prev ? last / prev - 1 : null, bid: q?.composite?.bid ?? null, ask: q?.composite?.ask ?? null, feeds: q?.composite?.n ?? 0,
                open: ohlc ? x(lastBar.open) : null, high: hi == null ? null : Math.max(hi, last), low: lo == null ? null : Math.min(lo, last),
-               date: yh?.time ?? lastBar.date, source: String(lastBar.source ?? "Yahoo Finance"), ingested: q?.fetched_at ?? d.ingested_at ?? null, stale: !!d.stale_reason, fixture: false,
+               date: yh?.time ?? lastBar.date, source: String(yh?.source ?? lastBar.source ?? "Yahoo Finance"), ingested: q?.fetched_at ?? d.ingested_at ?? null, stale: !!d.stale_reason, fixture: false,
                bars: bars.map((b) => ({ date: b.date, close: x(b.close)! })) };
     } catch (e) {
       const d = await api(`/api/fx/cross?${qs({ source: "ECB", ccys: [...new Set(["EUR", base, quote])].join(",") })}`);

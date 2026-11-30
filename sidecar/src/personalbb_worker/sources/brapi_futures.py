@@ -243,24 +243,35 @@ def term_structure(root: str, include_expired: bool = False, force: bool = False
     return {"root": root, "contracts": contracts, "source": src, "ingested_at": ing, "stale": stale, "errors": errors}
 
 
-def history(symbol: str, force: bool = False, asof: date | None = None) -> dict:
+def history(symbol: str, force: bool = False, asof: date | None = None, *, filters: dict | None = None) -> dict:
     """Daily series of one contract: brapi's ≈1-year window merged with every bar stored locally."""
+    filters = filters or {}
+    params = {key: filters[key] for key in ("startDate", "endDate", "sortOrder") if filters.get(key)}
+    for key in ("startDate", "endDate"):
+        if key in params:
+            date.fromisoformat(params[key])
+    if params.get("sortOrder", "asc") not in ("asc", "desc"):
+        raise ValueError("sortOrder deve ser asc ou desc")
+    def select(bars):
+        rows = [b for b in bars if params.get("startDate", "") <= b["date"] <= params.get("endDate", "9999")]
+        return sorted(rows, key=lambda b: b["date"], reverse=params.get("sortOrder") == "desc")
+
     symbol = symbol.upper()
     if config.MODE == "fixtures":
         spec, bars = fixture_history(symbol, asof)
-        return {"symbol": symbol, "spec": spec, "bars": bars, "source": fixtures.SOURCE, "ingested_at": None,
+        return {"symbol": symbol, "spec": spec, "bars": select(bars), "source": fixtures.SOURCE, "ingested_at": None,
                 "stale": False, "errors": [], "fixture": True}
     root = symbol[:3]
 
     def fetch():
-        spec, bars = parse_history(_get("v2/futures/historical", {"symbol": symbol}, SOURCE))
+        spec, bars = parse_history(_get("v2/futures/historical", {"symbol": symbol, **params}, SOURCE))
         _put_bars(symbol, spec["root"] or root, spec["quotation_type"], bars, now_iso())
         return spec
 
-    spec, src, ing, stale, errors = _cached_or_fetch(f"hist:{symbol}", root, force, fetch)
+    spec, src, ing, stale, errors = _cached_or_fetch(f"hist:{symbol}" + (json.dumps(params, sort_keys=True) if params else ""), root, force, fetch)
     keep = ("date", *BAR_FIELDS)
     bars = [{k: r[k] for k in keep} for r in stored_bars(symbol)]
-    return {"symbol": symbol, "spec": spec, "bars": bars, "source": src, "ingested_at": ing, "stale": stale,
+    return {"symbol": symbol, "spec": spec, "bars": select(bars), "source": src, "ingested_at": ing, "stale": stale,
             "errors": errors}
 
 
@@ -283,9 +294,11 @@ def quotes(symbols, force: bool = False) -> dict:
     return {"quotes": out, "source": SOURCE, "ingested_at": ingested}
 
 
-def contract_list(root: str, include_expired: bool = False, force: bool = False) -> dict:
+def contract_list(root: str, include_expired: bool = False, force: bool = False, *, filters: dict | None = None) -> dict:
     """Contract specifications (no prices) for one root, all pages of /futures/list."""
     root = root.upper()
+    filters = filters or {}
+    params = {key: filters[key] for key in ("segment", "sortBy", "sortOrder", "page", "limit") if filters.get(key)}
     if config.MODE == "fixtures":
         keep = ("symbol", "root", "description", "segment", "quotation_type", "expiry", "first_trade",
                 "last_trade", "multiplier", "lot", "currency", "delivery", "isin")
@@ -295,14 +308,14 @@ def contract_list(root: str, include_expired: bool = False, force: bool = False)
     def fetch():
         out = []
         for page in range(1, LIST_MAX_PAGES + 1):
-            p = _get("v2/futures/list", {"asset": root, "limit": LIST_PAGE, "page": page,
+            p = _get("v2/futures/list", {"asset": root, "limit": LIST_PAGE, "page": page, **params,
                                          **({"includeExpired": "true"} if include_expired else {})}, SOURCE)
             out += [parse_spec(f) for f in p.get("futures") or []]
-            if page >= ((p.get("pagination") or {}).get("totalPages") or 1):
+            if "page" in params or "limit" in params or page >= ((p.get("pagination") or {}).get("totalPages") or 1):
                 break
-        return sorted(out, key=lambda c: (c["expiry"] or "9999", c["symbol"]))
+        return out if params.get("sortBy") or params.get("sortOrder") else sorted(out, key=lambda c: (c["expiry"] or "9999", c["symbol"]))
 
-    specs, src, ing, stale, errors = _cached_or_fetch(f"list:{root}:{int(include_expired)}", root, force, fetch)
+    specs, src, ing, stale, errors = _cached_or_fetch(f"list:{root}:{int(include_expired)}" + (json.dumps(params, sort_keys=True) if params else ""), root, force, fetch)
     return {"root": root, "contracts": specs, "source": src, "ingested_at": ing, "stale": stale, "errors": errors}
 
 
@@ -416,3 +429,21 @@ def fixture_raw_payload(root: str, asof: date) -> dict:
     """Raw term-structure payload (for parser tests that mimic the live shape)."""
     return {"asset": root, "contracts": [_fixture_raw(root, s, e, lt, asof) for s, e, lt in _fixture_symbols(root, asof)],
             "requestedAt": "1970-01-01T00:00:00Z", "took": 0}
+
+
+def specs(symbols, force: bool = False) -> dict:
+    syms = list(dict.fromkeys(s.strip().upper() for s in symbols if s.strip()))
+    if not 1 <= len(syms) <= 20:
+        raise ValueError("informe de 1 a 20 contratos")
+    if config.MODE == "fixtures":
+        return {"specs": [row for root in FIXTURE_ROOTS for row in contract_list(root)["contracts"]
+                          if row["symbol"] in syms], "source": fixtures.SOURCE, "source_used": "fixtures"}
+    key = ",".join(syms)
+
+    def fetch():
+        payload = _get("v2/futures/specs", {"symbols": key}, SOURCE)
+        return [parse_spec(raw) for raw in payload.get("specs") or []]
+
+    rows, source, ingested, stale, errors = _cached_or_fetch(f"specs:{key}", syms[0][:3], force, fetch)
+    return {"specs": rows, "source": source, "ingested_at": ingested, "stale": stale, "errors": errors,
+            "source_used": "brapi"}

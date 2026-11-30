@@ -626,12 +626,20 @@ def feed(kind: str | None = None, publisher: str | None = None, topic: str | Non
                        "tickers": sorted({t for x in g for t in x["tickers"]}), "others": others, "latest": g[-1]["when"]})
     result.sort(key=lambda x: x["latest"], reverse=True)
     present_topics = [t for t in TOPIC_LABEL if topic_stories.get(t)]
-    sources = [{"id": s[0], "publisher": s[1], "name": s[2], "kind": s[4], "poll_minutes": s[5], "licence": s[6],
-                "enabled": bool(state.get(s[0], {}).get("enabled", 1)), "last_ok": state.get(s[0], {}).get("last_ok"),
-                "last_error": state.get(s[0], {}).get("last_error"), "last_count": state.get(s[0], {}).get("last_count")} for s in SOURCES]
+    sources = source_catalogue(state)
     return {"groups": result[:limit], "total_groups": len(result), "items": len(out), "hidden": {h["reason"]: h["n"] for h in hidden},
             "topics": [{"id": t, "label": TOPIC_LABEL[t], "stories": len(topic_stories[t])} for t in present_topics],
             "publishers": sorted({s[1] for s in enabled if not kind or s[4] == kind}), "sources": sources, "rules": RULES_VERSION}
+
+
+def source_catalogue(state=None):
+    """Configured RSS sources, including their current polling state."""
+    if state is None:
+        _db()
+        state = _state()
+    return [{"id": s[0], "publisher": s[1], "name": s[2], "kind": s[4], "poll_minutes": s[5], "licence": s[6],
+                "enabled": bool(state.get(s[0], {}).get("enabled", 1)), "last_ok": state.get(s[0], {}).get("last_ok"),
+                "last_error": state.get(s[0], {}).get("last_error"), "last_count": state.get(s[0], {}).get("last_count")} for s in SOURCES]
 
 
 def set_enabled(sid: str, enabled: bool) -> dict:

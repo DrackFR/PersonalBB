@@ -6,6 +6,7 @@ import type { View } from "../types";
 import { el, emptyState, fill, loading, showError, sourceBadge, table, tableExport, type Col } from "../ui";
 import { kpiTile, ownCard, ownCards, ownHead, segOf } from "./ownkit";
 import "./ownership.css";
+import { renderIncomePortfolio } from "./tesouro";
 import { fundStart, looksLikeFund } from "./fundpick";
 
 type Kind = "price" | "multiple" | "pct" | "money" | "count";
@@ -117,6 +118,61 @@ register({
     const tab = FII_TABS.find(([k]) => v.ctx.tails.includes(k)) ?? FII_TABS[0];
     const [key, , , path, draw] = tab;
     if (!looksLikeFund(v.ctx.security)) return fundStart(v, { fn: "FII", what: ["um fundo imobiliário", "a real-estate fund"], list: "FIIS", listLabel: ["Lista de FIIs", "FII list"], examples: ["HGLG11", "KNRI11", "MXRF11"] });
+    const start = el("input", { type: "date", class: "field", "aria-label": t("Data inicial", "Start date") }) as HTMLInputElement;
+    const end = el("input", { type: "date", class: "field", "aria-label": t("Data final ou referência", "End or reference date") }) as HTMLInputElement;
+    const filedBy = el("input", { type: "date", class: "field", "aria-label": t("Entregue até", "Filed by") }) as HTMLInputElement;
+    const versions = el("select", { class: "field", "aria-label": t("Informes", "Filings") },
+      ...Object.entries({ reports: t("Informes mensais", "Monthly filings"), portfolio: t("Carteira", "Portfolio"),
+        properties: t("Imóveis", "Properties"), financials: t("Demonstrações", "Financial statements"),
+        "annual-reports": t("Informes anuais", "Annual filings"), dividends: t("Rendimentos", "Distributions"),
+        historical: t("Preços históricos", "Historical prices"), "indicators/history": t("Indicadores históricos", "Indicator history"),
+        "portfolio/history": t("Histórico da carteira", "Portfolio history"),
+        "properties/history": t("Histórico de imóveis", "Property history") }).map(([value, label]) =>
+        el("option", { value }, label))) as HTMLSelectElement;
+    const filters = el("details", {},
+      el("summary", {}, t("Opções da consulta", "Query options")));
+    const options = Object.fromEntries(Object.entries({
+      sortBy: t("Campo de ordenação", "Sort field"), sortOrder: t("Ordem (asc/desc)", "Order (asc/desc)"),
+      include: t("Seções", "Sections"), year: t("Ano", "Year"), cnpjs: "CNPJs",
+      page: t("Página", "Page"), limit: t("Limite", "Limit"),
+    }).map(([key, label]) => {
+      const input = el("input", { class: "field", placeholder: label, "aria-label": label }) as HTMLInputElement;
+      filters.append(input);
+      return [key, input];
+    }));
+    async function loadVersions() {
+      const endpoint = versions.value;
+      const snapshot = endpoint === "portfolio" || endpoint === "properties";
+      loading(v, "brapi Pro");
+      try {
+        const result = await api("/api/v2/fii/" + endpoint + "?" + qs({
+          ...Object.fromEntries(Object.entries(options).filter(([, input]) => input.value.trim())
+            .map(([key, input]) => [key, input.value.trim()])),
+          symbols: options.cnpjs.value && ["financials", "annual-reports"].includes(endpoint) ? undefined : v.ctx.security,
+          allVersions: "true", filedBy: filedBy.value || undefined,
+          referenceDate: snapshot ? end.value || undefined : undefined,
+          startDate: snapshot ? undefined : start.value || undefined,
+          endDate: snapshot ? undefined : end.value || undefined,
+        }), { signal: v.signal });
+        const rows = result.reports ?? result.fiis ?? result.history ?? result.dividends ?? result.financials ?? [];
+        const cols: Col<any>[] = [
+          { key: "symbol", label: t("Ativo", "Asset") },
+          { key: "referenceDate", label: t("Referência", "Reference period"), fmt: (_, row) => date(row.referenceDate ?? row.lastDatePrior ?? row.asOfDate) },
+          { key: "version", label: t("Versão", "Version") },
+          { key: "deliveryDate", label: t("Entrega (CVM)", "Filed (CVM)"), fmt: date },
+          { key: "data", label: t("Informe", "Filing"), fmt: (_, row) =>
+            el("details", {}, el("summary", {}, t("Ver dados", "View data")), el("pre", {}, JSON.stringify(row, null, 2))) },
+        ];
+        const missing = result.unverifiedVersions ?? 0;
+        fill(v.body,
+          missing ? el("div", { class: "note warn" }, t(
+            `${missing} versão(ões) sem data de entrega verificada na CVM.`,
+            `${missing} version(s) without a verified CVM filing date.`)) : null,
+          ...((result.filingErrors ?? []) as string[]).map(message => el("div", { class: "note warn" }, message)),
+          table(cols, rows));
+        v.status({ source: result.source });
+      } catch (e) { showError(v, e); }
+    }
     const load = async (refresh = false) => {
       loading(v, "brapi Pro");
       try {
@@ -132,6 +188,8 @@ register({
       el("span", { class: "tb-spacer" }),
       el("button", { class: "btn", onclick: () => v.run("FIIS") }, t("Lista FIIs", "FII list")),
       el("button", { class: "btn", onclick: () => load(true), title: t("Ignorar cache e consultar a brapi", "Bypass cache and query brapi") }, t("Atualizar", "Refresh")));
+    v.tool.append(versions, start, end, el("label", {}, t("Entregue até", "Filed by"), filedBy), filters,
+      el("button", { class: "btn", onclick: () => void loadVersions() }, t("Consultar versões", "View versions")));
     await load();
   },
 });
@@ -578,6 +636,7 @@ function renderReports(v: View, d: any) {
 // ------------------------------------------------------------------ FIIS
 register({
   name: "FIIS",
+  tails: ["CARTEIRA"],
   title: ["Lista / screening de FIIs", "FII list / screen"],
   usage: "FIIS [expressão]   ex.: FIIS dy > 10% and pvp < 0.95",
   help: [
@@ -585,6 +644,14 @@ register({
     "Every FII on brapi Pro (needs BRAPI_TOKEN) with segment, type (paper/brick/hybrid/FoF), price, NAV/unit, P/NAV, 12m yield and unitholders — values provided by brapi. Filter by segment and type and use the SCREEN grammar with the metrics preco, vp_cota, pvp, dy and cotistas (e.g. dy > 10% and pvp < 1 and cotistas > 10000). Each criterion shows coverage; missing-data policy is explicit (exclude or fail). Sort with 'dy' (asc) or '-dy' (desc). Click a row to open the FII.",
   ],
   render(v) {
+    const portfolioButton = el("button", { class: "btn", onclick: () => v.retail(["CARTEIRA"]) },
+      t("Carteira", "Portfolio"));
+    if (v.ctx.tails.includes("CARTEIRA")) {
+      v.tool.replaceChildren(el("button", { class: "btn", "aria-pressed": "true", onclick: () => v.retail([]) },
+        t("Carteira", "Portfolio")));
+      void renderIncomePortfolio(v, "FII");
+      return;
+    }
     const expr = el("input", { class: "wide", value: v.ctx.tails.join(" ").toLowerCase(), placeholder: "dy > 10% and pvp < 1",
                                "aria-label": t("Expressão", "Expression") }) as HTMLInputElement;
     const seg = el("select", { title: t("Segmento", "Segment") }, el("option", { value: "" }, t("todos os segmentos", "all segments"))) as HTMLSelectElement;
@@ -594,7 +661,9 @@ register({
       el("option", { value: "fail" }, t("ausente: reprovar", "missing: fail"))) as HTMLSelectElement;
     const sort = el("input", { value: "-dy", style: { width: "80px" }, title: t("Ordenação", "Sort") }) as HTMLInputElement;
     const go = el("button", { class: "btn primary", onclick: () => run() }, t("Executar", "Run"));
-    v.tool.replaceChildren(seg, typ, expr, policy, sort, go);
+    const mandate = el("input", { class: "field", placeholder: t("Mandato", "Mandate"), "aria-label": t("Mandato", "Mandate") }) as HTMLInputElement;
+    const management = el("input", { class: "field", placeholder: t("Gestão", "Management"), "aria-label": t("Gestão", "Management") }) as HTMLInputElement;
+    v.tool.replaceChildren(seg, typ, mandate, management, expr, policy, sort, go, portfolioButton);
     expr.addEventListener("keydown", (e) => e.key === "Enter" && run());
     seg.addEventListener("change", () => run());
     typ.addEventListener("change", () => run());
@@ -603,7 +672,7 @@ register({
     async function run() {
       loading(v, "brapi Pro");
       try {
-        const d = await api(`/api/fii-list?${qs({ segment: seg.value, type: typ.value, expr: expr.value.trim(), policy: policy.value, sort: sort.value })}`, { signal: v.signal });
+        const d = await api(`/api/fii-list?${qs({ segment: seg.value, type: typ.value, mandate: mandate.value, tipoGestao: management.value, expr: expr.value.trim(), policy: policy.value, sort: sort.value })}`, { signal: v.signal });
         if (!filled) {
           seg.append(...d.segments.map((s: any) => el("option", { value: s.name }, `${s.name} (${s.n})`)));
           typ.append(...d.types.map((s: any) => el("option", { value: s.name }, `${typeLabel(s.name)} (${s.n})`)));

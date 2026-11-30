@@ -17,8 +17,8 @@ register({
   aliases: ["DVD"],
   usage: "<TICKER> DIV",
   help: [
-    "Dividendos e JCP com data-com (último dia com direito), pagamento e aprovação, e os eventos em ações: desdobramentos, grupamentos e bonificações com o fator. Fontes: brapi (B3) e Tiingo (EUA). JCP mostrado bruto.",
-    "Cash dividends and JCP with last-cum date, payment and approval dates, plus stock events: splits, reverse splits and bonus shares with their factor. Sources: brapi (B3) and Tiingo (US). JCP shown gross.",
+    "Dividendos e JCP com data-com (último dia com direito), pagamento e aprovação, e os eventos em ações: desdobramentos, grupamentos e bonificações com o fator. Valores por ação de hoje (reexpressos pelos eventos posteriores) ao lado do valor declarado na época e do fator entre eles; ≈ marca o declarado estimado quando a brapi não o enviou. Fontes: brapi (B3) e Tiingo (EUA). JCP mostrado bruto.",
+    "Cash dividends and JCP with last-cum date, payment and approval dates, plus stock events: splits, reverse splits and bonus shares with their factor. Amounts per today's share (restated for later events) beside the amount declared at the time and the factor between them; ≈ marks an estimated declared amount when brapi did not send it. Sources: brapi (B3) and Tiingo (US). JCP shown gross.",
   ],
   async render(v) {
     v.tool.replaceChildren(withBar(v, { sec: v.ctx.security, title: t("Proventos", "Dividend / Split Summary"), fns: [["GD", t("Gráfico de proventos", "Dividend graph")], ["DVDCAL", t("Calendário de proventos", "Dividend calendar")], ["CACS", t("Eventos da empresa", "Company events")], ["FIN", t("Análise financeira", "Financial analysis")]] }));
@@ -41,6 +41,8 @@ register({
       const events = ev.items.length ? [el("div", { class: "sect" }, t("Eventos em ações (desdobramento, grupamento, bonificação)", "Stock events (splits, reverse splits, bonus shares)")),
                                         table(ev.items, evCols, { sortable: true })] : [];
       const yearAgo = new Date(Date.now() - 365 * 864e5).toISOString().slice(0, 10);
+      const declared = d.items.some((x: any) => x.rate_declared != null);
+      const estimated = d.items.filter((x: any) => x.rate_basis === "brapi" && x.rate_declared != null).length;
       const ttm = d.items.filter((x: any) => x.ex_date >= yearAgo).reduce((s: number, x: any) => s + (x.rate ?? 0), 0);
       const cols: Col<any>[] = [
         { key: "ex_date", label: t("Data-com", "Last cum date"), fmt: date },
@@ -48,10 +50,18 @@ register({
         { key: "label", label: t("Tipo", "Type") },
         { key: "rate", label: `${curSym(d.security?.currency)}/${t("ação", "share")}`, num: true, fmt: (x) => num(x, 6),
           title: () => t("Por ação atual (reexpresso por desdobramentos/grupamentos/bonificações posteriores)", "Per current share (restated for later splits, reverse splits and bonus shares)") },
-        ...(d.items.some((x: any) => x.rate_declared != null)
-          ? [{ key: "rate_declared", label: t("Declarado", "As declared"), num: true, fmt: (x: any, r: any) => num(x ?? r.rate, 6),
+        // As declared (per share at the time) beside the current-share amount, with the factor of the later share events
+        // between them. rate_basis "brapi": brapi sent no declared amount (rawRate, Pro plan), so it is estimated as
+        // rate × factor — marked "≈".
+        ...(declared
+          ? [{ key: "rate_declared", label: t("Declarado", "As declared"), num: true,
+               fmt: (x: any, r: any) => `${r.rate_basis === "brapi" && x != null ? "≈ " : ""}${num(x ?? r.rate, 6)}`,
                raw: (r: any) => r.rate_declared ?? r.rate,
-               title: (r: any) => (r.share_factor ? `${t("fator", "factor")} ${num(r.share_factor, 4)}` : t("sem evento posterior", "no later share event")) } as Col<any>]
+               title: (r: any) => (r.rate_basis === "brapi"
+                 ? t("Estimado: valor por ação atual × fator dos eventos posteriores (a brapi não enviou o valor declarado)", "Estimated: current-share amount × factor of the later share events (brapi sent no declared amount)")
+                 : r.share_factor ? t("Valor por ação na época, como declarado", "Amount per share at the time, as declared") : t("sem evento posterior", "no later share event")) } as Col<any>,
+             { key: "share_factor", label: t("Fator", "Factor"), num: true, fmt: (x: any) => (x == null ? "—" : num(x, 4)),
+               title: () => t("Produto dos fatores (ações novas por antiga) dos desdobramentos/grupamentos/bonificações com data-com igual ou posterior", "Product of the factors (new shares per old) of the splits / reverse splits / bonus issues on or after the cum date") } as Col<any>]
           : []),
         { key: "related", label: t("Referente a", "Related to") },
         { key: "approved", label: t("Aprovação", "Approved"), fmt: date },
@@ -63,7 +73,9 @@ register({
           el("span", { class: "pill" }, `${ev.items.length} ${t("eventos em ações", "stock events")}`)),
         ...events,
         el("div", { class: "sect" }, t("Proventos em dinheiro", "Cash dividends")),
-        d.items.length ? table(d.items, cols, { sortable: true }) : el("div", { class: "empty" }, t("Nenhum provento em dinheiro", "No cash dividends")));
+        d.items.length ? table(d.items, cols, { sortable: true }) : el("div", { class: "empty" }, t("Nenhum provento em dinheiro", "No cash dividends")),
+        declared ? el("div", { class: "note" }, t(`"${curSym(d.security?.currency)}/ação" está em ações de hoje (somável e comparável ao preço atual); "Declarado" é o valor por ação da época, e "Fator" o que os eventos em ações posteriores multiplicaram.${estimated ? ` ${estimated} valor(es) declarado(s) marcado(s) com ≈ são estimados (a brapi não enviou o valor declarado: plano sem includeRaw).` : ""}`,
+          `"${curSym(d.security?.currency)}/share" is in today's shares (adds up and compares with today's price); "As declared" is the amount per share at the time, and "Factor" what the later share events multiplied.${estimated ? ` ${estimated} declared value(s) marked ≈ are estimates (brapi sent no declared amount: plan without includeRaw).` : ""}`)) : "");
       v.setExport(() => tableExport(`${v.ctx.security}_proventos`, d.items, cols));
       v.status({ source: [d.source, ev.source].filter((x, i, a) => x && x !== "—" && a.indexOf(x) === i).join(" + "), ingested: d.ingested_at, base: t("JCP bruto", "JCP gross"), ...sourceBadge(d.source, d.ingested_at, 60 * 24, d.stale) });
     } catch (e) {

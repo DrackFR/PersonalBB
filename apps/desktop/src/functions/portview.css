@@ -1,0 +1,69 @@
+/* Portfolio overview blocks (portview.ts): PORT's "Visão geral" strip, the rows of HOME's "Carteira hoje" card and
+   EXPO's look-through KPI. Kit cards (.card, .card-h, .sect, .covchip, .badge) and portfolio2.css bars (.px-bars); this
+   file holds only the strip's own layout and rows. Tokens only, one rule set for both themes. */
+.pv-strip { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.pv-head { display: flex; align-items: center; gap: 8px; }
+.pv-ht { display: inline-flex; align-items: center; gap: 4px; }
+.pv-tg { width: 18px; padding: 0; }
+.pv-hs { overflow: hidden; color: var(--text-muted); font-size: var(--fs-xs); text-transform: none; letter-spacing: 0; text-overflow: ellipsis; white-space: nowrap; }
+.pv-strip:not(.open) .pv-hs { display: none; }
+/* [hidden] must win over the kit's display rules (.card / .pf-card / .home-card are flex) */
+.pv-grid[hidden], .pv-card[hidden], .home-port[hidden], .pv-kpi[hidden] { display: none; }
+.pv-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 8px; align-items: start; }
+.pv-card { min-height: 96px; }
+.pv-card .card-h { gap: 6px; }
+.pv-links { display: inline-flex; align-items: center; gap: 2px; }
+.pv-note:empty { display: none; }
+.pv-body { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.pv-body > .skeleton { padding: 2px 0; }
+
+.pv-facts { display: flex; flex-wrap: wrap; gap: 4px 12px; color: var(--text-secondary); font-size: var(--fs-sm); }
+.pv-facts b { color: var(--text-primary); font-weight: 600; font-variant-numeric: tabular-nums; }
+.pv-cls { display: flex; flex-wrap: wrap; gap: 4px; }
+.pv-subh { color: var(--text-muted); font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: .04em; }
+.pv-warn { color: var(--warn); }
+.pv-src.fb { box-shadow: inset 0 0 0 1px var(--warn); color: var(--warn); }
+.px-bar.pv-click { cursor: pointer; }
+.px-bar.pv-click:hover .px-bl { color: var(--text-primary); }
+
+/* one-button rows: events, stories, distributions, expiries */
+.pv-list { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+.pv-list li + li { border-top: 1px solid var(--border-faint); }
+.pv-item {
+  display: flex; align-items: center; gap: 8px; width: 100%; min-width: 0; padding: 4px 2px; border: 0; border-radius: var(--r-sm);
+  background: none; color: var(--text-primary); font: inherit; font-size: var(--fs-sm); text-align: left; cursor: pointer;
+}
+.pv-item:hover { background: var(--bg-hover); }
+.pv-item:focus-visible { outline: 1px solid var(--focus); outline-offset: -1px; }
+.pv-when { display: inline-flex; flex: none; flex-direction: column; min-width: 40px; color: var(--text-secondary); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; line-height: 1.15; }
+.pv-when small { color: var(--text-muted); font-size: var(--fs-xs); }
+.pv-ev { flex: none; min-width: 64px; color: var(--text-secondary); font-size: var(--fs-xs); }
+.pv-ev.earnings { color: var(--accent); }
+.pv-ev.ex { color: var(--warn); }
+.pv-ev.pay { color: var(--up); }
+.pv-tk { flex: none; color: var(--bb-amber-text); font-weight: 600; }
+.pv-det, .pv-main { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pv-det { color: var(--text-secondary); }
+.pv-sub { display: block; overflow: hidden; color: var(--text-muted); font-size: var(--fs-xs); text-overflow: ellipsis; white-space: nowrap; }
+
+/* news importance: five count boxes (5★ … 1★) and the 1-figure badge of a story */
+.pv-imps { display: inline-flex; gap: 3px; }
+.pv-imp { display: inline-flex; align-items: baseline; gap: 3px; padding: 1px 5px; border-radius: var(--r-sm); background: var(--bg-hover); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
+.pv-imp small { color: var(--text-muted); font-size: var(--fs-xs); }
+.pv-imp b { color: var(--text-primary); font-weight: 600; }
+.pv-imp.i5, .pv-imp.i4 { background: var(--down-soft); }
+.pv-imp.i5 b, .pv-imp.i4 b { color: var(--down); }
+.pv-imp.zero { opacity: .55; }
+.pv-imp1 { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 16px; height: 16px; border-radius: var(--r-sm);
+  background: var(--bg-hover); color: var(--text-secondary); font-size: var(--fs-xs); font-weight: 600; }
+.pv-imp1.i4, .pv-imp1.i5 { background: var(--down-soft); color: var(--down); }
+.pv-imp1.i3 { background: var(--warn-soft); color: var(--warn); }
+
+/* HOME "Carteira hoje": three strips in the card */
+.pv-hsec { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.pv-hsec:empty { display: none; }
+.pv-hr { display: inline-flex; align-items: center; gap: 6px; }
+
+/* EXPO KPI */
+.pv-kpi { cursor: pointer; }
+.pv-kpi .kpi-f { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }

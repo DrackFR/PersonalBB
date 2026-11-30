@@ -33,13 +33,14 @@ register({
     const tails = v.ctx.tails.map((x) => x.toUpperCase());
     const st: Saved = load<Saved>(KEY, {});
     const [a, b] = pairFromTails(tails) ?? ["USD", "BRL"];
-    let amount = tails.find((x) => /^\d[\d.,]*$/.test(x)) ?? st.amount ?? "1000", src = st.src ?? "COMP", when = "SP", rate = "";
+    let amount = tails.find((x) => /^\d[\d.,]*$/.test(x)) ?? st.amount ?? "1000", src = st.src ?? "AUTO", when = "SP", rate = "";
     let list = (st.list ?? ["EUR", "USD", "GBP", "JPY", "BRL", "CHF", "CNY", "MXN"]).filter(isCcy);
     const keep = () => save(KEY, { amount, src, list } satisfies Saved);
     const go = (x: string, y: string) => { if (x !== y) v.retail([x, y]); else toast(t("Escolha duas moedas diferentes", "Pick two different currencies")); };
     let q: FxQuotes | null = null, p: PairData | null = null, set: FwdSet | null = null, fwdNote = "", err = "";
     const form = el("div", { class: "fxca-form" }), main = el("div", { class: "fxca-main" });
     v.tool.replaceChildren(head(redBar({ acts: [actBtn(1, t("Inverter", "Swap"), () => go(b, a)), actBtn(2, t("Atualizar", "Refresh"), () => void refresh()),
+      actBtn(null, t("Carteira", "Portfolio"), () => v.run("BRMFX FX PORT")),
       menuAct(97, t("Exportar", "Export"), () => [{ label: "CSV", run: () => v.exportCsv?.() }, { label: t("Copiar o resultado", "Copy the result"), run: () => void copy() }])], right: [t("Conversão de moedas", "Currency conversion")] })));
     v.body.replaceChildren(el("div", { class: "fxca" }, form, main, suggestedBar([{ fn: "FRD", text: ["Calcular câmbio a termo", "Price FX forwards"], run: () => v.run(`FRD ${pairOf(a, b).join("")}`) }, { fn: "ALLQ", text: ["Todas as cotações do par", "All quotes of the pair"], run: () => v.run(`ALLQ ${a}${b}`) }, { fn: "WCR", text: ["Matriz de moedas", "World currency rates"], run: () => v.run(`WCR ${a}`) }])));
     v.subtitle(`${a}${b}`);
@@ -50,7 +51,7 @@ register({
     const spotRate = (): { r: number; note: string } | null => {
       const typed = Number(rate.replace(",", "."));
       if (rate.trim() && typed > 0) return { r: typed, note: t("taxa digitada", "typed rate") };
-      if (src !== "COMP") { const x = q?.rows.find((y) => y.code === src && (y.last != null || (y.bid != null && y.ask != null))); if (x) return { r: x.bid != null && x.ask != null ? (x.bid + x.ask) / 2 : x.last!, note: `${x.name} · ${clock(x.time)}` }; }
+      if (src !== "COMP") { const x = q?.rows.find((y) => y.code === (src === "AUTO" ? "BRAPI" : src) && (y.last != null || (y.bid != null && y.ask != null))); if (x) return { r: x.bid != null && x.ask != null ? (x.bid + x.ask) / 2 : x.last!, note: `${x.name} · ${clock(x.time)}` }; }
       if (q?.composite) return { r: (q.composite.bid + q.composite.ask) / 2, note: t(`composto de ${q.composite.n} fontes`, `composite of ${q.composite.n} feeds`) };
       return p ? { r: p.last, note: `${srcText(p.source)} · ${clock(p.date)}` } : null;
     };
@@ -71,7 +72,9 @@ register({
       fill(form,
         el("div", { class: "fxca-row" }, el("span", { class: "fxca-l" }, t("Valor", "Amount")), inp(amount, "fxca-amt", t("Valor", "Amount"), (x) => { amount = x; keep(); }), fl(a), ccyInput(a, (c) => go(c, b), t("De", "From")), pick(a, (c) => go(c, b)), el("button", { type: "button", class: "fxca-sw", title: t("Inverter", "Swap"), "aria-label": t("Inverter", "Swap"), onclick: () => go(b, a) }, "↔"), fl(b), ccyInput(b, (c) => go(a, c), t("Para", "To")), pick(b, (c) => go(a, c))),
         el("div", { class: "fxca-row" }, el("span", { class: "fxca-l" }, t("Data", "Date")), inp(when, "fxca-when", t("SP, prazo (3M), dias ou data", "SP, tenor (3M), days or date"), (x) => { when = x; }, "SP"), ...["SP", "1M", "3M", "6M", "1Y"].map((x) => el("button", { type: "button", class: "btn sm", onclick: () => { when = x; drawForm(); paint(); } }, x)),
-          el("span", { class: "fxca-l" }, t("Fonte", "Source")), pickField(src === "COMP" ? t("Composto", "Composite") : src, () => [{ label: t("Composto (mediana das fontes)", "Composite (median of the feeds)"), checked: src === "COMP", run: () => { src = "COMP"; rate = ""; keep(); drawForm(); paint(); } }, ...rows.map((r, i) => ({ label: `${r.code}  ${r.name}${r.flag ? ` · ${r.flag}` : ""}`, checked: src === r.code, sep: !i, run: () => { src = r.code; rate = ""; keep(); drawForm(); paint(); } }))], "fxca-src"),
+          el("span", { class: "fxca-l" }, t("Fonte", "Source")), pickField(src === "AUTO" ? t("Autom?tica", "Automatic") : src === "COMP" ? t("Composto", "Composite") : src, () => [
+            { label: t("Autom?tica", "Automatic"), checked: src === "AUTO", run: () => { src = "AUTO"; rate = ""; keep(); drawForm(); paint(); } },
+            { label: t("Composto (mediana das fontes)", "Composite (median of the feeds)"), checked: src === "COMP", run: () => { src = "COMP"; rate = ""; keep(); drawForm(); paint(); } }, ...rows.map((r, i) => ({ label: `${r.code}  ${r.name}${r.flag ? ` · ${r.flag}` : ""}`, checked: src === r.code, sep: !i, run: () => { src = r.code; rate = ""; keep(); drawForm(); paint(); } }))], "fxca-src"),
           el("span", { class: "fxca-l" }, t("ou taxa", "or rate")), inp(rate, "fxca-when", t("Taxa própria", "Your own rate"), (x) => { rate = x; })),
         out1, out2, note);
     }
@@ -80,6 +83,7 @@ register({
       const dp = (c: string) => (ccy(c).pip <= 1 ? 0 : 2);
       fill(out1, r && x != null ? `${num(x, 2)} ${a} = ` : "—", r && x != null ? el("b", {}, `${num(x * r.r, dp(b))} ${b}`) : null);
       fill(out2, r && x != null ? `${num(x, 2)} ${b} = ${num(x / r.r, dp(a))} ${a}  ·  1 ${a} = ${num(r.r, r.r < 1 ? 6 : 5)} ${b}  ·  1 ${b} = ${num(1 / r.r, 1 / r.r < 1 ? 6 : 5)} ${a}` : "");
+      if (q?.errors.brapi) note.title = q.errors.brapi;
       fill(note, err ? el("span", { class: "down" }, err) : r ? r.note : whenDate() ? t("A data está fora da curva a termo do par.", "The date is outside the pair's forward curve.") : "…");
       // every source's own answer, then other currencies at the composite
       const rows = (q?.rows ?? []).filter((y) => !y.parent && y.kind !== "sdr" && (y.last != null || (y.bid != null && y.ask != null)));

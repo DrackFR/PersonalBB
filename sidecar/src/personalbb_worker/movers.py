@@ -1,6 +1,6 @@
 """MOST: market movers — top gainers, losers and most traded on B3 (stocks, FIIs, BDRs) and in crypto.
 
-B3 comes from brapi's ranked list (/api/quote/list: ~780 stocks in pages of 100 with the day's % change,
+B3 comes from brapi's ranked list (/api/v2/tickers with a token, else /api/quote/list: ~780 stocks in pages of 100 with the day's % change,
 volume, market cap, sector), fetched in full and cached for three minutes. Rankings are taken only among
 liquid names — fractional lots ("…F" tickers) are dropped and a minimum traded value and market cap
 apply — otherwise a 3-share trade in an illiquid stock tops the list. Crypto comes from CoinGecko's top
@@ -15,7 +15,7 @@ import time
 import urllib.parse
 
 from . import config, store
-from .net import get_json, now_iso
+from .net import SourceError, get_json, now_iso
 
 TTL = 180
 TYPES = {"stock", "fund", "bdr"}
@@ -32,21 +32,40 @@ def universe(kind: str = "stock") -> list[dict]:
     cached = json.loads(store.kv_get(key) or "null")
     if cached and time.time() - cached["epoch"] < TTL:
         return cached["rows"]
+    from . import brapifirst
+    # brapi v2 /api/v2/tickers first (same rows and sort as /api/quote/list, v2 field names), v1 when it fails; without
+    # a token v1 only, as before (brapifirst.brapi_ready)
+    rows = brapifirst.prefer(lambda: {"rows": _pages(kind, "v2")}, lambda: {"rows": _pages(kind, "v1")},
+                             what=f"MOST {kind}", usable=lambda d: bool(d["rows"]))["rows"]
+    store.kv_set(key, json.dumps({"epoch": time.time(), "at": now_iso(), "rows": rows}))
+    return rows
+
+
+def _pages(kind: str, api: str) -> list[dict]:
+    from .sources import brapi_pro
     rows, page = [], 1
     while True:
         q = {"type": kind, "limit": "100", "page": str(page), "sortBy": "volume", "sortOrder": "desc"}
         if config.BRAPI_TOKEN:
             q["token"] = config.BRAPI_TOKEN
-        d = get_json(f"https://brapi.dev/api/quote/list?{urllib.parse.urlencode(q)}", "brapi")
-        for s in d.get("stocks") or []:
+        if api == "v2":
+            try:
+                d = get_json(f"https://brapi.dev/api/v2/tickers?{urllib.parse.urlencode(q)}", "brapi")
+            except ValueError as e:  # not JSON: a brapi failure (fallback), not bad input
+                raise SourceError("brapi", "v2/tickers: resposta não é JSON / response is not JSON") from e
+            items, more = brapi_pro.v2_list_page(d)
+        else:
+            d = get_json(f"https://brapi.dev/api/quote/list?{urllib.parse.urlencode(q)}", "brapi")
+            items, more = d.get("stocks") or [], d.get("hasNextPage")
+        for s in items:
             rows.append({"ticker": s.get("stock"), "name": s.get("name"), "close": s.get("close"),
                          "change_pct": (s["change"] / 100) if s.get("change") is not None else None,
                          "volume": s.get("volume"), "market_cap": s.get("market_cap"),
-                         "sector": s.get("sector"), "subsector": s.get("subsector"), "type": s.get("type") or kind})
-        if not d.get("hasNextPage") or page >= 20:
+                         "sector": s.get("sector"), "subsector": s.get("subsector"), "type": s.get("type") or kind,
+                         "sub_type": s.get("subType")})
+        if not more or page >= 20:
             break
         page += 1
-    store.kv_set(key, json.dumps({"epoch": time.time(), "at": now_iso(), "rows": rows}))
     return rows
 
 
@@ -175,10 +194,22 @@ def h_movers(q):
             pool = [r for r in pool if r["ticker"] in ibov] if ibov else pool
         except Exception:
             pass
+    sectors = sorted({r["sector"] for r in pool if r.get("sector")})
+    sector = q.get("sector")
+    subtype = q.get("subType")
+    if sector:
+        pool = [r for r in pool if r.get("sector") == sector]
+    if subtype:
+        pool = [r for r in pool if r.get("sub_type") == subtype]
+    ranking = rank(pool, n)
+    field = {"volume": "volume", "change": "change_pct", "marketCap": "market_cap"}.get(q.get("sortBy"))
+    if field:
+        ranking["active"] = sorted((r for r in pool if r.get(field) is not None),
+                                   key=lambda r: r[field], reverse=True)[:n]
     cached = json.loads(store.kv_get(f"movers:list:{kind}") or "null") or {}
     return {"market": "B3", "type": kind, "currency": "BRL", "source": "brapi (ranking da B3, atraso ~15 min)",
-            "as_of": cached.get("at"), "universe": len(pool), "listed": len(rows),
-            "filter": {"min_traded": MIN_TRADED[kind], "min_mcap": MIN_MCAP[kind]}, **rank(pool, n)}
+            "as_of": cached.get("at"), "universe": len(pool), "listed": len(rows), "sectors": sectors,
+            "filter": {"min_traded": MIN_TRADED[kind], "min_mcap": MIN_MCAP[kind]}, **ranking}
 
 
 ROUTES_GET = [(r"^/api/movers$", h_movers), (r"^/api/movers/markets$", h_markets)]

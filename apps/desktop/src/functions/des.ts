@@ -6,6 +6,7 @@
 import { api, qs } from "../api";
 import type { PricesV1 } from "../contracts.gen";
 import { register, secLabel } from "../command";
+import { tickerBox } from "./brapitkr";
 import { big, curSym, date, num, srcText, t } from "../format";
 import type { MenuItem } from "../menus";
 import type { View } from "../types";
@@ -17,6 +18,7 @@ import { logo } from "../design/marks";
 import { securityHeader } from "../shell/sechead";
 import { fsConfigured, fsForwardMemo, fsNotice, fsSupported, fsValues } from "./factsetkit";
 import "./factset.css";
+import * as brief from "./secbrief";
 
 /** Short names of the SCORE input fields (keys of fscores.FIELDS, which SCORE's full payload sends as `fields`; the
  *  summary sends only the keys). An unknown key shows as is. */
@@ -75,6 +77,70 @@ async function fillFactSet(v: View, target: HTMLElement, sec: string, price: num
       el("div", { class: "scr-kv", title: fsNotice() }, el("span", { class: "scr-k fs-cons" }, `FY1 = ${fy1}${fy2 ? ` · FY2 = ${fy2}` : ""}`))));
     target.hidden = false;
   } catch { /* FactSet unavailable: the section stays hidden */ }
+}
+
+/** "Visão brapi v2" row of the profile (B3 equities): revenue by activity, control, next earnings, important news, fund
+ *  money and insider flow, each from its own route (secbrief.ts), fetched after the page has drawn. A block without
+ *  data is left out; when none has any, one muted line says so. Keys 22–27 open the function beside each block. */
+function briefRow(v: View, sec: string): HTMLElement {
+  const grid = el("div", { class: "des-boxes des-b3" });
+  const note = el("div", { class: "des-note" }, t("Carregando dados da brapi v2…", "Loading brapi v2 data…"));
+  const wrap = el("section", { class: "des-v2" }, el("div", { class: "des-v2h" }, el("span", { class: "des-gc" }, t("Visão brapi v2", "brapi v2 view")), note), grid);
+  const run = (cmd: string) => () => v.run(cmd);
+  const pc = (x: number | null | undefined, d = 1) => (x == null ? null : `${num(x * 100, d)}%`);
+  const signed = (x: number | null | undefined, d = 1) => (x == null ? null : el("span", { class: x >= 0 ? "scr-up" : "scr-down" }, `${x > 0 ? "+" : ""}${num(x * 100, d)}%`));
+  const money = (x: number | null | undefined) => (x == null ? null : `R$ ${big(x)}`);
+  const smoney = (x: number | null | undefined) => (x == null ? null : el("span", { class: x >= 0 ? "scr-up" : "scr-down" }, `${x > 0 ? "+" : x < 0 ? "−" : ""}R$ ${big(Math.abs(x))}`));
+  const grey = (x: string) => el("span", { class: "scr-grey" }, x);
+  const slots: (HTMLElement | null)[] = [null, null, null, null, null, null];
+  let pending = slots.length;
+  const put = (i: number, node: HTMLElement | null) => {
+    slots[i] = node;
+    pending -= 1;
+    if (v.signal.aborted) return;
+    grid.replaceChildren(...slots.filter((x): x is HTMLElement => !!x));
+    if (pending === 0) {
+      const any = slots.some(Boolean);
+      note.textContent = any ? "" : t("Sem dados da brapi v2 para este ativo (sem token, plano ou cobertura).", "No brapi v2 data for this security (no token, plan or coverage).");
+      note.hidden = any;
+    }
+  };
+  const foot = (...kids: (HTMLElement | string | null)[]) => el("div", { class: "scr-kv des-v2f" }, ...kids.filter((k): k is HTMLElement | string => k != null));
+  void brief.revenue(sec).then((r) => put(0, r && box(boxHead(22, t("Receita por atividade", "Revenue by activity"), { label: "SEGM", run: run(`SEGM ${sec}`) }),
+    ...r.acts.slice(0, 4).map((a) => kvRow(a.label, pc(a.share), a.growth != null ? signed(a.growth) : null, `${a.code}${a.growth != null ? ` · ${t("crescimento a/a ao lado", "YoY growth beside it")}` : ""}`)),
+    foot(grey(r.lookThrough ? t("pela carteira do fundo (CVM)", "through the fund's portfolio (CVM)")
+      : `${t("Exercício", "FY")} ${r.year ?? "—"}${r.total != null ? ` · ${t("soma dos segmentos", "segment sum")} ${r.currency ?? ""} ${big(r.total)}` : ""}${r.status ? ` · ${r.status}` : ""}`)))));
+  void brief.control(sec).then((c) => put(1, c && box(boxHead(23, t("Controle", "Control"), { label: "OWNN", run: run(`OWNN ${sec}`) }),
+    kvRow(t("Tipo", "Type"), brief.controlLabel(c.type), c.agreement ? grey(t("acordo", "agreement")) : null, c.agreement ? t("Controladores em acordo de acionistas", "Controllers bound by a shareholder agreement") : undefined),
+    c.controllers.length
+      ? kvRow(t("Controlador", "Controller"), el("span", { class: "des-ell", title: c.controllers.join(", ") }, c.controllers.slice(0, 2).join(", ") + (c.controllers.length > 2 ? ` +${c.controllers.length - 2}` : "")))
+      : kvRow(t("Maior acionista", "Largest holder"), c.largest ? el("span", { class: "des-ell", title: c.largest }, c.largest) : null, pc(c.largestPct)),
+    kvRow(t("Controle ON / total", "Control voting / total"), c.votingPct != null || c.totalPct != null ? `${pc(c.votingPct) ?? "—"} / ${pc(c.totalPct) ?? "—"}` : null),
+    kvRow("Free float", pc(c.freeFloat)),
+    foot(grey(`${c.fallback ? "CVM FRE" : "brapi v2 (FRE)"}${c.asOf ? ` · ${date(c.asOf)}` : ""}`), fnLink(null, t("Acionistas", "Holders"), "HDS", run(`${sec} HDS`))))));
+  void brief.earnings(sec).then((e) => put(2, e && box(boxHead(24, t("Próximo resultado", "Next earnings"), { label: "ERN", run: run(`${sec} ERN`) }),
+    kvRow(e.next ? `${e.next.kind}${e.next.period ? ` ${e.next.period}` : ""}` : t("Próxima entrega", "Next filing"), e.next ? date(e.next.date) : null,
+      e.next?.days != null ? grey(t(`em ${e.next.days} d`, `in ${e.next.days} d`)) : null),
+    e.call ? kvRow(t("Teleconferência", "Call"), date(e.call)) : null,
+    kvRow(t("Último entregue", "Last filed"), e.last ? date(e.last.date) : null, e.last?.period ? grey(e.last.period) : null),
+    foot(grey(`${e.source}${e.next?.status ? ` · ${e.next.status}` : ""}`)))));
+  void brief.news(sec).then((n) => put(3, n && box(boxHead(25, t("Notícias importantes", "Important news"), { label: "CN", run: run(`${sec} CN`) }),
+    ...n.items.map((x) => el("div", { class: "scr-kv des-news", title: `${x.title}\n${x.publisher}${x.importance != null ? ` · ${t("importância", "importance")} ${x.importance}/5` : ""}${x.sentiment ? ` · ${x.sentiment}` : ""}` },
+      el("span", { class: "scr-k" }, date(x.at), x.importance != null ? el("span", { class: `des-imp i${Math.min(5, x.importance)}` }, `${x.importance}`) : null, x.event ? el("span", { class: "scr-kx" }, x.event) : null),
+      x.url ? el("a", { class: "scr-v des-ell", href: x.url, target: "_blank", rel: "noopener noreferrer" }, x.title) : el("span", { class: "scr-v des-ell" }, x.title))),
+    foot(grey(n.brapi ? t("brapi v2 · importância 1–5", "brapi v2 · importance 1–5") : t("feed local (sem brapi)", "local feed (no brapi)"))))));
+  void brief.funds(sec).then((f) => put(4, f && box(boxHead(26, t("Dinheiro dos fundos", "Fund money"), { label: "CROWD", run: run("CROWD") }),
+    kvRow(t("Em fundos", "Held by funds"), money(f.value), f.funds != null ? grey(`${num(f.funds, 0)} ${t("fundos", "funds")}`) : null),
+    kvRow(t("Variação no mês", "Month's change"), smoney(f.change), f.changePct != null ? signed(f.changePct) : null,
+      t("Variação da posição de todos os fundos sobre o mês anterior (carteiras CVM)", "Change of all funds' position over the month before (CVM portfolios)")),
+    kvRow(t("Compradores / vendedores", "Buyers / sellers"), f.buyers != null || f.sellers != null ? `${f.buyers ?? "—"} / ${f.sellers ?? "—"}` : null),
+    foot(grey(`${t("carteiras CVM de", "CVM portfolios of")} ${date(f.month)}`)))));
+  void brief.insiders(sec).then((x) => put(5, x && box(boxHead(27, t("Insiders", "Insiders"), { label: "INS", run: run(`${sec} INS`) }),
+    kvRow(t(`Saldo ${x.months}M`, `Net ${x.months}M`), smoney(x.net)),
+    kvRow(t("Compras / vendas", "Buys / sells"), `${x.buys} / ${x.sells}`),
+    kvRow(t("Comprado / vendido", "Bought / sold"), `${x.buyValue != null ? big(x.buyValue) : "—"} / ${x.sellValue != null ? big(x.sellValue) : "—"}`),
+    foot(grey(`CVM ${t("por cargo", "by role")}${x.lastMonth ? ` · ${t("até", "to")} ${x.lastMonth}` : ""}`)))));
+  return wrap;
 }
 
 const PAGES: [string, string, string][] = [["P1", "Perfil", "Profile"], ["P2", "Emissão", "Issue Info"], ["P3", "Indicadores", "Ratios"], ["P4", "Receita e LPA", "Revenue & EPS"]];
@@ -249,6 +315,15 @@ const group = (caption: string, ...rows: (HTMLElement | null)[]) =>
   el("div", { class: "des-grp" }, el("div", { class: "des-gc" }, caption), ...rows.filter((r): r is HTMLElement => !!r));
 
 /** A small chain icon for the site link (currentColor). */
+/** An old code the worker resolved through brapi v2 (/api/security: resolution, resolved_from): said, never hidden. */
+function resolvedNote(d: any): HTMLElement | null {
+  const r = d.resolution;
+  if (!r?.note) return null;
+  const [pt, en] = String(r.note).split(" / ");
+  return el("div", { class: "note info", title: t("Resolução de ticker da brapi v2 (/tickers/resolve)", "brapi v2 ticker resolution (/tickers/resolve)") },
+    t(pt, en ?? pt));
+}
+
 function linkIcon() {
   const svg = svgEl("svg", { viewBox: "0 0 16 16", width: 12, height: 12, "aria-hidden": "true", class: "des-li" });
   svg.append(svgEl("path", { d: "M6.5 9.5l3-3M7 4.5l1.3-1.3a2.6 2.6 0 0 1 3.7 3.7L10.7 8.2M9 11.5l-1.3 1.3a2.6 2.6 0 0 1-3.7-3.7L5.3 7.8" }));
@@ -263,8 +338,8 @@ register({
   tails: ["P1", "P2", "P3", "P4"],
   usage: "<TICKER> DESC [P1–P4]",
   help: [
-    "Descrição do ativo no leiaute do terminal: Perfil (nome, classificação, descrição a partir do cadastro, gráfico de 1 ano, máxima/mínima de 52 semanas, variação no ano, valor de mercado, múltiplos, proventos, informações corporativas, consenso de analistas e retorno total de 12 meses), Emissão (códigos e cadastro), Indicadores (das demonstrações como arquivadas) e Receita e LPA (5 exercícios). Page Down/Page Up trocam de página; os números dos quadros (6, 8, 9, 12, 14…) abrem a função ao lado. Fontes: CVM (FCA), SEC, brapi/Tiingo, Finnhub (EUA).",
-    "Security description in the terminal's layout: Profile (name, classification, a description from the registry, 1-year chart, 52-week high/low, year-to-date change, market cap, multiples, dividends, corporate info, analyst consensus and 12-month total return), Issue Info (codes and registry), Ratios (from the as-filed statements) and Revenue & EPS (5 fiscal years). Page Down/Page Up switch pages; the box numbers (6, 8, 9, 12, 14…) open the function beside them. Sources: CVM (FCA), SEC, brapi/Tiingo, Finnhub (US).",
+    "Descrição do ativo no leiaute do terminal: Perfil (nome, classificação, descrição a partir do cadastro, gráfico de 1 ano, máxima/mínima de 52 semanas, variação no ano, valor de mercado, múltiplos, proventos, informações corporativas, consenso de analistas e retorno total de 12 meses), Emissão (códigos e cadastro), Indicadores (das demonstrações como arquivadas) e Receita e LPA (5 exercícios). Page Down/Page Up trocam de página; os números dos quadros (6, 8, 9, 12, 14…) abrem a função ao lado. Numa ação da B3 o Perfil traz ainda a Visão brapi v2, carregada depois da página: receita por atividade (22 SEGM), controle e free float (23 OWNN / HDS), próximo resultado (24 ERN), as 3 notícias mais recentes com importância ≥ 3 (25 CN), o dinheiro dos fundos no ativo e a variação do mês (26 CROWD) e o saldo dos insiders em 6 meses (27 INS); um quadro sem dados não aparece. Fontes: CVM (FCA), SEC, brapi/Tiingo, Finnhub (EUA).",
+    "Security description in the terminal's layout: Profile (name, classification, a description from the registry, 1-year chart, 52-week high/low, year-to-date change, market cap, multiples, dividends, corporate info, analyst consensus and 12-month total return), Issue Info (codes and registry), Ratios (from the as-filed statements) and Revenue & EPS (5 fiscal years). Page Down/Page Up switch pages; the box numbers (6, 8, 9, 12, 14…) open the function beside them. On a B3 equity the Profile also has the brapi v2 view, loaded after the page: revenue by activity (22 SEGM), control and free float (23 OWNN / HDS), next earnings (24 ERN), the 3 latest stories with importance ≥ 3 (25 CN), fund money in the security and the month's change (26 CROWD) and the insiders' 6-month net flow (27 INS); a box without data is left out. Sources: CVM (FCA), SEC, brapi/Tiingo, Finnhub (US).",
   ],
   async render(v) {
     const sec = v.ctx.security ?? "";
@@ -294,7 +369,8 @@ register({
     const openSite = () => { if (site) window.open(site.startsWith("http") ? site : `https://${site}`, "_blank"); };
     const keys: Record<number, () => void> = page === 2
       ? { 1: run("FIN RAT RENT"), 2: run("FIN RAT CRED"), 3: run("FIN RAT VALU"), 98: run("TEAR") }
-      : { 6: run("FIN"), 8: run("CHART"), 9: run("FIN RAT VALU"), 12: run("DIV"), 14: openSite, 15: run("EST"), 16: run("FH"), 98: run("TEAR") };
+      : { 6: run("FIN"), 8: run("CHART"), 9: run("FIN RAT VALU"), 12: run("DIV"), 14: openSite, 15: run("EST"), 16: run("FH"), 98: run("TEAR"),
+          ...(page === 0 && brief.isB3(sec) ? { 22: () => v.run(`SEGM ${sec}`), 23: () => v.run(`OWNN ${sec}`), 24: run("ERN"), 25: run("CN"), 26: () => v.run("CROWD"), 27: run("INS") } as Record<number, () => void> : {}) };
     // 99 opens a menu: after numberKeys has closed the menus of the number just typed.
     numberKeys(v, (n) => (keys[n] ? (keys[n](), true)
       : n === 99 ? (setTimeout(() => (v.tool.querySelector('[data-n="99"]') as HTMLElement | null)?.click()), true) : false));
@@ -464,8 +540,10 @@ register({
         ];
         const pageEl = el("div", { class: "des-page des-p0" },
           el("div", { class: "des-top" },
-            el("div", { class: "des-left" }, hero, desc, chart),
-            el("div", { class: "des-right" }, keyMetrics, el("div", { class: "des-boxes" }, ...boxes))));
+            el("div", { class: "des-left" }, resolvedNote(d), hero, desc, chart),
+            el("div", { class: "des-right" }, keyMetrics, el("div", { class: "des-boxes" }, ...boxes))),
+          // brapi v2 blocks (B3 equities): drawn empty, filled after the page is on screen.
+          !perp && !s.market && brief.isB3(sec) ? briefRow(v, sec) : null);
         requestAnimationFrame(paint);
         return pageEl;
       };
@@ -480,7 +558,9 @@ register({
             kvRow(t("Registro", "Registered"), c.registered ? date(c.registered) : null),
             s.market === "US" ? null : kvRow(t("Controle", "Control"), c.control), kvRow(t("Setor", "Sector"), c.sector), kvRow(t("Indústria", "Industry"), c.industry)),
           box(boxHead(null, t("Fontes", "Sources")),
-            kvRow(t("Cadastro", "Registry"), s.source ?? c.source), kvRow(t("Cotação", "Quote"), q.source), kvRow(t("Ingerido", "Ingested"), q.ingested_at ? date(q.ingested_at) : null))),
+            kvRow(t("Cadastro", "Registry"), s.source ?? c.source), kvRow(t("Cotação", "Quote"), q.source, q.brapi_api ? `(${q.brapi_api})` : undefined,
+              q.brapi_v2_error ? `${t("brapi v2 não respondeu; v1", "brapi v2 did not answer; v1")}: ${q.brapi_v2_error}` : undefined), kvRow(t("Ingerido", "Ingested"), q.ingested_at ? date(q.ingested_at) : null)),
+          tickerBox(v, s.ticker ?? sec)),
         describe(d) ? el("section", { class: "scr-box des-full" }, el("div", { class: "sect" }, t("Descrição", "Description")), el("p", { class: "des-desc des-open" }, describe(d))) : null);
       const body = el("div", { class: "des-center" }, page === 0 ? page0() : page === 1 ? page1() : el("div", { class: "des-page" }, el("div", { class: "skeleton" }, el("div"), el("div"))));
       const plain = /\.(CRYPTO|PERP|IDX|CMD|FX|YF)$/.test(sec) || sec.startsWith("^");
@@ -488,6 +568,7 @@ register({
         : [["FA", t("Demonstrações financeiras", "Financial analysis"), run("FIN")], ["GP", t("Gráfico de preços", "Price chart"), run("CHART")], ["ANR", t("Recomendações de analistas", "Analyst recommendations"), run("ANR")], ["DVD", t("Dividendos e proventos", "Dividends and splits"), run("DIV")], ["SKPI", t("KPIs setoriais (reguladores BR)", "BR regulator sector KPIs"), run("SKPI")]]);
       v.body.replaceChildren(el("div", { class: "des-wrap" }, el("div", { class: "des-scroll" }, body), foot));
       v.status({ source: srcText([s.source, q.source, d.metrics ? "Finnhub" : null].filter(Boolean).join(" + ")), ingested: q.ingested_at ?? s.ingested_at,
+                 base: d.brapi_error,
                  ...sourceBadge(q.source ?? s.source, q.ingested_at, 30, q.stale) });
       if (page >= 2) body.replaceChildren(await statsPage(v, sec, page, cur));
       const fsBox = body.querySelector<HTMLElement>(".des-fs");
