@@ -100,6 +100,13 @@ input.switch::before { content: ""; position: absolute; top: 2px; left: 2px; wid
   background: #fff; transition: transform .15s; }
 input.switch:checked { background: var(--accent-fill); }
 input.switch:checked::before { transform: translateX(14px); }
+input.switch:disabled { opacity: .5; cursor: default; }
+/* an option with a second line (PBQuant Desktop: what it is, the extra space or why it is not offered) */
+.opt2 { align-items: flex-start; max-width: 54ch; }
+.opt2 input.switch { margin-top: 2px; }
+.opt2.off { cursor: default; }
+.opt-text { display: flex; flex-direction: column; gap: 2px; }
+.opt-sub { font-size: var(--fs-sm); color: var(--text-muted); line-height: 1.4; }
 
 .facts { margin: 16px 0 0; padding: 10px 14px; display: grid; gap: 8px; border: 1px solid var(--border); border-radius: var(--r-md);
   background: var(--bg-panel); }
@@ -115,6 +122,9 @@ input.switch:checked::before { transform: translateX(14px); }
 .banner.warn .ico { background: var(--warn); color: #000; }
 .banner.err { background: var(--down-soft); color: var(--text-primary); }
 .banner.err .ico { background: var(--down); color: #fff; }
+.banner.ok { background: var(--up-soft); color: var(--text-primary); }
+.banner.ok .ico { background: var(--up); color: #fff; }
+#d-pbq { margin: 4px auto 0; max-width: 56ch; text-align: left; }
 
 /* ---- progress ---- */
 .bar { position: relative; height: 6px; margin-top: 26px; border-radius: 3px; background: var(--bg-active); overflow: hidden; }

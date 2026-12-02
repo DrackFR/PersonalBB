@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "The setup window: core defaults plus its own title bar (drag, minimise, close). Installing goes through the app's own commands (setup_info, setup_browse, setup_install, setup_state, setup_launch).",
+  "description": "The setup window: core defaults plus its own title bar (drag, minimise, close). Installing goes through the app's own commands (setup_info, setup_browse, setup_install, setup_state, setup_cancel_packs, setup_launch).",
   "windows": ["main"],
   "permissions": [
     "core:default",

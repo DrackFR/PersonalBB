@@ -893,6 +893,8 @@ ROUTE_MODULES = (
     "brapitickers",  # brapi v2 tickers / resolve / renames / coverage / dictionary, stocks routes, LEDGER ticker check
     "funds2",  # brapi v2 funds/ETFs: holdings, exposure, holders, crowding, index composition, screener; LOOK look-through
     "portview",  # PORT Visão geral / HOME Carteira hoje: cached look-through, events, news, currency, income, derivatives
+    "pbquant",  # BQNT / BQAP: PBQuant Desktop — the Jupyter server from the pbquant pack (docs/pbquant.md)
+    "pbq_projects",  # PBQuant Desktop: projects, snapshots, examples catalogue, published apps (docs/pbquant.md)
 )
 
 

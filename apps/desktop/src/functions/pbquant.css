@@ -1,0 +1,54 @@
+/* BQNT / BQAP (pbquant.ts): PBQuant Desktop's panel and PBQuant Lab Hub, the apps one per full-width row under the crimson
+   band (after the user's apps-hub reference). Tokens only, both themes. */
+.pbq { position: absolute; inset: 0; overflow: auto; padding-bottom: 12px; color: var(--text-secondary); font-size: var(--fs); }
+.pbq-intro { padding: 10px var(--pad) 2px; }
+.pbq-h { margin: 0 0 4px; color: var(--text-primary); font: 500 var(--fs-lg, 15px)/1.3 var(--stack-head); }
+.pbq-p { max-width: 760px; margin: 4px var(--pad); line-height: 1.5; }
+.pbq-intro .pbq-p { margin-left: 0; }
+.pbq-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px var(--pad); }
+.pbq-main { padding-top: 10px; }
+.pbq-msg:empty { display: none; }
+.pbq-msg { padding: 0 var(--pad); }
+.pbq-msg .note, .pbq-msg .err { margin-left: 0; margin-right: 0; }
+.pbq-busy { display: flex; align-items: center; gap: 8px; padding: 6px 0; color: var(--text-secondary); }
+.pbq-secs { color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.pbq-spin { flex: none; width: 12px; height: 12px; border: 2px solid var(--border-strong); border-top-color: var(--accent); border-radius: 50%; animation: pbq-turn .9s linear infinite; }
+@keyframes pbq-turn { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .pbq-spin { animation: none; } }
+.pbq-ok { padding: 6px 0; color: var(--text-muted); }
+.pbq-log { margin: 4px 0 6px; padding: 6px 8px; max-height: 200px; overflow: auto; border: 1px solid var(--border-faint); border-radius: var(--r-sm);
+  background: var(--bg-sunken); color: var(--text-secondary); font: var(--fs-xs)/1.4 var(--fixed); white-space: pre-wrap; overflow-wrap: anywhere; }
+.pbq-server { padding: 2px var(--pad) 6px; }
+.pbq-srv { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: var(--h-row); }
+.pbq-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--text-faint); }
+.pbq-dot.on { background: var(--up); }
+.pbq-confirm { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.pbq-count { color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.pbq-card .pk-card { margin: 6px var(--pad); }
+.pbq-lh { position: sticky; top: 0; z-index: 2; display: flex; justify-content: space-between; gap: 12px; height: var(--h-row); align-items: center; padding: 0 8px;
+  background: var(--hdr); box-shadow: inset 0 -1px 0 var(--border); color: var(--hdr-text); font-size: var(--fs-xs); font-weight: 500; letter-spacing: var(--ls-caps); text-transform: uppercase; }
+.pbq-hint { text-transform: none; letter-spacing: 0; }
+table.grid.pbq-list tr { cursor: default; }
+table.grid.pbq-list tr:focus-visible { outline: 1px solid var(--focus); outline-offset: -1px; }
+table.grid.pbq-list tr.sel { background: var(--bg-active); }
+.pbq-pn { color: var(--bb-amber-text); }
+
+/* PBQuant Lab Hub: one full-width row per app, the title in the accent (amber) colour */
+.pbq-apps { display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 12px var(--pad); list-style: none; }
+.pbq-row { display: flex; align-items: stretch; gap: 0; border: 1px solid var(--border); background: var(--bg-raised); }
+.pbq-row:hover, .pbq-row:focus-within { background: var(--bg-hover); border-color: var(--border-strong); }
+.pbq-app { display: flex; flex: 1; flex-direction: column; align-items: flex-start; gap: 3px; min-width: 0; min-height: 44px; padding: 10px 12px; border: 0; background: none;
+  color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.pbq-app:focus-visible { outline: 1px solid var(--focus); outline-offset: -2px; }
+.pbq-app:disabled { cursor: default; opacity: .6; }
+.pbq-title { color: var(--bb-amber-text); font-size: var(--fs-md); overflow-wrap: anywhere; }
+.pbq-title.big { margin: 0; font-size: var(--fs-lg, 15px); font-weight: 500; }
+.pbq-desc { color: var(--text-secondary); line-height: 1.4; overflow-wrap: anywhere; }
+.pbq-date { color: var(--text-muted); font-size: var(--fs-sm); }
+.pbq-row .pbq-pin { align-self: center; margin: 0 8px; }
+.pbq-pin .ico { display: inline-flex; }
+.pbq-pin .ico + span { margin-left: 5px; }
+.pbq-appcard { display: flex; flex-direction: column; gap: 4px; padding: 14px var(--pad) 4px; }
+.pbq-appcard p { margin: 0; }
+.pbq-empty p { margin: 0 0 8px; }
+.pbq-empty .btn { margin-top: 4px; }

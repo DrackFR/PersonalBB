@@ -16,7 +16,8 @@ distribution tests, plotting and validation. Short formulas such as ADF and GARC
 
 **Approval record.** On 2026-11-10 the user approved the resolved closure of pydantic, numpy, pandas, scipy, statsmodels
 and matplotlib plus pip as the installer tool. On 2026-11-26 the user approved MetaTrader5, DuckDB, QuantLib, pdfplumber,
-CVXPY and linearmodels with their required wheels. Licences were checked against the target wheels' licence files.
+CVXPY and linearmodels with their required wheels. On 2026-12-02 the user approved jupyterlab, ipykernel,
+ipywidgets, plotly and voila with their required wheels (the `pbquant` pack). Licences were checked against the target wheels' licence files.
 `THIRD-PARTY-LICENSES.txt` collects those texts and the supplemental notices specified below.
 
 **`schema`** (2.8 MB download, ≈ 11 MB on disk): strict validation of external data in the functions that use it.
@@ -146,6 +147,117 @@ implement fixed- and random-effects panel regressions or clustered covariance es
 
 [linearmodels wheel](https://pypi.org/project/linearmodels/7.1/).
 
+**`pbquant`** (requires `analysis`, 67.6 MB download and approximately 273 MB installed, 92 wheels): PBQuant Desktop,
+the research environment behind `BQNT` / `BQAP` (`docs/pbquant.md`). Approved by the user on **2026-12-02**: jupyterlab,
+ipykernel, ipywidgets, plotly and voila with their locked closure, bundled in the installer; the setup window asks
+whether to install it. **Why not stdlib:** a notebook IDE, the Jupyter kernel protocol, interactive widgets and
+interactive charts cannot be rewritten at a reasonable cost, and using the real JupyterLab keeps notebooks portable.
+The libraries run only in the Jupyter server and its kernels (child processes started by `pbquant.py` through
+`pbq/boot.py`), never in the worker. numpy, pandas, packaging, narwhals, python-dateutil, tzdata and typing-extensions
+come from `analysis`.
+
+| Distribution | Version | Licence | Wheel / unpacked MB | Why it is there |
+|---|---|---|---|---|
+| jupyterlab | 4.6.6 | BSD License | 17.335 / 41.960 | the notebook IDE itself (file browser, notebook editor, kernels, debugger UI) |
+| ipykernel | 7.4.0 | BSD-3-Clause | 0.123 / 0.377 | the Python kernel that runs the notebook's code |
+| ipywidgets | 8.1.9 | BSD 3-Clause License | 0.140 / 0.410 | interactive controls in notebooks and apps (inputs, buttons, tabs) |
+| plotly | 7.2.0 | MIT | 9.703 / 40.444 | interactive charts (heatmaps, time series) in notebooks and apps |
+| voila | 0.5.13 | BSD License | 4.564 / 12.929 | renders a published notebook as an app (code hidden, widgets live) |
+| anyio | 4.16.0 | MIT | 0.135 / 0.553 | transitive: httpx, jupyter-server |
+| argon2-cffi | 25.1.0 | MIT | 0.015 / 0.035 | transitive: jupyter-server |
+| argon2-cffi-bindings | 26.2.0 | MIT | 0.026 / 0.053 | transitive: argon2-cffi |
+| arrow | 1.4.0 | Apache Software License | 0.069 / 0.306 | transitive: isoduration |
+| asttokens | 3.0.2 | Apache 2.0 | 0.029 / 0.081 | transitive: stack-data |
+| async-lru | 2.4.0 | MIT License | 0.010 / 0.028 | transitive: jupyterlab |
+| attrs | 26.1.0 | MIT | 0.068 / 0.234 | transitive: jsonschema, referencing |
+| babel | 2.19.0 | BSD-3-Clause | 10.984 / 33.496 | translations of JupyterLab's UI |
+| beautifulsoup4 | 4.15.0 | MIT License | 0.110 / 0.406 | transitive: nbconvert |
+| bleach | 6.4.0 | Apache Software License | 0.165 / 0.665 | transitive: nbconvert |
+| certifi | 2026.11.20 | MPL-2.0 | 0.128 / 0.232 | CA bundle for requests/httpx (MPL-2.0, shipped unmodified) |
+| cffi | 2.1.1 | MIT-0 | 0.186 / 0.567 | C interface for argon2-cffi-bindings, same pin as `pdf` and `optim` |
+| charset-normalizer | 3.5.3 | MIT | 0.214 / 0.580 | requests, same pin as `pdf` |
+| colorama | 0.4.6 | BSD License | 0.025 / 0.078 | transitive: ipython |
+| comm | 0.2.3 | BSD License | 0.007 / 0.018 | transitive: ipykernel, ipywidgets |
+| debugpy | 1.8.22 | MIT | 5.400 / 27.980 | notebook debugger backend of ipykernel |
+| defusedxml | 0.7.1 | PSFL | 0.026 / 0.069 | transitive: nbconvert |
+| executing | 2.3.0 | MIT | 0.029 / 0.099 | transitive: stack-data |
+| fastjsonschema | 2.22.3 | BSD-3-Clause | 0.028 / 0.097 | transitive: nbformat |
+| fqdn | 1.6.0 | MPL-2.0 | 0.013 / 0.033 | jsonschema format validator pulled by jupyter-events (MPL-2.0, shipped unmodified) |
+| h11 | 0.16.0 | MIT | 0.038 / 0.104 | transitive: httpcore |
+| httpcore | 1.0.9 | BSD-3-Clause | 0.079 / 0.288 | transitive: httpx |
+| httpx | 0.29.0 | BSD-3-Clause | 0.074 / 0.295 | transitive: jupyterlab |
+| idna | 3.20 | BSD-3-Clause | 0.070 / 0.342 | transitive: anyio, httpx, requests |
+| ipython | 9.19.1 | BSD-3-Clause | 0.650 / 2.084 | transitive: ipykernel, ipywidgets |
+| ipython-pygments-lexers | 1.1.1 | BSD License | 0.008 / 0.023 | transitive: ipython |
+| isoduration | 20.11.0 | ISC License (ISCL) | 0.011 / 0.024 | transitive: jsonschema format validators (jupyter-events) |
+| jedi | 0.20.1 | MIT | 4.886 / 14.584 | code completion in the kernel |
+| jinja2 | 3.1.6 | BSD-3-Clause | 0.135 / 0.497 | page templates of Jupyter Server and nbconvert, same pin as `optim` |
+| json5 | 0.17.3 | Apache-2.0 | 0.035 / 0.126 | transitive: jupyterlab-server |
+| jsonpointer | 3.12 | BSD-3-Clause | 0.011 / 0.026 | transitive: jsonschema format validators (jupyter-events) |
+| jsonschema | 4.26.0 | MIT | 0.091 / 0.476 | transitive: jupyter-events, jupyterlab-server, nbformat |
+| jsonschema-specifications | 2025.9.1 | MIT | 0.018 / 0.047 | transitive: jsonschema |
+| jupyter-builder | 1.3.1 | Apache-2.0 AND BSD-2-Clause AND BSD-3-Clause AND ISC AND MIT | 0.951 / 2.753 | transitive: jupyterlab |
+| jupyter-client | 8.10.0 | BSD License | 0.110 / 0.362 | transitive: ipykernel, jupyter-server, nbclient |
+| jupyter-core | 5.9.1 | BSD-3-Clause | 0.029 / 0.090 | transitive: ipykernel, jupyter-builder, jupyter-client |
+| jupyter-events | 0.12.1 | BSD License | 0.020 / 0.047 | transitive: jupyter-server |
+| jupyter-lsp | 2.3.1 | BSD-3-Clause | 0.078 / 0.254 | transitive: jupyterlab |
+| jupyter-server | 2.21.1 | BSD License | 0.395 / 1.724 | the HTTP/WebSocket server JupyterLab and Voilà run on |
+| jupyter-server-terminals | 0.5.4 | BSD License | 0.014 / 0.031 | transitive: jupyter-server |
+| jupyterlab-pygments | 0.3.0 | BSD License | 0.016 / 0.038 | transitive: nbconvert |
+| jupyterlab-server | 2.28.1 | BSD License | 0.060 / 0.189 | transitive: jupyterlab, voila |
+| jupyterlab-widgets | 3.0.17 | BSD License | 0.217 / 0.732 | ipywidgets' JupyterLab extension (prebuilt) |
+| lark | 1.3.1 | MIT | 0.113 / 0.358 | transitive: rfc3987-syntax |
+| markupsafe | 3.0.4 | BSD-3-Clause | 0.014 / 0.036 | Jinja2, same pin as `optim` |
+| matplotlib-inline | 0.2.2 | BSD-3-Clause | 0.010 / 0.021 | transitive: ipykernel, ipython |
+| mistune | 3.4.0 | BSD-3-Clause | 0.070 / 0.213 | transitive: nbconvert |
+| nbclient | 0.11.0 | BSD License | 0.025 / 0.081 | transitive: nbconvert, voila |
+| nbconvert | 7.17.2 | BSD License | 0.262 / 0.948 | transitive: jupyter-server, voila |
+| nbformat | 5.11.1 | BSD License | 0.080 / 0.290 | transitive: jupyter-server, nbclient, nbconvert |
+| nest-asyncio2 | 1.7.4 | BSD | 0.009 / 0.024 | transitive: ipykernel |
+| notebook-shim | 0.2.4 | BSD License | 0.013 / 0.035 | transitive: jupyterlab |
+| pandocfilters | 1.5.1 | BSD-3-Clause | 0.009 / 0.020 | transitive: nbconvert |
+| parso | 0.8.7 | MIT | 0.107 / 0.355 | transitive: jedi |
+| platformdirs | 4.14.9 | MIT | 0.094 / 0.686 | transitive: jupyter-core |
+| prometheus-client | 0.26.0 | Apache-2.0 AND BSD-2-Clause | 0.064 / 0.213 | transitive: jupyter-server |
+| prompt-toolkit | 3.0.53 | BSD License | 0.392 / 1.398 | transitive: ipython |
+| psutil | 7.2.2 | BSD-3-Clause | 0.138 / 0.451 | transitive: ipython |
+| pure-eval | 0.2.4 | MIT | 0.012 / 0.033 | transitive: stack-data |
+| pycparser | 3.12 | BSD-3-Clause | 0.063 / 0.262 | cffi, same pin as `pdf` and `optim` |
+| pygments | 2.21.0 | BSD-2-Clause | 1.250 / 4.621 | transitive: ipython, ipython-pygments-lexers, nbconvert |
+| python-json-logger | 4.2.0 | BSD-2-Clause | 0.015 / 0.040 | transitive: jupyter-events |
+| pywinpty | 3.1.2 | MIT License | 2.107 / 6.982 | Windows pseudo-terminal for Jupyter's terminals (disabled in our server config, still a hard requirement) |
+| pyyaml | 6.0.4 | MIT | 0.154 / 0.477 | transitive: jupyter-events |
+| pyzmq | 27.3.0 | BSD-3-Clause | 0.642 / 1.536 | kernel messaging (bundles libzmq, MPL-2.0, and libsodium, ISC) |
+| referencing | 0.37.0 | MIT | 0.027 / 0.115 | transitive: jsonschema, jsonschema-specifications, jupyter-events |
+| requests | 2.34.2 | Apache-2.0 | 0.073 / 0.234 | transitive: jupyterlab-server |
+| rfc3339-validator | 0.1.4 | MIT license | 0.003 / 0.005 | transitive: jupyter-events |
+| rfc3986-validator | 0.1.1 | MIT license | 0.004 / 0.008 | transitive: jupyter-events |
+| rfc3987-syntax | 1.1.0 | MIT | 0.008 / 0.018 | transitive: jsonschema format validators (jupyter-events) |
+| rpds-py | 2026.9.1 | MIT | 0.222 / 0.588 | transitive: jsonschema, referencing |
+| send2trash | 2.2.0 | BSD-3-Clause | 0.017 / 0.034 | transitive: jupyter-server |
+| six | 1.17.0 | MIT | 0.011 / 0.038 | transitive: rfc3339-validator |
+| soupsieve | 4.1.4 | MIT | 0.062 / 0.228 | transitive: beautifulsoup4 |
+| stack-data | 0.6.3 | MIT | 0.025 / 0.075 | transitive: ipython |
+| terminado | 0.18.1 | BSD License | 0.014 / 0.033 | transitive: jupyter-server, jupyter-server-terminals |
+| tinycss2 | 1.5.1 | BSD License | 0.028 / 0.109 | transitive: jsonschema format validators (jupyter-events) |
+| tornado | 6.6.1 | Apache-2.0 | 0.536 / 2.066 | web server and event loop of Jupyter Server |
+| traitlets | 5.16.1 | BSD License | 0.086 / 0.320 | transitive: ipykernel, ipython, ipywidgets |
+| uri-template | 1.3.0 | MIT License | 0.011 / 0.038 | transitive: jsonschema format validators (jupyter-events) |
+| urllib3 | 2.8.0 | MIT | 0.136 / 0.450 | transitive: requests |
+| wcwidth | 0.9.5 | MIT License | 0.620 / 3.127 | transitive: prompt-toolkit |
+| webcolors | 25.10.0 | BSD-3-Clause | 0.015 / 0.045 | transitive: jsonschema format validators (jupyter-events) |
+| webencodings | 0.6.1 | BSD License | 0.009 / 0.028 | transitive: bleach, tinycss2 |
+| websocket-client | 1.9.2 | Apache-2.0 | 0.096 / 0.363 | transitive: jupyter-server |
+| websockets | 17.4 | BSD-3-Clause | 0.220 / 0.831 | transitive: voila |
+| widgetsnbextension | 4.0.16 | BSD 3-Clause License | 2.225 / 9.242 | ipywidgets' front-end files |
+
+Every wheel carries its own licence files (collected in `THIRD-PARTY-LICENSES.txt`). All are permissive (MIT, BSD,
+Apache-2.0, ISC, PSF) except `certifi` and `fqdn`, which are MPL-2.0 and are redistributed unmodified with their licence
+text; `pyzmq` (BSD-3-Clause) bundles libzmq (MPL-2.0) and libsodium (ISC), whose texts are in the wheel. JupyterLab's
+front-end bundle ships its own `third-party-licenses.json` inside the wheel. The server is configured not to call home:
+no news feed, no update check, extension manager read-only (`pbquant.lab_config`).
+[JupyterLab wheel](https://pypi.org/project/jupyterlab/4.6.6/), [Voilà wheel](https://pypi.org/project/voila/0.5.13/).
+
 **Installer tool** (lock section `# tool: pip`, not a pack, never installed into a packs folder):
 
 | Distribution | Version | Licence | Wheel / unpacked MB | Why it is there |
@@ -155,8 +267,9 @@ implement fixed- and random-effects panel regressions or clustered covariance es
 With `package.ps1 -NoPacks` the wheelhouse shipped is only this wheel (+ its licence texts), staged by
 `build-wheelhouse.ps1 -PipOnly` in `apps/desktop/src-tauri/wheelhouse-pip`; the PyPI fallback needs it.
 
-**Distribution check.** The wheelhouse has 48 distinct wheels including pip. It deduplicates the shared pins for
-typing-extensions (`schema` and `analysis`), Pillow (`plots` and `pdf`), cffi and pycparser (`pdf` and `optim`).
+**Distribution check.** The wheelhouse has 135 distinct wheels including pip. It deduplicates the shared pins for
+typing-extensions (`schema` and `analysis`), Pillow (`plots` and `pdf`), cffi and pycparser (`pdf`, `optim` and
+`pbquant`), jinja2 and markupsafe (`optim` and `pbquant`) and charset-normalizer (`pdf` and `pbquant`).
 
 **Microsoft runtime DLLs.** The numpy, pandas and highspy wheels contain `msvcp140-*.dll` (Visual C++ runtime) under
 their `*.libs/` folders. The installer redistributes them as shipped under Microsoft's Visual C++ runtime
@@ -164,8 +277,10 @@ redistribution terms. `THIRD-PARTY-LICENSES.txt` names the files found in each w
 (BSD-3-Clause) and its licence texts; matplotlib bundles the DejaVu and STIX fonts (`LICENSE_DEJAVU`, `LICENSE_STIX`),
 and scipy bundles further libraries (`LICENSE_DOP` and the list in its licence file); all of these texts are included.
 
-The wheel files total 158.5 MB (151.1 MiB), up 61.3 MB (58.5 MiB). Adding the wheel delta to the previous installer
-estimate gives about 169 MiB, above the 150 MiB warning in `package.ps1`. The exact size depends on NSIS compression.
+The wheel files total 225.5 MB (215.0 MiB) with the `pbquant` pack, up 67.0 MB (63.9 MiB) from 158.5 MB (151.1 MiB).
+Adding the wheel delta to the previous installer estimate (about 169 MiB) gives about 233 MiB, above the 150 MiB
+warning in `package.ps1`; the user accepted the bundled size on 2026-12-02. The exact size depends on NSIS
+compression.
 
 ### How the lock, the wheelhouse and the checks work
 - `sidecar/packs/packs.json` is the manifest (packs, import names with version ranges, sizes, licences);

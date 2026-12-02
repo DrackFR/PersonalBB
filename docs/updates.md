@@ -54,6 +54,20 @@ runs that installer silently underneath (`/S`, `/NS` without the desktop shortcu
 | Progress | Bytes written into the install folder against the size package.ps1 measured; closing the window is blocked meanwhile |
 | Done / Error | **Open PersonalBB** (automatic when "Open when done" is on), or the reason (installer exit code, antivirus block, …) with **Try again** |
 
+**PBQuant Desktop (optional).** The options screen offers "Install PBQuant Desktop too" (off by default) when the
+installer carries the pack wheels (`package.ps1` sets `PBB_SETUP_PACKS_BUNDLED=1` unless `-NoPacks`); the extra space
+shown is the manifest's `size_mb.disk` of `pbquant` plus any required pack not yet installed (`analysis`). If it is
+already installed the screen says so and does nothing; a `-NoPacks` build shows it disabled with how to install it
+later. After PersonalBB itself is installed, the setup runs the app's own Python,
+`python\python.exe -I -X utf8 -m personalbb_worker.packs install <pack> --source wheelhouse --yes`, for `analysis` (if
+missing) and then `pbquant`: hidden, without inheriting `PERSONALBB_*` / `PYTHON*`, with a 35-minute limit per pack and
+a **Skip** button (the process tree is killed; the packs folder stays consistent and the next install cleans
+leftovers). A failure never fails the setup: the done screen says PersonalBB is installed and PBQuant Desktop could not
+be installed now (the reason in one line: another window installing, incomplete wheelhouse, disk full, timeout…), and
+that it can be installed later with `BQNT` or SOURCES → Packs. "Open PersonalBB when done" waits for this step and does
+not auto-open after a packs failure. Not exercised yet: the real NSIS flow with this step (it was rehearsed against a
+throwaway packs folder only).
+
 So the same file installs on a new computer and updates an existing install by hand; the data in
 `%LOCALAPPDATA%\PersonalBB` is never touched. The in-app updater keeps using the NSIS installer directly.
 The window's pure logic is unit-tested with `rustc --edition 2021 --test apps/setup/src-tauri/src/logic.rs`.

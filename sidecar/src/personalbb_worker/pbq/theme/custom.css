@@ -1,0 +1,412 @@
+/* PBQuant Desktop — JupyterLab skin.
+   Loaded by JupyterLab as <JUPYTER_CONFIG_DIR>/custom/custom.css (server started with --LabApp.custom_css=True).
+   It keeps the "JupyterLab Dark" / "JupyterLab Light" themes and re-colours them: dark-grey chrome around a
+   near-black notebook, blue for the current tab and the active cell, amber for headings and widget labels. Text,
+   meaning and syntax colours are the PersonalBB design tokens (apps/desktop/src/design/tokens.css), written as hex
+   because the tokens are not loaded inside JupyterLab. This file is also the stylesheet of published apps (the
+   Voila template links it).
+
+   Scope: the themes declare their variables on :root; JupyterLab marks <body data-jp-theme-light="true|false">, so
+   body[...] wins over :root whatever order the stylesheets load in. Only colours, fonts and a few densities change;
+   no layout is rebuilt, so JupyterLab updates keep working. */
+
+/* ---- dark (default) ------------------------------------------------------------------------------------------- */
+body[data-jp-theme-light="false"] {
+  /* surfaces */
+  --jp-layout-color0: #161616;
+  --jp-layout-color1: #262626;
+  --jp-layout-color2: #383838;
+  --jp-layout-color3: #4a4a4a;
+  --jp-layout-color4: #5c5c5c;
+  --jp-inverse-layout-color0: #ffffff;
+  --jp-inverse-layout-color1: #efefef;  /* --text-primary */
+  --jp-inverse-layout-color2: #c8c8c8;  /* --text-secondary */
+  --jp-inverse-layout-color3: #8f8f8f;  /* --text-muted */
+  --jp-inverse-layout-color4: #5c5c5c;  /* --text-faint */
+  /* lines */
+  --jp-border-color0: #6a6a6a;
+  --jp-border-color1: #4a4a4a;
+  --jp-border-color2: #383838;
+  --jp-border-color3: #2a2a2a;
+  --jp-inverse-border-color: #6a6a6a;
+  /* text */
+  --jp-ui-font-color0: #ffffff;
+  --jp-ui-font-color1: #efefef;         /* --text-primary */
+  --jp-ui-font-color2: #c8c8c8;         /* --text-secondary */
+  --jp-ui-font-color3: #8f8f8f;         /* --text-muted */
+  --jp-content-font-color0: #ffffff;
+  --jp-content-font-color1: #efefef;    /* --text-primary */
+  --jp-content-font-color2: #c8c8c8;    /* --text-secondary */
+  --jp-content-font-color3: #8f8f8f;    /* --text-muted */
+  --jp-content-link-color: #3b82f6;     /* --accent */
+  --jp-content-link-hover-color: #2b78e4; /* --accent-fill-hover */
+  --jp-content-link-visited-color: #c58af9; /* --series-7 */
+  /* brand = the terminal amber (active cell bar, current tab, selected file); accent stays cobalt */
+  --jp-brand-color0: #0b57b5;
+  --jp-brand-color1: #3b82f6;
+  --jp-brand-color2: #7fb0ff;
+  --jp-brand-color3: #b9d3ff;
+  --jp-brand-color4: #e3eeff;
+  --jp-accent-color0: #0b57b5;          /* --accent-fill */
+  --jp-accent-color1: #3b82f6;          /* --accent */
+  --jp-accent-color2: #2b78e4;          /* --accent-fill-hover */
+  --jp-accent-color3: #1e3a5f;          /* --bb-cmd-border */
+  /* meaning */
+  --jp-warn-color0: #f59c24;            /* --warn */
+  --jp-warn-color1: #f59c24;            /* --warn */
+  --jp-warn-color2: #f29100;            /* --bb-amber */
+  --jp-warn-color3: #4a2a00;            /* --field-ph */
+  --jp-error-color0: #f03e3e;           /* --down */
+  --jp-error-color1: #f03e3e;           /* --down */
+  --jp-error-color2: #b8222a;           /* --heat-down */
+  --jp-error-color3: #870e1e;           /* --bb-redbar */
+  --jp-success-color0: #29c75a;         /* --up */
+  --jp-success-color1: #29c75a;         /* --up */
+  --jp-success-color2: #23883a;         /* --heat-up */
+  --jp-success-color3: #23883a;         /* --heat-up */
+  --jp-info-color0: #5cc8ff;            /* --info */
+  --jp-info-color1: #5cc8ff;            /* --info */
+  --jp-info-color2: #3b82f6;            /* --accent */
+  --jp-info-color3: #1e3a5f;            /* --bb-cmd-border */
+  --jp-accept-color-normal: #0b57b5;    /* --accent-fill */
+  --jp-accept-color-hover: #2b78e4;     /* --accent-fill-hover */
+  --jp-accept-color-active: #0b57b5;    /* --accent-fill */
+  --jp-warn-color-normal: #870e1e;      /* --bb-redbar */
+  --jp-warn-color-hover: #9a1722;       /* --bb-redbar-hi */
+  --jp-warn-color-active: #870e1e;      /* --bb-redbar */
+  --jp-reject-color-normal: #3a3a3a;    /* --btn */
+  --jp-reject-color-hover: #4b4b4b;     /* --btn-hover */
+  --jp-reject-color-active: #2e2e2e;    /* --bg-active */
+  --jp-focus-outline-color: #3b78e7;    /* --focus */
+  --jp-switch-true-position-color: #3b82f6;
+  /* notebook */
+  --jp-cell-editor-background: #1e1e1e;
+  --jp-cell-editor-border-color: #383838;
+  --jp-cell-editor-active-background: #111111;
+  --jp-cell-editor-active-border-color: #3b82f6;
+  --jp-cell-editor-box-shadow: inset 0 0 2px #3b78e7; /* --focus */
+  --jp-cell-prompt-not-active-font-color: #8f8f8f; /* --text-muted */
+  --jp-cell-inprompt-font-color: #5cc8ff;      /* --bb-cyan */
+  --jp-cell-outprompt-font-color: #f59c24;     /* --bb-amber-text */
+  --jp-notebook-select-background: #1e1e1e;
+  --jp-notebook-multiselected-color: rgba(59, 130, 246, 0.16); /* --accent-soft */
+  --jp-rendermime-error-background: rgba(240, 62, 62, 0.16);   /* --down-soft */
+  --jp-rendermime-table-row-background: #1e1e1e;
+  --jp-rendermime-table-row-hover-background: rgba(59, 130, 246, 0.16); /* --accent-soft */
+  --jp-dialog-background: rgba(0, 0, 0, .6);   /* --overlay */
+  --jp-toolbar-background: #262626;
+  --jp-toolbar-border-color: #383838;
+  --jp-toolbar-active-background: #4a4a4a;
+  --jp-toolbar-box-shadow: none;
+  --jp-input-background: #141414;
+  --jp-input-hover-background: #1e1e1e;
+  --jp-input-active-background: #0c0c0c;
+  --jp-input-border-color: #5c5c5c;
+  --jp-input-active-border-color: #3b78e7;     /* --focus */
+  --jp-input-active-box-shadow-color: rgba(59, 130, 246, 0.16); /* --accent-soft */
+  --jp-input-box-shadow: inset 0 0 2px #3b78e7; /* --focus */
+  --jp-editor-selected-background: #383838;
+  --jp-editor-selected-focused-background: rgba(59, 130, 246, 0.32); /* --accent, doubled soft */
+  --jp-editor-cursor-color: #f29100;           /* --bb-amber */
+  --jp-search-selected-match-background-color: #f5cc00; /* --bb-yellow */
+  --jp-search-selected-match-color: #000000;   /* --bb-on-yellow */
+  /* syntax (the chart series of the terminal palette) */
+  --jp-mirror-editor-keyword-color: #f29100;   /* --series-8 */
+  --jp-mirror-editor-atom-color: #c58af9;      /* --series-7 */
+  --jp-mirror-editor-number-color: #e6c229;    /* --series-2 */
+  --jp-mirror-editor-def-color: #5cc8ff;       /* --series-6 */
+  --jp-mirror-editor-variable-color: #e4eef8;  /* --series-1 */
+  --jp-mirror-editor-variable-2-color: #5cc8ff; /* --series-6 */
+  --jp-mirror-editor-variable-3-color: #29c75a; /* --up */
+  --jp-mirror-editor-punctuation-color: #c8c8c8; /* --text-secondary */
+  --jp-mirror-editor-property-color: #5cc8ff;  /* --series-6 */
+  --jp-mirror-editor-operator-color: #c58af9;  /* --series-7 */
+  --jp-mirror-editor-comment-color: #8f8f8f;   /* --text-muted */
+  --jp-mirror-editor-string-color: #00d23c;    /* --series-3 */
+  --jp-mirror-editor-string-2-color: #e0e868;  /* --bb-lime */
+  --jp-mirror-editor-meta-color: #c58af9;      /* --series-7 */
+  --jp-mirror-editor-qualifier-color: #8f8f8f; /* --text-muted */
+  --jp-mirror-editor-builtin-color: #3b82f6;   /* --series-4 */
+  --jp-mirror-editor-bracket-color: #c8c8c8;   /* --text-secondary */
+  --jp-mirror-editor-tag-color: #29c75a;       /* --up */
+  --jp-mirror-editor-attribute-color: #5cc8ff; /* --series-6 */
+  --jp-mirror-editor-header-color: #f29100;    /* --bb-amber */
+  --jp-mirror-editor-quote-color: #29c75a;     /* --up */
+  --jp-mirror-editor-link-color: #3b82f6;      /* --accent */
+  --jp-mirror-editor-error-color: #f03e3e;     /* --down */
+  --jp-mirror-editor-hr-color: #555555;        /* --border-strong */
+  /* scrollbars (JupyterLab reads the thumb as an "r, g, b" triplet) */
+  --jp-scrollbar-background-color: #262626;
+  --jp-scrollbar-thumb-color: 96, 96, 96;
+  --jp-scrollbar-thumb-radius: 0px;
+  --jp-vega-background: #161616;
+  --jp-shadow-base-lightness: 0;
+}
+
+/* ---- light ---------------------------------------------------------------------------------------------------- */
+body[data-jp-theme-light="true"] {
+  --jp-layout-color0: #ffffff;          /* --bg-panel */
+  --jp-layout-color1: #f4f4f1;          /* --bg-topbar */
+  --jp-layout-color2: #ebebe7;          /* --bg-hover */
+  --jp-layout-color3: #dcdcd7;          /* --bg-active */
+  --jp-layout-color4: #c8c8c2;          /* --tabstrip-tab */
+  --jp-inverse-layout-color0: #000000;
+  --jp-inverse-layout-color1: #141413;  /* --text-primary */
+  --jp-inverse-layout-color2: #3b3b39;  /* --text-secondary */
+  --jp-inverse-layout-color3: #62625e;  /* --text-muted */
+  --jp-inverse-layout-color4: #83837d;  /* --text-faint */
+  --jp-border-color0: #9c9c96;          /* --border-strong */
+  --jp-border-color1: #cfcfca;          /* --border */
+  --jp-border-color2: #cfcfca;          /* --border */
+  --jp-border-color3: #e4e4e0;          /* --border-faint */
+  --jp-inverse-border-color: #9c9c96;   /* --border-strong */
+  --jp-ui-font-color0: #000000;
+  --jp-ui-font-color1: #141413;         /* --text-primary */
+  --jp-ui-font-color2: #3b3b39;         /* --text-secondary */
+  --jp-ui-font-color3: #62625e;         /* --text-muted */
+  --jp-content-font-color0: #000000;
+  --jp-content-font-color1: #141413;    /* --text-primary */
+  --jp-content-font-color2: #3b3b39;    /* --text-secondary */
+  --jp-content-font-color3: #62625e;    /* --text-muted */
+  --jp-content-link-color: #1c5ccc;     /* --accent */
+  --jp-content-link-hover-color: #164fb3; /* --accent-fill-hover */
+  --jp-content-link-visited-color: #8a46c9; /* --series-7 */
+  --jp-brand-color0: #164fb3;
+  --jp-brand-color1: #1c5ccc;
+  --jp-brand-color2: #7f9cc9;
+  --jp-brand-color3: #b9cdf0;
+  --jp-brand-color4: #e6eefb;
+  --jp-accent-color0: #164fb3;          /* --accent-fill-hover */
+  --jp-accent-color1: #1c5ccc;          /* --accent */
+  --jp-accent-color2: #7f9cc9;          /* --bb-cmd-border */
+  --jp-accent-color3: #dcdcd7;          /* --bg-active */
+  --jp-warn-color0: #8f5600;            /* --warn */
+  --jp-warn-color1: #8f5600;            /* --warn */
+  --jp-warn-color2: #b86a00;            /* --chart-accent */
+  --jp-warn-color3: #ffc56b;            /* --field-bg */
+  --jp-error-color0: #c21f26;           /* --down */
+  --jp-error-color1: #c21f26;           /* --down */
+  --jp-error-color2: #c0323a;           /* --heat-down */
+  --jp-error-color3: #f29aa6;           /* --w-bar-dn (light) */
+  --jp-success-color0: #0a7a3c;         /* --up */
+  --jp-success-color1: #0a7a3c;         /* --up */
+  --jp-success-color2: #23883a;         /* --heat-up */
+  --jp-success-color3: #7fd394;         /* --w-bar-up (light) */
+  --jp-info-color0: #0a6a9c;            /* --info */
+  --jp-info-color1: #0a6a9c;            /* --info */
+  --jp-info-color2: #1c5ccc;            /* --accent */
+  --jp-info-color3: #7f9cc9;            /* --bb-cmd-border */
+  --jp-accept-color-normal: #1c5ccc;    /* --accent-fill */
+  --jp-accept-color-hover: #164fb3;     /* --accent-fill-hover */
+  --jp-accept-color-active: #1c5ccc;    /* --accent-fill */
+  --jp-warn-color-normal: #8b121c;      /* --bb-redbar */
+  --jp-warn-color-hover: #9a1722;       /* --bb-redbar-hi */
+  --jp-warn-color-active: #8b121c;      /* --bb-redbar */
+  --jp-reject-color-normal: #e2e2de;    /* --btn */
+  --jp-reject-color-hover: #d2d2cd;     /* --btn-hover */
+  --jp-reject-color-active: #dcdcd7;    /* --bg-active */
+  --jp-focus-outline-color: #1c5ccc;    /* --focus */
+  --jp-switch-true-position-color: #1c5ccc;
+  --jp-cell-editor-background: #f3f3f1;        /* --bg-sunken */
+  --jp-cell-editor-border-color: #cfcfca;      /* --border */
+  --jp-cell-editor-active-background: #ffffff; /* --bg-panel */
+  --jp-cell-editor-active-border-color: #1c5ccc;
+  --jp-cell-editor-box-shadow: inset 0 0 2px #1c5ccc; /* --focus */
+  --jp-cell-prompt-not-active-font-color: #62625e; /* --text-muted */
+  --jp-cell-inprompt-font-color: #0a6a9c;      /* --bb-cyan */
+  --jp-cell-outprompt-font-color: #8a4b00;     /* --bb-amber-text */
+  --jp-notebook-select-background: #f4f4f1;    /* --bg-topbar */
+  --jp-notebook-multiselected-color: rgba(28, 92, 204, 0.11); /* --accent-soft */
+  --jp-rendermime-error-background: rgba(194, 31, 38, 0.12);  /* --down-soft */
+  --jp-rendermime-table-row-background: #f3f3f1;              /* --bg-sunken (zebra row) */
+  --jp-rendermime-table-row-hover-background: rgba(28, 92, 204, 0.11); /* --accent-soft */
+  --jp-dialog-background: rgba(20, 20, 20, .35); /* --overlay */
+  --jp-toolbar-background: #f4f4f1;            /* --bg-topbar */
+  --jp-toolbar-border-color: #cfcfca;          /* --border */
+  --jp-toolbar-active-background: #dcdcd7;     /* --bg-active */
+  --jp-toolbar-box-shadow: none;
+  --jp-input-background: #ffffff;              /* --bg-panel */
+  --jp-input-hover-background: #ebebe7;        /* --bg-hover */
+  --jp-input-active-background: #ffffff;       /* --bg-panel */
+  --jp-input-border-color: #9c9c96;            /* --border-strong */
+  --jp-input-active-border-color: #1c5ccc;     /* --focus */
+  --jp-input-active-box-shadow-color: rgba(28, 92, 204, 0.11); /* --accent-soft */
+  --jp-input-box-shadow: inset 0 0 2px #1c5ccc; /* --focus */
+  --jp-editor-selected-background: #dcdcd7;    /* --bg-active */
+  --jp-editor-selected-focused-background: rgba(28, 92, 204, 0.22); /* --accent, doubled soft */
+  --jp-editor-cursor-color: #141413;           /* --text-primary */
+  --jp-search-selected-match-background-color: #f5cc00; /* --bb-yellow */
+  --jp-search-selected-match-color: #000000;   /* --bb-on-yellow */
+  --jp-mirror-editor-keyword-color: #b86a00;   /* --series-8 */
+  --jp-mirror-editor-atom-color: #8a46c9;      /* --series-7 */
+  --jp-mirror-editor-number-color: #8f7a00;    /* --series-2 */
+  --jp-mirror-editor-def-color: #0a6a9c;       /* --series-6 */
+  --jp-mirror-editor-variable-color: #16304f;  /* --series-1 */
+  --jp-mirror-editor-variable-2-color: #0a6a9c; /* --series-6 */
+  --jp-mirror-editor-variable-3-color: #0a7a3c; /* --up */
+  --jp-mirror-editor-punctuation-color: #3b3b39; /* --text-secondary */
+  --jp-mirror-editor-property-color: #0a6a9c;  /* --series-6 */
+  --jp-mirror-editor-operator-color: #8a46c9;  /* --series-7 */
+  --jp-mirror-editor-comment-color: #62625e;   /* --text-muted */
+  --jp-mirror-editor-string-color: #0a7a3c;    /* --series-3 */
+  --jp-mirror-editor-string-2-color: #5d6400;  /* --bb-lime */
+  --jp-mirror-editor-meta-color: #8a46c9;      /* --series-7 */
+  --jp-mirror-editor-qualifier-color: #62625e; /* --text-muted */
+  --jp-mirror-editor-builtin-color: #1c5ccc;   /* --series-4 */
+  --jp-mirror-editor-bracket-color: #3b3b39;   /* --text-secondary */
+  --jp-mirror-editor-tag-color: #0a7a3c;       /* --up */
+  --jp-mirror-editor-attribute-color: #0a6a9c; /* --series-6 */
+  --jp-mirror-editor-header-color: #8a4b00;    /* --bb-amber-text */
+  --jp-mirror-editor-quote-color: #0a7a3c;     /* --up */
+  --jp-mirror-editor-link-color: #1c5ccc;      /* --accent */
+  --jp-mirror-editor-error-color: #c21f26;     /* --down */
+  --jp-mirror-editor-hr-color: #9c9c96;        /* --border-strong */
+  --jp-scrollbar-background-color: #e4e4e0;    /* --sb-track */
+  --jp-scrollbar-thumb-color: 180, 180, 175;   /* --sb-thumb #b4b4af */
+  --jp-scrollbar-thumb-radius: 0px;
+  --jp-vega-background: #ffffff;               /* --chart-bg */
+}
+
+/* ---- both themes: type, corners, density ------------------------------------------------------------------------ */
+body[data-jp-theme-name] {
+  /* the app's stacks without its bundled faces (no font is downloaded inside JupyterLab) */
+  /* Avenir Next M for BBG when installed (Light 300, Regular 400, Medium 500, Demi 600), else the system stack */
+  --jp-ui-font-family: "Avenir Next M for BBG", "Segoe UI", Arial, Helvetica, sans-serif;
+  --jp-content-font-family: "Avenir Next M for BBG", "Segoe UI Variable Text", "Segoe UI", system-ui, Arial, sans-serif;
+  --jp-code-font-family: "JetBrains Mono", "Cascadia Mono", Consolas, ui-monospace, monospace; /* --fixed */
+  --jp-cell-prompt-font-family: "JetBrains Mono", "Cascadia Mono", Consolas, ui-monospace, monospace; /* --fixed */
+  --jp-ui-font-size1: 12px;             /* --fs */
+  --jp-content-font-size1: 13px;        /* --fs-md */
+  --jp-code-font-size: 12px;            /* --fs */
+  --jp-datagrid-font-size: 11px;        /* --fs-sm */
+  --jp-border-radius: 0px;              /* --r-sm: square corners */
+  --jp-statusbar-height: 22px;
+  --jp-cell-prompt-width: 56px;
+}
+
+/* dataframe-style HTML tables: header strip like the kit's table.grid */
+body[data-jp-theme-name] .jp-RenderedHTMLCommon thead th {
+  background: var(--jp-layout-color3);
+  color: var(--jp-ui-font-color1);
+  font-weight: 600;
+}
+body[data-jp-theme-name] .jp-RenderedHTMLCommon td,
+body[data-jp-theme-name] .jp-RenderedHTMLCommon th {
+  font-variant-numeric: tabular-nums;
+}
+
+/* text selection inside JupyterLab follows the app's accent */
+body[data-jp-theme-light="false"] ::selection { background: rgba(59, 130, 246, 0.32); } /* --accent */
+body[data-jp-theme-light="true"] ::selection { background: rgba(28, 92, 204, 0.22); }   /* --accent */
+
+/* ---- headings: the first two levels in amber, the rest in the text colour ---------------------------------------- */
+body[data-jp-theme-light="false"] { --pbq-heading: #f59c24; --pbq-label: #f59c24; }
+body[data-jp-theme-light="true"] { --pbq-heading: #8a4b00; --pbq-label: #8a4b00; }
+body[data-jp-theme-light] .jp-RenderedHTMLCommon h1,
+body[data-jp-theme-light] .jp-RenderedHTMLCommon h2 {
+  color: var(--pbq-heading);
+  font-weight: 600;
+}
+body[data-jp-theme-light] .jp-RenderedHTMLCommon h3,
+body[data-jp-theme-light] .jp-RenderedHTMLCommon h4 {
+  color: var(--jp-content-font-color0);
+  font-weight: 600;
+}
+
+/* ---- left side bar: the file browser tab reads "Files", written upwards ------------------------------------------- */
+body[data-jp-theme-light] .jp-SideBar.jp-mod-left .lm-TabBar-tab[data-id="filebrowser"] {
+  min-height: 52px;
+  justify-content: center;
+}
+body[data-jp-theme-light] .jp-SideBar.jp-mod-left .lm-TabBar-tab[data-id="filebrowser"] .lm-TabBar-tabIcon {
+  display: none;
+}
+body[data-jp-theme-light] .jp-SideBar.jp-mod-left .lm-TabBar-tab[data-id="filebrowser"]::after {
+  content: "Files";
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+  font-size: 12px;
+  color: var(--jp-ui-font-color1);
+}
+
+/* ---- widgets (ipywidgets): amber labels, dark fields, grey buttons ------------------------------------------------ */
+body[data-jp-theme-light="false"] {
+  --jp-widgets-label-color: var(--pbq-label);
+  --jp-widgets-readout-color: var(--pbq-label);
+  --jp-widgets-input-color: #efefef;
+  --jp-widgets-input-background-color: #141414;
+  --jp-widgets-input-border-color: #5c5c5c;
+  --jp-widgets-input-focus-border-color: #3b82f6;
+  --jp-widgets-slider-handle-border-color: #c8c8c8;
+  --jp-widgets-slider-handle-background-color: #262626;
+  --jp-widgets-slider-active-handle-color: #3b82f6;
+  --pbq-btn: #555555;
+  --pbq-btn-hover: #666666;
+  --pbq-btn-text: #ffffff;
+  --pbq-btn-primary: #1f6fe0;
+  --pbq-btn-success: #0a8a0a;
+  --pbq-btn-info: #5cc8ff;
+  --pbq-btn-info-text: #0c2a3a;
+  --pbq-btn-warning: #f29100;
+  --pbq-btn-warning-text: #000000;
+  --pbq-btn-danger: #c9302c;
+}
+body[data-jp-theme-light="true"] {
+  --jp-widgets-label-color: var(--pbq-label);
+  --jp-widgets-readout-color: var(--pbq-label);
+  --jp-widgets-input-background-color: #ffffff;
+  --jp-widgets-input-border-color: #9c9c96;
+  --jp-widgets-input-focus-border-color: #1c5ccc;
+  --pbq-btn: #d2d2cd;
+  --pbq-btn-hover: #c2c2bc;
+  --pbq-btn-text: #141413;
+  --pbq-btn-primary: #1c5ccc;
+  --pbq-btn-success: #0a7a3c;
+  --pbq-btn-info: #0a6a9c;
+  --pbq-btn-info-text: #ffffff;
+  --pbq-btn-warning: #b86a00;
+  --pbq-btn-warning-text: #ffffff;
+  --pbq-btn-danger: #c21f26;
+}
+body[data-jp-theme-light] .jupyter-button {
+  background-color: var(--pbq-btn);
+  color: var(--pbq-btn-text);
+  font-weight: 600;
+  border-radius: 0;
+}
+body[data-jp-theme-light] .jupyter-button:hover:enabled {
+  background-color: var(--pbq-btn-hover);
+  box-shadow: none;
+}
+body[data-jp-theme-light] .jupyter-button.mod-active { box-shadow: inset 0 0 0 1px var(--jp-brand-color1); }
+body[data-jp-theme-light] .jupyter-button.mod-primary { background-color: var(--pbq-btn-primary); color: #ffffff; }
+body[data-jp-theme-light] .jupyter-button.mod-success { background-color: var(--pbq-btn-success); color: #ffffff; }
+body[data-jp-theme-light] .jupyter-button.mod-danger { background-color: var(--pbq-btn-danger); color: #ffffff; }
+body[data-jp-theme-light] .jupyter-button.mod-info {
+  background-color: var(--pbq-btn-info);
+  color: var(--pbq-btn-info-text);
+}
+body[data-jp-theme-light] .jupyter-button.mod-warning {
+  background-color: var(--pbq-btn-warning);
+  color: var(--pbq-btn-warning-text);
+}
+/* free text (HTML and Label widgets) stays in the text colour; only field descriptions are amber */
+body[data-jp-theme-light] .widget-html-content,
+body[data-jp-theme-light] .widget-label:not(.widget-inline-hbox > .widget-label) {
+  color: var(--jp-content-font-color1);
+}
+/* tabs and accordions: bordered panel, current tab marked on top (the mark is JupyterLab's brand colour) */
+body[data-jp-theme-light] .jupyter-widget-tab > .widget-tab-contents,
+body[data-jp-theme-light] .jupyter-widget-Collapse {
+  border-color: var(--jp-border-color1);
+}
+body[data-jp-theme-light] .jupyter-widget-Collapse-header { font-weight: 600; }
+body[data-jp-theme-light="false"] .jupyter-widget-tab > .widget-tab-contents { background: #1c1c1c; }
+
+/* ---- type weights: Medium for controls and table heads, Demi for headings and emphasis ---------------------------- */
+body[data-jp-theme-light] .lm-MenuBar-item,
+body[data-jp-theme-light] .lm-TabBar-tabLabel,
+body[data-jp-theme-light] .widget-label,
+body[data-jp-theme-light] .jp-DirListing-headerItem { font-weight: 500; }
+body[data-jp-theme-light] .jp-RenderedHTMLCommon strong,
+body[data-jp-theme-light] .jp-RenderedHTMLCommon b { font-weight: 600; }

@@ -1,0 +1,532 @@
+{
+ "sections": [
+  {
+   "id": "overview",
+   "title": [
+    "Visão geral",
+    "Overview"
+   ],
+   "intro": [
+    "O que é o PBQuant Desktop, como ele funciona no seu computador e como conversa com o terminal PersonalBB.",
+    "What PBQuant Desktop is, how it runs on your computer and how it works with the PersonalBB terminal."
+   ],
+   "articles": [
+    "about",
+    "how-it-works",
+    "desktop-vs-terminal",
+    "install"
+   ]
+  },
+  {
+   "id": "data",
+   "title": [
+    "Dados",
+    "Data"
+   ],
+   "intro": [
+    "Consulte nos notebooks os mesmos dados do terminal com a biblioteca pql: cotações, fundamentos, macro, curvas, Tesouro, debêntures e fundos.",
+    "Query the terminal's data from notebooks with the pql library: prices, fundamentals, macro, curves, Tesouro, debentures and funds."
+   ],
+   "articles": [
+    "pql-basics",
+    "pql-universes",
+    "pql-calc",
+    "pql-sources"
+   ]
+  },
+  {
+   "id": "guide",
+   "title": [
+    "Guia do usuário",
+    "User Guide"
+   ],
+   "intro": [
+    "O dia a dia: abrir o PBQuant Desktop, organizar projetos, guardar snapshots, trocar projetos, publicar apps e resolver problemas.",
+    "Everyday use: opening PBQuant Desktop, organising projects, keeping snapshots, exchanging projects, publishing apps and fixing problems."
+   ],
+   "articles": [
+    "launching",
+    "projects",
+    "snapshots",
+    "sharing",
+    "apps",
+    "jupyterlab-keys",
+    "troubleshooting"
+   ]
+  },
+  {
+   "id": "research",
+   "title": [
+    "Pesquisa",
+    "Research"
+   ],
+   "intro": [
+    "Como os notebooks de exemplo estão organizados por fluxo de trabalho e como montar uma pesquisa que você consiga refazer depois.",
+    "How the example notebooks are organised by workflow and how to build research you can reproduce later."
+   ],
+   "articles": [
+    "research-workflows",
+    "research-method"
+   ]
+  },
+  {
+   "id": "learn",
+   "title": [
+    "Aprender",
+    "Learn"
+   ],
+   "intro": [
+    "Um caminho curto do primeiro notebook até um app fixado no Launchpad, com tutoriais passo a passo.",
+    "A short path from your first notebook to an app pinned to the Launchpad, with step-by-step tutorials."
+   ],
+   "articles": [
+    "path",
+    "first-notebook",
+    "widgets",
+    "notebook-to-app"
+   ]
+  }
+ ],
+ "articles": {
+  "about": {
+   "section": "overview",
+   "title": [
+    "Sobre o PBQuant Desktop",
+    "About PBQuant Desktop"
+   ],
+   "summary": [
+    "Um ambiente de pesquisa com JupyterLab, dados do PersonalBB, exemplos e apps.",
+    "A research environment with JupyterLab, PersonalBB data, examples and apps."
+   ],
+   "body": [
+    "O PBQuant Desktop é o ambiente de pesquisa do PersonalBB. Ele junta quatro coisas:\n\n- **JupyterLab** completo, rodando no seu computador, para escrever e executar notebooks Python.\n- **pql**, a biblioteca de dados: `import pql` dá acesso, dentro do notebook, aos mesmos dados que o terminal mostra.\n- **Exemplos** prontos, organizados por classe de ativo e fluxo de trabalho, que você copia para os seus projetos.\n- **Apps**: um notebook publicado vira uma tela só com saídas e controles, que você abre pelo terminal.\n\nTudo roda localmente. O servidor do JupyterLab é iniciado pelo PersonalBB, separado de qualquer Jupyter que você\njá tenha instalado, e guarda os projetos na pasta de dados do PersonalBB.\n\nPara começar, veja [Iniciar o PBQuant Desktop](/pbquant/help/guide/launching) e o\n[catálogo de exemplos](/pbquant/help/examples).",
+    "PBQuant Desktop is PersonalBB's research environment. It brings together four things:\n\n- A full **JupyterLab**, running on your computer, to write and run Python notebooks.\n- **pql**, the data library: `import pql` gives a notebook the same data the terminal shows.\n- Ready-made **examples**, organised by asset class and workflow, that you copy into your projects.\n- **Apps**: a published notebook becomes a screen with only outputs and controls, opened from the terminal.\n\nEverything runs locally. The JupyterLab server is started by PersonalBB, separate from any Jupyter you may already\nhave installed, and keeps its projects in PersonalBB's data folder.\n\nTo begin, see [Launching PBQuant Desktop](/pbquant/help/guide/launching) and the\n[examples catalogue](/pbquant/help/examples)."
+   ]
+  },
+  "how-it-works": {
+   "section": "overview",
+   "title": [
+    "Como funciona",
+    "How it works"
+   ],
+   "summary": [
+    "O worker local, o servidor Jupyter, os kernels e as pastas.",
+    "The local worker, the Jupyter server, kernels and folders."
+   ],
+   "body": [
+    "## As peças\n\n1. O **worker** do PersonalBB (o mesmo processo que alimenta o terminal) inicia um servidor JupyterLab só para você,\n   em um endereço local (`127.0.0.1`), protegido por um token de login.\n2. Cada notebook roda em um **kernel** \"PBQuant Python 3\". O kernel conhece o endereço do worker, então\n   `import pql` funciona sem configuração.\n3. O pql pede os dados ao worker por HTTP local. O worker usa as fontes e o cache que o terminal já usa; as chaves de\n   API ficam no worker e nunca chegam ao notebook.\n\n## Onde ficam os arquivos\n\nTudo fica na pasta de estado do PersonalBB, em `pbquant/`:\n\n- `work/projects/<projeto>/`: um projeto por pasta; é o que o navegador de arquivos do JupyterLab mostra.\n- `work/apps/<app>/`: a cópia congelada de cada app publicado.\n- `meta/`: snapshots, lixeira (`meta/trash`) e arquivos exportados (`meta/outbox`).\n\n## Kernels ociosos\n\nPara liberar memória, um kernel sem atividade por muito tempo é encerrado sozinho. A faixa no topo de cada projeto\nmostra quanto falta. O notebook salvo não muda; basta executar de novo.",
+    "## The parts\n\n1. The PersonalBB **worker** (the same process that feeds the terminal) starts a JupyterLab server just for you, on\n   a local address (`127.0.0.1`), protected by a login token.\n2. Each notebook runs in a \"PBQuant Python 3\" **kernel**. The kernel knows the worker's address, so `import pql`\n   works with no setup.\n3. pql asks the worker for data over local HTTP. The worker uses the sources and the cache the terminal already\n   uses; API keys stay in the worker and never reach the notebook.\n\n## Where files live\n\nEverything lives in PersonalBB's state folder, under `pbquant/`:\n\n- `work/projects/<project>/`: one folder per project; this is what JupyterLab's file browser shows.\n- `work/apps/<app>/`: the frozen copy of each published app.\n- `meta/`: snapshots, the trash folder (`meta/trash`) and exported files (`meta/outbox`).\n\n## Idle kernels\n\nTo free memory, a kernel with no activity for a long time is shut down on its own. The strip at the top of each\nproject shows how long is left. The saved notebook does not change; just run it again."
+   ]
+  },
+  "desktop-vs-terminal": {
+   "section": "overview",
+   "title": [
+    "PBQuant Desktop e o terminal",
+    "PBQuant Desktop and the terminal"
+   ],
+   "summary": [
+    "BQNT, BQAP e o Launchpad.",
+    "BQNT, BQAP and the Launchpad."
+   ],
+   "body": [
+    "O terminal PersonalBB é onde você acompanha o mercado; o PBQuant Desktop é onde você pesquisa com código. Os dois\nusam os mesmos dados.\n\n- `BQNT` abre o PBQuant Desktop em uma janela própria (o Management Center). Se o pacote ainda não estiver instalado,\n  mostra um cartão para instalá-lo.\n- `BQAP` lista os apps publicados; daqui você abre um app ou o fixa no **Launchpad**, ao lado dos painéis do terminal.\n\nAo abrir pelo `BQNT`, o PBQuant Desktop segue o tema (escuro ou claro) e o idioma do terminal. Você pode mudar os dois\nno menu de engrenagem, no canto superior direito.",
+    "The PersonalBB terminal is where you follow the market; PBQuant Desktop is where you research with code. Both use\nthe same data.\n\n- `BQNT` opens PBQuant Desktop in its own window (the Management Center). If the pack is not installed yet, it shows\n  a card to install it.\n- `BQAP` lists the published apps; from there you open an app or pin it to the **Launchpad**, next to the terminal's\n  panels.\n\nWhen opened with `BQNT`, PBQuant Desktop follows the terminal's theme (dark or light) and language. You can change\nboth from the gear menu at the top right."
+   ]
+  },
+  "install": {
+   "section": "overview",
+   "title": [
+    "Instalar e atualizar",
+    "Installing and updating"
+   ],
+   "summary": [
+    "Os pacotes opcionais que o PBQuant Desktop usa.",
+    "The optional packs PBQuant Desktop uses."
+   ],
+   "body": [
+    "O PBQuant Desktop é opcional. Ele precisa de dois pacotes de bibliotecas Python que vêm no instalador do PersonalBB:\n\n- **pbquant**: JupyterLab, kernel, ipywidgets, plotly e o servidor de apps.\n- **analysis**: pandas e as bibliotecas numéricas que o pql usa para montar tabelas.\n\nVocê pode instalá-los na janela de instalação do PersonalBB (\"Instalar o PBQuant Desktop também\") ou depois, pelo\ncartão que o `BQNT` mostra quando o pacote falta. Nada é baixado nem instalado sem você pedir.\n\nAo atualizar o PersonalBB, os pacotes são atualizados junto quando a versão muda. Seus projetos não são tocados.",
+    "PBQuant Desktop is optional. It needs two packs of Python libraries that ship with the PersonalBB installer:\n\n- **pbquant**: JupyterLab, the kernel, ipywidgets, plotly and the app server.\n- **analysis**: pandas and the numeric libraries pql uses to build tables.\n\nYou can install them in PersonalBB's setup window (\"Install PBQuant Desktop too\") or later, from the card `BQNT`\nshows when the pack is missing. Nothing is downloaded or installed unless you ask.\n\nWhen PersonalBB updates, the packs are updated with it when their version changes. Your projects are not touched."
+   ]
+  },
+  "pql-basics": {
+   "section": "data",
+   "title": [
+    "Primeiros passos com o pql",
+    "Getting started with pql"
+   ],
+   "summary": [
+    "Serviço, universo, itens de dados e DataFrames.",
+    "Service, universe, data items and DataFrames."
+   ],
+   "body": [
+    "Toda consulta tem três partes: **o quê** (itens de dados), **para quem** (um universo de títulos) e **com quais\nparâmetros** (datas, moeda…).\n\n```python\nimport pql\n\npq = pql.Service()\nuniv = pq.univ.members(\"IBOV\")\nreq = pql.Request(univ, {\"Preço\": pq.data.px_last(), \"P/L\": pq.data.pe_ratio()})\nres = pq.execute(req)\n\nres[0].df()             # um DataFrame por item\npql.combined_df(res)    # todos os itens lado a lado\n```\n\nA mesma consulta também pode ser escrita como texto:\n\n```python\npq.execute(\"get(px_last, pe_ratio) for(members('IBOV'))\")\n```\n\n## Descobrir itens\n\n- `pql.search(\"dividendo\")` procura itens, funções e universos pelo nome ou pela descrição.\n- `pql.describe(\"px_last\")` mostra a descrição e os parâmetros de um item.\n- A [referência do pql](/pbquant/help/data#catalog) nesta Central de Ajuda tem o catálogo completo.\n\nOs resultados são DataFrames do pandas, prontos para gráficos, filtros e cálculos.",
+    "Every query has three parts: **what** (data items), **for whom** (a universe of securities) and **with which\nparameters** (dates, currency…).\n\n```python\nimport pql\n\npq = pql.Service()\nuniv = pq.univ.members(\"IBOV\")\nreq = pql.Request(univ, {\"Price\": pq.data.px_last(), \"P/E\": pq.data.pe_ratio()})\nres = pq.execute(req)\n\nres[0].df()             # one DataFrame per item\npql.combined_df(res)    # every item side by side\n```\n\nThe same query can also be written as text:\n\n```python\npq.execute(\"get(px_last, pe_ratio) for(members('IBOV'))\")\n```\n\n## Finding items\n\n- `pql.search(\"dividend\")` looks up items, functions and universes by name or description.\n- `pql.describe(\"px_last\")` shows an item's description and parameters.\n- The [pql reference](/pbquant/help/data#catalog) in this Help Center has the full catalogue.\n\nResults are pandas DataFrames, ready for charts, filters and calculations."
+   ]
+  },
+  "pql-universes": {
+   "section": "data",
+   "title": [
+    "Universos e datas",
+    "Universes and dates"
+   ],
+   "summary": [
+    "Listas, membros de índices, Tesouro, curvas, fundos e janelas de datas.",
+    "Lists, index members, Tesouro, curves, funds and date windows."
+   ],
+   "body": [
+    "## Universos\n\n- `pq.univ.list([\"PETR4\", \"VALE3\"])`: títulos pelos ids que o worker entende (ações, `AAPL.US`, `^BVSP`, `SGS:432`, `PTAX:USD`…).\n- `pq.univ.members(\"IBOV\")`: membros de um índice.\n- `pq.univ.series([...])`: séries macro.\n- `pq.univ.tesouro()`, `pq.univ.debentures(...)`, `pq.univ.curve(\"DI1\")`, `pq.univ.funds([...])`.\n- `pq.univ.portfolio()`: os títulos da sua carteira no PersonalBB (dado pessoal: fica no seu computador).\n\nUniversos se combinam com `filter`, `union`, `intersect` e `difference`, por exemplo\n`univ.filter(pq.data.market_cap() > 10e9)`.\n\n## Datas\n\nItens que aceitam `dates` devolvem uma série. Use datas ISO ou relativas ao dia da execução:\n\n```python\npq.data.px_last(dates=pq.func.range(\"-1y\", \"0d\"))\n```\n\n`-90d`, `-2w`, `-6m`, `-1y` e `0d` (hoje) são aceitos. Para uma pesquisa que você queira refazer igual depois,\nprefira datas ISO fixas (`\"2026-01-02\"`).",
+    "## Universes\n\n- `pq.univ.list([\"PETR4\", \"VALE3\"])`: securities by the ids the worker understands (stocks, `AAPL.US`, `^BVSP`, `SGS:432`, `PTAX:USD`…).\n- `pq.univ.members(\"IBOV\")`: an index's members.\n- `pq.univ.series([...])`: macro series.\n- `pq.univ.tesouro()`, `pq.univ.debentures(...)`, `pq.univ.curve(\"DI1\")`, `pq.univ.funds([...])`.\n- `pq.univ.portfolio()`: the securities in your PersonalBB portfolio (personal data: it stays on your computer).\n\nUniverses combine with `filter`, `union`, `intersect` and `difference`, for example\n`univ.filter(pq.data.market_cap() > 10e9)`.\n\n## Dates\n\nItems that take `dates` return a series. Use ISO dates or dates relative to the day the request runs:\n\n```python\npq.data.px_last(dates=pq.func.range(\"-1y\", \"0d\"))\n```\n\n`-90d`, `-2w`, `-6m`, `-1y` and `0d` (today) are accepted. For research you want to redo exactly later, prefer\nfixed ISO dates (`\"2026-01-02\"`)."
+   ]
+  },
+  "pql-calc": {
+   "section": "data",
+   "title": [
+    "Cálculos no pql",
+    "Calculations in pql"
+   ],
+   "summary": [
+    "Médias, variações, z-score, ranking e grupos dentro da consulta.",
+    "Averages, changes, z-scores, ranks and groups inside the query."
+   ],
+   "body": [
+    "As funções de `pq.func` calculam sobre os itens antes de o resultado chegar ao notebook:\n\n- Resumos de série: `avg`, `median`, `std`, `min`, `max`, `sum`, `count`, `first`, `last`.\n- Variações: `pct_chg`, `net_chg`, `diff`, `pct_diff`, `shift`, `rolling`.\n- Comparação entre títulos: `zscore`, `rank`, `cut`.\n- Grupos: `group`, `groupavg`, `groupmedian`, `groupsum`, `groupcount`.\n- Limpeza: `dropna`, `abs`, `log`.\n\n```python\nret = pq.func.pct_chg(pq.data.px_last(dates=pq.func.range(\"-6m\", \"0d\")))\nreq = pql.Request(pq.univ.members(\"IBOV\"), {\"Retorno 6m\": ret, \"z\": pq.func.zscore(ret)})\n```\n\nOs cálculos usam o pandas, então o pacote **analysis** precisa estar instalado.",
+    "The functions in `pq.func` compute on items before the result reaches the notebook:\n\n- Series summaries: `avg`, `median`, `std`, `min`, `max`, `sum`, `count`, `first`, `last`.\n- Changes: `pct_chg`, `net_chg`, `diff`, `pct_diff`, `shift`, `rolling`.\n- Cross-section: `zscore`, `rank`, `cut`.\n- Groups: `group`, `groupavg`, `groupmedian`, `groupsum`, `groupcount`.\n- Clean-up: `dropna`, `abs`, `log`.\n\n```python\nret = pq.func.pct_chg(pq.data.px_last(dates=pq.func.range(\"-6m\", \"0d\")))\nreq = pql.Request(pq.univ.members(\"IBOV\"), {\"6m return\": ret, \"z\": pq.func.zscore(ret)})\n```\n\nCalculations use pandas, so the **analysis** pack must be installed."
+   ]
+  },
+  "pql-sources": {
+   "section": "data",
+   "title": [
+    "De onde vêm os dados",
+    "Where the data comes from"
+   ],
+   "summary": [
+    "Fontes, cache e limites.",
+    "Sources, cache and limits."
+   ],
+   "body": [
+    "O pql não acessa a internet sozinho: ele pergunta ao worker local, que usa as mesmas fontes e o mesmo cache do\nterminal (bolsa, Banco Central, Tesouro, CVM e as demais fontes configuradas no PersonalBB).\n\n- Dados já em cache voltam na hora; os que faltam são buscados pelo worker, com os limites de cada fonte.\n- Chaves de API ficam no worker. Um notebook nunca vê nem precisa de chave.\n- Quando uma fonte falha, o item volta vazio com a mensagem de erro em vez de interromper a consulta inteira.\n- Se o PersonalBB estiver fechado, o pql avisa que o worker não está rodando; abra o terminal e execute de novo.",
+    "pql does not reach the internet on its own: it asks the local worker, which uses the same sources and the same cache\nas the terminal (the exchange, the central bank, Tesouro, CVM and the other sources configured in PersonalBB).\n\n- Cached data comes back at once; missing data is fetched by the worker, within each source's limits.\n- API keys stay in the worker. A notebook never sees or needs a key.\n- When a source fails, the item comes back empty with the error message instead of stopping the whole query.\n- If PersonalBB is closed, pql says the worker is not running; open the terminal and run the cell again."
+   ]
+  },
+  "launching": {
+   "section": "guide",
+   "title": [
+    "Iniciar o PBQuant Desktop",
+    "Launching PBQuant Desktop"
+   ],
+   "summary": [
+    "Abrir pelo terminal, janelas e encerramento.",
+    "Opening from the terminal, windows and shutting down."
+   ],
+   "body": [
+    "1. No terminal PersonalBB, digite `BQNT` e Enter.\n2. O worker inicia o servidor do JupyterLab (alguns segundos na primeira vez) e abre o **Management Center**.\n3. Clique duas vezes em um projeto (ou selecione e Enter) para abri-lo no JupyterLab, em uma janela nova.\n\nA Central de Ajuda e os apps também abrem em janelas próprias. Você pode deixar várias abertas ao mesmo tempo.\n\nO servidor continua rodando enquanto o PersonalBB estiver aberto. Ao fechar o PersonalBB, ele e todos os kernels são\nencerrados; os notebooks salvos ficam como estão.",
+    "1. In the PersonalBB terminal, type `BQNT` and press Enter.\n2. The worker starts the JupyterLab server (a few seconds the first time) and opens the **Management Center**.\n3. Double-click a project (or select it and press Enter) to open it in JupyterLab, in a new window.\n\nThe Help Center and apps open in their own windows too. You can keep several open at the same time.\n\nThe server keeps running while PersonalBB is open. When you close PersonalBB, it and every kernel are shut down;\nsaved notebooks stay as they are."
+   ]
+  },
+  "projects": {
+   "section": "guide",
+   "title": [
+    "Projetos",
+    "Projects"
+   ],
+   "summary": [
+    "Criar, renomear, duplicar, filtrar e excluir.",
+    "Create, rename, duplicate, filter and delete."
+   ],
+   "body": [
+    "Um projeto é uma pasta com notebooks e arquivos. No Management Center:\n\n- **Novo projeto** cria a pasta com um notebook vazio que já usa o kernel PBQuant.\n- **Renomear** (F2) muda o nome e a pasta. Feche os notebooks abertos do projeto antes.\n- **Duplicar** faz uma cópia completa, útil para testar uma ideia sem mexer no original.\n- **Excluir** (Delete) move a pasta para a lixeira do PBQuant (`meta/trash`). Nada é apagado do disco; para\n  recuperar, mova a pasta de volta para `work/projects`.\n\nNomes usam letras sem acento, números, espaço e `_ . ( ) -`, com até 80 caracteres.\n\nO painel **Filtros** restringe a lista por nome, tamanho e datas; o painel **Detalhes** mostra arquivos, tamanho,\nexemplo de origem, snapshots e o app publicado do projeto selecionado.",
+    "A project is a folder of notebooks and files. In the Management Center:\n\n- **New Project** creates the folder with an empty notebook that already uses the PBQuant kernel.\n- **Rename** (F2) changes the name and the folder. Close the project's open notebooks first.\n- **Duplicate** makes a full copy, handy for trying an idea without touching the original.\n- **Delete** (Delete key) moves the folder to PBQuant's trash folder (`meta/trash`). Nothing is erased from disk; to\n  recover it, move the folder back to `work/projects`.\n\nNames use plain letters, digits, space and `_ . ( ) -`, up to 80 characters.\n\nThe **Filters** pane narrows the list by name, size and dates; the **Details** pane shows the selected project's\nfiles, size, origin example, snapshots and published app."
+   ]
+  },
+  "snapshots": {
+   "section": "guide",
+   "title": [
+    "Snapshots",
+    "Snapshots"
+   ],
+   "summary": [
+    "Guardar um estado do projeto e voltar a ele.",
+    "Keep a state of a project and go back to it."
+   ],
+   "body": [
+    "Um snapshot é uma cópia compactada do projeto inteiro em um momento.\n\n- **Criar snapshot** guarda o estado atual, com um rótulo opcional (\"antes de trocar o modelo\").\n- **Reverter para snapshot** substitui o conteúdo do projeto pelo snapshot escolhido. Antes disso, o estado atual é\n  guardado como um novo snapshot, então você sempre pode desfazer.\n\nFeche os notebooks abertos do projeto antes de reverter, para que o JupyterLab não salve por cima.\n\nSnapshots ficam em `meta/snapshots/<projeto>/` e contam no espaço em disco; os que não servem mais podem ser apagados\nà mão nessa pasta.",
+    "A snapshot is a compressed copy of the whole project at one moment.\n\n- **Create Snapshot** keeps the current state, with an optional label (\"before changing the model\").\n- **Revert to Snapshot** replaces the project's contents with the chosen snapshot. Before that, the current state is\n  saved as a new snapshot, so you can always undo.\n\nClose the project's open notebooks before reverting, so JupyterLab does not save over it.\n\nSnapshots live in `meta/snapshots/<project>/` and use disk space; the ones you no longer need can be deleted by hand\nin that folder."
+   ]
+  },
+  "sharing": {
+   "section": "guide",
+   "title": [
+    "Enviar e receber projetos",
+    "Sending and receiving projects"
+   ],
+   "summary": [
+    "Exportar para .pbqz, importar e aceitar.",
+    "Export to .pbqz, import and accept."
+   ],
+   "body": [
+    "## Enviar\n\n**Enviar** exporta o projeto para um arquivo `.pbqz` em `meta/outbox` e mostra o caminho. Copie esse arquivo para\nquem vai recebê-lo (pen drive, e-mail, pasta compartilhada). O arquivo leva só a pasta do projeto.\n\n## Receber\n\n1. **Importar** e cole o caminho do `.pbqz`.\n2. O arquivo é verificado (caminhos, tamanho, quantidade de arquivos) e o projeto aparece em **Projetos recebidos**.\n3. Leia o código antes de executar: um notebook pode fazer qualquer coisa que um programa Python faz.\n4. **Aceitar** move o projeto para **Meus projetos**.",
+    "## Sending\n\n**Send** exports the project to a `.pbqz` file in `meta/outbox` and shows its path. Copy that file to whoever will\nreceive it (USB stick, e-mail, shared folder). The file carries only the project's folder.\n\n## Receiving\n\n1. **Import** and paste the `.pbqz` path.\n2. The file is checked (paths, size, number of files) and the project shows under **Received Projects**.\n3. Read the code before running it: a notebook can do anything a Python program can.\n4. **Accept** moves the project to **My Projects**."
+   ]
+  },
+  "apps": {
+   "section": "guide",
+   "title": [
+    "Publicar apps",
+    "Publishing apps"
+   ],
+   "summary": [
+    "Do notebook a uma tela no Launchpad.",
+    "From a notebook to a screen on the Launchpad."
+   ],
+   "body": [
+    "Um app mostra um notebook executado, só com as saídas e os controles interativos (ipywidgets, gráficos plotly), sem o\ncódigo.\n\n1. Selecione o projeto no Management Center e, no painel **Detalhes**, clique em **Publicar como app**.\n2. Dê um título e, se quiser, uma descrição. O PBQuant congela uma cópia do projeto em `work/apps/`.\n3. No terminal, `BQAP` lista o app; abra-o ou fixe-o no **Launchpad**.\n\nO app usa a cópia congelada: mudanças no projeto só chegam ao app quando você **Republicar**. **Despublicar** remove\na cópia; o projeto de origem não muda.\n\nPara um bom app, deixe a última célula exibir os controles e esconda saídas de depuração.",
+    "An app shows a notebook run, with only its outputs and interactive controls (ipywidgets, plotly charts), without the\ncode.\n\n1. Select the project in the Management Center and, in the **Details** pane, click **Publish as app**.\n2. Give it a title and, optionally, a description. PBQuant freezes a copy of the project in `work/apps/`.\n3. In the terminal, `BQAP` lists the app; open it or pin it to the **Launchpad**.\n\nThe app uses the frozen copy: project changes reach the app only when you **Republish**. **Unpublish** removes the\ncopy; the source project does not change.\n\nFor a good app, let the last cell display the controls and hide debugging output."
+   ]
+  },
+  "jupyterlab-keys": {
+   "section": "guide",
+   "title": [
+    "Atalhos do JupyterLab",
+    "JupyterLab keyboard basics"
+   ],
+   "summary": [
+    "Os atalhos que você mais vai usar.",
+    "The shortcuts you will use most."
+   ],
+   "body": [
+    "O JupyterLab tem dois modos: **edição** (cursor dentro da célula) e **comando** (célula selecionada). `Esc` vai para o\nmodo comando; `Enter` volta para a edição.\n\n## Em qualquer modo\n\n- `Shift+Enter`: executa a célula e vai para a próxima.\n- `Ctrl+Enter`: executa e fica na célula.\n- `Alt+Enter`: executa e cria uma célula abaixo.\n- `Ctrl+S`: salva o notebook.\n- `Ctrl+Shift+C`: paleta de comandos (procure qualquer ação pelo nome).\n\n## No modo comando\n\n- `A` / `B`: nova célula acima / abaixo.\n- `D D`: apaga a célula. `Z`: desfaz a exclusão.\n- `M` / `Y`: transforma em Markdown / código.\n- `↑` / `↓`: muda de célula. `Shift+↑/↓`: seleciona várias.\n- `I I`: interrompe o kernel. `0 0`: reinicia o kernel.\n\n## Na edição\n\n- `Tab`: completa nomes. `Shift+Tab`: mostra a ajuda da função sob o cursor.\n- `Ctrl+/`: comenta ou descomenta as linhas.",
+    "JupyterLab has two modes: **edit** (cursor inside a cell) and **command** (cell selected). `Esc` goes to command\nmode; `Enter` goes back to editing.\n\n## In any mode\n\n- `Shift+Enter`: run the cell and move to the next one.\n- `Ctrl+Enter`: run and stay on the cell.\n- `Alt+Enter`: run and insert a cell below.\n- `Ctrl+S`: save the notebook.\n- `Ctrl+Shift+C`: command palette (find any action by name).\n\n## In command mode\n\n- `A` / `B`: new cell above / below.\n- `D D`: delete the cell. `Z`: undo the deletion.\n- `M` / `Y`: turn into Markdown / code.\n- `↑` / `↓`: move between cells. `Shift+↑/↓`: select several.\n- `I I`: interrupt the kernel. `0 0`: restart the kernel.\n\n## While editing\n\n- `Tab`: complete names. `Shift+Tab`: show help for the function under the cursor.\n- `Ctrl+/`: comment or uncomment lines."
+   ]
+  },
+  "troubleshooting": {
+   "section": "guide",
+   "title": [
+    "Solução de problemas",
+    "Troubleshooting"
+   ],
+   "summary": [
+    "Kernel que não inicia, worker parado, pacote faltando.",
+    "Kernel will not start, worker stopped, pack missing."
+   ],
+   "body": [
+    "## \"O worker do PersonalBB não está respondendo\"\n\nO PersonalBB foi fechado ou está reiniciando. Abra o terminal (ou espere alguns segundos) e clique em\n**Tentar de novo**. Se a janela continuar sem resposta, feche-a e abra de novo com `BQNT`.\n\n## \"Sessão expirada\"\n\nO servidor do JupyterLab foi reiniciado e o login desta janela não vale mais. Feche a janela e abra de novo com\n`BQNT`.\n\n## O kernel não inicia ou morre logo\n\n- Veja a mensagem no próprio notebook (barra de status do JupyterLab ou a célula com erro).\n- Use **Kernel → Restart Kernel** no JupyterLab.\n- Se o erro fala de um módulo que falta (`pandas`, `plotly`), instale ou repare os pacotes pelo cartão do `BQNT`.\n- Muitos kernels abertos gastam memória: encerre os que não usa pelo contador de kernels do Management Center.\n\n## `import pql` falha ou diz que o worker não está rodando\n\nO kernel foi iniciado por outro servidor ou o PersonalBB foi fechado. Abra o projeto de novo pelo Management Center\naberto com `BQNT` e reinicie o kernel.\n\n## \"Pacote faltando\"\n\nO `BQNT` mostra o cartão de instalação quando o pacote **pbquant** (ou **analysis**) não está instalado ou está\ndanificado. Instale ou repare por ele; nada é baixado sem a sua confirmação.\n\n## O app mostra erro\n\nAbra o projeto de origem, execute o notebook do início ao fim (**Run → Run All Cells**), corrija o erro e\n**Republicar**.",
+    "## \"The PersonalBB worker is not answering\"\n\nPersonalBB was closed or is restarting. Open the terminal (or wait a few seconds) and click **Retry**. If the window\nstill gets no answer, close it and open it again with `BQNT`.\n\n## \"Session expired\"\n\nThe JupyterLab server was restarted and this window's login is no longer valid. Close the window and open it again\nwith `BQNT`.\n\n## The kernel does not start, or dies right away\n\n- Read the message in the notebook itself (JupyterLab's status bar or the failing cell).\n- Use **Kernel → Restart Kernel** in JupyterLab.\n- If the error names a missing module (`pandas`, `plotly`), install or repair the packs from the `BQNT` card.\n- Many open kernels use memory: shut down the ones you do not need from the Management Center's kernel counter.\n\n## `import pql` fails or says the worker is not running\n\nThe kernel was started by another server or PersonalBB was closed. Open the project again from the Management\nCenter opened with `BQNT` and restart the kernel.\n\n## \"Pack missing\"\n\n`BQNT` shows the install card when the **pbquant** (or **analysis**) pack is not installed or is damaged. Install or\nrepair it from there; nothing is downloaded without your confirmation.\n\n## The app shows an error\n\nOpen the source project, run the notebook from top to bottom (**Run → Run All Cells**), fix the error and\n**Republish**."
+   ]
+  },
+  "research-workflows": {
+   "section": "research",
+   "title": [
+    "Fluxos de trabalho dos exemplos",
+    "The examples' workflows"
+   ],
+   "summary": [
+    "Seleção, construção de carteira, risco e execução.",
+    "Selection, portfolio construction, risk and execution."
+   ],
+   "body": [
+    "Os exemplos estão organizados por classe de ativo e por fluxo de trabalho, as etapas de uma decisão de investimento:\n\n- **Seleção de títulos**: filtros, rankings e comparações para encontrar candidatos.\n- **Construção de carteira**: pesos, correlações e otimização.\n- **Gestão de risco**: volatilidade, drawdown, exposições e cenários.\n- **Execução**: liquidez, custos e o momento de entrar ou sair.\n\nExemplos sem fluxo são **introduções** a uma classe de ativo ou a um recurso do pql. Comece por eles.\n\nCada exemplo diz o que calcula (Resultados) e quais controles oferece (Recursos interativos). Use **Adicionar a Meus\nprojetos** para ter uma cópia sua, que você pode alterar à vontade.",
+    "The examples are organised by asset class and by workflow, the steps of an investment decision:\n\n- **Security selection**: screens, rankings and comparisons to find candidates.\n- **Portfolio construction**: weights, correlations and optimisation.\n- **Risk management**: volatility, drawdowns, exposures and scenarios.\n- **Trade execution**: liquidity, costs and when to get in or out.\n\nExamples with no workflow are **introductions** to an asset class or to a pql feature. Start with those.\n\nEach example says what it computes (Results) and which controls it offers (Interactive features). Use **Add to My\nProjects** to get your own copy, which you can change freely."
+   ]
+  },
+  "research-method": {
+   "section": "research",
+   "title": [
+    "Uma pesquisa que dá para refazer",
+    "Research you can reproduce"
+   ],
+   "summary": [
+    "Datas fixas, snapshots e notas no próprio notebook.",
+    "Fixed dates, snapshots and notes in the notebook itself."
+   ],
+   "body": [
+    "Uma conclusão vale pouco se você não consegue chegar a ela de novo. Alguns hábitos ajudam:\n\n1. **Fixe as datas.** Datas relativas (`-1y`) mudam a cada dia; para um resultado que você vai citar, use datas ISO.\n2. **Guarde o universo.** Membros de um índice mudam; salve a lista usada (`univ` em uma célula, ou um CSV no projeto).\n3. **Escreva o porquê.** Células Markdown com a pergunta, a hipótese e a conclusão valem mais que comentários soltos.\n4. **Snapshot antes de mudar o rumo.** Antes de trocar o modelo ou o período, crie um snapshot com um rótulo claro.\n5. **Execute do início ao fim** (**Run All Cells**) antes de confiar no resultado: células fora de ordem enganam.\n6. **Separe o app da pesquisa.** Duplique o projeto quando for transformar a análise em app.",
+    "A conclusion is worth little if you cannot reach it again. A few habits help:\n\n1. **Fix the dates.** Relative dates (`-1y`) change every day; for a result you will quote, use ISO dates.\n2. **Keep the universe.** Index members change; save the list you used (`univ` in a cell, or a CSV in the project).\n3. **Write down why.** Markdown cells with the question, the hypothesis and the conclusion beat scattered comments.\n4. **Snapshot before changing course.** Before changing the model or the period, take a snapshot with a clear label.\n5. **Run top to bottom** (**Run All Cells**) before trusting a result: cells run out of order mislead.\n6. **Keep the app apart from the research.** Duplicate the project when you turn the analysis into an app."
+   ]
+  },
+  "path": {
+   "section": "learn",
+   "title": [
+    "Caminho de aprendizado",
+    "Learning path"
+   ],
+   "summary": [
+    "Do zero a um app no Launchpad em cinco passos.",
+    "From zero to an app on the Launchpad in five steps."
+   ],
+   "body": [
+    "1. **Conheça o ambiente**: leia [Como funciona](/pbquant/help/overview/how-it-works) (5 minutos).\n2. **Rode um exemplo**: no [catálogo](/pbquant/help/examples), adicione uma introdução aos seus projetos, abra e\n   execute com **Run All Cells**.\n3. **Escreva o seu primeiro notebook**: siga o tutorial [Seu primeiro notebook](/pbquant/help/learn/first-notebook).\n4. **Deixe interativo**: siga [Controles interativos](/pbquant/help/learn/widgets).\n5. **Publique**: siga [Do notebook ao app](/pbquant/help/learn/notebook-to-app) e fixe o app no Launchpad com `BQAP`.\n\nDepois disso, explore os exemplos do seu fluxo de trabalho na seção [Pesquisa](/pbquant/help/research).",
+    "1. **Get to know the environment**: read [How it works](/pbquant/help/overview/how-it-works) (5 minutes).\n2. **Run an example**: in the [catalogue](/pbquant/help/examples), add an introduction to your projects, open it and\n   run it with **Run All Cells**.\n3. **Write your first notebook**: follow the [Your first notebook](/pbquant/help/learn/first-notebook) tutorial.\n4. **Make it interactive**: follow [Interactive controls](/pbquant/help/learn/widgets).\n5. **Publish**: follow [From notebook to app](/pbquant/help/learn/notebook-to-app) and pin the app to the Launchpad\n   with `BQAP`.\n\nAfter that, explore the examples for your workflow in the [Research](/pbquant/help/research) section."
+   ]
+  },
+  "first-notebook": {
+   "section": "learn",
+   "title": [
+    "Tutorial: seu primeiro notebook",
+    "Tutorial: your first notebook"
+   ],
+   "summary": [
+    "Preço e P/L do Ibovespa em uma tabela e um gráfico.",
+    "Ibovespa price and P/E in a table and a chart."
+   ],
+   "body": [
+    "1. No Management Center, **Novo projeto** → nome `Primeiro notebook` → **Criar**, e clique duas vezes no projeto.\n2. Na primeira célula, busque os dados:\n\n   ```python\n   import pql\n   pq = pql.Service()\n   res = pq.execute(pql.Request(pq.univ.members(\"IBOV\"),\n                                {\"Preço\": pq.data.px_last(), \"P/L\": pq.data.pe_ratio()}))\n   df = pql.combined_df(res)\n   df.head()\n   ```\n\n3. `Shift+Enter` executa. A tabela aparece abaixo da célula.\n4. Em uma nova célula, ordene e desenhe:\n\n   ```python\n   import plotly.express as px\n   top = df.sort_values(\"P/L\").head(15)\n   px.bar(top, x=top.index, y=\"P/L\")\n   ```\n\n5. `Ctrl+S` salva. Pronto: você tem um projeto com dados reais do PersonalBB.",
+    "1. In the Management Center, **New Project** → name `First notebook` → **Create**, then double-click the project.\n2. In the first cell, fetch the data:\n\n   ```python\n   import pql\n   pq = pql.Service()\n   res = pq.execute(pql.Request(pq.univ.members(\"IBOV\"),\n                                {\"Price\": pq.data.px_last(), \"P/E\": pq.data.pe_ratio()}))\n   df = pql.combined_df(res)\n   df.head()\n   ```\n\n3. `Shift+Enter` runs it. The table shows below the cell.\n4. In a new cell, sort and plot:\n\n   ```python\n   import plotly.express as px\n   top = df.sort_values(\"P/E\").head(15)\n   px.bar(top, x=top.index, y=\"P/E\")\n   ```\n\n5. `Ctrl+S` saves. Done: you have a project with real PersonalBB data."
+   ]
+  },
+  "widgets": {
+   "section": "learn",
+   "title": [
+    "Tutorial: controles interativos",
+    "Tutorial: interactive controls"
+   ],
+   "summary": [
+    "ipywidgets e plotly para escolher títulos e períodos.",
+    "ipywidgets and plotly to pick securities and periods."
+   ],
+   "body": [
+    "Controles deixam quem usa o notebook (ou o app) mudar a análise sem tocar no código.\n\n```python\nimport ipywidgets as w\nimport plotly.graph_objects as go\nimport pql\n\npq = pql.Service()\nticker = w.Text(value=\"PETR4\", description=\"Título\")\nperiod = w.Dropdown(options=[\"-3m\", \"-6m\", \"-1y\", \"-3y\"], value=\"-1y\", description=\"Período\")\ngo_btn = w.Button(description=\"Atualizar\")\nfig = go.FigureWidget()\n\ndef run(_=None):\n    item = pq.data.px_last(dates=pq.func.range(period.value, \"0d\"))\n    df = pq.execute(pql.Request(pq.univ.list([ticker.value]), {\"Preço\": item}))[0].df()\n    fig.data = []\n    fig.add_scatter(x=df[\"date\"], y=df[\"Preço\"], name=ticker.value)\n\ngo_btn.on_click(run)\nrun()\nw.VBox([w.HBox([ticker, period, go_btn]), fig])\n```\n\nOs nomes das colunas do DataFrame dependem do item; confira com `df.columns` na primeira execução.",
+    "Controls let whoever uses the notebook (or the app) change the analysis without touching the code.\n\n```python\nimport ipywidgets as w\nimport plotly.graph_objects as go\nimport pql\n\npq = pql.Service()\nticker = w.Text(value=\"PETR4\", description=\"Security\")\nperiod = w.Dropdown(options=[\"-3m\", \"-6m\", \"-1y\", \"-3y\"], value=\"-1y\", description=\"Period\")\ngo_btn = w.Button(description=\"Update\")\nfig = go.FigureWidget()\n\ndef run(_=None):\n    item = pq.data.px_last(dates=pq.func.range(period.value, \"0d\"))\n    df = pq.execute(pql.Request(pq.univ.list([ticker.value]), {\"Price\": item}))[0].df()\n    fig.data = []\n    fig.add_scatter(x=df[\"date\"], y=df[\"Price\"], name=ticker.value)\n\ngo_btn.on_click(run)\nrun()\nw.VBox([w.HBox([ticker, period, go_btn]), fig])\n```\n\nThe DataFrame's column names depend on the item; check them with `df.columns` on the first run."
+   ]
+  },
+  "notebook-to-app": {
+   "section": "learn",
+   "title": [
+    "Tutorial: do notebook ao app",
+    "Tutorial: from notebook to app"
+   ],
+   "summary": [
+    "Publicar, abrir com BQAP e fixar no Launchpad.",
+    "Publish, open with BQAP and pin to the Launchpad."
+   ],
+   "body": [
+    "1. Deixe o notebook pronto: a última célula exibe os controles e o gráfico (como no tutorial de controles).\n2. **Run All Cells** e confira que não há erros. Salve.\n3. No Management Center, selecione o projeto e, em **Detalhes**, clique em **Publicar como app**. Dê um título claro.\n4. No terminal, digite `BQAP`: o app aparece na lista. Abra-o para conferir.\n5. Em `BQAP`, fixe o app no **Launchpad**. Agora ele abre com um clique, ao lado dos painéis do terminal.\n\nMudou o notebook? Volte aos Detalhes e clique em **Republicar**.",
+    "1. Get the notebook ready: the last cell displays the controls and the chart (as in the controls tutorial).\n2. **Run All Cells** and check there are no errors. Save.\n3. In the Management Center, select the project and, in **Details**, click **Publish as app**. Give it a clear title.\n4. In the terminal, type `BQAP`: the app shows in the list. Open it to check.\n5. In `BQAP`, pin the app to the **Launchpad**. Now it opens with one click, next to the terminal's panels.\n\nChanged the notebook? Go back to Details and click **Republish**."
+   ]
+  }
+ },
+ "home": {
+  "cards": [
+   {
+    "section": "overview",
+    "links": [
+     "about",
+     "how-it-works",
+     "desktop-vs-terminal",
+     "install"
+    ]
+   },
+   {
+    "section": "data",
+    "links": [
+     "pql-basics",
+     "pql-universes",
+     "pql-calc",
+     "/pbquant/help/data#catalog"
+    ],
+    "labels": {
+     "/pbquant/help/data#catalog": [
+      "Referência do pql",
+      "pql reference"
+     ]
+    }
+   },
+   {
+    "section": "examples",
+    "title": [
+     "Exemplos",
+     "Examples"
+    ],
+    "text": [
+     "Veja como usar o PBQuant Desktop em análises reais de ações, renda fixa, fundos, câmbio e macro, e adapte os notebooks ao seu fluxo.",
+     "See how to use PBQuant Desktop on real analyses of equities, fixed income, funds, FX and macro, and adapt the notebooks to your workflow."
+    ],
+    "links": [],
+    "more": "/pbquant/help/examples"
+   },
+   {
+    "section": "guide",
+    "text": [
+     "Começando agora? Este guia cobre o uso diário: projetos, snapshots, troca de projetos e apps.",
+     "Just getting started? This guide covers everyday use: projects, snapshots, exchanging projects and apps."
+    ],
+    "links": [
+     "launching",
+     "projects",
+     "snapshots",
+     "sharing",
+     "apps",
+     "troubleshooting"
+    ]
+   }
+  ],
+  "cards2": [
+   {
+    "section": "research",
+    "text": [
+     "Notebooks de pesquisa organizados pelas etapas de uma decisão de investimento, e um método para refazer seus resultados.",
+     "Research notebooks organised by the steps of an investment decision, and a method to reproduce your results."
+    ],
+    "links": [
+     "research-workflows",
+     "research-method"
+    ]
+   },
+   {
+    "section": "learn",
+    "text": [
+     "Aprenda a usar o PBQuant Desktop com um caminho curto e tutoriais passo a passo.",
+     "Learn PBQuant Desktop with a short path and step-by-step tutorials."
+    ],
+    "links": [
+     "path",
+     "first-notebook",
+     "jupyterlab-keys"
+    ]
+   }
+  ],
+  "quick": {
+   "title": [
+    "Guias rápidos",
+    "Quick guides"
+   ],
+   "links": [
+    "first-notebook",
+    "widgets",
+    "notebook-to-app",
+    "troubleshooting"
+   ]
+  },
+  "terminal": {
+   "title": [
+    "Integração com o terminal PersonalBB",
+    "Integration with the PersonalBB terminal"
+   ],
+   "lead": [
+    "O PBQuant Desktop faz parte do PersonalBB:",
+    "PBQuant Desktop is part of PersonalBB:"
+   ],
+   "bullets": [
+    [
+     "`BQNT` abre o PBQuant Desktop (ou o cartão de instalação, se o pacote faltar)",
+     "`BQNT` opens PBQuant Desktop (or the install card when the pack is missing)"
+    ],
+    [
+     "`BQAP` lista os apps publicados e os fixa no Launchpad",
+     "`BQAP` lists published apps and pins them to the Launchpad"
+    ],
+    [
+     "Os kernels leem os dados do terminal pelo worker local, com o mesmo cache",
+     "Kernels read the terminal's data through the local worker, with the same cache"
+    ],
+    [
+     "Tema e idioma seguem o terminal ao abrir pelo `BQNT`",
+     "Theme and language follow the terminal when opened with `BQNT`"
+    ]
+   ],
+   "side": [
+    "Tudo roda no seu computador: o servidor do JupyterLab escuta só em `127.0.0.1`, as chaves de API ficam no worker e\nos projetos ficam na pasta de dados do PersonalBB. Veja [Como funciona](/pbquant/help/overview/how-it-works).",
+    "Everything runs on your computer: the JupyterLab server listens only on `127.0.0.1`, API keys stay in the worker\nand projects stay in PersonalBB's data folder. See [How it works](/pbquant/help/overview/how-it-works)."
+   ]
+  }
+ }
+}

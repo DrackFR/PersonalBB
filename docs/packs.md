@@ -15,6 +15,7 @@ missing, the UI shows an install card instead of the panel. Rule and approvals: 
 | `pdf` | pdfplumber | text, tables and layout from PDF documents | 22.4 / 48 MB |
 | `optim` (needs `analysis`) | CVXPY, Clarabel, OSQP, SCS, HiGHS | constrained portfolio optimization | 14.9 / 59 MB |
 | `panel` (needs `analysis`) | linearmodels | fixed- and random-effects panel regressions and clustered inference | 2.1 / 9 MB |
+| `pbquant` (needs `analysis`) | JupyterLab, ipykernel, ipywidgets, plotly, Voilà | PBQuant Desktop: research notebooks, examples, projects and apps (`BQNT`, `BQAP`; [guide](pbquant.md)) | 67.6 / ≈ 273–285 MB |
 
 Sizes are per pack and exclude prerequisites. Native wheels use either the CPython 3.13 tag or a compatible
 Windows x64 ABI tag. See [dependencies](dependencies.md) for the wheel inventory.
@@ -25,13 +26,15 @@ Windows x64 ABI tag. See [dependencies](dependencies.md) for the wheel inventory
   so backups do not carry them. The packs target the installer's Python 3.13 (`cp313-win_amd64`).
 - Dev profile (`dev.ps1`, test workers): `%LOCALAPPDATA%\PersonalBB-Dev\packs`. `PERSONALBB_PACKS_DIR` overrides; with a
   profile set the worker refuses a folder inside the real `%LOCALAPPDATA%\PersonalBB`.
-- Wheels (offline source): installer folder `<app>\wheelhouse\` (48 wheels, 151.1 MiB, plus `THIRD-PARTY-LICENSES.txt`);
+- Wheels (offline source): installer folder `<app>\wheelhouse\` (135 wheels, 215.0 MiB, plus `THIRD-PARTY-LICENSES.txt`);
   source checkout `apps/desktop/src-tauri/wheelhouse/` (git-ignored, built by `scripts\build-wheelhouse.ps1`).
   `PERSONALBB_WHEELHOUSE` overrides.
 
 ## Install and remove
 - **From the app:** SOURCES -> Packs (or the install card a function shows) -> Install. The default source is the
   bundled wheelhouse (no network). Nothing installs without the click.
+- **From the setup window:** the option "Install PBQuant Desktop too" installs `analysis` (if missing) and `pbquant`
+  right after the application, with the app's own Python and the same CLI (`docs/updates.md`, Setup window).
 - **PyPI fallback:** when the installer was built with `-NoPacks`, or the wheelhouse is incomplete, choose PyPI: a second
   confirmation names `pypi.org`; the wheels are still pinned and hash-checked against the lock.
 - **`package.ps1 -NoPacks`:** no library is bundled, but the installer still ships `<app>\wheelhouse\` holding ONLY the
@@ -50,7 +53,8 @@ Windows x64 ABI tag. See [dependencies](dependencies.md) for the wheel inventory
   `--yes` only then). Build the wheelhouse first for offline installs: `powershell -File scripts\build-wheelhouse.ps1`.
 - **A source checkout on another Python** (for example 3.12) cannot use the 3.13 packs (`install_supported` is false).
   Install the libraries into that Python yourself (`pip install numpy pandas scipy statsmodels matplotlib pydantic`);
-  `status` reports them as `system`.
+  `status` reports them as `system`. PBQuant Desktop then runs the JupyterLab of that Python
+  (`pip install jupyterlab ipykernel ipywidgets plotly voila`).
 
 ## Tests with the packs
 `python -m unittest discover -s sidecar/tests -t sidecar/tests` runs without packs (their tests skip). The local suite with

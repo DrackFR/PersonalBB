@@ -64,6 +64,9 @@
             <span data-t="desktop">Criar atalho na área de trabalho</span></label>
           <label class="opt"><input type="checkbox" class="switch" id="o-open" checked>
             <span data-t="open">Abrir o PersonalBB ao terminar</span></label>
+          <label class="opt opt2" id="o-pbq-row" hidden><input type="checkbox" class="switch" id="o-pbq">
+            <span class="opt-text"><span id="o-pbq-label" data-t="pbq">Instalar também o PBQuant Desktop</span>
+              <small class="opt-sub" id="o-pbq-note"></small></span></label>
         </div>
 
         <dl class="facts">
@@ -78,6 +81,7 @@
         <p class="lead" id="p-step"></p>
         <div class="bar" id="p-bar"><i id="p-fill"></i></div>
         <div class="bar-meta"><span id="p-pct"></span><span id="p-dir" class="muted"></span></div>
+        <p class="hint" id="p-detail" hidden></p>
         <p class="hint" data-t="dont-close">Não desligue o computador. A janela fecha sozinha quando terminar, se você escolheu abrir o PersonalBB.</p>
       </section>
 
@@ -86,6 +90,7 @@
         <div class="check"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>
         <h1 id="d-title"></h1>
         <p class="lead" data-t="done-lead">Tudo pronto. Na primeira vez, o PersonalBB pede seu nome de usuário e sua chave pessoal.</p>
+        <div class="banner" id="d-pbq" hidden><span class="ico" id="d-pbq-ico"></span><span id="d-pbq-msg"></span></div>
       </section>
 
       <!-- error -->

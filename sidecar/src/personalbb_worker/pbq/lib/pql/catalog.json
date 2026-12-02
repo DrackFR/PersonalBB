@@ -1,0 +1,5099 @@
+{
+ "version": 1,
+ "categories": [
+  {
+   "id": "prices",
+   "label": [
+    "Preços",
+    "Prices"
+   ]
+  },
+  {
+   "id": "returns",
+   "label": [
+    "Retornos",
+    "Returns"
+   ]
+  },
+  {
+   "id": "fundamentals",
+   "label": [
+    "Fundamentos (FIN RAT)",
+    "Fundamentals (FIN RAT)"
+   ]
+  },
+  {
+   "id": "multiples",
+   "label": [
+    "Múltiplos (brapi Pro)",
+    "Multiples (brapi Pro)"
+   ]
+  },
+  {
+   "id": "estimates",
+   "label": [
+    "Estimativas de terceiros",
+    "Third-party estimates"
+   ]
+  },
+  {
+   "id": "dividends",
+   "label": [
+    "Proventos",
+    "Distributions"
+   ]
+  },
+  {
+   "id": "classification",
+   "label": [
+    "Classificação",
+    "Classification"
+   ]
+  },
+  {
+   "id": "index",
+   "label": [
+    "Índices B3",
+    "B3 indices"
+   ]
+  },
+  {
+   "id": "macro",
+   "label": [
+    "Macro e Focus",
+    "Macro and Focus"
+   ]
+  },
+  {
+   "id": "curves",
+   "label": [
+    "Curvas",
+    "Curves"
+   ]
+  },
+  {
+   "id": "tesouro",
+   "label": [
+    "Tesouro Direto",
+    "Tesouro Direto"
+   ]
+  },
+  {
+   "id": "debentures",
+   "label": [
+    "Debêntures",
+    "Debentures"
+   ]
+  },
+  {
+   "id": "funds",
+   "label": [
+    "Fundos (CVM)",
+    "Funds (CVM)"
+   ]
+  }
+ ],
+ "items": [
+  {
+   "name": "px_last",
+   "title": [
+    "Último preço",
+    "Last price"
+   ],
+   "description": [
+    "Último fechamento. Com dates, a série de fechamentos. Para séries macro (SGS:, FRED:, PTAX:…) é o valor observado; para Focus (FOCUS:IPCA) é a mediana.",
+    "Last close. With dates, the history of closes. For macro series (SGS:, FRED:, PTAX:…) it is the observed value; for Focus (FOCUS:IPCA) it is the median."
+   ],
+   "category": "prices",
+   "kind": "point",
+   "params": [
+    {
+     "name": "dates",
+     "default": null,
+     "description": [
+      "Janela da série: range(início, fim) com datas ISO ou relativas (-90d, -6m, -1y, 0d). Sem dates o item devolve um valor por título.",
+      "Window of the history: range(start, end) with ISO or relative dates (-90d, -6m, -1y, 0d). Without dates the item returns one value per security."
+     ]
+    },
+    {
+     "name": "fill",
+     "default": "na",
+     "values": [
+      "prev",
+      "na"
+     ],
+     "description": [
+      "prev repete o último valor de cada título nas datas em que outro título do universo tem dado; na deixa só as datas observadas.",
+      "prev repeats each security's last value on dates where another security of the universe has data; na keeps only observed dates."
+     ]
+    },
+    {
+     "name": "per",
+     "default": "D",
+     "values": [
+      "D",
+      "W",
+      "M",
+      "Q",
+      "Y"
+     ],
+     "description": [
+      "Periodicidade: D diária, W semanal, M mensal, Q trimestral, Y anual (último valor do período; nos preços: abertura = primeira, máxima, mínima, volume = soma).",
+      "Periodicity: D daily, W weekly, M monthly, Q quarterly, Y yearly (last value of the period; for prices: open = first, high = max, low = min, volume = sum)."
+     ]
+    },
+    {
+     "name": "currency",
+     "default": null,
+     "values": [
+      "BRL",
+      "USD",
+      "EUR"
+     ],
+     "description": [
+      "Converte valores monetários para BRL, USD ou EUR pela PTAX (BCB) de cada data. Sem currency, a moeda do próprio título.",
+      "Converts money values to BRL, USD or EUR at the PTAX rate (BCB) of each date. Without currency, the security's own currency."
+     ]
+    }
+   ],
+   "example": "pq.data.px_last(dates=pq.func.range('-3m', '0d'))",
+   "source": {
+    "point": {
+     "adapter": "bdp",
+     "field": "PX_LAST"
+    },
+    "history": {
+     "adapter": "bdh",
+     "field": "PX_LAST"
+    }
+   },
+   "history": true,
+   "unit": "currency of the security · unit of the series",
+   "applies_to": "B3 stocks/units/FIIs (PETR4), US (AAPL.US), crypto (BTC-USD.CRYPTO), indices (^BVSP), macro series (SGS:432, FRED:DGS10, PTAX:USD…), Focus (FOCUS:IPCA)",
+   "money": true,
+   "provider": "prices: B3 (brapi / COTAHIST), Tiingo (US), crypto feeds; series: BCB, FRED, IPEA, ECB, Focus — as GP / SERIES"
+  },
+  {
+   "name": "px_open",
+   "title": [
+    "Abertura",
+    "Open"
+   ],
+   "description": [
+    "Preço de abertura.",
+    "Opening price."
+   ],
+   "category": "prices",
+   "kind": "point",
+   "params": [
+    {
+     "name": "dates",
+     "default": null,
+     "description": [
+      "Janela da série: range(início, fim) com datas ISO ou relativas (-90d, -6m, -1y, 0d). Sem dates o item devolve um valor por título.",
+      "Window of the history: range(start, end) with ISO or relative dates (-90d, -6m, -1y, 0d). Without dates the item returns one value per security."
+     ]
+    },
+    {
+     "name": "fill",
+     "default": "na",
+     "values": [
+      "prev",
+      "na"
+     ],
+     "description": [
+      "prev repete o último valor de cada título nas datas em que outro título do universo tem dado; na deixa só as datas observadas.",
+      "prev repeats each security's last value on dates where another security of the universe has data; na keeps only observed dates."
+     ]
+    },
+    {
+     "name": "per",
+     "default": "D",
+     "values": [
+      "D",
+      "W",
+      "M",
+      "Q",
+      "Y"
+     ],
+     "description": [
+      "Periodicidade: D diária, W semanal, M mensal, Q trimestral, Y anual (último valor do período; nos preços: abertura = primeira, máxima, mínima, volume = soma).",
+      "Periodicity: D daily, W weekly, M monthly, Q quarterly, Y yearly (last value of the period; for prices: open = first, high = max, low = min, volume = sum)."
+     ]
+    },
+    {
+     "name": "currency",
+     "default": null,
+     "values": [
+      "BRL",
+      "USD",
+      "EUR"
+     ],
+     "description": [
+      "Converte valores monetários para BRL, USD ou EUR pela PTAX (BCB) de cada data. Sem currency, a moeda do próprio título.",
+      "Converts money values to BRL, USD or EUR at the PTAX rate (BCB) of each date. Without currency, the security's own currency."
+     ]
+    }
+   ],
+   "example": "pq.data.px_open(dates=pq.func.range('-3m', '0d'))",
+   "source": {
+    "point": {
+     "adapter": "bdp",
+     "field": "PX_OPEN"
+    },
+    "history": {
+     "adapter": "bdh",
+     "field": "PX_OPEN"
+    }
+   },
+   "history": true,
+   "unit": "currency",
+   "applies_to": "B3 stocks/units/FIIs (PETR4), US (AAPL.US), crypto (BTC-USD.CRYPTO)",
+   "money": true,
+   "provider": "prices: B3 (brapi / COTAHIST), Tiingo (US), crypto feeds; series: BCB, FRED, IPEA, ECB, Focus — as GP / SERIES"
+  },
+  {
+   "name": "px_high",
+   "title": [
+    "Máxima",
+    "High"
+   ],
+   "description": [
+    "Preço máximo do pregão.",
+    "Session high."
+   ],
+   "category": "prices",
+   "kind": "point",
+   "params": [
+    {
+     "name": "dates",
+     "default": null,
+     "description": [
+      "Janela da série: range(início, fim) com datas ISO ou relativas (-90d, -6m, -1y, 0d). Sem dates o item devolve um valor por título.",
+      "Window of the history: range(start, end) with ISO or relative dates (-90d, -6m, -1y, 0d). Without dates the item returns one value per security."
+     ]
+    },
+    {
+     "name": "fill",
+     "default": "na",
+     "values": [
+      "prev",
+      "na"
+     ],
+     "description": [
+      "prev repete o último valor de cada título nas datas em que outro título do universo tem dado; na deixa só as datas observadas.",
+      "prev repeats each security's last value on dates where another security of the universe has data; na keeps only observed dates."
+     ]
+    },
+    {
+     "name": "per",
+     "default": "D",
+     "values": [
+      "D",
+      "W",
+      "M",
+      "Q",
+      "Y"
+     ],
+     "description": [
+      "Periodicidade: D diária, W semanal, M mensal, Q trimestral, Y anual (último valor do período; nos preços: abertura = primeira, máxima, mínima, volume = soma).",
+      "Periodicity: D daily, W weekly, M monthly, Q quarterly, Y yearly (last value of the period; for prices: open = first, high = max, low = min, volume = sum)."
+     ]
+    },
+    {
+     "name": "currency",
+     "default": null,
+     "values": [
+      "BRL",
+      "USD",
+      "EUR"
+     ],
+     "description": [
+      "Converte valores monetários para BRL, USD ou EUR pela PTAX (BCB) de cada data. Sem currency, a moeda do próprio título.",
+      "Converts money values to BRL, USD or EUR at the PTAX rate (BCB) of each date. Without currency, the security's own currency."
+     ]
+    }
+   ],
+   "example": "pq.data.px_high(dates=pq.func.range('-3m', '0d'))",
+   "source": {
+    "point": {
+     "adapter": "bdp",
+     "field": "PX_HIGH"
+    },
+    "history": {
+     "adapter": "bdh",
+     "field": "PX_HIGH"
+    }
+   },
+   "history": true,
+   "unit": "currency",
+   "applies_to": "B3 stocks/units/FIIs (PETR4), US (AAPL.US), crypto (BTC-USD.CRYPTO)",
+   "money": true,
+   "provider": "prices: B3 (brapi / COTAHIST), Tiingo (US), crypto feeds; series: BCB, FRED, IPEA, ECB, Focus — as GP / SERIES"
+  },
+  {
+   "name": "px_low",
+   "title": [
+    "Mínima",
+    "Low"
+   ],
+   "description": [
+    "Preço mínimo do pregão.",
+    "Session low."
+   ],
+   "category": "prices",
+   "kind": "point",
+   "params": [
+    {
+     "name": "dates",
+     "default": null,
+     "description": [
+      "Janela da série: range(início, fim) com datas ISO ou relativas (-90d, -6m, -1y, 0d). Sem dates o item devolve um valor por título.",
+      "Window of the history: range(start, end) with ISO or relative dates (-90d, -6m, -1y, 0d). Without dates the item returns one value per security."
+     ]
+    },
+    {
+     "name": "fill",
+     "default": "na",
+     "values": [
+      "prev",
+      "na"
+     ],
+     "description": [
+      "prev repete o último valor de cada título nas datas em que outro título do universo tem dado; na deixa só as datas observadas.",
+      "prev repeats each security's last value on dates where another security of the universe has data; na keeps only observed dates."
+     ]
+    },
+    {
+     "name": "per",
+     "default": "D",
+     "values": [
+      "D",
+      "W",
+      "M",
+      "Q",
+      "Y"
+     ],
+     "description": [
+      "Periodicidade: D diária, W semanal, M mensal, Q trimestral, Y anual (último valor do período; nos preços: abertura = primeira, máxima, mínima, volume = soma).",
+      "Periodicity: D daily, W weekly, M monthly, Q quarterly, Y yearly (last value of the period; for prices: open = first, high = max, low = min, volume = sum)."
+     ]
+    },
+    {
+     "name": "currency",
+     "default": null,
+     "values": [
+      "BRL",
+      "USD",
+      "EUR"
+     ],
+     "description": [
+      "Converte valores monetários para BRL, USD ou EUR pela PTAX (BCB) de cada data. Sem currency, a moeda do próprio título.",
+      "Converts money values to BRL, USD or EUR at the PTAX rate (BCB) of each date. Without currency, the security's own currency."
+     ]
+    }
+   ],
+   "example": "pq.data.px_low(dates=pq.func.range('-3m', '0d'))",
+   "source": {
+    "point": {
+     "adapter": "bdp",
+     "field": "PX_LOW"
+    },
+    "history": {
+     "adapter": "bdh",
+     "field": "PX_LOW"
+    }
+   },
+   "history": true,
+   "unit": "currency",
+   "applies_to": "B3 stocks/units/FIIs (PETR4), US (AAPL.US), crypto (BTC-USD.CRYPTO)",
+   "money": true,
+   "provider": "prices: B3 (brapi / COTAHIST), Tiingo (US), crypto feeds; series: BCB, FRED, IPEA, ECB, Focus — as GP / SERIES"
+  },
+  {
+   "name": "px_volume",
+   "title": [
+    "Volume",
+    "Volume"
+   ],
+   "description": [
+    "Volume negociado (ações / contratos); semanal/mensal = soma.",
+    "Traded volume (shares / contracts); weekly/monthly = sum."
+   ],
+   "category": "prices",
+   "kind": "point",
+   "params": [
+    {
+     "name": "dates",
+     "default": null,
+     "description": [
+      "Janela da série: range(início, fim) com datas ISO ou relativas (-90d, -6m, -1y, 0d). Sem dates o item devolve um valor por título.",
+      "Window of the history: range(start, end) with ISO or relative dates (-90d, -6m, -1y, 0d). Without dates the item returns one value per security."
+     ]
+    },
+    {
+     "name": "fill",
+     "default": "na",
+     "values": [
+      "prev",
+      "na"
+     ],
+     "description": [
+      "prev repete o último valor de cada título nas datas em que outro título do universo tem dado; na deixa só as datas observadas.",
+      "prev repeats each security's last value on dates where another security of the universe has data; na keeps only observed dates."
+     ]
+    },
+    {
+     "name": "per",
+     "default": "D",
+     "values": [
+      "D",
+      "W",
+      "M",
+      "Q",
+      "Y"
+     ],
+     "description": [
+      "Periodicidade: D diária, W semanal, M mensal, Q trimestral, Y anual (último valor do período; nos preços: abertura = primeira, máxima, mínima, volume = soma).",
+      "Periodicity: D daily, W weekly, M monthly, Q quarterly, Y yearly (last value of the period; for prices: open = first, high = max, low = min, volume = sum)."
+     ]
+    }
+   ],
+   "example": "pq.data.px_volume(dates=pq.func.range('-3m', '0d'))",
+   "source": {
+    "point": {
+     "adapter": "bdp",
+     "field": "PX_VOLUME"
+    },
+    "history": {
+     "adapter": "bdh",
+     "field": "PX_VOLUME"
+    }
+   },
+   "history": true,
+   "unit": "shares",
+   "applies_to": "B3 stocks/units/FIIs (PETR4), US (AAPL.US), crypto (BTC-USD.CRYPTO)",
+   "provider": "prices: B3 (brapi / COTAHIST), Tiingo (US), crypto feeds; series: BCB, FRED, IPEA, ECB, Focus — as GP / SERIES"
+  },
+  {
+   "name": "px_adj",
+   "title": [
+    "Fechamento ajustado",
+    "Adjusted close"
+   ],
+   "description": [
+    "Fechamento ajustado: B3 por proventos em dinheiro; EUA pelo adjClose da Tiingo; cripto = fechamento.",
+    "Adjusted close: B3 for cash distributions; US by Tiingo's adjClose; crypto = close."
+   ],
+   "category": "prices",
+   "kind": "point",
+   "params": [
+    {
+     "name": "dates",
+     "default": null,
+     "description": [
+      "Janela da série: range(início, fim) com datas ISO ou relativas (-90d, -6m, -1y, 0d). Sem dates o item devolve um valor por título.",
+      "Window of the history: range(start, end) with ISO or relative dates (-90d, -6m, -1y, 0d). Without dates the item returns one value per security."
+     ]
+    },
+    {
+     "name": "fill",
+     "default": "na",
+     "values": [
+      "prev",
+      "na"
+     ],
+     "description": [
+      "prev repete o último valor de cada título nas datas em que outro título do universo tem dado; na deixa só as datas observadas.",
+      "prev repeats each security's last value on dates where another security of the universe has data; na keeps only observed dates."
+     ]
+    },
+    {
+     "name": "per",
+     "default": "D",
+     "values": [
+      "D",
+      "W",
+      "M",
+      "Q",
+      "Y"
+     ],
+     "description": [
+      "Periodicidade: D diária, W semanal, M mensal, Q trimestral, Y anual (último valor do período; nos preços: abertura = primeira, máxima, mínima, volume = soma).",
+      "Periodicity: D daily, W weekly, M monthly, Q quarterly, Y yearly (last value of the period; for prices: open = first, high = max, low = min, volume = sum)."
+     ]
+    },
+    {
+     "name": "currency",
+     "default": null,
+     "values": [
+      "BRL",
+      "USD",
+      "EUR"
+     ],
+     "description": [
+      "Converte valores monetários para BRL, USD ou EUR pela PTAX (BCB) de cada data. Sem currency, a moeda do próprio título.",
+      "Converts money values to BRL, USD or EUR at the PTAX rate (BCB) of each date. Without currency, the security's own currency."
+     ]
+    }
+   ],
+   "example": "pq.data.px_adj(dates=pq.func.range('-3m', '0d'))",
+   "source": {
+    "point": {
+     "adapter": "bdp",
+     "field": "PX_ADJ"
+    },
+    "history": {
+     "adapter": "bdh",
+     "field": "PX_ADJ"
+    }
+   },
+   "history": true,
+   "unit": "currency",
+   "applies_to": "B3 stocks/units/FIIs (PETR4), US (AAPL.US), crypto (BTC-USD.CRYPTO)",
+   "money": true,
+   "provider": "prices: B3 (brapi / COTAHIST), Tiingo (US), crypto feeds; series: BCB, FRED, IPEA, ECB, Focus — as GP / SERIES"
+  },
+  {
+   "name": "px_date",
+   "title": [
+    "Data do último preço",
+    "Date of the last price"
+   ],
+   "description": [
+    "Data ISO da última observação.",
+    "ISO date of the last observation."
+   ],
+   "category": "prices",
+   "kind": "point",
+   "params": [],
+   "example": "pq.data.px_date()",
+   "source": {
+    "point": {
+     "adapter": "bdp",
+     "field": "PX_DATE"
+    }
+   },
+   "unit": "ISO date",
+   "applies_to": "B3 stocks/units/FIIs (PETR4), US (AAPL.US), crypto (BTC-USD.CRYPTO), indices (^BVSP), macro series (SGS:432, FRED:DGS10, PTAX:USD…), Focus (FOCUS:IPCA)",
+   "provider": "prices: B3 (brapi / COTAHIST), Tiingo (US), crypto feeds; series: BCB, FRED, IPEA, ECB, Focus — as GP / SERIES"
+  },
+  {
+   "name": "chg_net_1d",
+   "title": [
+    "Variação no dia",
+    "Net change, 1 day"
+   ],
+   "description": [
+    "Último valor menos o anterior.",
+    "Last value minus the previous one."
+   ],
+   "category": "prices",
+   "kind": "point",
+   "params": [],
+   "example": "pq.data.chg_net_1d()",
+   "source": {
+    "point": {
+     "adapter": "bdp",
+     "field": "CHG_NET_1D"
+    }
+   },
+   "unit": "currency · unit of the series",
+   "applies_to": "B3 stocks/units/FIIs (PETR4), US (AAPL.US), crypto (BTC-USD.CRYPTO), indices (^BVSP), macro series (SGS:432, FRED:DGS10, PTAX:USD…), Focus (FOCUS:IPCA)",
+   "provider": "prices: B3 (brapi / COTAHIST), Tiingo (US), crypto feeds; series: BCB, FRED, IPEA, ECB, Focus — as GP / SERIES"
+  },
+  {
+   "name": "chg_pct_1d",
+   "title": [
+    "Variação % no dia",
+    "% change, 1 day"
+   ],
+   "description": [
+    "Variação percentual do último valor sobre o anterior, em pontos (1.5 = 1,5%).",
+    "Percent change of the last value over the previous one, in points (1.5 = 1.5%)."
+   ],
+   "category": "prices",
+   "kind": "point",
+   "params": [],
+   "example": "pq.data.chg_pct_1d()",
+   "source": {
+    "point": {
+     "adapter": "bdp",
+     "field": "CHG_PCT_1D"
+    }
+   },
+   "unit": "percent points",
+   "applies_to": "B3 stocks/units/FIIs (PETR4), US (AAPL.US), crypto (BTC-USD.CRYPTO), indices (^BVSP)",
+   "provider": "prices: B3 (brapi / COTAHIST), Tiingo (US), crypto feeds; series: BCB, FRED, IPEA, ECB, Focus — as GP / SERIES"
+  },
+  {
+   "name": "high_52w",
+   "title": [
+    "Máxima de 52 semanas",
+    "52-week high"
+   ],
+   "description": [
+    "Máxima dos últimos 252 pregões (cripto: 365 dias).",
+    "High of the last 252 sessions (crypto: 365 days)."
+   ],
+   "category": "prices",
+   "kind": "point",
+   "params": [
+    {
+     "name": "currency",
+     "default": null,
+     "values": [
+      "BRL",
+      "USD",
+      "EUR"
+     ],
+     "description": [
+      "Converte valores monetários para BRL, USD ou EUR pela PTAX (BCB) de cada data. Sem currency, a moeda do próprio título.",
+      "Converts money values to BRL, USD or EUR at the PTAX rate (BCB) of each date. Without currency, the security's own currency."
+     ]
+    }
+   ],
+   "example": "pq.data.high_52w()",
+   "source": {
+    "point": {
+     "adapter": "bdp",
+     "field": "HIGH_52WEEK"
+    }
+   },
+   "unit": "currency",
+   "applies_to": "B3 stocks/units/FIIs (PETR4), US (AAPL.US), crypto (BTC-USD.CRYPTO)",
+   "money": true,
+   "provider": "prices: B3 (brapi / COTAHIST), Tiingo (US), crypto feeds; series: BCB, FRED, IPEA, ECB, Focus — as GP / SERIES"
+  },
+  {
+   "name": "low_52w",
+   "title": [
+    "Mínima de 52 semanas",
+    "52-week low"
+   ],
+   "description": [
+    "Mínima dos últimos 252 pregões (cripto: 365 dias).",
+    "Low of the last 252 sessions (crypto: 365 days)."
+   ],
+   "category": "prices",
+   "kind": "point",
+   "params": [
+    {
+     "name": "currency",
+     "default": null,
+     "values": [
+      "BRL",
+      "USD",
+      "EUR"
+     ],
+     "description": [
+      "Converte valores monetários para BRL, USD ou EUR pela PTAX (BCB) de cada data. Sem currency, a moeda do próprio título.",
+      "Converts money values to BRL, USD or EUR at the PTAX rate (BCB) of each date. Without currency, the security's own currency."
+     ]
+    }
+   ],
+   "example": "pq.data.low_52w()",
+   "source": {
+    "point": {
+     "adapter": "bdp",
+     "field": "LOW_52WEEK"
+    }
+   },
+   "unit": "currency",
+   "applies_to": "B3 stocks/units/FIIs (PETR4), US (AAPL.US), crypto (BTC-USD.CRYPTO)",
+   "money": true,
+   "provider": "prices: B3 (brapi / COTAHIST), Tiingo (US), crypto feeds; series: BCB, FRED, IPEA, ECB, Focus — as GP / SERIES"
+  },
+  {
+   "name": "name",
+   "title": [
+    "Nome",
+    "Name"
+   ],
+   "description": [
+    "Nome do título, do índice ou da série.",
+    "Name of the security, index or series."
+   ],
+   "category": "prices",
+   "kind": "point",
+   "params": [],
+   "example": "pq.data.name()",
+   "source": {
+    "point": {
+     "adapter": "bdp",
+     "field": "NAME"
+    }
+   },
+   "unit": "text",
+   "applies_to": "B3 stocks/units/FIIs (PETR4), US (AAPL.US), crypto (BTC-USD.CRYPTO), indices (^BVSP), macro series (SGS:432, FRED:DGS10, PTAX:USD…), Focus (FOCUS:IPCA)",
+   "provider": "prices: B3 (brapi / COTAHIST), Tiingo (US), crypto feeds; series: BCB, FRED, IPEA, ECB, Focus — as GP / SERIES"
+  },
+  {
+   "name": "crncy",
+   "title": [
+    "Moeda",
+    "Currency"
+   ],
+   "description": [
+    "Código ISO da moeda de negociação.",
+    "ISO code of the trading currency."
+   ],
+   "category": "prices",
+   "kind": "point",
+   "params": [],
+   "example": "pq.data.crncy()",
+   "source": {
+    "point": {
+     "adapter": "bdp",
+     "field": "CRNCY"
+    }
+   },
+   "unit": "text",
+   "applies_to": "B3 stocks/units/FIIs (PETR4), US (AAPL.US), crypto (BTC-USD.CRYPTO)",
+   "provider": "prices: B3 (brapi / COTAHIST), Tiingo (US), crypto feeds; series: BCB, FRED, IPEA, ECB, Focus — as GP / SERIES"
+  },
+  {
+   "name": "unit",
+   "title": [
+    "Unidade",
+    "Unit"
+   ],
+   "description": [
+    "Unidade de uma série macro ou do Focus.",
+    "Unit of a macro or Focus series."
+   ],
+   "category": "prices",
+   "kind": "point",
+   "params": [],
+   "example": "pq.data.unit()",
+   "source": {
+    "point": {
+     "adapter": "bdp",
+     "field": "UNIT"
+    }
+   },
+   "unit": "text",
+   "applies_to": "macro series, Focus",
+   "provider": "prices: B3 (brapi / COTAHIST), Tiingo (US), crypto feeds; series: BCB, FRED, IPEA, ECB, Focus — as GP / SERIES"
+  },
+  {
+   "name": "tot_return",
+   "title": [
+    "Retorno total",
+    "Total return"
+   ],
+   "description": [
+    "Retorno no período com proventos reinvestidos.",
+    "Return over the period with distributions reinvested."
+   ],
+   "category": "returns",
+   "kind": "point",
+   "params": [
+    {
+     "name": "window",
+     "default": "1Y",
+     "values": [
+      "1M",
+      "3M",
+      "6M",
+      "YTD",
+      "1Y",
+      "3Y",
+      "5Y",
+      "10Y",
+      "MAX"
+     ],
+     "description": [
+      "Período do cálculo, terminando no último pregão.",
+      "Period of the calculation, ending on the last session."
+     ]
+    }
+   ],
+   "example": "pq.data.tot_return(window='3Y')",
+   "source": {
+    "point": {
+     "adapter": "bdp",
+     "field": "TOT_RETURN",
+     "query": {
+      "period": "{window}"
+     }
+    }
+   },
+   "unit": "fraction (0.05 = 5%)",
+   "applies_to": "B3 stocks/units/FIIs (PETR4), US (AAPL.US), crypto (BTC-USD.CRYPTO), indices (^BVSP)",
+   "provider": "worker total-return engine (TRA): prices + cash distributions"
+  },
+  {
+   "name": "px_return",
+   "title": [
+    "Retorno de preço",
+    "Price return"
+   ],
+   "description": [
+    "Retorno só do preço no período.",
+    "Price-only return over the period."
+   ],
+   "category": "returns",
+   "kind": "point",
+   "params": [
+    {
+     "name": "window",
+     "default": "1Y",
+     "values": [
+      "1M",
+      "3M",
+      "6M",
+      "YTD",
+      "1Y",
+      "3Y",
+      "5Y",
+      "10Y",
+      "MAX"
+     ],
+     "description": [
+      "Período do cálculo, terminando no último pregão.",
+      "Period of the calculation, ending on the last session."
+     ]
+    }
+   ],
+   "example": "pq.data.px_return(window='3Y')",
+   "source": {
+    "point": {
+     "adapter": "bdp",
+     "field": "PX_RETURN",
+     "query": {
+      "period": "{window}"
+     }
+    }
+   },
+   "unit": "fraction (0.05 = 5%)",
+   "applies_to": "B3 stocks/units/FIIs (PETR4), US (AAPL.US), crypto (BTC-USD.CRYPTO), indices (^BVSP)",
+   "provider": "worker total-return engine (TRA): prices + cash distributions"
+  },
+  {
+   "name": "dvd_contrib",
+   "title": [
+    "Contribuição dos proventos",
+    "Distribution contribution"
+   ],
+   "description": [
+    "Retorno total menos retorno de preço.",
+    "Total return minus price return."
+   ],
+   "category": "returns",
+   "kind": "point",
+   "params": [
+    {
+     "name": "window",
+     "default": "1Y",
+     "values": [
+      "1M",
+      "3M",
+      "6M",
+      "YTD",
+      "1Y",
+      "3Y",
+      "5Y",
+      "10Y",
+      "MAX"
+     ],
+     "description": [
+      "Período do cálculo, terminando no último pregão.",
+      "Period of the calculation, ending on the last session."
+     ]
+    }
+   ],
+   "example": "pq.data.dvd_contrib(window='3Y')",
+   "source": {
+    "point": {
+     "adapter": "bdp",
+     "field": "DVD_CONTRIB",
+     "query": {
+      "period": "{window}"
+     }
+    }
+   },
+   "unit": "fraction (0.05 = 5%)",
+   "applies_to": "B3 stocks/units/FIIs (PETR4), US (AAPL.US), crypto (BTC-USD.CRYPTO), indices (^BVSP)",
+   "provider": "worker total-return engine (TRA): prices + cash distributions"
+  },
+  {
+   "name": "tot_return_ann",
+   "title": [
+    "Retorno total anualizado",
+    "Annualised total return"
+   ],
+   "description": [
+    "Retorno total ao ano (só períodos de 1 ano ou mais).",
+    "Total return per year (periods of 1 year or more only)."
+   ],
+   "category": "returns",
+   "kind": "point",
+   "params": [
+    {
+     "name": "window",
+     "default": "1Y",
+     "values": [
+      "1M",
+      "3M",
+      "6M",
+      "YTD",
+      "1Y",
+      "3Y",
+      "5Y",
+      "10Y",
+      "MAX"
+     ],
+     "description": [
+      "Período do cálculo, terminando no último pregão.",
+      "Period of the calculation, ending on the last session."
+     ]
+    }
+   ],
+   "example": "pq.data.tot_return_ann(window='3Y')",
+   "source": {
+    "point": {
+     "adapter": "bdp",
+     "field": "TOT_RETURN_ANN",
+     "query": {
+      "period": "{window}"
+     }
+    }
+   },
+   "unit": "fraction per year",
+   "applies_to": "B3 stocks/units/FIIs (PETR4), US (AAPL.US), crypto (BTC-USD.CRYPTO), indices (^BVSP)",
+   "provider": "worker total-return engine (TRA): prices + cash distributions"
+  },
+  {
+   "name": "volatility",
+   "title": [
+    "Volatilidade",
+    "Volatility"
+   ],
+   "description": [
+    "Volatilidade anualizada dos retornos diários no período.",
+    "Annualised volatility of daily returns over the period."
+   ],
+   "category": "returns",
+   "kind": "point",
+   "params": [
+    {
+     "name": "window",
+     "default": "1Y",
+     "values": [
+      "1M",
+      "3M",
+      "6M",
+      "YTD",
+      "1Y",
+      "3Y",
+      "5Y",
+      "10Y",
+      "MAX"
+     ],
+     "description": [
+      "Período do cálculo, terminando no último pregão.",
+      "Period of the calculation, ending on the last session."
+     ]
+    }
+   ],
+   "example": "pq.data.volatility(window='3Y')",
+   "source": {
+    "point": {
+     "adapter": "bdp",
+     "field": "VOLATILITY",
+     "query": {
+      "period": "{window}"
+     }
+    }
+   },
+   "unit": "fraction (0.05 = 5%)",
+   "applies_to": "B3 stocks/units/FIIs (PETR4), US (AAPL.US), crypto (BTC-USD.CRYPTO), indices (^BVSP)",
+   "provider": "worker total-return engine (TRA): prices + cash distributions"
+  },
+  {
+   "name": "max_drawdown",
+   "title": [
+    "Queda máxima",
+    "Maximum drawdown"
+   ],
+   "description": [
+    "Maior queda do pico ao vale no período.",
+    "Largest peak-to-trough fall over the period."
+   ],
+   "category": "returns",
+   "kind": "point",
+   "params": [
+    {
+     "name": "window",
+     "default": "1Y",
+     "values": [
+      "1M",
+      "3M",
+      "6M",
+      "YTD",
+      "1Y",
+      "3Y",
+      "5Y",
+      "10Y",
+      "MAX"
+     ],
+     "description": [
+      "Período do cálculo, terminando no último pregão.",
+      "Period of the calculation, ending on the last session."
+     ]
+    }
+   ],
+   "example": "pq.data.max_drawdown(window='3Y')",
+   "source": {
+    "point": {
+     "adapter": "bdp",
+     "field": "MAX_DRAWDOWN",
+     "query": {
+      "period": "{window}"
+     }
+    }
+   },
+   "unit": "fraction (0.05 = 5%)",
+   "applies_to": "B3 stocks/units/FIIs (PETR4), US (AAPL.US), crypto (BTC-USD.CRYPTO), indices (^BVSP)",
+   "provider": "worker total-return engine (TRA): prices + cash distributions"
+  },
+  {
+   "name": "tot_return_index",
+   "title": [
+    "Índice de retorno total",
+    "Total-return index"
+   ],
+   "description": [
+    "Índice de retorno total (proventos reinvestidos), base 100 no primeiro dia da janela.",
+    "Total-return index (distributions reinvested), 100 on the window's first day."
+   ],
+   "category": "returns",
+   "kind": "series",
+   "params": [
+    {
+     "name": "dates",
+     "default": "-1y",
+     "description": [
+      "Janela da série: range(início, fim) com datas ISO ou relativas (-90d, -6m, -1y, 0d).",
+      "Window of the history: range(start, end) with ISO or relative dates (-90d, -6m, -1y, 0d)."
+     ]
+    },
+    {
+     "name": "fill",
+     "default": "na",
+     "values": [
+      "prev",
+      "na"
+     ],
+     "description": [
+      "prev repete o último valor de cada título nas datas em que outro título do universo tem dado; na deixa só as datas observadas.",
+      "prev repeats each security's last value on dates where another security of the universe has data; na keeps only observed dates."
+     ]
+    },
+    {
+     "name": "per",
+     "default": "D",
+     "values": [
+      "D",
+      "W",
+      "M",
+      "Q",
+      "Y"
+     ],
+     "description": [
+      "Periodicidade: D diária, W semanal, M mensal, Q trimestral, Y anual (último valor do período; nos preços: abertura = primeira, máxima, mínima, volume = soma).",
+      "Periodicity: D daily, W weekly, M monthly, Q quarterly, Y yearly (last value of the period; for prices: open = first, high = max, low = min, volume = sum)."
+     ]
+    }
+   ],
+   "example": "pq.data.tot_return_index(dates=pq.func.range('-3y', '0d'))",
+   "source": {
+    "history": {
+     "adapter": "bdh",
+     "field": "TOT_RETURN_INDEX"
+    }
+   },
+   "unit": "index (base 100)",
+   "applies_to": "B3 stocks/units/FIIs (PETR4), US (AAPL.US), crypto (BTC-USD.CRYPTO), indices (^BVSP)",
+   "provider": "worker total-return engine (TRA): prices + cash distributions"
+  },
+  {
+   "name": "gross_margin",
+   "title": [
+    "Margem bruta",
+    "Gross margin"
+   ],
+   "description": [
+    "Lucro bruto ÷ receita.",
+    "Gross profit ÷ revenue."
+   ],
+   "category": "fundamentals",
+   "kind": "point",
+   "params": [
+    {
+     "name": "period",
+     "default": "annual",
+     "values": {
+      "annual": "DFP",
+      "quarterly": "ITR"
+     },
+     "description": [
+      "annual = demonstrações anuais (DFP / 10-K); quarterly = trimestrais (ITR / 10-Q). O valor é o do período mais recente que o tem.",
+      "annual = annual statements (DFP / 10-K); quarterly = quarterly (ITR / 10-Q). The value is the latest period that has one."
+     ]
+    }
+   ],
+   "example": "pq.data.gross_margin(period='quarterly')",
+   "source": {
+    "point": {
+     "adapter": "bdp",
+     "field": "RAT_M1",
+     "query": {
+      "doc": "{period}"
+     }
+    }
+   },
+   "unit": "fraction",
+   "applies_to": "B3 companies (CVM), US companies (SEC)",
+   "provider": "CVM DFP/ITR (B3) and SEC filings (US), as FIN RAT"
+  },
+  {
+   "name": "ebit_margin",
+   "title": [
+    "Margem EBIT",
+    "EBIT margin"
+   ],
+   "description": [
+    "EBIT ÷ receita.",
+    "EBIT ÷ revenue."
+   ],
+   "category": "fundamentals",
+   "kind": "point",
+   "params": [
+    {
+     "name": "period",
+     "default": "annual",
+     "values": {
+      "annual": "DFP",
+      "quarterly": "ITR"
+     },
+     "description": [
+      "annual = demonstrações anuais (DFP / 10-K); quarterly = trimestrais (ITR / 10-Q). O valor é o do período mais recente que o tem.",
+      "annual = annual statements (DFP / 10-K); quarterly = quarterly (ITR / 10-Q). The value is the latest period that has one."
+     ]
+    }
+   ],
+   "example": "pq.data.ebit_margin(period='quarterly')",
+   "source": {
+    "point": {
+     "adapter": "bdp",
+     "field": "RAT_M2",
+     "query": {
+      "doc": "{period}"
+     }
+    }
+   },
+   "unit": "fraction",
+   "applies_to": "B3 companies (CVM), US companies (SEC)",
+   "provider": "CVM DFP/ITR (B3) and SEC filings (US), as FIN RAT"
+  },
+  {
+   "name": "net_margin",
+   "title": [
+    "Margem líquida",
+    "Net margin"
+   ],
+   "description": [
+    "Lucro líquido ÷ receita.",
+    "Net income ÷ revenue."
+   ],
+   "category": "fundamentals",
+   "kind": "point",
+   "params": [
+    {
+     "name": "period",
+     "default": "annual",
+     "values": {
+      "annual": "DFP",
+      "quarterly": "ITR"
+     },
+     "description": [
+      "annual = demonstrações anuais (DFP / 10-K); quarterly = trimestrais (ITR / 10-Q). O valor é o do período mais recente que o tem.",
+      "annual = annual statements (DFP / 10-K); quarterly = quarterly (ITR / 10-Q). The value is the latest period that has one."
+     ]
+    }
+   ],
+   "example": "pq.data.net_margin(period='quarterly')",
+   "source": {
+    "point": {
+     "adapter": "bdp",
+     "field": "RAT_M3",
+     "query": {
+      "doc": "{period}"
+     }
+    }
+   },
+   "unit": "fraction",
+   "applies_to": "B3 companies (CVM), US companies (SEC)",
+   "provider": "CVM DFP/ITR (B3) and SEC filings (US), as FIN RAT"
+  },
+  {
+   "name": "roe",
+   "title": [
+    "ROE",
+    "ROE"
+   ],
+   "description": [
+    "Lucro líquido (anualizado) ÷ patrimônio líquido.",
+    "Net income (annualised) ÷ equity."
+   ],
+   "category": "fundamentals",
+   "kind": "point",
+   "params": [
+    {
+     "name": "period",
+     "default": "annual",
+     "values": {
+      "annual": "DFP",
+      "quarterly": "ITR"
+     },
+     "description": [
+      "annual = demonstrações anuais (DFP / 10-K); quarterly = trimestrais (ITR / 10-Q). O valor é o do período mais recente que o tem.",
+      "annual = annual statements (DFP / 10-K); quarterly = quarterly (ITR / 10-Q). The value is the latest period that has one."
+     ]
+    }
+   ],
+   "example": "pq.data.roe(period='quarterly')",
+   "source": {
+    "point": {
+     "adapter": "bdp",
+     "field": "RAT_R1",
+     "query": {
+      "doc": "{period}"
+     }
+    }
+   },
+   "unit": "fraction",
+   "applies_to": "B3 companies (CVM), US companies (SEC)",
+   "provider": "CVM DFP/ITR (B3) and SEC filings (US), as FIN RAT"
+  },
+  {
+   "name": "roa",
+   "title": [
+    "ROA",
+    "ROA"
+   ],
+   "description": [
+    "Lucro líquido (anualizado) ÷ ativo total.",
+    "Net income (annualised) ÷ total assets."
+   ],
+   "category": "fundamentals",
+   "kind": "point",
+   "params": [
+    {
+     "name": "period",
+     "default": "annual",
+     "values": {
+      "annual": "DFP",
+      "quarterly": "ITR"
+     },
+     "description": [
+      "annual = demonstrações anuais (DFP / 10-K); quarterly = trimestrais (ITR / 10-Q). O valor é o do período mais recente que o tem.",
+      "annual = annual statements (DFP / 10-K); quarterly = quarterly (ITR / 10-Q). The value is the latest period that has one."
+     ]
+    }
+   ],
+   "example": "pq.data.roa(period='quarterly')",
+   "source": {
+    "point": {
+     "adapter": "bdp",
+     "field": "RAT_R2",
+     "query": {
+      "doc": "{period}"
+     }
+    }
+   },
+   "unit": "fraction",
+   "applies_to": "B3 companies (CVM), US companies (SEC)",
+   "provider": "CVM DFP/ITR (B3) and SEC filings (US), as FIN RAT"
+  },
+  {
+   "name": "gross_debt",
+   "title": [
+    "Dívida bruta",
+    "Gross debt"
+   ],
+   "description": [
+    "Empréstimos e financiamentos de curto e longo prazo.",
+    "Short- and long-term borrowings."
+   ],
+   "category": "fundamentals",
+   "kind": "point",
+   "params": [
+    {
+     "name": "period",
+     "default": "annual",
+     "values": {
+      "annual": "DFP",
+      "quarterly": "ITR"
+     },
+     "description": [
+      "annual = demonstrações anuais (DFP / 10-K); quarterly = trimestrais (ITR / 10-Q). O valor é o do período mais recente que o tem.",
+      "annual = annual statements (DFP / 10-K); quarterly = quarterly (ITR / 10-Q). The value is the latest period that has one."
+     ]
+    },
+    {
+     "name": "currency",
+     "default": null,
+     "values": [
+      "BRL",
+      "USD",
+      "EUR"
+     ],
+     "description": [
+      "Converte valores monetários para BRL, USD ou EUR pela PTAX (BCB) de cada data. Sem currency, a moeda do próprio título.",
+      "Converts money values to BRL, USD or EUR at the PTAX rate (BCB) of each date. Without currency, the security's own currency."
+     ]
+    }
+   ],
+   "example": "pq.data.gross_debt(period='quarterly')",
+   "source": {
+    "point": {
+     "adapter": "bdp",
+     "field": "RAT_D1",
+     "query": {
+      "doc": "{period}"
+     }
+    }
+   },
+   "unit": "currency units",
+   "applies_to": "B3 companies (CVM), US companies (SEC)",
+   "money": true,
+   "provider": "CVM DFP/ITR (B3) and SEC filings (US), as FIN RAT"
+  },
+  {
+   "name": "cash",
+   "title": [
+    "Caixa e aplicações",
+    "Cash and investments"
+   ],
+   "description": [
+    "Caixa, equivalentes e aplicações financeiras.",
+    "Cash, equivalents and financial investments."
+   ],
+   "category": "fundamentals",
+   "kind": "point",
+   "params": [
+    {
+     "name": "period",
+     "default": "annual",
+     "values": {
+      "annual": "DFP",
+      "quarterly": "ITR"
+     },
+     "description": [
+      "annual = demonstrações anuais (DFP / 10-K); quarterly = trimestrais (ITR / 10-Q). O valor é o do período mais recente que o tem.",
+      "annual = annual statements (DFP / 10-K); quarterly = quarterly (ITR / 10-Q). The value is the latest period that has one."
+     ]
+    },
+    {
+     "name": "currency",
+     "default": null,
+     "values": [
+      "BRL",
+      "USD",
+      "EUR"
+     ],
+     "description": [
+      "Converte valores monetários para BRL, USD ou EUR pela PTAX (BCB) de cada data. Sem currency, a moeda do próprio título.",
+      "Converts money values to BRL, USD or EUR at the PTAX rate (BCB) of each date. Without currency, the security's own currency."
+     ]
+    }
+   ],
+   "example": "pq.data.cash(period='quarterly')",
+   "source": {
+    "point": {
+     "adapter": "bdp",
+     "field": "RAT_D2",
+     "query": {
+      "doc": "{period}"
+     }
+    }
+   },
+   "unit": "currency units",
+   "applies_to": "B3 companies (CVM), US companies (SEC)",
+   "money": true,
+   "provider": "CVM DFP/ITR (B3) and SEC filings (US), as FIN RAT"
+  },
+  {
+   "name": "net_debt",
+   "title": [
+    "Dívida líquida",
+    "Net debt"
+   ],
+   "description": [
+    "Dívida bruta menos caixa e aplicações.",
+    "Gross debt minus cash and investments."
+   ],
+   "category": "fundamentals",
+   "kind": "point",
+   "params": [
+    {
+     "name": "period",
+     "default": "annual",
+     "values": {
+      "annual": "DFP",
+      "quarterly": "ITR"
+     },
+     "description": [
+      "annual = demonstrações anuais (DFP / 10-K); quarterly = trimestrais (ITR / 10-Q). O valor é o do período mais recente que o tem.",
+      "annual = annual statements (DFP / 10-K); quarterly = quarterly (ITR / 10-Q). The value is the latest period that has one."
+     ]
+    },
+    {
+     "name": "currency",
+     "default": null,
+     "values": [
+      "BRL",
+      "USD",
+      "EUR"
+     ],
+     "description": [
+      "Converte valores monetários para BRL, USD ou EUR pela PTAX (BCB) de cada data. Sem currency, a moeda do próprio título.",
+      "Converts money values to BRL, USD or EUR at the PTAX rate (BCB) of each date. Without currency, the security's own currency."
+     ]
+    }
+   ],
+   "example": "pq.data.net_debt(period='quarterly')",
+   "source": {
+    "point": {
+     "adapter": "bdp",
+     "field": "RAT_D3",
+     "query": {
+      "doc": "{period}"
+     }
+    }
+   },
+   "unit": "currency units",
+   "applies_to": "B3 companies (CVM), US companies (SEC)",
+   "money": true,
+   "provider": "CVM DFP/ITR (B3) and SEC filings (US), as FIN RAT"
+  },
+  {
+   "name": "net_debt_to_equity",
+   "title": [
+    "Dívida líquida / PL",
+    "Net debt / equity"
+   ],
+   "description": [
+    "Dívida líquida ÷ patrimônio líquido.",
+    "Net debt ÷ equity."
+   ],
+   "category": "fundamentals",
+   "kind": "point",
+   "params": [
+    {
+     "name": "period",
+     "default": "annual",
+     "values": {
+      "annual": "DFP",
+      "quarterly": "ITR"
+     },
+     "description": [
+      "annual = demonstrações anuais (DFP / 10-K); quarterly = trimestrais (ITR / 10-Q). O valor é o do período mais recente que o tem.",
+      "annual = annual statements (DFP / 10-K); quarterly = quarterly (ITR / 10-Q). The value is the latest period that has one."
+     ]
+    }
+   ],
+   "example": "pq.data.net_debt_to_equity(period='quarterly')",
+   "source": {
+    "point": {
+     "adapter": "bdp",
+     "field": "RAT_D4",
+     "query": {
+      "doc": "{period}"
+     }
+    }
+   },
+   "unit": "multiple",
+   "applies_to": "B3 companies (CVM), US companies (SEC)",
+   "provider": "CVM DFP/ITR (B3) and SEC filings (US), as FIN RAT"
+  },
+  {
+   "name": "net_debt_to_ebit",
+   "title": [
+    "Dívida líquida / EBIT",
+    "Net debt / EBIT"
+   ],
+   "description": [
+    "Dívida líquida ÷ EBIT anualizado.",
+    "Net debt ÷ annualised EBIT."
+   ],
+   "category": "fundamentals",
+   "kind": "point",
+   "params": [
+    {
+     "name": "period",
+     "default": "annual",
+     "values": {
+      "annual": "DFP",
+      "quarterly": "ITR"
+     },
+     "description": [
+      "annual = demonstrações anuais (DFP / 10-K); quarterly = trimestrais (ITR / 10-Q). O valor é o do período mais recente que o tem.",
+      "annual = annual statements (DFP / 10-K); quarterly = quarterly (ITR / 10-Q). The value is the latest period that has one."
+     ]
+    }
+   ],
+   "example": "pq.data.net_debt_to_ebit(period='quarterly')",
+   "source": {
+    "point": {
+     "adapter": "bdp",
+     "field": "RAT_D5",
+     "query": {
+      "doc": "{period}"
+     }
+    }
+   },
+   "unit": "multiple",
+   "applies_to": "B3 companies (CVM), US companies (SEC)",
+   "provider": "CVM DFP/ITR (B3) and SEC filings (US), as FIN RAT"
+  },
+  {
+   "name": "current_ratio",
+   "title": [
+    "Liquidez corrente",
+    "Current ratio"
+   ],
+   "description": [
+    "Ativo circulante ÷ passivo circulante.",
+    "Current assets ÷ current liabilities."
+   ],
+   "category": "fundamentals",
+   "kind": "point",
+   "params": [
+    {
+     "name": "period",
+     "default": "annual",
+     "values": {
+      "annual": "DFP",
+      "quarterly": "ITR"
+     },
+     "description": [
+      "annual = demonstrações anuais (DFP / 10-K); quarterly = trimestrais (ITR / 10-Q). O valor é o do período mais recente que o tem.",
+      "annual = annual statements (DFP / 10-K); quarterly = quarterly (ITR / 10-Q). The value is the latest period that has one."
+     ]
+    }
+   ],
+   "example": "pq.data.current_ratio(period='quarterly')",
+   "source": {
+    "point": {
+     "adapter": "bdp",
+     "field": "RAT_L1",
+     "query": {
+      "doc": "{period}"
+     }
+    }
+   },
+   "unit": "multiple",
+   "applies_to": "B3 companies (CVM), US companies (SEC)",
+   "provider": "CVM DFP/ITR (B3) and SEC filings (US), as FIN RAT"
+  },
+  {
+   "name": "market_cap",
+   "title": [
+    "Valor de mercado",
+    "Market cap"
+   ],
+   "description": [
+    "Ações em circulação × último preço, na coluna mais recente do FIN RAT.",
+    "Shares outstanding × last price, in FIN RAT's newest column."
+   ],
+   "category": "fundamentals",
+   "kind": "point",
+   "params": [
+    {
+     "name": "period",
+     "default": "annual",
+     "values": {
+      "annual": "DFP",
+      "quarterly": "ITR"
+     },
+     "description": [
+      "annual = demonstrações anuais (DFP / 10-K); quarterly = trimestrais (ITR / 10-Q). O valor é o do período mais recente que o tem.",
+      "annual = annual statements (DFP / 10-K); quarterly = quarterly (ITR / 10-Q). The value is the latest period that has one."
+     ]
+    },
+    {
+     "name": "currency",
+     "default": null,
+     "values": [
+      "BRL",
+      "USD",
+      "EUR"
+     ],
+     "description": [
+      "Converte valores monetários para BRL, USD ou EUR pela PTAX (BCB) de cada data. Sem currency, a moeda do próprio título.",
+      "Converts money values to BRL, USD or EUR at the PTAX rate (BCB) of each date. Without currency, the security's own currency."
+     ]
+    }
+   ],
+   "example": "pq.data.market_cap(period='quarterly')",
+   "source": {
+    "point": {
+     "adapter": "bdp",
+     "field": "RAT_V1",
+     "query": {
+      "doc": "{period}"
+     }
+    }
+   },
+   "unit": "currency units",
+   "applies_to": "B3 companies (CVM), US companies (SEC)",
+   "money": true,
+   "provider": "CVM DFP/ITR (B3) and SEC filings (US), as FIN RAT"
+  },
+  {
+   "name": "pe_ratio",
+   "title": [
+    "P/L",
+    "P/E"
+   ],
+   "description": [
+    "Preço ÷ lucro por ação dos últimos 12 meses.",
+    "Price ÷ trailing 12-month earnings per share."
+   ],
+   "category": "fundamentals",
+   "kind": "point",
+   "params": [
+    {
+     "name": "period",
+     "default": "annual",
+     "values": {
+      "annual": "DFP",
+      "quarterly": "ITR"
+     },
+     "description": [
+      "annual = demonstrações anuais (DFP / 10-K); quarterly = trimestrais (ITR / 10-Q). O valor é o do período mais recente que o tem.",
+      "annual = annual statements (DFP / 10-K); quarterly = quarterly (ITR / 10-Q). The value is the latest period that has one."
+     ]
+    }
+   ],
+   "example": "pq.data.pe_ratio(period='quarterly')",
+   "source": {
+    "point": {
+     "adapter": "bdp",
+     "field": "RAT_V2",
+     "query": {
+      "doc": "{period}"
+     }
+    }
+   },
+   "unit": "multiple",
+   "applies_to": "B3 companies (CVM), US companies (SEC)",
+   "provider": "CVM DFP/ITR (B3) and SEC filings (US), as FIN RAT"
+  },
+  {
+   "name": "pb_ratio",
+   "title": [
+    "P/VP",
+    "P/B"
+   ],
+   "description": [
+    "Valor de mercado ÷ patrimônio líquido.",
+    "Market cap ÷ book equity."
+   ],
+   "category": "fundamentals",
+   "kind": "point",
+   "params": [
+    {
+     "name": "period",
+     "default": "annual",
+     "values": {
+      "annual": "DFP",
+      "quarterly": "ITR"
+     },
+     "description": [
+      "annual = demonstrações anuais (DFP / 10-K); quarterly = trimestrais (ITR / 10-Q). O valor é o do período mais recente que o tem.",
+      "annual = annual statements (DFP / 10-K); quarterly = quarterly (ITR / 10-Q). The value is the latest period that has one."
+     ]
+    }
+   ],
+   "example": "pq.data.pb_ratio(period='quarterly')",
+   "source": {
+    "point": {
+     "adapter": "bdp",
+     "field": "RAT_V3",
+     "query": {
+      "doc": "{period}"
+     }
+    }
+   },
+   "unit": "multiple",
+   "applies_to": "B3 companies (CVM), US companies (SEC)",
+   "provider": "CVM DFP/ITR (B3) and SEC filings (US), as FIN RAT"
+  },
+  {
+   "name": "ev_ebit",
+   "title": [
+    "EV/EBIT",
+    "EV/EBIT"
+   ],
+   "description": [
+    "Valor da firma ÷ EBIT dos últimos 12 meses.",
+    "Enterprise value ÷ trailing 12-month EBIT."
+   ],
+   "category": "fundamentals",
+   "kind": "point",
+   "params": [
+    {
+     "name": "period",
+     "default": "annual",
+     "values": {
+      "annual": "DFP",
+      "quarterly": "ITR"
+     },
+     "description": [
+      "annual = demonstrações anuais (DFP / 10-K); quarterly = trimestrais (ITR / 10-Q). O valor é o do período mais recente que o tem.",
+      "annual = annual statements (DFP / 10-K); quarterly = quarterly (ITR / 10-Q). The value is the latest period that has one."
+     ]
+    }
+   ],
+   "example": "pq.data.ev_ebit(period='quarterly')",
+   "source": {
+    "point": {
+     "adapter": "bdp",
+     "field": "RAT_V4",
+     "query": {
+      "doc": "{period}"
+     }
+    }
+   },
+   "unit": "multiple",
+   "applies_to": "B3 companies (CVM), US companies (SEC)",
+   "provider": "CVM DFP/ITR (B3) and SEC filings (US), as FIN RAT"
+  },
+  {
+   "name": "ev",
+   "title": [
+    "Valor da firma",
+    "Enterprise value"
+   ],
+   "description": [
+    "Valor de mercado + dívida líquida (brapi).",
+    "Market cap + net debt (brapi)."
+   ],
+   "category": "multiples",
+   "kind": "point",
+   "params": [
+    {
+     "name": "currency",
+     "default": null,
+     "values": [
+      "BRL",
+      "USD",
+      "EUR"
+     ],
+     "description": [
+      "Converte valores monetários para BRL, USD ou EUR pela PTAX (BCB) de cada data. Sem currency, a moeda do próprio título.",
+      "Converts money values to BRL, USD or EUR at the PTAX rate (BCB) of each date. Without currency, the security's own currency."
+     ]
+    }
+   ],
+   "example": "pq.data.ev()",
+   "source": {
+    "point": {
+     "adapter": "bdp",
+     "field": "COMP_EV"
+    }
+   },
+   "unit": "currency units",
+   "applies_to": "B3 stocks (brapi Pro key required)",
+   "money": true,
+   "provider": "brapi Pro (needs a brapi key), as COMP"
+  },
+  {
+   "name": "ev_ebitda",
+   "title": [
+    "EV/EBITDA",
+    "EV/EBITDA"
+   ],
+   "description": [
+    "Valor da firma ÷ EBITDA (brapi).",
+    "Enterprise value ÷ EBITDA (brapi)."
+   ],
+   "category": "multiples",
+   "kind": "point",
+   "params": [],
+   "example": "pq.data.ev_ebitda()",
+   "source": {
+    "point": {
+     "adapter": "bdp",
+     "field": "COMP_EV_EBITDA"
+    }
+   },
+   "unit": "multiple",
+   "applies_to": "B3 stocks (brapi Pro key required)",
+   "provider": "brapi Pro (needs a brapi key), as COMP"
+  },
+  {
+   "name": "ev_revenue",
+   "title": [
+    "EV/Receita",
+    "EV/Revenue"
+   ],
+   "description": [
+    "Valor da firma ÷ receita (brapi).",
+    "Enterprise value ÷ revenue (brapi)."
+   ],
+   "category": "multiples",
+   "kind": "point",
+   "params": [],
+   "example": "pq.data.ev_revenue()",
+   "source": {
+    "point": {
+     "adapter": "bdp",
+     "field": "COMP_EV_REVENUE"
+    }
+   },
+   "unit": "multiple",
+   "applies_to": "B3 stocks (brapi Pro key required)",
+   "provider": "brapi Pro (needs a brapi key), as COMP"
+  },
+  {
+   "name": "roic",
+   "title": [
+    "ROIC",
+    "ROIC"
+   ],
+   "description": [
+    "Retorno sobre o capital investido (brapi).",
+    "Return on invested capital (brapi)."
+   ],
+   "category": "multiples",
+   "kind": "point",
+   "params": [],
+   "example": "pq.data.roic()",
+   "source": {
+    "point": {
+     "adapter": "bdp",
+     "field": "COMP_ROIC"
+    }
+   },
+   "unit": "fraction",
+   "applies_to": "B3 stocks (brapi Pro key required)",
+   "provider": "brapi Pro (needs a brapi key), as COMP"
+  },
+  {
+   "name": "ebitda_margin",
+   "title": [
+    "Margem EBITDA",
+    "EBITDA margin"
+   ],
+   "description": [
+    "EBITDA ÷ receita (brapi).",
+    "EBITDA ÷ revenue (brapi)."
+   ],
+   "category": "multiples",
+   "kind": "point",
+   "params": [],
+   "example": "pq.data.ebitda_margin()",
+   "source": {
+    "point": {
+     "adapter": "bdp",
+     "field": "COMP_EBITDA_MARGIN"
+    }
+   },
+   "unit": "fraction",
+   "applies_to": "B3 stocks (brapi Pro key required)",
+   "provider": "brapi Pro (needs a brapi key), as COMP"
+  },
+  {
+   "name": "net_debt_ebitda",
+   "title": [
+    "Dív. líq./EBITDA",
+    "Net debt/EBITDA"
+   ],
+   "description": [
+    "Dívida líquida ÷ EBITDA (brapi).",
+    "Net debt ÷ EBITDA (brapi)."
+   ],
+   "category": "multiples",
+   "kind": "point",
+   "params": [],
+   "example": "pq.data.net_debt_ebitda()",
+   "source": {
+    "point": {
+     "adapter": "bdp",
+     "field": "COMP_NET_DEBT_EBITDA"
+    }
+   },
+   "unit": "multiple",
+   "applies_to": "B3 stocks (brapi Pro key required)",
+   "provider": "brapi Pro (needs a brapi key), as COMP"
+  },
+  {
+   "name": "target_price",
+   "title": [
+    "Preço-alvo médio",
+    "Mean target price"
+   ],
+   "description": [
+    "Média dos preços-alvo de analistas (terceiros, via brapi).",
+    "Mean analyst target price (third-party, via brapi)."
+   ],
+   "category": "estimates",
+   "kind": "point",
+   "params": [
+    {
+     "name": "currency",
+     "default": null,
+     "values": [
+      "BRL",
+      "USD",
+      "EUR"
+     ],
+     "description": [
+      "Converte valores monetários para BRL, USD ou EUR pela PTAX (BCB) de cada data. Sem currency, a moeda do próprio título.",
+      "Converts money values to BRL, USD or EUR at the PTAX rate (BCB) of each date. Without currency, the security's own currency."
+     ]
+    }
+   ],
+   "example": "pq.data.target_price()",
+   "source": {
+    "point": {
+     "adapter": "bdp",
+     "field": "COMP_TARGET_MEAN"
+    }
+   },
+   "unit": "currency",
+   "applies_to": "B3 stocks (brapi Pro key required)",
+   "money": true,
+   "provider": "brapi Pro (needs a brapi key), as COMP"
+  },
+  {
+   "name": "target_upside",
+   "title": [
+    "Potencial até o alvo",
+    "Upside to target"
+   ],
+   "description": [
+    "Preço-alvo médio ÷ preço − 1 (terceiros, via brapi).",
+    "Mean target ÷ price − 1 (third-party, via brapi)."
+   ],
+   "category": "estimates",
+   "kind": "point",
+   "params": [],
+   "example": "pq.data.target_upside()",
+   "source": {
+    "point": {
+     "adapter": "bdp",
+     "field": "COMP_TARGET_UPSIDE"
+    }
+   },
+   "unit": "fraction",
+   "applies_to": "B3 stocks (brapi Pro key required)",
+   "provider": "brapi Pro (needs a brapi key), as COMP"
+  },
+  {
+   "name": "analyst_count",
+   "title": [
+    "Número de analistas",
+    "Number of analysts"
+   ],
+   "description": [
+    "Analistas que cobrem o papel (terceiros, via brapi).",
+    "Analysts covering the stock (third-party, via brapi)."
+   ],
+   "category": "estimates",
+   "kind": "point",
+   "params": [],
+   "example": "pq.data.analyst_count()",
+   "source": {
+    "point": {
+     "adapter": "bdp",
+     "field": "COMP_N_ANALYSTS"
+    }
+   },
+   "unit": "count",
+   "applies_to": "B3 stocks (brapi Pro key required)",
+   "provider": "brapi Pro (needs a brapi key), as COMP"
+  },
+  {
+   "name": "recommendation",
+   "title": [
+    "Recomendação",
+    "Recommendation"
+   ],
+   "description": [
+    "Recomendação de consenso (terceiros, via brapi).",
+    "Consensus recommendation (third-party, via brapi)."
+   ],
+   "category": "estimates",
+   "kind": "point",
+   "params": [],
+   "example": "pq.data.recommendation()",
+   "source": {
+    "point": {
+     "adapter": "bdp",
+     "field": "COMP_RECOMMENDATION"
+    }
+   },
+   "unit": "text",
+   "applies_to": "B3 stocks (brapi Pro key required)",
+   "provider": "brapi Pro (needs a brapi key), as COMP"
+  },
+  {
+   "name": "dvd_yield_12m",
+   "title": [
+    "Dividend yield 12 meses",
+    "12-month dividend yield"
+   ],
+   "description": [
+    "Proventos em dinheiro dos últimos 12 meses ÷ último preço.",
+    "Cash distributions of the last 12 months ÷ last price."
+   ],
+   "category": "dividends",
+   "kind": "point",
+   "params": [],
+   "example": "pq.data.dvd_yield_12m()",
+   "source": {
+    "point": {
+     "adapter": "bdp",
+     "field": "DY_12M"
+    }
+   },
+   "unit": "fraction",
+   "applies_to": "B3 and US stocks",
+   "provider": "worker total-return engine (TRA): prices + cash distributions"
+  },
+  {
+   "name": "dividends",
+   "title": [
+    "Proventos",
+    "Distributions"
+   ],
+   "description": [
+    "Proventos em dinheiro por data ex: valor bruto por ação (JCP antes do IR na B3), com tipo, data de pagamento e data-com.",
+    "Cash distributions by ex date: gross amount per share (B3 interest on equity before tax), with type, payment date and cum date."
+   ],
+   "category": "dividends",
+   "kind": "series",
+   "params": [
+    {
+     "name": "dates",
+     "default": "-2y",
+     "description": [
+      "Janela da série: range(início, fim) com datas ISO ou relativas (-90d, -6m, -1y, 0d).",
+      "Window of the history: range(start, end) with ISO or relative dates (-90d, -6m, -1y, 0d)."
+     ]
+    },
+    {
+     "name": "currency",
+     "default": null,
+     "values": [
+      "BRL",
+      "USD",
+      "EUR"
+     ],
+     "description": [
+      "Converte valores monetários para BRL, USD ou EUR pela PTAX (BCB) de cada data. Sem currency, a moeda do próprio título.",
+      "Converts money values to BRL, USD or EUR at the PTAX rate (BCB) of each date. Without currency, the security's own currency."
+     ]
+    }
+   ],
+   "example": "pq.data.dividends(dates=pq.func.range('-5y', '0d'))",
+   "source": {
+    "history": {
+     "adapter": "bds",
+     "field": "DVD_HIST",
+     "date": "ex_date",
+     "value": "amount",
+     "extra": [
+      "type",
+      "pay_date",
+      "cum_date"
+     ],
+     "start": "start",
+     "end": "end"
+    }
+   },
+   "unit": "currency per share",
+   "applies_to": "B3 and US stocks",
+   "money": true,
+   "provider": "brapi / B3 (B3), Tiingo (US), as DVD"
+  },
+  {
+   "name": "sector",
+   "title": [
+    "Setor (CVM)",
+    "Sector (CVM)"
+   ],
+   "description": [
+    "Setor de atividade do cadastro de companhias da CVM.",
+    "Business sector from CVM's company registry."
+   ],
+   "category": "classification",
+   "kind": "point",
+   "params": [],
+   "example": "pq.data.sector()",
+   "source": {
+    "point": {
+     "adapter": "json",
+     "path": "/api/security/{id}",
+     "value": "company.sector"
+    }
+   },
+   "unit": "text",
+   "applies_to": "B3 companies",
+   "provider": "CVM company registry"
+  },
+  {
+   "name": "cnpj",
+   "title": [
+    "CNPJ",
+    "CNPJ"
+   ],
+   "description": [
+    "CNPJ da companhia.",
+    "The company's CNPJ."
+   ],
+   "category": "classification",
+   "kind": "point",
+   "params": [],
+   "example": "pq.data.cnpj()",
+   "source": {
+    "point": {
+     "adapter": "json",
+     "path": "/api/security/{id}",
+     "value": "security.cnpj"
+    }
+   },
+   "unit": "text",
+   "applies_to": "B3 companies",
+   "provider": "CVM company registry"
+  },
+  {
+   "name": "isin",
+   "title": [
+    "ISIN",
+    "ISIN"
+   ],
+   "description": [
+    "Código ISIN do papel.",
+    "ISIN code of the security."
+   ],
+   "category": "classification",
+   "kind": "point",
+   "params": [],
+   "example": "pq.data.isin()",
+   "source": {
+    "point": {
+     "adapter": "json",
+     "path": "/api/security/{id}",
+     "value": "security.isin"
+    }
+   },
+   "unit": "text",
+   "applies_to": "B3 securities",
+   "provider": "CVM / B3"
+  },
+  {
+   "name": "index_weight",
+   "title": [
+    "Peso no índice",
+    "Index weight"
+   ],
+   "description": [
+    "Participação no índice na carteira do dia da B3.",
+    "Weight in the index in B3's portfolio of the day."
+   ],
+   "category": "index",
+   "kind": "point",
+   "params": [
+    {
+     "name": "index",
+     "default": "IBOV",
+     "values": [
+      "IBOV",
+      "IBXX",
+      "IBXL",
+      "IBRA",
+      "SMLL",
+      "MLCX",
+      "IDIV",
+      "IVBX",
+      "IGCX",
+      "IGCT",
+      "IGNM",
+      "ITAG",
+      "ICO2",
+      "ISEE",
+      "IFNC",
+      "IMAT",
+      "INDX",
+      "ICON",
+      "IEEX",
+      "UTIL",
+      "IMOB",
+      "IFIX",
+      "AGFS",
+      "BDRX"
+     ],
+     "description": [
+      "Índice B3 cuja carteira do dia é lida.",
+      "B3 index whose portfolio of the day is read."
+     ]
+    }
+   ],
+   "example": "pq.data.index_weight(index='IBOV')",
+   "source": {
+    "point": {
+     "adapter": "table",
+     "path": "/api/members/{index}",
+     "rows": "rows",
+     "id": "ticker",
+     "value": "weight",
+     "table_label": "the index portfolio"
+    }
+   },
+   "unit": "fraction",
+   "applies_to": "members of a B3 index",
+   "provider": "B3 portfolio of the day (index pages)"
+  },
+  {
+   "name": "b3_sector",
+   "title": [
+    "Setor (B3)",
+    "Sector (B3)"
+   ],
+   "description": [
+    "Setor da classificação setorial da B3 (membros do índice).",
+    "Sector of B3's sector classification (index members)."
+   ],
+   "category": "index",
+   "kind": "point",
+   "params": [
+    {
+     "name": "index",
+     "default": "IBOV",
+     "values": [
+      "IBOV",
+      "IBXX",
+      "IBXL",
+      "IBRA",
+      "SMLL",
+      "MLCX",
+      "IDIV",
+      "IVBX",
+      "IGCX",
+      "IGCT",
+      "IGNM",
+      "ITAG",
+      "ICO2",
+      "ISEE",
+      "IFNC",
+      "IMAT",
+      "INDX",
+      "ICON",
+      "IEEX",
+      "UTIL",
+      "IMOB",
+      "IFIX",
+      "AGFS",
+      "BDRX"
+     ],
+     "description": [
+      "Índice B3 cuja carteira do dia é lida.",
+      "B3 index whose portfolio of the day is read."
+     ]
+    }
+   ],
+   "example": "pq.data.b3_sector(index='IBOV')",
+   "source": {
+    "point": {
+     "adapter": "table",
+     "path": "/api/members/{index}",
+     "rows": "rows",
+     "id": "ticker",
+     "value": "sector",
+     "table_label": "the index portfolio"
+    }
+   },
+   "unit": "text",
+   "applies_to": "members of a B3 index",
+   "provider": "B3 portfolio of the day (index pages)"
+  },
+  {
+   "name": "b3_subsector",
+   "title": [
+    "Subsetor (B3)",
+    "Subsector (B3)"
+   ],
+   "description": [
+    "Subsetor da classificação setorial da B3.",
+    "Subsector of B3's sector classification."
+   ],
+   "category": "index",
+   "kind": "point",
+   "params": [
+    {
+     "name": "index",
+     "default": "IBOV",
+     "values": [
+      "IBOV",
+      "IBXX",
+      "IBXL",
+      "IBRA",
+      "SMLL",
+      "MLCX",
+      "IDIV",
+      "IVBX",
+      "IGCX",
+      "IGCT",
+      "IGNM",
+      "ITAG",
+      "ICO2",
+      "ISEE",
+      "IFNC",
+      "IMAT",
+      "INDX",
+      "ICON",
+      "IEEX",
+      "UTIL",
+      "IMOB",
+      "IFIX",
+      "AGFS",
+      "BDRX"
+     ],
+     "description": [
+      "Índice B3 cuja carteira do dia é lida.",
+      "B3 index whose portfolio of the day is read."
+     ]
+    }
+   ],
+   "example": "pq.data.b3_subsector(index='IBOV')",
+   "source": {
+    "point": {
+     "adapter": "table",
+     "path": "/api/members/{index}",
+     "rows": "rows",
+     "id": "ticker",
+     "value": "subsector",
+     "table_label": "the index portfolio"
+    }
+   },
+   "unit": "text",
+   "applies_to": "members of a B3 index",
+   "provider": "B3 portfolio of the day (index pages)"
+  },
+  {
+   "name": "index_qty",
+   "title": [
+    "Quantidade teórica",
+    "Theoretical quantity"
+   ],
+   "description": [
+    "Quantidade teórica na carteira do índice.",
+    "Theoretical quantity in the index portfolio."
+   ],
+   "category": "index",
+   "kind": "point",
+   "params": [
+    {
+     "name": "index",
+     "default": "IBOV",
+     "values": [
+      "IBOV",
+      "IBXX",
+      "IBXL",
+      "IBRA",
+      "SMLL",
+      "MLCX",
+      "IDIV",
+      "IVBX",
+      "IGCX",
+      "IGCT",
+      "IGNM",
+      "ITAG",
+      "ICO2",
+      "ISEE",
+      "IFNC",
+      "IMAT",
+      "INDX",
+      "ICON",
+      "IEEX",
+      "UTIL",
+      "IMOB",
+      "IFIX",
+      "AGFS",
+      "BDRX"
+     ],
+     "description": [
+      "Índice B3 cuja carteira do dia é lida.",
+      "B3 index whose portfolio of the day is read."
+     ]
+    }
+   ],
+   "example": "pq.data.index_qty(index='IBOV')",
+   "source": {
+    "point": {
+     "adapter": "table",
+     "path": "/api/members/{index}",
+     "rows": "rows",
+     "id": "ticker",
+     "value": "qty",
+     "table_label": "the index portfolio"
+    }
+   },
+   "unit": "shares",
+   "applies_to": "members of a B3 index",
+   "provider": "B3 portfolio of the day (index pages)"
+  },
+  {
+   "name": "focus_mean",
+   "title": [
+    "Focus: média",
+    "Focus: mean"
+   ],
+   "description": [
+    "Focus: média das projeções para o indicador (id FOCUS:IPCA, FOCUS:SELIC…); a mediana é px_last. Com dates, a série semanal.",
+    "Focus: mean of the forecasts for the indicator (id FOCUS:IPCA, FOCUS:SELIC…); the median is px_last. With dates, the weekly history."
+   ],
+   "category": "macro",
+   "kind": "point",
+   "params": [
+    {
+     "name": "ref",
+     "default": null,
+     "description": [
+      "Ano de referência da projeção (padrão: o ano corrente).",
+      "Reference year of the forecast (default: the current year)."
+     ]
+    },
+    {
+     "name": "base",
+     "default": "30d",
+     "values": {
+      "30d": "0",
+      "5d": "1"
+     },
+     "description": [
+      "Base de cálculo do Focus: 30d = respostas dos últimos 30 dias; 5d = últimos 5 dias úteis.",
+      "Focus calculation basis: 30d = answers of the last 30 days; 5d = last 5 business days."
+     ]
+    },
+    {
+     "name": "dates",
+     "default": null,
+     "description": [
+      "Janela da série: range(início, fim) com datas ISO ou relativas (-90d, -6m, -1y, 0d). Sem dates o item devolve um valor por título.",
+      "Window of the history: range(start, end) with ISO or relative dates (-90d, -6m, -1y, 0d). Without dates the item returns one value per security."
+     ]
+    },
+    {
+     "name": "fill",
+     "default": "na",
+     "values": [
+      "prev",
+      "na"
+     ],
+     "description": [
+      "prev repete o último valor de cada título nas datas em que outro título do universo tem dado; na deixa só as datas observadas.",
+      "prev repeats each security's last value on dates where another security of the universe has data; na keeps only observed dates."
+     ]
+    },
+    {
+     "name": "per",
+     "default": "D",
+     "values": [
+      "D",
+      "W",
+      "M",
+      "Q",
+      "Y"
+     ],
+     "description": [
+      "Periodicidade: D diária, W semanal, M mensal, Q trimestral, Y anual (último valor do período; nos preços: abertura = primeira, máxima, mínima, volume = soma).",
+      "Periodicity: D daily, W weekly, M monthly, Q quarterly, Y yearly (last value of the period; for prices: open = first, high = max, low = min, volume = sum)."
+     ]
+    }
+   ],
+   "example": "pq.data.focus_mean(ref=2027)",
+   "source": {
+    "point": {
+     "adapter": "bdp",
+     "field": "FOCUS_MEAN",
+     "query": {
+      "ref": "{ref}",
+      "base": "{base}"
+     }
+    },
+    "history": {
+     "adapter": "bdh",
+     "field": "FOCUS_MEAN",
+     "query": {
+      "ref": "{ref}",
+      "base": "{base}"
+     }
+    }
+   },
+   "history": true,
+   "unit": "unit of the indicator",
+   "applies_to": "Focus ids (FOCUS:IPCA…)",
+   "provider": "BCB Focus survey"
+  },
+  {
+   "name": "focus_sd",
+   "title": [
+    "Focus: desvio-padrão",
+    "Focus: standard deviation"
+   ],
+   "description": [
+    "Focus: desvio-padrão das projeções para o indicador (id FOCUS:IPCA, FOCUS:SELIC…); a mediana é px_last. Com dates, a série semanal.",
+    "Focus: standard deviation of the forecasts for the indicator (id FOCUS:IPCA, FOCUS:SELIC…); the median is px_last. With dates, the weekly history."
+   ],
+   "category": "macro",
+   "kind": "point",
+   "params": [
+    {
+     "name": "ref",
+     "default": null,
+     "description": [
+      "Ano de referência da projeção (padrão: o ano corrente).",
+      "Reference year of the forecast (default: the current year)."
+     ]
+    },
+    {
+     "name": "base",
+     "default": "30d",
+     "values": {
+      "30d": "0",
+      "5d": "1"
+     },
+     "description": [
+      "Base de cálculo do Focus: 30d = respostas dos últimos 30 dias; 5d = últimos 5 dias úteis.",
+      "Focus calculation basis: 30d = answers of the last 30 days; 5d = last 5 business days."
+     ]
+    },
+    {
+     "name": "dates",
+     "default": null,
+     "description": [
+      "Janela da série: range(início, fim) com datas ISO ou relativas (-90d, -6m, -1y, 0d). Sem dates o item devolve um valor por título.",
+      "Window of the history: range(start, end) with ISO or relative dates (-90d, -6m, -1y, 0d). Without dates the item returns one value per security."
+     ]
+    },
+    {
+     "name": "fill",
+     "default": "na",
+     "values": [
+      "prev",
+      "na"
+     ],
+     "description": [
+      "prev repete o último valor de cada título nas datas em que outro título do universo tem dado; na deixa só as datas observadas.",
+      "prev repeats each security's last value on dates where another security of the universe has data; na keeps only observed dates."
+     ]
+    },
+    {
+     "name": "per",
+     "default": "D",
+     "values": [
+      "D",
+      "W",
+      "M",
+      "Q",
+      "Y"
+     ],
+     "description": [
+      "Periodicidade: D diária, W semanal, M mensal, Q trimestral, Y anual (último valor do período; nos preços: abertura = primeira, máxima, mínima, volume = soma).",
+      "Periodicity: D daily, W weekly, M monthly, Q quarterly, Y yearly (last value of the period; for prices: open = first, high = max, low = min, volume = sum)."
+     ]
+    }
+   ],
+   "example": "pq.data.focus_sd(ref=2027)",
+   "source": {
+    "point": {
+     "adapter": "bdp",
+     "field": "FOCUS_SD",
+     "query": {
+      "ref": "{ref}",
+      "base": "{base}"
+     }
+    },
+    "history": {
+     "adapter": "bdh",
+     "field": "FOCUS_SD",
+     "query": {
+      "ref": "{ref}",
+      "base": "{base}"
+     }
+    }
+   },
+   "history": true,
+   "unit": "unit of the indicator",
+   "applies_to": "Focus ids (FOCUS:IPCA…)",
+   "provider": "BCB Focus survey"
+  },
+  {
+   "name": "focus_min",
+   "title": [
+    "Focus: mínimo",
+    "Focus: minimum"
+   ],
+   "description": [
+    "Focus: mínimo das projeções para o indicador (id FOCUS:IPCA, FOCUS:SELIC…); a mediana é px_last. Com dates, a série semanal.",
+    "Focus: minimum of the forecasts for the indicator (id FOCUS:IPCA, FOCUS:SELIC…); the median is px_last. With dates, the weekly history."
+   ],
+   "category": "macro",
+   "kind": "point",
+   "params": [
+    {
+     "name": "ref",
+     "default": null,
+     "description": [
+      "Ano de referência da projeção (padrão: o ano corrente).",
+      "Reference year of the forecast (default: the current year)."
+     ]
+    },
+    {
+     "name": "base",
+     "default": "30d",
+     "values": {
+      "30d": "0",
+      "5d": "1"
+     },
+     "description": [
+      "Base de cálculo do Focus: 30d = respostas dos últimos 30 dias; 5d = últimos 5 dias úteis.",
+      "Focus calculation basis: 30d = answers of the last 30 days; 5d = last 5 business days."
+     ]
+    },
+    {
+     "name": "dates",
+     "default": null,
+     "description": [
+      "Janela da série: range(início, fim) com datas ISO ou relativas (-90d, -6m, -1y, 0d). Sem dates o item devolve um valor por título.",
+      "Window of the history: range(start, end) with ISO or relative dates (-90d, -6m, -1y, 0d). Without dates the item returns one value per security."
+     ]
+    },
+    {
+     "name": "fill",
+     "default": "na",
+     "values": [
+      "prev",
+      "na"
+     ],
+     "description": [
+      "prev repete o último valor de cada título nas datas em que outro título do universo tem dado; na deixa só as datas observadas.",
+      "prev repeats each security's last value on dates where another security of the universe has data; na keeps only observed dates."
+     ]
+    },
+    {
+     "name": "per",
+     "default": "D",
+     "values": [
+      "D",
+      "W",
+      "M",
+      "Q",
+      "Y"
+     ],
+     "description": [
+      "Periodicidade: D diária, W semanal, M mensal, Q trimestral, Y anual (último valor do período; nos preços: abertura = primeira, máxima, mínima, volume = soma).",
+      "Periodicity: D daily, W weekly, M monthly, Q quarterly, Y yearly (last value of the period; for prices: open = first, high = max, low = min, volume = sum)."
+     ]
+    }
+   ],
+   "example": "pq.data.focus_min(ref=2027)",
+   "source": {
+    "point": {
+     "adapter": "bdp",
+     "field": "FOCUS_MIN",
+     "query": {
+      "ref": "{ref}",
+      "base": "{base}"
+     }
+    },
+    "history": {
+     "adapter": "bdh",
+     "field": "FOCUS_MIN",
+     "query": {
+      "ref": "{ref}",
+      "base": "{base}"
+     }
+    }
+   },
+   "history": true,
+   "unit": "unit of the indicator",
+   "applies_to": "Focus ids (FOCUS:IPCA…)",
+   "provider": "BCB Focus survey"
+  },
+  {
+   "name": "focus_max",
+   "title": [
+    "Focus: máximo",
+    "Focus: maximum"
+   ],
+   "description": [
+    "Focus: máximo das projeções para o indicador (id FOCUS:IPCA, FOCUS:SELIC…); a mediana é px_last. Com dates, a série semanal.",
+    "Focus: maximum of the forecasts for the indicator (id FOCUS:IPCA, FOCUS:SELIC…); the median is px_last. With dates, the weekly history."
+   ],
+   "category": "macro",
+   "kind": "point",
+   "params": [
+    {
+     "name": "ref",
+     "default": null,
+     "description": [
+      "Ano de referência da projeção (padrão: o ano corrente).",
+      "Reference year of the forecast (default: the current year)."
+     ]
+    },
+    {
+     "name": "base",
+     "default": "30d",
+     "values": {
+      "30d": "0",
+      "5d": "1"
+     },
+     "description": [
+      "Base de cálculo do Focus: 30d = respostas dos últimos 30 dias; 5d = últimos 5 dias úteis.",
+      "Focus calculation basis: 30d = answers of the last 30 days; 5d = last 5 business days."
+     ]
+    },
+    {
+     "name": "dates",
+     "default": null,
+     "description": [
+      "Janela da série: range(início, fim) com datas ISO ou relativas (-90d, -6m, -1y, 0d). Sem dates o item devolve um valor por título.",
+      "Window of the history: range(start, end) with ISO or relative dates (-90d, -6m, -1y, 0d). Without dates the item returns one value per security."
+     ]
+    },
+    {
+     "name": "fill",
+     "default": "na",
+     "values": [
+      "prev",
+      "na"
+     ],
+     "description": [
+      "prev repete o último valor de cada título nas datas em que outro título do universo tem dado; na deixa só as datas observadas.",
+      "prev repeats each security's last value on dates where another security of the universe has data; na keeps only observed dates."
+     ]
+    },
+    {
+     "name": "per",
+     "default": "D",
+     "values": [
+      "D",
+      "W",
+      "M",
+      "Q",
+      "Y"
+     ],
+     "description": [
+      "Periodicidade: D diária, W semanal, M mensal, Q trimestral, Y anual (último valor do período; nos preços: abertura = primeira, máxima, mínima, volume = soma).",
+      "Periodicity: D daily, W weekly, M monthly, Q quarterly, Y yearly (last value of the period; for prices: open = first, high = max, low = min, volume = sum)."
+     ]
+    }
+   ],
+   "example": "pq.data.focus_max(ref=2027)",
+   "source": {
+    "point": {
+     "adapter": "bdp",
+     "field": "FOCUS_MAX",
+     "query": {
+      "ref": "{ref}",
+      "base": "{base}"
+     }
+    },
+    "history": {
+     "adapter": "bdh",
+     "field": "FOCUS_MAX",
+     "query": {
+      "ref": "{ref}",
+      "base": "{base}"
+     }
+    }
+   },
+   "history": true,
+   "unit": "unit of the indicator",
+   "applies_to": "Focus ids (FOCUS:IPCA…)",
+   "provider": "BCB Focus survey"
+  },
+  {
+   "name": "focus_respondents",
+   "title": [
+    "Focus: respondentes",
+    "Focus: respondents"
+   ],
+   "description": [
+    "Focus: respondentes das projeções para o indicador (id FOCUS:IPCA, FOCUS:SELIC…); a mediana é px_last. Com dates, a série semanal.",
+    "Focus: respondents of the forecasts for the indicator (id FOCUS:IPCA, FOCUS:SELIC…); the median is px_last. With dates, the weekly history."
+   ],
+   "category": "macro",
+   "kind": "point",
+   "params": [
+    {
+     "name": "ref",
+     "default": null,
+     "description": [
+      "Ano de referência da projeção (padrão: o ano corrente).",
+      "Reference year of the forecast (default: the current year)."
+     ]
+    },
+    {
+     "name": "base",
+     "default": "30d",
+     "values": {
+      "30d": "0",
+      "5d": "1"
+     },
+     "description": [
+      "Base de cálculo do Focus: 30d = respostas dos últimos 30 dias; 5d = últimos 5 dias úteis.",
+      "Focus calculation basis: 30d = answers of the last 30 days; 5d = last 5 business days."
+     ]
+    },
+    {
+     "name": "dates",
+     "default": null,
+     "description": [
+      "Janela da série: range(início, fim) com datas ISO ou relativas (-90d, -6m, -1y, 0d). Sem dates o item devolve um valor por título.",
+      "Window of the history: range(start, end) with ISO or relative dates (-90d, -6m, -1y, 0d). Without dates the item returns one value per security."
+     ]
+    },
+    {
+     "name": "fill",
+     "default": "na",
+     "values": [
+      "prev",
+      "na"
+     ],
+     "description": [
+      "prev repete o último valor de cada título nas datas em que outro título do universo tem dado; na deixa só as datas observadas.",
+      "prev repeats each security's last value on dates where another security of the universe has data; na keeps only observed dates."
+     ]
+    },
+    {
+     "name": "per",
+     "default": "D",
+     "values": [
+      "D",
+      "W",
+      "M",
+      "Q",
+      "Y"
+     ],
+     "description": [
+      "Periodicidade: D diária, W semanal, M mensal, Q trimestral, Y anual (último valor do período; nos preços: abertura = primeira, máxima, mínima, volume = soma).",
+      "Periodicity: D daily, W weekly, M monthly, Q quarterly, Y yearly (last value of the period; for prices: open = first, high = max, low = min, volume = sum)."
+     ]
+    }
+   ],
+   "example": "pq.data.focus_respondents(ref=2027)",
+   "source": {
+    "point": {
+     "adapter": "bdp",
+     "field": "FOCUS_RESP",
+     "query": {
+      "ref": "{ref}",
+      "base": "{base}"
+     }
+    },
+    "history": {
+     "adapter": "bdh",
+     "field": "FOCUS_RESP",
+     "query": {
+      "ref": "{ref}",
+      "base": "{base}"
+     }
+    }
+   },
+   "history": true,
+   "unit": "unit of the indicator",
+   "applies_to": "Focus ids (FOCUS:IPCA…)",
+   "provider": "BCB Focus survey"
+  },
+  {
+   "name": "di1_rate",
+   "title": [
+    "Taxa DI1",
+    "DI1 rate"
+   ],
+   "description": [
+    "Taxa DI1 de cada vértice da curva DI1 de hoje (universo pq.univ.curve('DI1')).",
+    "DI1 rate of each point of today's DI1 curve (universe pq.univ.curve('DI1'))."
+   ],
+   "category": "curves",
+   "kind": "point",
+   "params": [],
+   "example": "pq.data.di1_rate()",
+   "source": {
+    "point": {
+     "adapter": "table",
+     "path": "/api/xl/bds",
+     "query": {
+      "fld": "DI1_CURVE",
+      "fmt": "json"
+     },
+     "columns": true,
+     "id": "symbol",
+     "value": "rate",
+     "table_label": "the DI1 curve"
+    }
+   },
+   "unit": "% per year (252 business days)",
+   "applies_to": "DI1 contracts (DI1F27…)",
+   "provider": "B3 DI1 futures settlement (brapi / B3), as CURVE BR"
+  },
+  {
+   "name": "di1_chg_bp",
+   "title": [
+    "Variação DI1 (bp)",
+    "DI1 change (bp)"
+   ],
+   "description": [
+    "Variação DI1 (bp) de cada vértice da curva DI1 de hoje (universo pq.univ.curve('DI1')).",
+    "DI1 change (bp) of each point of today's DI1 curve (universe pq.univ.curve('DI1'))."
+   ],
+   "category": "curves",
+   "kind": "point",
+   "params": [],
+   "example": "pq.data.di1_chg_bp()",
+   "source": {
+    "point": {
+     "adapter": "table",
+     "path": "/api/xl/bds",
+     "query": {
+      "fld": "DI1_CURVE",
+      "fmt": "json"
+     },
+     "columns": true,
+     "id": "symbol",
+     "value": "chg_bp",
+     "table_label": "the DI1 curve"
+    }
+   },
+   "unit": "basis points",
+   "applies_to": "DI1 contracts (DI1F27…)",
+   "provider": "B3 DI1 futures settlement (brapi / B3), as CURVE BR"
+  },
+  {
+   "name": "di1_forward",
+   "title": [
+    "Termo DI1",
+    "DI1 forward rate"
+   ],
+   "description": [
+    "Termo DI1 de cada vértice da curva DI1 de hoje (universo pq.univ.curve('DI1')).",
+    "DI1 forward rate of each point of today's DI1 curve (universe pq.univ.curve('DI1'))."
+   ],
+   "category": "curves",
+   "kind": "point",
+   "params": [],
+   "example": "pq.data.di1_forward()",
+   "source": {
+    "point": {
+     "adapter": "table",
+     "path": "/api/xl/bds",
+     "query": {
+      "fld": "DI1_CURVE",
+      "fmt": "json"
+     },
+     "columns": true,
+     "id": "symbol",
+     "value": "forward",
+     "table_label": "the DI1 curve"
+    }
+   },
+   "unit": "% per year",
+   "applies_to": "DI1 contracts (DI1F27…)",
+   "provider": "B3 DI1 futures settlement (brapi / B3), as CURVE BR"
+  },
+  {
+   "name": "di1_years",
+   "title": [
+    "Prazo (anos)",
+    "Tenor (years)"
+   ],
+   "description": [
+    "Prazo (anos) de cada vértice da curva DI1 de hoje (universo pq.univ.curve('DI1')).",
+    "Tenor (years) of each point of today's DI1 curve (universe pq.univ.curve('DI1'))."
+   ],
+   "category": "curves",
+   "kind": "point",
+   "params": [],
+   "example": "pq.data.di1_years()",
+   "source": {
+    "point": {
+     "adapter": "table",
+     "path": "/api/xl/bds",
+     "query": {
+      "fld": "DI1_CURVE",
+      "fmt": "json"
+     },
+     "columns": true,
+     "id": "symbol",
+     "value": "years",
+     "table_label": "the DI1 curve"
+    }
+   },
+   "unit": "years",
+   "applies_to": "DI1 contracts (DI1F27…)",
+   "provider": "B3 DI1 futures settlement (brapi / B3), as CURVE BR"
+  },
+  {
+   "name": "di1_du",
+   "title": [
+    "Dias úteis",
+    "Business days"
+   ],
+   "description": [
+    "Dias úteis de cada vértice da curva DI1 de hoje (universo pq.univ.curve('DI1')).",
+    "Business days of each point of today's DI1 curve (universe pq.univ.curve('DI1'))."
+   ],
+   "category": "curves",
+   "kind": "point",
+   "params": [],
+   "example": "pq.data.di1_du()",
+   "source": {
+    "point": {
+     "adapter": "table",
+     "path": "/api/xl/bds",
+     "query": {
+      "fld": "DI1_CURVE",
+      "fmt": "json"
+     },
+     "columns": true,
+     "id": "symbol",
+     "value": "du",
+     "table_label": "the DI1 curve"
+    }
+   },
+   "unit": "business days",
+   "applies_to": "DI1 contracts (DI1F27…)",
+   "provider": "B3 DI1 futures settlement (brapi / B3), as CURVE BR"
+  },
+  {
+   "name": "di1_expiry",
+   "title": [
+    "Vencimento",
+    "Expiry"
+   ],
+   "description": [
+    "Vencimento de cada vértice da curva DI1 de hoje (universo pq.univ.curve('DI1')).",
+    "Expiry of each point of today's DI1 curve (universe pq.univ.curve('DI1'))."
+   ],
+   "category": "curves",
+   "kind": "point",
+   "params": [],
+   "example": "pq.data.di1_expiry()",
+   "source": {
+    "point": {
+     "adapter": "table",
+     "path": "/api/xl/bds",
+     "query": {
+      "fld": "DI1_CURVE",
+      "fmt": "json"
+     },
+     "columns": true,
+     "id": "symbol",
+     "value": "expiry",
+     "table_label": "the DI1 curve"
+    }
+   },
+   "unit": "ISO date",
+   "applies_to": "DI1 contracts (DI1F27…)",
+   "provider": "B3 DI1 futures settlement (brapi / B3), as CURVE BR"
+  },
+  {
+   "name": "td_di_rate",
+   "title": [
+    "DI no vencimento",
+    "DI at maturity"
+   ],
+   "description": [
+    "Taxa DI1 interpolada no prazo do título. Hoje, por título do Tesouro Direto.",
+    "DI1 rate interpolated at the bond's tenor. Today, per Tesouro Direto bond."
+   ],
+   "category": "curves",
+   "kind": "point",
+   "params": [],
+   "example": "pq.data.td_di_rate()",
+   "source": {
+    "point": {
+     "adapter": "table",
+     "path": "/api/xl/bds",
+     "query": {
+      "fld": "TD_CURVE",
+      "fmt": "json"
+     },
+     "columns": true,
+     "id": "symbol",
+     "value": "di",
+     "table_label": "the Tesouro curve"
+    }
+   },
+   "unit": "% per year",
+   "applies_to": "Tesouro Direto symbols",
+   "provider": "Tesouro Direto + DI1 interpolation, as CURVE BR"
+  },
+  {
+   "name": "td_breakeven",
+   "title": [
+    "Inflação implícita",
+    "Breakeven inflation"
+   ],
+   "description": [
+    "Inflação implícita entre o prefixado e o IPCA+ no prazo do título (títulos IPCA+). Hoje, por título do Tesouro Direto.",
+    "Breakeven inflation between nominal and IPCA+ rates at the bond's tenor (IPCA+ bonds). Today, per Tesouro Direto bond."
+   ],
+   "category": "curves",
+   "kind": "point",
+   "params": [],
+   "example": "pq.data.td_breakeven()",
+   "source": {
+    "point": {
+     "adapter": "table",
+     "path": "/api/xl/bds",
+     "query": {
+      "fld": "TD_CURVE",
+      "fmt": "json"
+     },
+     "columns": true,
+     "id": "symbol",
+     "value": "bei",
+     "table_label": "the Tesouro curve"
+    }
+   },
+   "unit": "% per year",
+   "applies_to": "Tesouro Direto symbols",
+   "provider": "Tesouro Direto + DI1 interpolation, as CURVE BR"
+  },
+  {
+   "name": "td_spread_bp",
+   "title": [
+    "Spread sobre DI",
+    "Spread over DI"
+   ],
+   "description": [
+    "Taxa do título menos DI interpolado (prefixados). Hoje, por título do Tesouro Direto.",
+    "Bond rate minus interpolated DI (nominal bonds). Today, per Tesouro Direto bond."
+   ],
+   "category": "curves",
+   "kind": "point",
+   "params": [],
+   "example": "pq.data.td_spread_bp()",
+   "source": {
+    "point": {
+     "adapter": "table",
+     "path": "/api/xl/bds",
+     "query": {
+      "fld": "TD_CURVE",
+      "fmt": "json"
+     },
+     "columns": true,
+     "id": "symbol",
+     "value": "spread_bp",
+     "table_label": "the Tesouro curve"
+    }
+   },
+   "unit": "basis points",
+   "applies_to": "Tesouro Direto symbols",
+   "provider": "Tesouro Direto + DI1 interpolation, as CURVE BR"
+  },
+  {
+   "name": "td_years",
+   "title": [
+    "Prazo (anos)",
+    "Tenor (years)"
+   ],
+   "description": [
+    "Prazo até o vencimento em anos (DU/252). Hoje, por título do Tesouro Direto.",
+    "Time to maturity in years (business days / 252). Today, per Tesouro Direto bond."
+   ],
+   "category": "curves",
+   "kind": "point",
+   "params": [],
+   "example": "pq.data.td_years()",
+   "source": {
+    "point": {
+     "adapter": "table",
+     "path": "/api/xl/bds",
+     "query": {
+      "fld": "TD_CURVE",
+      "fmt": "json"
+     },
+     "columns": true,
+     "id": "symbol",
+     "value": "years",
+     "table_label": "the Tesouro curve"
+    }
+   },
+   "unit": "years",
+   "applies_to": "Tesouro Direto symbols",
+   "provider": "Tesouro Direto + DI1 interpolation, as CURVE BR"
+  },
+  {
+   "name": "td_buy_rate",
+   "title": [
+    "Taxa de compra",
+    "Buy rate"
+   ],
+   "description": [
+    "Taxa de compra do título do Tesouro Direto (id = símbolo, ex.: tesouro-prefixado-01012029). Com dates, a série diária publicada.",
+    "Buy rate of the Tesouro Direto bond (id = symbol, e.g. tesouro-prefixado-01012029). With dates, the published daily history."
+   ],
+   "category": "tesouro",
+   "kind": "point",
+   "params": [
+    {
+     "name": "dates",
+     "default": null,
+     "description": [
+      "Janela da série: range(início, fim) com datas ISO ou relativas (-90d, -6m, -1y, 0d). Sem dates o item devolve um valor por título.",
+      "Window of the history: range(start, end) with ISO or relative dates (-90d, -6m, -1y, 0d). Without dates the item returns one value per security."
+     ]
+    },
+    {
+     "name": "fill",
+     "default": "na",
+     "values": [
+      "prev",
+      "na"
+     ],
+     "description": [
+      "prev repete o último valor de cada título nas datas em que outro título do universo tem dado; na deixa só as datas observadas.",
+      "prev repeats each security's last value on dates where another security of the universe has data; na keeps only observed dates."
+     ]
+    },
+    {
+     "name": "per",
+     "default": "D",
+     "values": [
+      "D",
+      "W",
+      "M",
+      "Q",
+      "Y"
+     ],
+     "description": [
+      "Periodicidade: D diária, W semanal, M mensal, Q trimestral, Y anual (último valor do período; nos preços: abertura = primeira, máxima, mínima, volume = soma).",
+      "Periodicity: D daily, W weekly, M monthly, Q quarterly, Y yearly (last value of the period; for prices: open = first, high = max, low = min, volume = sum)."
+     ]
+    }
+   ],
+   "example": "pq.data.td_buy_rate(dates=pq.func.range('-1y', '0d'))",
+   "source": {
+    "point": {
+     "adapter": "table",
+     "path": "/api/tesouro",
+     "rows": "titles",
+     "id": "symbol",
+     "value": "buy_rate",
+     "table_label": "the Tesouro Direto list"
+    },
+    "history": {
+     "adapter": "json",
+     "path": "/api/tesouro/history",
+     "query": {
+      "title": "{id}"
+     },
+     "start": "start",
+     "end": "end",
+     "rows": "points",
+     "date": "date",
+     "value": "buy_rate"
+    }
+   },
+   "history": true,
+   "unit": "% per year (IPCA+/Selic: spread over the indexer)",
+   "applies_to": "Tesouro Direto symbols (pq.univ.tesouro())",
+   "provider": "Tesouro Direto (brapi, else Tesouro Transparente)"
+  },
+  {
+   "name": "td_sell_rate",
+   "title": [
+    "Taxa de venda",
+    "Sell rate"
+   ],
+   "description": [
+    "Taxa de venda do título do Tesouro Direto (id = símbolo, ex.: tesouro-prefixado-01012029). Com dates, a série diária publicada.",
+    "Sell rate of the Tesouro Direto bond (id = symbol, e.g. tesouro-prefixado-01012029). With dates, the published daily history."
+   ],
+   "category": "tesouro",
+   "kind": "point",
+   "params": [
+    {
+     "name": "dates",
+     "default": null,
+     "description": [
+      "Janela da série: range(início, fim) com datas ISO ou relativas (-90d, -6m, -1y, 0d). Sem dates o item devolve um valor por título.",
+      "Window of the history: range(start, end) with ISO or relative dates (-90d, -6m, -1y, 0d). Without dates the item returns one value per security."
+     ]
+    },
+    {
+     "name": "fill",
+     "default": "na",
+     "values": [
+      "prev",
+      "na"
+     ],
+     "description": [
+      "prev repete o último valor de cada título nas datas em que outro título do universo tem dado; na deixa só as datas observadas.",
+      "prev repeats each security's last value on dates where another security of the universe has data; na keeps only observed dates."
+     ]
+    },
+    {
+     "name": "per",
+     "default": "D",
+     "values": [
+      "D",
+      "W",
+      "M",
+      "Q",
+      "Y"
+     ],
+     "description": [
+      "Periodicidade: D diária, W semanal, M mensal, Q trimestral, Y anual (último valor do período; nos preços: abertura = primeira, máxima, mínima, volume = soma).",
+      "Periodicity: D daily, W weekly, M monthly, Q quarterly, Y yearly (last value of the period; for prices: open = first, high = max, low = min, volume = sum)."
+     ]
+    }
+   ],
+   "example": "pq.data.td_sell_rate(dates=pq.func.range('-1y', '0d'))",
+   "source": {
+    "point": {
+     "adapter": "table",
+     "path": "/api/tesouro",
+     "rows": "titles",
+     "id": "symbol",
+     "value": "sell_rate",
+     "table_label": "the Tesouro Direto list"
+    },
+    "history": {
+     "adapter": "json",
+     "path": "/api/tesouro/history",
+     "query": {
+      "title": "{id}"
+     },
+     "start": "start",
+     "end": "end",
+     "rows": "points",
+     "date": "date",
+     "value": "sell_rate"
+    }
+   },
+   "history": true,
+   "unit": "% per year",
+   "applies_to": "Tesouro Direto symbols (pq.univ.tesouro())",
+   "provider": "Tesouro Direto (brapi, else Tesouro Transparente)"
+  },
+  {
+   "name": "td_buy_price",
+   "title": [
+    "PU de compra",
+    "Buy price"
+   ],
+   "description": [
+    "PU de compra do título do Tesouro Direto (id = símbolo, ex.: tesouro-prefixado-01012029). Com dates, a série diária publicada.",
+    "Buy price of the Tesouro Direto bond (id = symbol, e.g. tesouro-prefixado-01012029). With dates, the published daily history."
+   ],
+   "category": "tesouro",
+   "kind": "point",
+   "params": [
+    {
+     "name": "dates",
+     "default": null,
+     "description": [
+      "Janela da série: range(início, fim) com datas ISO ou relativas (-90d, -6m, -1y, 0d). Sem dates o item devolve um valor por título.",
+      "Window of the history: range(start, end) with ISO or relative dates (-90d, -6m, -1y, 0d). Without dates the item returns one value per security."
+     ]
+    },
+    {
+     "name": "fill",
+     "default": "na",
+     "values": [
+      "prev",
+      "na"
+     ],
+     "description": [
+      "prev repete o último valor de cada título nas datas em que outro título do universo tem dado; na deixa só as datas observadas.",
+      "prev repeats each security's last value on dates where another security of the universe has data; na keeps only observed dates."
+     ]
+    },
+    {
+     "name": "per",
+     "default": "D",
+     "values": [
+      "D",
+      "W",
+      "M",
+      "Q",
+      "Y"
+     ],
+     "description": [
+      "Periodicidade: D diária, W semanal, M mensal, Q trimestral, Y anual (último valor do período; nos preços: abertura = primeira, máxima, mínima, volume = soma).",
+      "Periodicity: D daily, W weekly, M monthly, Q quarterly, Y yearly (last value of the period; for prices: open = first, high = max, low = min, volume = sum)."
+     ]
+    }
+   ],
+   "example": "pq.data.td_buy_price(dates=pq.func.range('-1y', '0d'))",
+   "source": {
+    "point": {
+     "adapter": "table",
+     "path": "/api/tesouro",
+     "rows": "titles",
+     "id": "symbol",
+     "value": "buy_price",
+     "table_label": "the Tesouro Direto list"
+    },
+    "history": {
+     "adapter": "json",
+     "path": "/api/tesouro/history",
+     "query": {
+      "title": "{id}"
+     },
+     "start": "start",
+     "end": "end",
+     "rows": "points",
+     "date": "date",
+     "value": "buy_price"
+    }
+   },
+   "history": true,
+   "unit": "BRL per bond",
+   "applies_to": "Tesouro Direto symbols (pq.univ.tesouro())",
+   "provider": "Tesouro Direto (brapi, else Tesouro Transparente)"
+  },
+  {
+   "name": "td_sell_price",
+   "title": [
+    "PU de venda",
+    "Sell price"
+   ],
+   "description": [
+    "PU de venda do título do Tesouro Direto (id = símbolo, ex.: tesouro-prefixado-01012029). Com dates, a série diária publicada.",
+    "Sell price of the Tesouro Direto bond (id = symbol, e.g. tesouro-prefixado-01012029). With dates, the published daily history."
+   ],
+   "category": "tesouro",
+   "kind": "point",
+   "params": [
+    {
+     "name": "dates",
+     "default": null,
+     "description": [
+      "Janela da série: range(início, fim) com datas ISO ou relativas (-90d, -6m, -1y, 0d). Sem dates o item devolve um valor por título.",
+      "Window of the history: range(start, end) with ISO or relative dates (-90d, -6m, -1y, 0d). Without dates the item returns one value per security."
+     ]
+    },
+    {
+     "name": "fill",
+     "default": "na",
+     "values": [
+      "prev",
+      "na"
+     ],
+     "description": [
+      "prev repete o último valor de cada título nas datas em que outro título do universo tem dado; na deixa só as datas observadas.",
+      "prev repeats each security's last value on dates where another security of the universe has data; na keeps only observed dates."
+     ]
+    },
+    {
+     "name": "per",
+     "default": "D",
+     "values": [
+      "D",
+      "W",
+      "M",
+      "Q",
+      "Y"
+     ],
+     "description": [
+      "Periodicidade: D diária, W semanal, M mensal, Q trimestral, Y anual (último valor do período; nos preços: abertura = primeira, máxima, mínima, volume = soma).",
+      "Periodicity: D daily, W weekly, M monthly, Q quarterly, Y yearly (last value of the period; for prices: open = first, high = max, low = min, volume = sum)."
+     ]
+    }
+   ],
+   "example": "pq.data.td_sell_price(dates=pq.func.range('-1y', '0d'))",
+   "source": {
+    "point": {
+     "adapter": "table",
+     "path": "/api/tesouro",
+     "rows": "titles",
+     "id": "symbol",
+     "value": "sell_price",
+     "table_label": "the Tesouro Direto list"
+    },
+    "history": {
+     "adapter": "json",
+     "path": "/api/tesouro/history",
+     "query": {
+      "title": "{id}"
+     },
+     "start": "start",
+     "end": "end",
+     "rows": "points",
+     "date": "date",
+     "value": "sell_price"
+    }
+   },
+   "history": true,
+   "unit": "BRL per bond",
+   "applies_to": "Tesouro Direto symbols (pq.univ.tesouro())",
+   "provider": "Tesouro Direto (brapi, else Tesouro Transparente)"
+  },
+  {
+   "name": "td_maturity",
+   "title": [
+    "Vencimento",
+    "Maturity"
+   ],
+   "description": [
+    "Vencimento do título do Tesouro Direto (id = símbolo, ex.: tesouro-prefixado-01012029).",
+    "Maturity of the Tesouro Direto bond (id = symbol, e.g. tesouro-prefixado-01012029)."
+   ],
+   "category": "tesouro",
+   "kind": "point",
+   "params": [],
+   "example": "pq.data.td_maturity()",
+   "source": {
+    "point": {
+     "adapter": "table",
+     "path": "/api/tesouro",
+     "rows": "titles",
+     "id": "symbol",
+     "value": "maturity",
+     "table_label": "the Tesouro Direto list"
+    }
+   },
+   "unit": "ISO date",
+   "applies_to": "Tesouro Direto symbols (pq.univ.tesouro())",
+   "provider": "Tesouro Direto (brapi, else Tesouro Transparente)"
+  },
+  {
+   "name": "td_kind",
+   "title": [
+    "Tipo",
+    "Type"
+   ],
+   "description": [
+    "Tipo do título do Tesouro Direto (id = símbolo, ex.: tesouro-prefixado-01012029).",
+    "Type of the Tesouro Direto bond (id = symbol, e.g. tesouro-prefixado-01012029)."
+   ],
+   "category": "tesouro",
+   "kind": "point",
+   "params": [],
+   "example": "pq.data.td_kind()",
+   "source": {
+    "point": {
+     "adapter": "table",
+     "path": "/api/tesouro",
+     "rows": "titles",
+     "id": "symbol",
+     "value": "kind",
+     "table_label": "the Tesouro Direto list"
+    }
+   },
+   "unit": "LTN, NTN-F, LFT, NTN-B, NTN-B-P…",
+   "applies_to": "Tesouro Direto symbols (pq.univ.tesouro())",
+   "provider": "Tesouro Direto (brapi, else Tesouro Transparente)"
+  },
+  {
+   "name": "td_name",
+   "title": [
+    "Nome",
+    "Name"
+   ],
+   "description": [
+    "Nome do título do Tesouro Direto (id = símbolo, ex.: tesouro-prefixado-01012029).",
+    "Name of the Tesouro Direto bond (id = symbol, e.g. tesouro-prefixado-01012029)."
+   ],
+   "category": "tesouro",
+   "kind": "point",
+   "params": [],
+   "example": "pq.data.td_name()",
+   "source": {
+    "point": {
+     "adapter": "table",
+     "path": "/api/tesouro",
+     "rows": "titles",
+     "id": "symbol",
+     "value": "name",
+     "table_label": "the Tesouro Direto list"
+    }
+   },
+   "unit": "text",
+   "applies_to": "Tesouro Direto symbols (pq.univ.tesouro())",
+   "provider": "Tesouro Direto (brapi, else Tesouro Transparente)"
+  },
+  {
+   "name": "td_indexer",
+   "title": [
+    "Indexador",
+    "Indexer"
+   ],
+   "description": [
+    "Indexador do título do Tesouro Direto (id = símbolo, ex.: tesouro-prefixado-01012029).",
+    "Indexer of the Tesouro Direto bond (id = symbol, e.g. tesouro-prefixado-01012029)."
+   ],
+   "category": "tesouro",
+   "kind": "point",
+   "params": [],
+   "example": "pq.data.td_indexer()",
+   "source": {
+    "point": {
+     "adapter": "table",
+     "path": "/api/tesouro",
+     "rows": "titles",
+     "id": "symbol",
+     "value": "indexer",
+     "table_label": "the Tesouro Direto list"
+    }
+   },
+   "unit": "prefixado, ipca, selic, igpm",
+   "applies_to": "Tesouro Direto symbols (pq.univ.tesouro())",
+   "provider": "Tesouro Direto (brapi, else Tesouro Transparente)"
+  },
+  {
+   "name": "deb_rate",
+   "title": [
+    "Taxa indicativa ANBIMA",
+    "ANBIMA indicative rate"
+   ],
+   "description": [
+    "Taxa indicativa média do mercado secundário publicada pela ANBIMA (% a.a.; para DI+ e IPCA+ é o spread/taxa real). Com dates, o histórico: a ANBIMA mantém só os últimos 5 dias úteis online; os dias lidos ficam gravados no worker, então a série cresce enquanto DEB é usado.",
+    "Average secondary-market indicative rate published by ANBIMA (% p.a.; for DI+ and IPCA+ it is the spread / real rate). With dates, the history: ANBIMA keeps only the last 5 business days online; every day read is stored by the worker, so the history grows while DEB is used."
+   ],
+   "category": "debentures",
+   "kind": "point",
+   "params": [
+    {
+     "name": "dates",
+     "default": null,
+     "description": [
+      "Janela da série: range(início, fim) com datas ISO ou relativas (-90d, -6m, -1y, 0d). Sem dates o item devolve um valor por título.",
+      "Window of the history: range(start, end) with ISO or relative dates (-90d, -6m, -1y, 0d). Without dates the item returns one value per security."
+     ]
+    },
+    {
+     "name": "fill",
+     "default": "na",
+     "values": [
+      "prev",
+      "na"
+     ],
+     "description": [
+      "prev repete o último valor de cada título nas datas em que outro título do universo tem dado; na deixa só as datas observadas.",
+      "prev repeats each security's last value on dates where another security of the universe has data; na keeps only observed dates."
+     ]
+    },
+    {
+     "name": "per",
+     "default": "D",
+     "values": [
+      "D",
+      "W",
+      "M",
+      "Q",
+      "Y"
+     ],
+     "description": [
+      "Periodicidade: D diária, W semanal, M mensal, Q trimestral, Y anual (último valor do período; nos preços: abertura = primeira, máxima, mínima, volume = soma).",
+      "Periodicity: D daily, W weekly, M monthly, Q quarterly, Y yearly (last value of the period; for prices: open = first, high = max, low = min, volume = sum)."
+     ]
+    }
+   ],
+   "example": "pq.data.deb_rate(dates=pq.func.range('-30d', '0d'))",
+   "source": {
+    "point": {
+     "adapter": "json",
+     "path": "/api/deb/{id}",
+     "value": "anbima.-1.rate"
+    },
+    "history": {
+     "adapter": "json",
+     "path": "/api/deb/{id}",
+     "rows": "anbima",
+     "date": "date",
+     "value": "rate"
+    }
+   },
+   "history": true,
+   "unit": "% per year",
+   "applies_to": "debenture codes (PETR16…)",
+   "provider": "SND / brapi (terms), ANBIMA (indicative rates), B3 BDI (trades), as DEB"
+  },
+  {
+   "name": "deb_pu",
+   "title": [
+    "PU indicativo ANBIMA",
+    "ANBIMA indicative price"
+   ],
+   "description": [
+    "PU indicativo do dia (ANBIMA). Com dates, o histórico: a ANBIMA mantém só os últimos 5 dias úteis online; os dias lidos ficam gravados no worker, então a série cresce enquanto DEB é usado.",
+    "Indicative unit price of the day (ANBIMA). With dates, the history: ANBIMA keeps only the last 5 business days online; every day read is stored by the worker, so the history grows while DEB is used."
+   ],
+   "category": "debentures",
+   "kind": "point",
+   "params": [
+    {
+     "name": "dates",
+     "default": null,
+     "description": [
+      "Janela da série: range(início, fim) com datas ISO ou relativas (-90d, -6m, -1y, 0d). Sem dates o item devolve um valor por título.",
+      "Window of the history: range(start, end) with ISO or relative dates (-90d, -6m, -1y, 0d). Without dates the item returns one value per security."
+     ]
+    },
+    {
+     "name": "fill",
+     "default": "na",
+     "values": [
+      "prev",
+      "na"
+     ],
+     "description": [
+      "prev repete o último valor de cada título nas datas em que outro título do universo tem dado; na deixa só as datas observadas.",
+      "prev repeats each security's last value on dates where another security of the universe has data; na keeps only observed dates."
+     ]
+    },
+    {
+     "name": "per",
+     "default": "D",
+     "values": [
+      "D",
+      "W",
+      "M",
+      "Q",
+      "Y"
+     ],
+     "description": [
+      "Periodicidade: D diária, W semanal, M mensal, Q trimestral, Y anual (último valor do período; nos preços: abertura = primeira, máxima, mínima, volume = soma).",
+      "Periodicity: D daily, W weekly, M monthly, Q quarterly, Y yearly (last value of the period; for prices: open = first, high = max, low = min, volume = sum)."
+     ]
+    }
+   ],
+   "example": "pq.data.deb_pu(dates=pq.func.range('-30d', '0d'))",
+   "source": {
+    "point": {
+     "adapter": "json",
+     "path": "/api/deb/{id}",
+     "value": "anbima.-1.pu"
+    },
+    "history": {
+     "adapter": "json",
+     "path": "/api/deb/{id}",
+     "rows": "anbima",
+     "date": "date",
+     "value": "pu"
+    }
+   },
+   "history": true,
+   "unit": "BRL",
+   "applies_to": "debenture codes (PETR16…)",
+   "provider": "SND / brapi (terms), ANBIMA (indicative rates), B3 BDI (trades), as DEB"
+  },
+  {
+   "name": "deb_pct_par",
+   "title": [
+    "% do par",
+    "% of par"
+   ],
+   "description": [
+    "PU indicativo em % do valor ao par (ANBIMA). Com dates, o histórico: a ANBIMA mantém só os últimos 5 dias úteis online; os dias lidos ficam gravados no worker, então a série cresce enquanto DEB é usado.",
+    "Indicative price as % of par (ANBIMA). With dates, the history: ANBIMA keeps only the last 5 business days online; every day read is stored by the worker, so the history grows while DEB is used."
+   ],
+   "category": "debentures",
+   "kind": "point",
+   "params": [
+    {
+     "name": "dates",
+     "default": null,
+     "description": [
+      "Janela da série: range(início, fim) com datas ISO ou relativas (-90d, -6m, -1y, 0d). Sem dates o item devolve um valor por título.",
+      "Window of the history: range(start, end) with ISO or relative dates (-90d, -6m, -1y, 0d). Without dates the item returns one value per security."
+     ]
+    },
+    {
+     "name": "fill",
+     "default": "na",
+     "values": [
+      "prev",
+      "na"
+     ],
+     "description": [
+      "prev repete o último valor de cada título nas datas em que outro título do universo tem dado; na deixa só as datas observadas.",
+      "prev repeats each security's last value on dates where another security of the universe has data; na keeps only observed dates."
+     ]
+    },
+    {
+     "name": "per",
+     "default": "D",
+     "values": [
+      "D",
+      "W",
+      "M",
+      "Q",
+      "Y"
+     ],
+     "description": [
+      "Periodicidade: D diária, W semanal, M mensal, Q trimestral, Y anual (último valor do período; nos preços: abertura = primeira, máxima, mínima, volume = soma).",
+      "Periodicity: D daily, W weekly, M monthly, Q quarterly, Y yearly (last value of the period; for prices: open = first, high = max, low = min, volume = sum)."
+     ]
+    }
+   ],
+   "example": "pq.data.deb_pct_par(dates=pq.func.range('-30d', '0d'))",
+   "source": {
+    "point": {
+     "adapter": "json",
+     "path": "/api/deb/{id}",
+     "value": "anbima.-1.pct_par"
+    },
+    "history": {
+     "adapter": "json",
+     "path": "/api/deb/{id}",
+     "rows": "anbima",
+     "date": "date",
+     "value": "pct_par"
+    }
+   },
+   "history": true,
+   "unit": "percent",
+   "applies_to": "debenture codes (PETR16…)",
+   "provider": "SND / brapi (terms), ANBIMA (indicative rates), B3 BDI (trades), as DEB"
+  },
+  {
+   "name": "deb_duration",
+   "title": [
+    "Duration",
+    "Duration"
+   ],
+   "description": [
+    "Duration em dias úteis (ANBIMA). Com dates, o histórico: a ANBIMA mantém só os últimos 5 dias úteis online; os dias lidos ficam gravados no worker, então a série cresce enquanto DEB é usado.",
+    "Duration in business days (ANBIMA). With dates, the history: ANBIMA keeps only the last 5 business days online; every day read is stored by the worker, so the history grows while DEB is used."
+   ],
+   "category": "debentures",
+   "kind": "point",
+   "params": [
+    {
+     "name": "dates",
+     "default": null,
+     "description": [
+      "Janela da série: range(início, fim) com datas ISO ou relativas (-90d, -6m, -1y, 0d). Sem dates o item devolve um valor por título.",
+      "Window of the history: range(start, end) with ISO or relative dates (-90d, -6m, -1y, 0d). Without dates the item returns one value per security."
+     ]
+    },
+    {
+     "name": "fill",
+     "default": "na",
+     "values": [
+      "prev",
+      "na"
+     ],
+     "description": [
+      "prev repete o último valor de cada título nas datas em que outro título do universo tem dado; na deixa só as datas observadas.",
+      "prev repeats each security's last value on dates where another security of the universe has data; na keeps only observed dates."
+     ]
+    },
+    {
+     "name": "per",
+     "default": "D",
+     "values": [
+      "D",
+      "W",
+      "M",
+      "Q",
+      "Y"
+     ],
+     "description": [
+      "Periodicidade: D diária, W semanal, M mensal, Q trimestral, Y anual (último valor do período; nos preços: abertura = primeira, máxima, mínima, volume = soma).",
+      "Periodicity: D daily, W weekly, M monthly, Q quarterly, Y yearly (last value of the period; for prices: open = first, high = max, low = min, volume = sum)."
+     ]
+    }
+   ],
+   "example": "pq.data.deb_duration(dates=pq.func.range('-30d', '0d'))",
+   "source": {
+    "point": {
+     "adapter": "json",
+     "path": "/api/deb/{id}",
+     "value": "anbima.-1.duration"
+    },
+    "history": {
+     "adapter": "json",
+     "path": "/api/deb/{id}",
+     "rows": "anbima",
+     "date": "date",
+     "value": "duration"
+    }
+   },
+   "history": true,
+   "unit": "business days",
+   "applies_to": "debenture codes (PETR16…)",
+   "provider": "SND / brapi (terms), ANBIMA (indicative rates), B3 BDI (trades), as DEB"
+  },
+  {
+   "name": "deb_trade_price",
+   "title": [
+    "Preço médio negociado",
+    "Average traded price"
+   ],
+   "description": [
+    "Preço médio negociado por dia nos registros de balcão da B3 (até ~540 dias).",
+    "Average traded price per day in B3's OTC trade records (up to ~540 days)."
+   ],
+   "category": "debentures",
+   "kind": "series",
+   "params": [
+    {
+     "name": "dates",
+     "default": "-90d",
+     "description": [
+      "Janela da série: range(início, fim) com datas ISO ou relativas (-90d, -6m, -1y, 0d).",
+      "Window of the history: range(start, end) with ISO or relative dates (-90d, -6m, -1y, 0d)."
+     ]
+    },
+    {
+     "name": "fill",
+     "default": "na",
+     "values": [
+      "prev",
+      "na"
+     ],
+     "description": [
+      "prev repete o último valor de cada título nas datas em que outro título do universo tem dado; na deixa só as datas observadas.",
+      "prev repeats each security's last value on dates where another security of the universe has data; na keeps only observed dates."
+     ]
+    },
+    {
+     "name": "per",
+     "default": "D",
+     "values": [
+      "D",
+      "W",
+      "M",
+      "Q",
+      "Y"
+     ],
+     "description": [
+      "Periodicidade: D diária, W semanal, M mensal, Q trimestral, Y anual (último valor do período; nos preços: abertura = primeira, máxima, mínima, volume = soma).",
+      "Periodicity: D daily, W weekly, M monthly, Q quarterly, Y yearly (last value of the period; for prices: open = first, high = max, low = min, volume = sum)."
+     ]
+    }
+   ],
+   "example": "pq.data.deb_trade_price()",
+   "source": {
+    "history": {
+     "adapter": "json",
+     "path": "/api/deb/{id}",
+     "rows": "trades",
+     "date": "date",
+     "value": "avg",
+     "days": "days"
+    }
+   },
+   "unit": "BRL",
+   "applies_to": "debenture codes; also CRI/CRA codes",
+   "provider": "B3 BDI (OTC trades)"
+  },
+  {
+   "name": "deb_trade_close",
+   "title": [
+    "Último preço negociado",
+    "Closing traded price"
+   ],
+   "description": [
+    "Último preço negociado por dia nos registros de balcão da B3 (até ~540 dias).",
+    "Closing traded price per day in B3's OTC trade records (up to ~540 days)."
+   ],
+   "category": "debentures",
+   "kind": "series",
+   "params": [
+    {
+     "name": "dates",
+     "default": "-90d",
+     "description": [
+      "Janela da série: range(início, fim) com datas ISO ou relativas (-90d, -6m, -1y, 0d).",
+      "Window of the history: range(start, end) with ISO or relative dates (-90d, -6m, -1y, 0d)."
+     ]
+    },
+    {
+     "name": "fill",
+     "default": "na",
+     "values": [
+      "prev",
+      "na"
+     ],
+     "description": [
+      "prev repete o último valor de cada título nas datas em que outro título do universo tem dado; na deixa só as datas observadas.",
+      "prev repeats each security's last value on dates where another security of the universe has data; na keeps only observed dates."
+     ]
+    },
+    {
+     "name": "per",
+     "default": "D",
+     "values": [
+      "D",
+      "W",
+      "M",
+      "Q",
+      "Y"
+     ],
+     "description": [
+      "Periodicidade: D diária, W semanal, M mensal, Q trimestral, Y anual (último valor do período; nos preços: abertura = primeira, máxima, mínima, volume = soma).",
+      "Periodicity: D daily, W weekly, M monthly, Q quarterly, Y yearly (last value of the period; for prices: open = first, high = max, low = min, volume = sum)."
+     ]
+    }
+   ],
+   "example": "pq.data.deb_trade_close()",
+   "source": {
+    "history": {
+     "adapter": "json",
+     "path": "/api/deb/{id}",
+     "rows": "trades",
+     "date": "date",
+     "value": "close",
+     "days": "days"
+    }
+   },
+   "unit": "BRL",
+   "applies_to": "debenture codes; also CRI/CRA codes",
+   "provider": "B3 BDI (OTC trades)"
+  },
+  {
+   "name": "deb_trade_volume",
+   "title": [
+    "Volume negociado",
+    "Traded volume"
+   ],
+   "description": [
+    "Volume negociado por dia nos registros de balcão da B3 (até ~540 dias).",
+    "Traded volume per day in B3's OTC trade records (up to ~540 days)."
+   ],
+   "category": "debentures",
+   "kind": "series",
+   "params": [
+    {
+     "name": "dates",
+     "default": "-90d",
+     "description": [
+      "Janela da série: range(início, fim) com datas ISO ou relativas (-90d, -6m, -1y, 0d).",
+      "Window of the history: range(start, end) with ISO or relative dates (-90d, -6m, -1y, 0d)."
+     ]
+    },
+    {
+     "name": "fill",
+     "default": "na",
+     "values": [
+      "prev",
+      "na"
+     ],
+     "description": [
+      "prev repete o último valor de cada título nas datas em que outro título do universo tem dado; na deixa só as datas observadas.",
+      "prev repeats each security's last value on dates where another security of the universe has data; na keeps only observed dates."
+     ]
+    },
+    {
+     "name": "per",
+     "default": "D",
+     "values": [
+      "D",
+      "W",
+      "M",
+      "Q",
+      "Y"
+     ],
+     "description": [
+      "Periodicidade: D diária, W semanal, M mensal, Q trimestral, Y anual (último valor do período; nos preços: abertura = primeira, máxima, mínima, volume = soma).",
+      "Periodicity: D daily, W weekly, M monthly, Q quarterly, Y yearly (last value of the period; for prices: open = first, high = max, low = min, volume = sum)."
+     ]
+    }
+   ],
+   "example": "pq.data.deb_trade_volume()",
+   "source": {
+    "history": {
+     "adapter": "json",
+     "path": "/api/deb/{id}",
+     "rows": "trades",
+     "date": "date",
+     "value": "volume",
+     "days": "days"
+    }
+   },
+   "unit": "BRL",
+   "applies_to": "debenture codes; also CRI/CRA codes",
+   "provider": "B3 BDI (OTC trades)"
+  },
+  {
+   "name": "deb_trade_count",
+   "title": [
+    "Número de negócios",
+    "Number of trades"
+   ],
+   "description": [
+    "Número de negócios por dia nos registros de balcão da B3 (até ~540 dias).",
+    "Number of trades per day in B3's OTC trade records (up to ~540 days)."
+   ],
+   "category": "debentures",
+   "kind": "series",
+   "params": [
+    {
+     "name": "dates",
+     "default": "-90d",
+     "description": [
+      "Janela da série: range(início, fim) com datas ISO ou relativas (-90d, -6m, -1y, 0d).",
+      "Window of the history: range(start, end) with ISO or relative dates (-90d, -6m, -1y, 0d)."
+     ]
+    },
+    {
+     "name": "fill",
+     "default": "na",
+     "values": [
+      "prev",
+      "na"
+     ],
+     "description": [
+      "prev repete o último valor de cada título nas datas em que outro título do universo tem dado; na deixa só as datas observadas.",
+      "prev repeats each security's last value on dates where another security of the universe has data; na keeps only observed dates."
+     ]
+    },
+    {
+     "name": "per",
+     "default": "D",
+     "values": [
+      "D",
+      "W",
+      "M",
+      "Q",
+      "Y"
+     ],
+     "description": [
+      "Periodicidade: D diária, W semanal, M mensal, Q trimestral, Y anual (último valor do período; nos preços: abertura = primeira, máxima, mínima, volume = soma).",
+      "Periodicity: D daily, W weekly, M monthly, Q quarterly, Y yearly (last value of the period; for prices: open = first, high = max, low = min, volume = sum)."
+     ]
+    }
+   ],
+   "example": "pq.data.deb_trade_count()",
+   "source": {
+    "history": {
+     "adapter": "json",
+     "path": "/api/deb/{id}",
+     "rows": "trades",
+     "date": "date",
+     "value": "trades",
+     "days": "days"
+    }
+   },
+   "unit": "count",
+   "applies_to": "debenture codes; also CRI/CRA codes",
+   "provider": "B3 BDI (OTC trades)"
+  },
+  {
+   "name": "deb_issuer",
+   "title": [
+    "Emissor",
+    "Issuer"
+   ],
+   "description": [
+    "Emissor nas características da emissão.",
+    "Issuer from the issue's terms."
+   ],
+   "category": "debentures",
+   "kind": "point",
+   "params": [],
+   "example": "pq.data.deb_issuer()",
+   "source": {
+    "point": {
+     "adapter": "json",
+     "path": "/api/deb/{id}",
+     "value": "terms.issuer"
+    }
+   },
+   "unit": "text",
+   "applies_to": "debenture codes",
+   "provider": "SND / brapi (terms), ANBIMA (indicative rates), B3 BDI (trades), as DEB"
+  },
+  {
+   "name": "deb_maturity",
+   "title": [
+    "Vencimento",
+    "Maturity"
+   ],
+   "description": [
+    "Vencimento nas características da emissão.",
+    "Maturity from the issue's terms."
+   ],
+   "category": "debentures",
+   "kind": "point",
+   "params": [],
+   "example": "pq.data.deb_maturity()",
+   "source": {
+    "point": {
+     "adapter": "json",
+     "path": "/api/deb/{id}",
+     "value": "terms.maturity"
+    }
+   },
+   "unit": "ISO date",
+   "applies_to": "debenture codes",
+   "provider": "SND / brapi (terms), ANBIMA (indicative rates), B3 BDI (trades), as DEB"
+  },
+  {
+   "name": "deb_indexer",
+   "title": [
+    "Remuneração",
+    "Coupon terms"
+   ],
+   "description": [
+    "Remuneração nas características da emissão.",
+    "Coupon terms from the issue's terms."
+   ],
+   "category": "debentures",
+   "kind": "point",
+   "params": [],
+   "example": "pq.data.deb_indexer()",
+   "source": {
+    "point": {
+     "adapter": "json",
+     "path": "/api/deb/{id}",
+     "value": "terms.indexer"
+    }
+   },
+   "unit": "text (e.g. IPCA + 6,5%)",
+   "applies_to": "debenture codes",
+   "provider": "SND / brapi (terms), ANBIMA (indicative rates), B3 BDI (trades), as DEB"
+  },
+  {
+   "name": "deb_index",
+   "title": [
+    "Indexador",
+    "Index"
+   ],
+   "description": [
+    "Indexador nas características da emissão.",
+    "Index from the issue's terms."
+   ],
+   "category": "debentures",
+   "kind": "point",
+   "params": [],
+   "example": "pq.data.deb_index()",
+   "source": {
+    "point": {
+     "adapter": "json",
+     "path": "/api/deb/{id}",
+     "value": "terms.index"
+    }
+   },
+   "unit": "DI, IPCA, PRÉ…",
+   "applies_to": "debenture codes",
+   "provider": "SND / brapi (terms), ANBIMA (indicative rates), B3 BDI (trades), as DEB"
+  },
+  {
+   "name": "deb_coupon",
+   "title": [
+    "Taxa de emissão",
+    "Issue rate / spread"
+   ],
+   "description": [
+    "Taxa de emissão nas características da emissão.",
+    "Issue rate / spread from the issue's terms."
+   ],
+   "category": "debentures",
+   "kind": "point",
+   "params": [],
+   "example": "pq.data.deb_coupon()",
+   "source": {
+    "point": {
+     "adapter": "json",
+     "path": "/api/deb/{id}",
+     "value": "terms.rate"
+    }
+   },
+   "unit": "% per year",
+   "applies_to": "debenture codes",
+   "provider": "SND / brapi (terms), ANBIMA (indicative rates), B3 BDI (trades), as DEB"
+  },
+  {
+   "name": "deb_outstanding",
+   "title": [
+    "Saldo em mercado",
+    "Amount outstanding"
+   ],
+   "description": [
+    "Saldo em mercado nas características da emissão.",
+    "Amount outstanding from the issue's terms."
+   ],
+   "category": "debentures",
+   "kind": "point",
+   "params": [],
+   "example": "pq.data.deb_outstanding()",
+   "source": {
+    "point": {
+     "adapter": "json",
+     "path": "/api/deb/{id}",
+     "value": "terms.outstanding"
+    }
+   },
+   "unit": "BRL",
+   "applies_to": "debenture codes",
+   "provider": "SND / brapi (terms), ANBIMA (indicative rates), B3 BDI (trades), as DEB"
+  },
+  {
+   "name": "deb_incentivized",
+   "title": [
+    "Incentivada (Lei 12.431)",
+    "Incentivised (Law 12,431)"
+   ],
+   "description": [
+    "Incentivada (Lei 12.431) nas características da emissão.",
+    "Incentivised (Law 12,431) from the issue's terms."
+   ],
+   "category": "debentures",
+   "kind": "point",
+   "params": [],
+   "example": "pq.data.deb_incentivized()",
+   "source": {
+    "point": {
+     "adapter": "json",
+     "path": "/api/deb/{id}",
+     "value": "terms.incentivized"
+    }
+   },
+   "unit": "boolean",
+   "applies_to": "debenture codes",
+   "provider": "SND / brapi (terms), ANBIMA (indicative rates), B3 BDI (trades), as DEB"
+  },
+  {
+   "name": "fund_name",
+   "title": [
+    "Nome do fundo",
+    "Fund name"
+   ],
+   "description": [
+    "Nome do fundo no cadastro da CVM.",
+    "Fund name in CVM's registry."
+   ],
+   "category": "funds",
+   "kind": "point",
+   "params": [],
+   "example": "pq.data.fund_name()",
+   "source": {
+    "point": {
+     "adapter": "json",
+     "path": "/api/fflow/fund/{id}",
+     "value": "name"
+    }
+   },
+   "unit": "text",
+   "applies_to": "funds by CNPJ (pq.univ.funds([...]))",
+   "provider": "CVM daily fund report (informe diário), monthly; brapi first when a key is set — as FFLOW"
+  },
+  {
+   "name": "fund_aum",
+   "title": [
+    "Patrimônio líquido",
+    "Net assets"
+   ],
+   "description": [
+    "Patrimônio líquido por mês (data = último dia do mês), dos meses do informe diário que o worker já carregou.",
+    "Net assets per month (date = last day of the month), for the months of the daily report the worker has loaded."
+   ],
+   "category": "funds",
+   "kind": "series",
+   "params": [
+    {
+     "name": "dates",
+     "default": "-1y",
+     "description": [
+      "Janela da série: range(início, fim) com datas ISO ou relativas (-90d, -6m, -1y, 0d).",
+      "Window of the history: range(start, end) with ISO or relative dates (-90d, -6m, -1y, 0d)."
+     ]
+    },
+    {
+     "name": "fill",
+     "default": "na",
+     "values": [
+      "prev",
+      "na"
+     ],
+     "description": [
+      "prev repete o último valor de cada título nas datas em que outro título do universo tem dado; na deixa só as datas observadas.",
+      "prev repeats each security's last value on dates where another security of the universe has data; na keeps only observed dates."
+     ]
+    }
+   ],
+   "example": "pq.data.fund_aum(dates=pq.func.range('-6m', '0d'))",
+   "source": {
+    "history": {
+     "adapter": "json",
+     "path": "/api/fflow/fund/{id}",
+     "rows": "months",
+     "date": "period",
+     "date_format": "month",
+     "value": "pl"
+    }
+   },
+   "unit": "BRL",
+   "applies_to": "FIF funds by CNPJ (ex-ICVM 555)",
+   "provider": "CVM daily fund report (informe diário), monthly; brapi first when a key is set — as FFLOW"
+  },
+  {
+   "name": "fund_return",
+   "title": [
+    "Retorno da cota no mês",
+    "Monthly quota return"
+   ],
+   "description": [
+    "Retorno da cota no mês por mês (data = último dia do mês), dos meses do informe diário que o worker já carregou.",
+    "Monthly quota return per month (date = last day of the month), for the months of the daily report the worker has loaded."
+   ],
+   "category": "funds",
+   "kind": "series",
+   "params": [
+    {
+     "name": "dates",
+     "default": "-1y",
+     "description": [
+      "Janela da série: range(início, fim) com datas ISO ou relativas (-90d, -6m, -1y, 0d).",
+      "Window of the history: range(start, end) with ISO or relative dates (-90d, -6m, -1y, 0d)."
+     ]
+    },
+    {
+     "name": "fill",
+     "default": "na",
+     "values": [
+      "prev",
+      "na"
+     ],
+     "description": [
+      "prev repete o último valor de cada título nas datas em que outro título do universo tem dado; na deixa só as datas observadas.",
+      "prev repeats each security's last value on dates where another security of the universe has data; na keeps only observed dates."
+     ]
+    }
+   ],
+   "example": "pq.data.fund_return(dates=pq.func.range('-6m', '0d'))",
+   "source": {
+    "history": {
+     "adapter": "json",
+     "path": "/api/fflow/fund/{id}",
+     "rows": "months",
+     "date": "period",
+     "date_format": "month",
+     "value": "ret"
+    }
+   },
+   "unit": "fraction (0.01 = 1%)",
+   "applies_to": "FIF funds by CNPJ (ex-ICVM 555)",
+   "provider": "CVM daily fund report (informe diário), monthly; brapi first when a key is set — as FFLOW"
+  },
+  {
+   "name": "fund_net_flow",
+   "title": [
+    "Captação líquida",
+    "Net flow"
+   ],
+   "description": [
+    "Captação líquida por mês (data = último dia do mês), dos meses do informe diário que o worker já carregou.",
+    "Net flow per month (date = last day of the month), for the months of the daily report the worker has loaded."
+   ],
+   "category": "funds",
+   "kind": "series",
+   "params": [
+    {
+     "name": "dates",
+     "default": "-1y",
+     "description": [
+      "Janela da série: range(início, fim) com datas ISO ou relativas (-90d, -6m, -1y, 0d).",
+      "Window of the history: range(start, end) with ISO or relative dates (-90d, -6m, -1y, 0d)."
+     ]
+    },
+    {
+     "name": "fill",
+     "default": "na",
+     "values": [
+      "prev",
+      "na"
+     ],
+     "description": [
+      "prev repete o último valor de cada título nas datas em que outro título do universo tem dado; na deixa só as datas observadas.",
+      "prev repeats each security's last value on dates where another security of the universe has data; na keeps only observed dates."
+     ]
+    }
+   ],
+   "example": "pq.data.fund_net_flow(dates=pq.func.range('-6m', '0d'))",
+   "source": {
+    "history": {
+     "adapter": "json",
+     "path": "/api/fflow/fund/{id}",
+     "rows": "months",
+     "date": "period",
+     "date_format": "month",
+     "value": "net"
+    }
+   },
+   "unit": "BRL",
+   "applies_to": "FIF funds by CNPJ (ex-ICVM 555)",
+   "provider": "CVM daily fund report (informe diário), monthly; brapi first when a key is set — as FFLOW"
+  },
+  {
+   "name": "fund_holders",
+   "title": [
+    "Cotistas",
+    "Holders"
+   ],
+   "description": [
+    "Cotistas por mês (data = último dia do mês), dos meses do informe diário que o worker já carregou.",
+    "Holders per month (date = last day of the month), for the months of the daily report the worker has loaded."
+   ],
+   "category": "funds",
+   "kind": "series",
+   "params": [
+    {
+     "name": "dates",
+     "default": "-1y",
+     "description": [
+      "Janela da série: range(início, fim) com datas ISO ou relativas (-90d, -6m, -1y, 0d).",
+      "Window of the history: range(start, end) with ISO or relative dates (-90d, -6m, -1y, 0d)."
+     ]
+    },
+    {
+     "name": "fill",
+     "default": "na",
+     "values": [
+      "prev",
+      "na"
+     ],
+     "description": [
+      "prev repete o último valor de cada título nas datas em que outro título do universo tem dado; na deixa só as datas observadas.",
+      "prev repeats each security's last value on dates where another security of the universe has data; na keeps only observed dates."
+     ]
+    }
+   ],
+   "example": "pq.data.fund_holders(dates=pq.func.range('-6m', '0d'))",
+   "source": {
+    "history": {
+     "adapter": "json",
+     "path": "/api/fflow/fund/{id}",
+     "rows": "months",
+     "date": "period",
+     "date_format": "month",
+     "value": "cotistas"
+    }
+   },
+   "unit": "count",
+   "applies_to": "FIF funds by CNPJ (ex-ICVM 555)",
+   "provider": "CVM daily fund report (informe diário), monthly; brapi first when a key is set — as FFLOW"
+  }
+ ],
+ "functions": [
+  {
+   "name": "range",
+   "title": [
+    "Intervalo de datas",
+    "Date range"
+   ],
+   "description": [
+    "Datas ISO ou relativas ao dia da execução: -90d, -2w, -6m, -1y, 0d (hoje).",
+    "ISO dates or dates relative to the day the request runs: -90d, -2w, -6m, -1y, 0d (today)."
+   ],
+   "signature": "range(start, end)",
+   "example": "pq.func.range('-1y', '0d')"
+  },
+  {
+   "name": "avg",
+   "title": [
+    "Média",
+    "Average"
+   ],
+   "description": [
+    "Média de cada título no período; num item pontual, média do universo (ID '(all)').",
+    "Each security's average over the window; on a point item, the universe average (ID '(all)')."
+   ],
+   "signature": "avg(x)",
+   "example": "pq.func.avg(pq.data.px_last(dates=pq.func.range('-1y', '0d')))"
+  },
+  {
+   "name": "median",
+   "title": [
+    "Mediana",
+    "Median"
+   ],
+   "description": [
+    "Mediana por título no período; num item pontual, do universo.",
+    "Median per security over the window; on a point item, across the universe."
+   ],
+   "signature": "median(x)",
+   "example": "pq.func.median(pq.data.px_last(dates=pq.func.range('-1y', '0d')))"
+  },
+  {
+   "name": "std",
+   "title": [
+    "Desvio-padrão",
+    "Standard deviation"
+   ],
+   "description": [
+    "Desvio-padrão amostral por título; num item pontual, do universo.",
+    "Sample standard deviation per security; on a point item, across the universe."
+   ],
+   "signature": "std(x)",
+   "example": "pq.func.std(pq.data.px_last(dates=pq.func.range('-1y', '0d')))"
+  },
+  {
+   "name": "min",
+   "title": [
+    "Mínimo",
+    "Minimum"
+   ],
+   "description": [
+    "Mínimo por título; num item pontual, do universo.",
+    "Minimum per security; on a point item, across the universe."
+   ],
+   "signature": "min(x)",
+   "example": "pq.func.min(pq.data.px_last(dates=pq.func.range('-1y', '0d')))"
+  },
+  {
+   "name": "max",
+   "title": [
+    "Máximo",
+    "Maximum"
+   ],
+   "description": [
+    "Máximo por título; num item pontual, do universo.",
+    "Maximum per security; on a point item, across the universe."
+   ],
+   "signature": "max(x)",
+   "example": "pq.func.max(pq.data.px_last(dates=pq.func.range('-1y', '0d')))"
+  },
+  {
+   "name": "sum",
+   "title": [
+    "Soma",
+    "Sum"
+   ],
+   "description": [
+    "Soma por título; num item pontual, do universo.",
+    "Sum per security; on a point item, across the universe."
+   ],
+   "signature": "sum(x)",
+   "example": "pq.func.sum(pq.data.px_last(dates=pq.func.range('-1y', '0d')))"
+  },
+  {
+   "name": "count",
+   "title": [
+    "Contagem",
+    "Count"
+   ],
+   "description": [
+    "Observações não vazias por título.",
+    "Non-empty observations per security."
+   ],
+   "signature": "count(x)",
+   "example": "pq.func.count(pq.data.px_last(dates=pq.func.range('-1y', '0d')))"
+  },
+  {
+   "name": "first",
+   "title": [
+    "Primeiro",
+    "First"
+   ],
+   "description": [
+    "Primeiro valor não vazio de cada título na série.",
+    "First non-empty value of each security in the series."
+   ],
+   "signature": "first(x)",
+   "example": "pq.func.first(pq.data.px_last(dates=pq.func.range('-1y', '0d')))"
+  },
+  {
+   "name": "last",
+   "title": [
+    "Último",
+    "Last"
+   ],
+   "description": [
+    "Último valor não vazio de cada título na série.",
+    "Last non-empty value of each security in the series."
+   ],
+   "signature": "last(x)",
+   "example": "pq.func.last(pq.data.px_last(dates=pq.func.range('-1y', '0d')))"
+  },
+  {
+   "name": "pct_chg",
+   "title": [
+    "Variação % no período",
+    "% change over the window"
+   ],
+   "description": [
+    "(último ÷ primeiro − 1) × 100 de cada título na série.",
+    "(last ÷ first − 1) × 100 for each security in the series."
+   ],
+   "signature": "pct_chg(x)",
+   "example": "pq.func.pct_chg(pq.data.px_last(dates=pq.func.range('-1y', '0d')))"
+  },
+  {
+   "name": "net_chg",
+   "title": [
+    "Variação no período",
+    "Net change over the window"
+   ],
+   "description": [
+    "Último − primeiro de cada título na série.",
+    "Last − first for each security in the series."
+   ],
+   "signature": "net_chg(x)",
+   "example": "pq.func.net_chg(pq.data.px_last(dates=pq.func.range('-1y', '0d')))"
+  },
+  {
+   "name": "diff",
+   "title": [
+    "Diferença",
+    "Difference"
+   ],
+   "description": [
+    "Valor menos o de n observações antes, por título.",
+    "Value minus the value n observations earlier, per security."
+   ],
+   "signature": "diff(x, n=1)",
+   "example": "pq.func.diff(pq.data.td_buy_rate(dates=pq.func.range('-6m', '0d')))"
+  },
+  {
+   "name": "pct_diff",
+   "title": [
+    "Variação % entre observações",
+    "% change between observations"
+   ],
+   "description": [
+    "(valor ÷ valor de n observações antes − 1) × 100, por título.",
+    "(value ÷ value n observations earlier − 1) × 100, per security."
+   ],
+   "signature": "pct_diff(x, n=1)",
+   "example": "pq.func.pct_diff(pq.data.px_last(dates=pq.func.range('-3m', '0d')))"
+  },
+  {
+   "name": "shift",
+   "title": [
+    "Defasagem",
+    "Lag"
+   ],
+   "description": [
+    "Valor de n observações antes, por título.",
+    "Value n observations earlier, per security."
+   ],
+   "signature": "shift(x, n=1)",
+   "example": "pq.func.shift(pq.data.px_last(dates=pq.func.range('-3m', '0d')), 5)"
+  },
+  {
+   "name": "rolling",
+   "title": [
+    "Janela móvel",
+    "Rolling window"
+   ],
+   "description": [
+    "Estatística móvel por título sobre as últimas `window` observações: mean, std, zscore, sum, min, max, median.",
+    "Rolling statistic per security over the last `window` observations: mean, std, zscore, sum, min, max, median."
+   ],
+   "signature": "rolling(x, window=20, stat='mean', min_periods=window)",
+   "example": "pq.func.rolling(pq.data.px_last(dates=pq.func.range('-1y', '0d')), 60, 'zscore')"
+  },
+  {
+   "name": "zscore",
+   "title": [
+    "Escore z",
+    "Z-score"
+   ],
+   "description": [
+    "Série: (valor − média do título) ÷ desvio do título no período. Item pontual: entre os títulos do universo.",
+    "Series: (value − the security's mean) ÷ its standard deviation over the window. Point item: across the universe."
+   ],
+   "signature": "zscore(x)",
+   "example": "pq.func.zscore(pq.data.pe_ratio())"
+  },
+  {
+   "name": "rank",
+   "title": [
+    "Posição",
+    "Rank"
+   ],
+   "description": [
+    "Posição entre os títulos (1 = menor com ascending=true; 1 = maior com false). Série: a cada data.",
+    "Rank across securities (1 = smallest with ascending=true; 1 = largest with false). Series: on each date."
+   ],
+   "signature": "rank(x, ascending=true)",
+   "example": "pq.func.rank(pq.data.dvd_yield_12m(), ascending=False)"
+  },
+  {
+   "name": "cut",
+   "title": [
+    "Grupos por quantil",
+    "Quantile groups"
+   ],
+   "description": [
+    "Grupo de quantil 1…n entre os títulos (1 = menores valores). Série: a cada data.",
+    "Quantile group 1…n across securities (1 = lowest values). Series: on each date."
+   ],
+   "signature": "cut(x, n=5)",
+   "example": "pq.func.cut(pq.data.pb_ratio(), 5)"
+  },
+  {
+   "name": "group",
+   "title": [
+    "Agregado por grupo",
+    "Group aggregate"
+   ],
+   "description": [
+    "Dá a cada título a estatística do seu grupo (by = item de classificação, ex. sector()): mean, median, sum, count, min, max, std.",
+    "Gives every security its group's statistic (by = a classification item such as sector()): mean, median, sum, count, min, max, std."
+   ],
+   "signature": "group(x, by, stat='mean')",
+   "example": "pq.func.group(pq.data.pe_ratio(), pq.data.sector(), 'median')"
+  },
+  {
+   "name": "groupavg",
+   "title": [
+    "Média do grupo",
+    "Group average"
+   ],
+   "description": [
+    "Igual a group(x, by, 'mean'): a média do grupo de cada título.",
+    "Same as group(x, by, 'mean'): the group average for each security."
+   ],
+   "signature": "groupavg(x, by)",
+   "example": "pq.func.groupavg(pq.data.roe(), pq.data.b3_sector())"
+  },
+  {
+   "name": "groupmedian",
+   "title": [
+    "Mediana do grupo",
+    "Group median"
+   ],
+   "description": [
+    "Igual a group(x, by, 'median'): a mediana do grupo de cada título.",
+    "Same as group(x, by, 'median'): the group median for each security."
+   ],
+   "signature": "groupmedian(x, by)",
+   "example": "pq.func.groupmedian(pq.data.roe(), pq.data.b3_sector())"
+  },
+  {
+   "name": "groupsum",
+   "title": [
+    "Soma do grupo",
+    "Group sum"
+   ],
+   "description": [
+    "Igual a group(x, by, 'sum'): a soma do grupo de cada título.",
+    "Same as group(x, by, 'sum'): the group sum for each security."
+   ],
+   "signature": "groupsum(x, by)",
+   "example": "pq.func.groupsum(pq.data.roe(), pq.data.b3_sector())"
+  },
+  {
+   "name": "groupcount",
+   "title": [
+    "Contagem do grupo",
+    "Group count"
+   ],
+   "description": [
+    "Igual a group(x, by, 'count'): a contagem do grupo de cada título.",
+    "Same as group(x, by, 'count'): the group count for each security."
+   ],
+   "signature": "groupcount(x, by)",
+   "example": "pq.func.groupcount(pq.data.roe(), pq.data.b3_sector())"
+  },
+  {
+   "name": "dropna",
+   "title": [
+    "Sem vazios",
+    "Drop empty values"
+   ],
+   "description": [
+    "Remove as linhas sem valor.",
+    "Removes the rows without a value."
+   ],
+   "signature": "dropna(x)",
+   "example": "pq.func.dropna(pq.data.pe_ratio())"
+  },
+  {
+   "name": "abs",
+   "title": [
+    "Valor absoluto",
+    "Absolute value"
+   ],
+   "description": [
+    "Valor absoluto.",
+    "Absolute value."
+   ],
+   "signature": "abs(x)",
+   "example": "pq.func.abs(pq.data.chg_pct_1d())"
+  },
+  {
+   "name": "log",
+   "title": [
+    "Logaritmo natural",
+    "Natural logarithm"
+   ],
+   "description": [
+    "Logaritmo natural (vazio para valores ≤ 0).",
+    "Natural logarithm (empty for values ≤ 0)."
+   ],
+   "signature": "log(x)",
+   "example": "pq.func.log(pq.data.market_cap())"
+  }
+ ],
+ "universes": [
+  {
+   "name": "list",
+   "title": [
+    "Lista de títulos",
+    "List of securities"
+   ],
+   "description": [
+    "Ids como o worker os lê: PETR4, AAPL.US, BTC-USD.CRYPTO, ^BVSP, SGS:432, PTAX:USD, FOCUS:IPCA, símbolos do Tesouro, códigos de debêntures, CNPJs de fundos.",
+    "Ids as the worker reads them: PETR4, AAPL.US, BTC-USD.CRYPTO, ^BVSP, SGS:432, PTAX:USD, FOCUS:IPCA, Tesouro symbols, debenture codes, fund CNPJs."
+   ],
+   "signature": "list(ids)",
+   "example": "pq.univ.list(['PETR4', 'VALE3'])"
+  },
+  {
+   "name": "members",
+   "title": [
+    "Membros de índice",
+    "Index members"
+   ],
+   "description": [
+    "Membros de um índice B3 hoje (carteira do dia): IBOV, IBXX, IBXL, SMLL, IDIV, IFIX…",
+    "Members of a B3 index today (portfolio of the day): IBOV, IBXX, IBXL, SMLL, IDIV, IFIX…"
+   ],
+   "signature": "members(index='IBOV')",
+   "example": "pq.univ.members('IBOV')"
+  },
+  {
+   "name": "series",
+   "title": [
+    "Séries macro",
+    "Macro series"
+   ],
+   "description": [
+    "Séries do BCB (SGS:), FRED:, IPEA:, PTAX:, ECB: e FOCUS:.",
+    "Series from BCB (SGS:), FRED:, IPEA:, PTAX:, ECB: and FOCUS:."
+   ],
+   "signature": "series(ids)",
+   "example": "pq.univ.series(['SGS:432', 'SGS:433'])"
+  },
+  {
+   "name": "tesouro",
+   "title": [
+    "Tesouro Direto",
+    "Tesouro Direto"
+   ],
+   "description": [
+    "Títulos do Tesouro Direto à venda; filtro opcional por tipo (LTN, NTN-B…) ou indexador (prefixado, ipca, selic).",
+    "Tesouro Direto bonds on sale; optional filter by type (LTN, NTN-B…) or indexer (prefixado, ipca, selic)."
+   ],
+   "signature": "tesouro(kind=None, indexer=None)",
+   "example": "pq.univ.tesouro(indexer='ipca')"
+  },
+  {
+   "name": "debentures",
+   "title": [
+    "Debêntures",
+    "Debentures"
+   ],
+   "description": [
+    "Busca de debêntures por emissor, código, ticker da ação ou CNPJ; index = DI, IPCA…; até 300 códigos.",
+    "Debenture search by issuer, code, share ticker or CNPJ; index = DI, IPCA…; up to 300 codes."
+   ],
+   "signature": "debentures(q='', index=None, all=False)",
+   "example": "pq.univ.debentures('PETR4', index='IPCA')"
+  },
+  {
+   "name": "curve",
+   "title": [
+    "Vértices de curva",
+    "Curve points"
+   ],
+   "description": [
+    "Vértices de hoje da curva DI1 ('DI1') ou dos títulos do Tesouro na curva ('TD').",
+    "Today's points of the DI1 curve ('DI1') or of the Tesouro bonds on the curve ('TD')."
+   ],
+   "signature": "curve(name='DI1')",
+   "example": "pq.univ.curve('DI1')"
+  },
+  {
+   "name": "funds",
+   "title": [
+    "Fundos",
+    "Funds"
+   ],
+   "description": [
+    "Fundos pelo CNPJ (14 dígitos).",
+    "Funds by CNPJ (14 digits)."
+   ],
+   "signature": "funds(cnpjs)",
+   "example": "pq.univ.funds(['11.111.111/0001-11'])"
+  },
+  {
+   "name": "portfolio",
+   "title": [
+    "Carteira",
+    "Portfolio"
+   ],
+   "description": [
+    "Tickers das posições abertas no seu LEDG.",
+    "Tickers of the open positions in your LEDG."
+   ],
+   "signature": "portfolio()",
+   "example": "pq.univ.portfolio()"
+  },
+  {
+   "name": "filter",
+   "title": [
+    "Filtro",
+    "Filter"
+   ],
+   "description": [
+    "Mantém os títulos em que a condição pontual é verdadeira; na string: filter(universo, condição).",
+    "Keeps the securities where the point condition is true; in a query string: filter(universe, condition)."
+   ],
+   "signature": "univ.filter(condition)",
+   "example": "pq.univ.members('IBOV').filter(pq.data.market_cap() > 1e10)"
+  },
+  {
+   "name": "union",
+   "title": [
+    "União",
+    "Union"
+   ],
+   "description": [
+    "Títulos de a ou b.",
+    "Securities in a or b."
+   ],
+   "signature": "a | b · union(a, b)",
+   "example": "pq.univ.members('IBOV') | pq.univ.list(['AAPL.US'])"
+  },
+  {
+   "name": "intersect",
+   "title": [
+    "Interseção",
+    "Intersection"
+   ],
+   "description": [
+    "Títulos em a e em b.",
+    "Securities in both a and b."
+   ],
+   "signature": "a & b · intersect(a, b)",
+   "example": "pq.univ.members('IBOV') & pq.univ.members('IDIV')"
+  },
+  {
+   "name": "difference",
+   "title": [
+    "Diferença",
+    "Difference"
+   ],
+   "description": [
+    "Títulos de a que não estão em b.",
+    "Securities of a that are not in b."
+   ],
+   "signature": "a - b · difference(a, b)",
+   "example": "pq.univ.members('IBXX') - pq.univ.members('IBOV')"
+  }
+ ]
+}

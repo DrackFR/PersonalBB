@@ -1,4 +1,4 @@
-// NB (alias QNT, BQNT; BQuant-style research notebooks): launches marimo / JupyterLab against the local store.
+// NB (alias QNT; research notebooks): launches marimo / JupyterLab against the local store. (BQNT is PBQuant Desktop, functions/pbquant.ts.)
 // The worker only launches an already-installed runner; it never installs anything.
 // Laid out after the user's "Quant" reference (37.png): a "Project Library" tab, a toolbar of bordered buttons for what
 // NB can really do (open, new from a template, copy the path, refresh), a tree at the left (your notebooks, the
@@ -51,10 +51,10 @@ register({
   name: "NB",
   title: ["Notebooks de pesquisa", "Research notebooks"],
   usage: "NB",
-  aliases: ["BQNT", "QNT"],
+  aliases: ["QNT"],
   help: [
-    "Abre notebooks marimo (ou JupyterLab) da pasta notebooks/ contra o banco local, em 127.0.0.1 numa porta livre. Os notebooks leem os dados somente-leitura via personalbb_worker.research (prices, facts point-in-time, screen_metrics, macro, ledger, estimates, snapshot). Executor procurado nesta ordem: uvx, uv, python -m marimo, python -m jupyter lab — nada é instalado automaticamente. Biblioteca: seus notebooks, os exemplos da pasta, os servidores em execução, Leia-me, Pacotes (bibliotecas Python opcionais) e o Catálogo de dados (APIDOC, FLDS); duplo clique ou Enter abre o notebook. Alias: QNT.",
-    "Opens marimo (or JupyterLab) notebooks from the notebooks/ folder against the local store, on 127.0.0.1 on a free port. Notebooks read data read-only via personalbb_worker.research (prices, point-in-time facts, screen_metrics, macro, ledger, estimates, snapshot). Runner search order: uvx, uv, python -m marimo, python -m jupyter lab — nothing is installed automatically. Library: your notebooks, the folder's examples, running servers, Read me, Packages (optional Python libraries) and the Data catalogue (APIDOC, FLDS); double-click or Enter opens a notebook. Alias: QNT.",
+    "Abre notebooks marimo (ou JupyterLab) da pasta notebooks/ contra o banco local, em 127.0.0.1 numa porta livre. Os notebooks leem os dados somente-leitura via personalbb_worker.research (prices, facts point-in-time, screen_metrics, macro, ledger, estimates, snapshot). Executor procurado nesta ordem: uvx, uv, python -m marimo, python -m jupyter lab — nada é instalado automaticamente. Biblioteca: seus notebooks, os exemplos da pasta, os servidores em execução, Leia-me, Pacotes (bibliotecas Python opcionais) e o Catálogo de dados (APIDOC, FLDS); duplo clique ou Enter abre o notebook. Alias: QNT. O ambiente integrado (JupyterLab com a biblioteca pql, projetos e apps) é o BQNT.",
+    "Opens marimo (or JupyterLab) notebooks from the notebooks/ folder against the local store, on 127.0.0.1 on a free port. Notebooks read data read-only via personalbb_worker.research (prices, point-in-time facts, screen_metrics, macro, ledger, estimates, snapshot). Runner search order: uvx, uv, python -m marimo, python -m jupyter lab — nothing is installed automatically. Library: your notebooks, the folder's examples, running servers, Read me, Packages (optional Python libraries) and the Data catalogue (APIDOC, FLDS); double-click or Enter opens a notebook. Alias: QNT. The integrated environment (JupyterLab with the pql library, projects and apps) is BQNT.",
   ],
   async render(v) {
     loading(v, "worker");

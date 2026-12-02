@@ -1,0 +1,532 @@
+{
+ "examples": [
+  {
+   "id": "intro-pql",
+   "title": [
+    "Introdução ao pql",
+    "Introduction to pql"
+   ],
+   "asset_class": "equity",
+   "workflow": null,
+   "summary": [
+    "Primeiros passos com a biblioteca de dados do PBQuant: serviço, universos, itens de dados, consultas e um gráfico.",
+    "First steps with PBQuant's data library: service, universes, data items, queries and a chart."
+   ],
+   "description": [
+    "Cria o serviço `pql`, monta um universo de ações, pede preços, múltiplos e históricos, mostra como achar itens com `pql.search` e `pql.describe`, escreve a mesma consulta como texto e termina com um gráfico de desempenho.",
+    "Creates the `pql` service, builds a stock universe, requests prices, multiples and histories, shows how to find items with `pql.search` and `pql.describe`, writes the same request as text and ends with a performance chart."
+   ],
+   "results": [
+    [
+     "Tabela com preço, P/L, ROE, valor de mercado e setor",
+     "Table with price, P/E, ROE, market cap and sector"
+    ],
+    [
+     "Universo filtrado: ações do Ibovespa com peso acima de 3%",
+     "Filtered universe: Ibovespa stocks with weight above 3%"
+    ],
+    [
+     "Gráfico de desempenho em base 100",
+     "Performance chart rebased to 100"
+    ]
+   ],
+   "features": [
+    [
+     "Itens de dados, universos e funções do `pql`",
+     "`pql` data items, universes and functions"
+    ],
+    [
+     "Consulta em texto: `get(...) for(...)`",
+     "Text query: `get(...) for(...)`"
+    ],
+    [
+     "Resultados como DataFrames do pandas e erros por ativo",
+     "Results as pandas DataFrames and per-security errors"
+    ]
+   ],
+   "notebook": "intro-pql.ipynb",
+   "preview": "preview.png",
+   "level": "beginner"
+  },
+  {
+   "id": "equity-relative-value",
+   "title": [
+    "Valor relativo entre ações",
+    "Equity relative value"
+   ],
+   "asset_class": "equity",
+   "workflow": "security_selection",
+   "summary": [
+    "Mapa de calor do z-score da razão de preços entre todos os pares de um índice, com detalhe do par e tabela dos mais esticados.",
+    "Heatmap of the price-ratio z-score across every pair of an index, with a pair detail view and a table of the most stretched pairs."
+   ],
+   "description": [
+    "Escolha um índice da B3 (ou um setor), o histórico e a janela do z-score e clique em **Executar**. O caderno baixa os preços ajustados, calcula o z-score do log da razão entre cada par e desenha um mapa de calor. Abaixo, o detalhe de um par (razão, média e faixas de ±1 e ±2 desvios) e a tabela dos pares mais esticados. Funciona no JupyterLab e como aplicativo publicado.",
+    "Pick a B3 index (or a sector), the history and the z-score window and click **Executar** (Run). The notebook downloads adjusted prices, computes the z-score of the log ratio for every pair and draws a heatmap. Below it, the detail of one pair (ratio, mean and ±1 and ±2 standard-deviation bands) and a table of the most stretched pairs. It works in JupyterLab and as a published app."
+   ],
+   "results": [
+    [
+     "Mapa de calor de pares com escala divergente",
+     "Pair heatmap with a diverging scale"
+    ],
+    [
+     "Razão com média e faixas de desvio-padrão para o par escolhido",
+     "Ratio with mean and standard-deviation bands for the chosen pair"
+    ],
+    [
+     "Tabela dos pares mais esticados",
+     "Table of the most stretched pairs"
+    ]
+   ],
+   "features": [
+    [
+     "Controles interativos com `ipywidgets`",
+     "Interactive controls with `ipywidgets`"
+    ],
+    [
+     "Gráficos `plotly` dentro de `widgets.Output` (também no Voilà)",
+     "`plotly` charts inside `widgets.Output` (also under Voilà)"
+    ],
+    [
+     "Cálculo vetorizado de todos os pares com `numpy`",
+     "Vectorised computation of all pairs with `numpy`"
+    ]
+   ],
+   "notebook": "equity-relative-value.ipynb",
+   "preview": "preview.png",
+   "level": "advanced"
+  },
+  {
+   "id": "equity-screen",
+   "title": [
+    "Triagem de ações por múltiplos e qualidade",
+    "Equity screen: multiples and quality"
+   ],
+   "asset_class": "equity",
+   "workflow": "security_selection",
+   "summary": [
+    "Filtros interativos sobre P/L, ROE, dividend yield e valor de mercado, com ranking composto e gráfico P/L × ROE.",
+    "Interactive filters on P/E, ROE, dividend yield and market cap, with a composite ranking and a P/E × ROE chart."
+   ],
+   "description": [
+    "Busca os dados fundamentalistas das maiores ações de um índice em uma só consulta, monta um ranking composto (menor P/L, menor P/VP, maior ROE e maior dividend yield) e oferece controles para filtrar por múltiplos, tamanho e setor. O gráfico de dispersão P/L × ROE e a tabela se atualizam a cada mudança.",
+    "Fetches fundamental data for the largest stocks of an index in a single request, builds a composite ranking (lowest P/E, lowest P/B, highest ROE and highest dividend yield) and offers controls to filter by multiples, size and sector. The P/E × ROE scatter chart and the table update on every change."
+   ],
+   "results": [
+    [
+     "Ranking composto das ações do índice",
+     "Composite ranking of the index's stocks"
+    ],
+    [
+     "Dispersão P/L × ROE com tamanho da bolha igual ao valor de mercado",
+     "P/E × ROE scatter with bubble size equal to market cap"
+    ],
+    [
+     "Tabela das ações que passam nos filtros",
+     "Table of the stocks that pass the filters"
+    ]
+   ],
+   "features": [
+    [
+     "Várias métricas em uma `pql.Request`",
+     "Several metrics in one `pql.Request`"
+    ],
+    [
+     "Funções do `pql`: `cut` e `rank`",
+     "`pql` functions: `cut` and `rank`"
+    ],
+    [
+     "Filtros interativos com `ipywidgets`",
+     "Interactive filters with `ipywidgets`"
+    ]
+   ],
+   "notebook": "equity-screen.ipynb",
+   "preview": "preview.png",
+   "level": "intermediate"
+  },
+  {
+   "id": "tesouro-relative-value",
+   "title": [
+    "Valor relativo no Tesouro Direto",
+    "Tesouro Direto relative value"
+   ],
+   "asset_class": "fixed_income",
+   "workflow": "security_selection",
+   "summary": [
+    "Curva dos títulos, spread contra a média do grupo, z-score móvel e inflação implícita entre prefixados e IPCA+.",
+    "Bond curve, spread against the group average, rolling z-score and breakeven inflation between nominal and IPCA-linked bonds."
+   ],
+   "description": [
+    "Monta a curva dos títulos do Tesouro Direto de hoje junto com o DI do mesmo prazo, calcula a inflação implícita dos títulos IPCA+ e, com o histórico de taxas, o spread de cada título contra a média do seu grupo (NTN-B ou prefixados) e o z-score móvel desse spread, tudo dentro do `pql`.",
+    "Builds today's Tesouro Direto bond curve next to the DI rate for the same tenor, computes the breakeven inflation of the IPCA-linked bonds and, with the rate history, the spread of each bond against its group average (NTN-B or fixed-rate) and the rolling z-score of that spread, all inside `pql`."
+   ],
+   "results": [
+    [
+     "Curva taxa × prazo dos títulos com a curva de DI",
+     "Rate × tenor curve of the bonds with the DI curve"
+    ],
+    [
+     "Inflação implícita por vencimento",
+     "Breakeven inflation by maturity"
+    ],
+    [
+     "z-score do spread de cada título contra o grupo",
+     "z-score of each bond's spread against its group"
+    ]
+   ],
+   "features": [
+    [
+     "Funções `groupavg` e `rolling(..., zscore)` do `pql`",
+     "`pql` functions `groupavg` and `rolling(..., zscore)`"
+    ],
+    [
+     "Itens de curva: `td_breakeven`, `td_di_rate`, `td_spread_bp`",
+     "Curve items: `td_breakeven`, `td_di_rate`, `td_spread_bp`"
+    ],
+    [
+     "Histórico de taxas com `fill=\"prev\"`",
+     "Rate history with `fill=\"prev\"`"
+    ]
+   ],
+   "notebook": "tesouro-relative-value.ipynb",
+   "preview": "preview.png",
+   "level": "intermediate"
+  },
+  {
+   "id": "di-curve-forwards",
+   "title": [
+    "Curva de DI e taxas a termo",
+    "DI curve and forward rates"
+   ],
+   "asset_class": "fixed_income",
+   "workflow": null,
+   "summary": [
+    "Curva de DI de hoje, inclinação, curvatura e taxas a termo entre vértices, comparadas com a Selic e o Focus.",
+    "Today's DI curve, slope, curvature and forward rates between vertices, compared with Selic and Focus."
+   ],
+   "description": [
+    "Lê os contratos de DI1 de hoje com o `pql`, interpola a curva em prazos fixos, mede inclinação e curvatura e calcula as taxas a termo entre os vértices que você escolher. Fecha comparando o trecho curto da curva com a Selic meta e a expectativa do Focus.",
+    "Reads today's DI1 contracts with `pql`, interpolates the curve at fixed tenors, measures slope and curvature and computes forward rates between the vertices you choose. It ends by comparing the short end of the curve with the Selic target and the Focus expectation."
+   ],
+   "results": [
+    [
+     "Curva de DI1 com taxas a termo e variação do dia",
+     "DI1 curve with forward rates and daily change"
+    ],
+    [
+     "Inclinação e curvatura em pontos-base",
+     "Slope and curvature in basis points"
+    ],
+    [
+     "Taxas a termo entre vértices",
+     "Forward rates between vertices"
+    ]
+   ],
+   "features": [
+    [
+     "Universo `pq.univ.curve(\"DI1\")` e itens `di1_*`",
+     "Universe `pq.univ.curve(\"DI1\")` and `di1_*` items"
+    ],
+    [
+     "Interpolação com `numpy`",
+     "Interpolation with `numpy`"
+    ],
+    [
+     "Séries do Banco Central e do Focus",
+     "Central Bank and Focus series"
+    ]
+   ],
+   "notebook": "di-curve-forwards.ipynb",
+   "preview": "preview.png",
+   "level": "intermediate"
+  },
+  {
+   "id": "macro-dashboard",
+   "title": [
+    "Painel macroeconômico do Brasil",
+    "Brazil macro dashboard"
+   ],
+   "asset_class": "macro",
+   "workflow": null,
+   "summary": [
+    "Selic, CDI, IPCA, dólar e as expectativas do Boletim Focus em um painel só.",
+    "Selic, CDI, IPCA, the dollar and the Focus survey expectations in a single dashboard."
+   ],
+   "description": [
+    "Um painel curto com os indicadores que movem o mercado brasileiro, lidos como séries do Banco Central: último valor de cada um, histórico de Selic e CDI, IPCA mensal e em 12 meses, dólar PTAX e as medianas do Focus para IPCA, Selic, PIB e câmbio, com a evolução semana a semana e o juro real esperado.",
+    "A short dashboard with the indicators that move the Brazilian market, read as Central Bank series: the latest value of each, Selic and CDI history, monthly and 12-month IPCA, the PTAX dollar and the Focus medians for IPCA, Selic, GDP and the exchange rate, with their week-by-week evolution and the expected real rate."
+   ],
+   "results": [
+    [
+     "Quadro com o último valor e a data de cada indicador",
+     "Table with the latest value and date of each indicator"
+    ],
+    [
+     "Gráficos de Selic/CDI, IPCA e dólar",
+     "Selic/CDI, IPCA and dollar charts"
+    ],
+    [
+     "Expectativas do Focus e juro real esperado",
+     "Focus expectations and the expected real rate"
+    ]
+   ],
+   "features": [
+    [
+     "Séries `SGS:`, `PTAX:` e `FOCUS:`",
+     "`SGS:`, `PTAX:` and `FOCUS:` series"
+    ],
+    [
+     "Itens `focus_mean`, `focus_sd` e `focus_respondents`",
+     "Items `focus_mean`, `focus_sd` and `focus_respondents`"
+    ],
+    [
+     "Subgráficos com `plotly`",
+     "Subplots with `plotly`"
+    ]
+   ],
+   "notebook": "macro-dashboard.ipynb",
+   "preview": "preview.png",
+   "level": "beginner"
+  },
+  {
+   "id": "fx-ptax-volatility",
+   "title": [
+    "Câmbio: volatilidade e correlações",
+    "FX: volatility and correlations"
+   ],
+   "asset_class": "fx",
+   "workflow": "risk_management",
+   "summary": [
+    "Retornos, volatilidade móvel e correlações das principais moedas contra o real, pela PTAX do Banco Central.",
+    "Returns, rolling volatility and correlations of the main currencies against the real, using the Central Bank's PTAX."
+   ],
+   "description": [
+    "Compara dólar, euro, libra, iene e franco suíço em reais: desempenho em base 100, volatilidade anualizada em janela móvel e sua posição na história, matriz de correlação dos retornos diários e a correlação móvel entre duas moedas.",
+    "Compares the dollar, euro, pound, yen and Swiss franc in reais: performance rebased to 100, rolling annualised volatility and where it stands in its history, the correlation matrix of daily returns and the rolling correlation between two currencies."
+   ],
+   "results": [
+    [
+     "Desempenho das moedas contra o real",
+     "Currency performance against the real"
+    ],
+    [
+     "Volatilidade móvel e percentil na história",
+     "Rolling volatility and its percentile in history"
+    ],
+    [
+     "Matriz de correlação dos retornos",
+     "Return correlation matrix"
+    ]
+   ],
+   "features": [
+    [
+     "Séries `PTAX:<moeda>`",
+     "`PTAX:<currency>` series"
+    ],
+    [
+     "Retornos em log e anualização",
+     "Log returns and annualisation"
+    ],
+    [
+     "Mapa de calor de correlação",
+     "Correlation heatmap"
+    ]
+   ],
+   "notebook": "fx-ptax-volatility.ipynb",
+   "preview": "preview.png",
+   "level": "intermediate"
+  },
+  {
+   "id": "funds-compare",
+   "title": [
+    "Comparando fundos de investimento",
+    "Comparing investment funds"
+   ],
+   "asset_class": "funds",
+   "workflow": "security_selection",
+   "summary": [
+    "Fundos da CVM por CNPJ: patrimônio, retorno, volatilidade e fluxo líquido lado a lado.",
+    "CVM funds by CNPJ: net assets, return, volatility and net flows side by side."
+   ],
+   "description": [
+    "Compara fundos de investimento pelo CNPJ a partir do informe diário da CVM resumido mês a mês: retorno acumulado composto, tabela com patrimônio, volatilidade, melhor e pior mês e captação líquida, fluxo em proporção do patrimônio e um detalhe interativo de cada fundo.",
+    "Compares investment funds by CNPJ from the CVM daily report summarised month by month: compounded cumulative return, a table with net assets, volatility, best and worst month and net inflows, flows as a share of net assets and an interactive detail of each fund."
+   ],
+   "results": [
+    [
+     "Retorno acumulado dos fundos em base 100",
+     "Cumulative fund returns rebased to 100"
+    ],
+    [
+     "Tabela comparativa de patrimônio, retorno e volatilidade",
+     "Comparison table of net assets, return and volatility"
+    ],
+    [
+     "Fluxo líquido mensal em proporção do patrimônio",
+     "Monthly net flow as a share of net assets"
+    ]
+   ],
+   "features": [
+    [
+     "Universo `pq.univ.funds([...])`",
+     "Universe `pq.univ.funds([...])`"
+    ],
+    [
+     "Itens `fund_aum`, `fund_return`, `fund_net_flow` e `fund_holders`",
+     "Items `fund_aum`, `fund_return`, `fund_net_flow` and `fund_holders`"
+    ],
+    [
+     "Menu interativo para o detalhe de um fundo",
+     "Interactive menu for a fund's detail"
+    ]
+   ],
+   "notebook": "funds-compare.ipynb",
+   "preview": "preview.png",
+   "level": "intermediate"
+  },
+  {
+   "id": "portfolio-risk",
+   "title": [
+    "Risco de uma carteira de ações",
+    "Equity portfolio risk"
+   ],
+   "asset_class": "portfolio",
+   "workflow": "risk_management",
+   "summary": [
+    "Volatilidade, VaR, CVaR, drawdown, beta e contribuição de cada ativo para o risco.",
+    "Volatility, VaR, CVaR, drawdown, beta and each asset's contribution to risk."
+   ],
+   "description": [
+    "Lê as posições do seu livro-caixa no PersonalBB (ou usa uma carteira de exemplo quando ele está vazio) e calcula as medidas de risco da carteira: volatilidade, VaR e CVaR históricos, drawdown máximo, beta contra o Ibovespa, matriz de correlação e a contribuição de cada ativo para o risco total, ao lado do seu peso.",
+    "Reads the positions of your PersonalBB ledger (or uses an example portfolio when it is empty) and computes the portfolio's risk measures: volatility, historical VaR and CVaR, maximum drawdown, beta against the Ibovespa, the correlation matrix and each asset's contribution to total risk next to its weight."
+   ],
+   "results": [
+    [
+     "Tabela de medidas de risco da carteira",
+     "Table of portfolio risk measures"
+    ],
+    [
+     "Peso × contribuição para o risco de cada ativo",
+     "Weight × risk contribution of each asset"
+    ],
+    [
+     "Desempenho, drawdown e distribuição dos retornos",
+     "Performance, drawdown and return distribution"
+    ]
+   ],
+   "features": [
+    [
+     "Universo `pq.univ.portfolio()` com alternativa fixa",
+     "Universe `pq.univ.portfolio()` with a fixed fallback"
+    ],
+    [
+     "Álgebra de covariância com `numpy`",
+     "Covariance algebra with `numpy`"
+    ],
+    [
+     "Gráficos de risco com `plotly`",
+     "Risk charts with `plotly`"
+    ]
+   ],
+   "notebook": "portfolio-risk.ipynb",
+   "preview": "preview.png",
+   "level": "advanced"
+  },
+  {
+   "id": "portfolio-construction",
+   "title": [
+    "Construção de carteira e fronteira eficiente",
+    "Portfolio construction and efficient frontier"
+   ],
+   "asset_class": "portfolio",
+   "workflow": "portfolio_construction",
+   "summary": [
+    "Pesos iguais, variância mínima, máximo Sharpe e paridade de risco com `scipy`, e a fronteira eficiente.",
+    "Equal weights, minimum variance, maximum Sharpe and risk parity with `scipy`, plus the efficient frontier."
+   ],
+   "description": [
+    "Estima retornos e covariâncias de um conjunto de ações a partir dos preços do `pql`, otimiza quatro carteiras long-only com um teto de peso por ativo e desenha a fronteira eficiente de Markowitz com os ativos individuais. O teto de peso é um controle interativo que refaz tudo.",
+    "Estimates returns and covariances for a set of stocks from `pql` prices, optimises four long-only portfolios with a per-asset weight cap and draws the Markowitz efficient frontier with the individual assets. The weight cap is an interactive control that redoes everything."
+   ],
+   "results": [
+    [
+     "Fronteira eficiente com ativos e carteiras",
+     "Efficient frontier with assets and portfolios"
+    ],
+    [
+     "Pesos de cada carteira lado a lado",
+     "Weights of each portfolio side by side"
+    ],
+    [
+     "Retorno, risco, Sharpe e concentração",
+     "Return, risk, Sharpe and concentration"
+    ]
+   ],
+   "features": [
+    [
+     "Otimização com `scipy.optimize.minimize`",
+     "Optimisation with `scipy.optimize.minimize`"
+    ],
+    [
+     "Controle interativo do teto de peso",
+     "Interactive weight-cap control"
+    ],
+    [
+     "Taxa livre de risco a partir do CDI",
+     "Risk-free rate from the CDI"
+    ]
+   ],
+   "notebook": "portfolio-construction.ipynb",
+   "preview": "preview.png",
+   "level": "advanced"
+  },
+  {
+   "id": "liquidity-trade-sizing",
+   "title": [
+    "Liquidez e tamanho de ordem",
+    "Liquidity and trade sizing"
+   ],
+   "asset_class": "equity",
+   "workflow": "trade_execution",
+   "summary": [
+    "Volume médio diário, dias para executar uma ordem a uma taxa de participação e impacto estimado.",
+    "Average daily volume, days to execute an order at a participation rate and estimated impact."
+   ],
+   "description": [
+    "Mede a liquidez de uma lista de ações pelo volume negociado, calcula quanto cada ordem representa do volume médio diário e em quantos pregões ela é executada para uma participação escolhida e estima o impacto pelo modelo da raiz quadrada. Uma calculadora interativa desenha o cronograma de execução.",
+    "Measures the liquidity of a list of stocks from traded volume, computes how much of the average daily volume each order represents and in how many sessions it executes at a chosen participation rate, and estimates the impact with the square-root model. An interactive calculator draws the execution schedule."
+   ],
+   "results": [
+    [
+     "Tabela de liquidez (ADV em ações e em reais)",
+     "Liquidity table (ADV in shares and in BRL)"
+    ],
+    [
+     "Dias para executar cada ordem",
+     "Days to execute each order"
+    ],
+    [
+     "Cronograma de execução da ordem escolhida",
+     "Execution schedule of the chosen order"
+    ]
+   ],
+   "features": [
+    [
+     "Itens `px_volume`, `px_high` e `px_low`",
+     "Items `px_volume`, `px_high` and `px_low`"
+    ],
+    [
+     "Modelo de impacto da raiz quadrada",
+     "Square-root impact model"
+    ],
+    [
+     "Calculadora interativa com `ipywidgets`",
+     "Interactive calculator with `ipywidgets`"
+    ]
+   ],
+   "notebook": "liquidity-trade-sizing.ipynb",
+   "preview": "preview.png",
+   "level": "intermediate"
+  }
+ ]
+}

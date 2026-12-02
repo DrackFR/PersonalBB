@@ -48,7 +48,7 @@ export const FN_CATS: Readonly<Record<string, readonly [Cat, Pic]>> = {
   // Quant: statistics, factor research, back-tests
   BETA: ["quant", "scatter"], CORR: ["quant", "matrix"], REG: ["quant", "scatter"], STAT: ["quant", "table"], SDIAG: ["quant", "volhist"],
   HRH: ["quant", "hist"], FACT: ["quant", "line"], BENCH: ["quant", "bars"], NEFIN: ["quant", "line"], BTST: ["quant", "area"],
-  PORTOPT: ["quant", "scatter"], EVTS: ["quant", "bands"], OBT: ["quant", "hist"], HIVG: ["quant", "bands"], NB: ["quant", "code"],
+  PORTOPT: ["quant", "scatter"], EVTS: ["quant", "bands"], OBT: ["quant", "hist"], HIVG: ["quant", "bands"], NB: ["quant", "code"], BQNT: ["quant", "code"], BQAP: ["quant", "list"],
   ALGO: ["quant", "code"], FCST: ["quant", "cone"], TSCR: ["quant", "table"], GARCH: ["quant", "volhist"], VOLS: ["quant", "phase"],
   REGM: ["quant", "regime"], VCON: ["quant", "cone"], RMAP: ["quant", "lanes"], RRG: ["quant", "quadrant"], CORM: ["quant", "matrix"],
   ANOM: ["quant", "table"], DRAW: ["quant", "gauge"], PAIR: ["quant", "bands"], HYPO: ["quant", "hist"], RBT: ["quant", "area"],

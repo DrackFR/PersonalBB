@@ -559,6 +559,7 @@ class RealLockTest(unittest.TestCase):
             "pdf": ("pdfplumber", []),
             "optim": ("cvxpy", ["analysis"]),
             "panel": ("linearmodels", ["analysis"]),
+            "pbquant": ("jupyterlab", ["analysis"]),
         }
         self.assertEqual(set(man["packs"]), set(expected))
         order = packs._order(man)

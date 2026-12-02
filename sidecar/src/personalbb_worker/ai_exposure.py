@@ -775,6 +775,19 @@ ROUTES: dict[str, dict[str, str]] = {
     "packs": {
         r"^/api/packs$": NEVER,
     },
+    # PBQuant Desktop: the state of the local Jupyter server (port, pid, folders) — not data
+    "pbquant": {
+        r"^/api/pbq/status$": NEVER,
+    },
+    # PBQuant Desktop project store: projects, snapshots and published apps are the user's own work; the examples
+    # catalogue is shipped text; the preview is image bytes the model cannot use (same as /api/logo)
+    "pbq_projects": {
+        r"^/api/pbq/projects$": PERSONAL,
+        r"^/api/pbq/projects/snapshots$": PERSONAL,
+        r"^/api/pbq/examples$": PUBLIC,
+        r"^/api/pbq/examples/preview$": NEVER,
+        r"^/api/pbq/apps$": PERSONAL,
+    },
     # REG (OB-3.4, W5-4): y and x go through memorystats.load (public prices, SERIES ids, CALC expressions) — same
     # class as /api/mstats; no ledger or portfolio id is accepted
     "regression": {

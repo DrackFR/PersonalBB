@@ -1,0 +1,41 @@
+{#- PBQuant Desktop app page (a published notebook rendered by Voilà).
+    Voilà's "lab" template with two changes: it loads nothing from the internet (the stock template links an icon font
+    from a CDN; PBQuant works offline and never calls out from its pages), and it carries the PBQuant skin
+    (static/pbquant.css is a copy of pbq/theme/custom.css, written by pbquant.prepare). -#}
+{%- extends 'voila/templates/lab/index.html.j2' -%}
+{% import "spinner.macro.html.j2" as spinner %}
+
+{#- Math: with both options set to the string "null" Voilà's bundle uses the MathJax it ships instead of loading one
+    from a CDN. This block is rendered in <head>, before the page config is written in the body. -#}
+{%- block notebook_css -%}
+  {% set _ = page_config.update(fullMathjaxUrl="null", mathjaxConfig="null") %}
+  {% if frontend == "voila" %}
+    {{ resources.include_js("static/voila-style.js") }}
+  {% endif %}
+
+  {{ spinner.css() }}
+
+  <style>
+    /* Hide empty cells */
+    .jp-mod-noOutputs.jp-mod-noInput {
+      display: none;
+    }
+  </style>
+
+  {{ super.super() }}
+
+  {{ resources.include_css("static/pbquant.css") }}
+  <style>
+    html, body.jp-Notebook, body div#main, body div#rendered_cells {
+      background: var(--jp-layout-color0);
+      color: var(--jp-ui-font-color1);
+    }
+    body div#rendered_cells {
+      padding: 4px 12px 24px;
+    }
+  </style>
+{%- endblock notebook_css -%}
+
+{#- nbconvert's lab template imports mermaid from a CDN when a notebook has a diagram: left out. -#}
+{%- block html_head_js_mermaidjs -%}
+{%- endblock html_head_js_mermaidjs -%}

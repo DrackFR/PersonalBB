@@ -33,6 +33,7 @@
     browse: ["Procurar…", "Browse…"],
     desktop: ["Criar atalho na área de trabalho", "Create a desktop shortcut"],
     open: ["Abrir o PersonalBB ao terminar", "Open PersonalBB when done"],
+    pbq: ["Instalar também o PBQuant Desktop", "Install PBQuant Desktop too"],
     space: ["Espaço necessário", "Space needed"],
     data: ["Seus dados", "Your data"],
     "data-kept": ["Carteira, teses e configurações ficam em", "Portfolio, theses and settings stay in"],
@@ -79,6 +80,31 @@
     }
   }
 
+  // ---- PBQuant Desktop (optional packs step; the decisions are in main.rs / logic.rs)
+  const PBQ_WHAT = () => tx("Cadernos de pesquisa: JupyterLab com a biblioteca de dados do PersonalBB, exemplos e apps.",
+                            "Research notebooks: JupyterLab with PersonalBB's data library, examples and apps.");
+  const LATER = () => tx("Dá para instalar depois pelo terminal: função BQNT, ou SOURCES → Packs.",
+                         "You can install it later from the terminal: function BQNT, or SOURCES → Packs.");
+  const packName = (id) => ({
+    analysis: tx("bibliotecas de análise", "analysis libraries"),
+    pbquant: "JupyterLab",
+  }[id] || id);
+
+  function packsReason(key) {
+    const [k, ...rest] = String(key || "").split(":");
+    const detail = rest.join(":");
+    switch (k) {
+      case "busy": return tx("outra janela do PersonalBB estava instalando bibliotecas.", "another PersonalBB window was installing libraries.");
+      case "wheelhouse": return tx("as bibliotecas que vêm no instalador estão incompletas.", "the libraries bundled with the installer are incomplete.");
+      case "requires": return tx("as bibliotecas de análise que ele exige não puderam ser instaladas.", "the analysis libraries it needs could not be installed.");
+      case "python": return tx("o Python instalado não é o esperado.", "the installed Python is not the expected one.");
+      case "timeout": return tx("demorou demais e foi interrompida.", "it took too long and was stopped.");
+      case "space": return tx("falta espaço em disco.", "there is not enough disk space.");
+      case "cancelled": return tx("você cancelou.", "you cancelled it.");
+      default: return detail || k;
+    }
+  }
+
   // ---- views
   let info = null;
   let view = "options";
@@ -95,6 +121,7 @@
     const busy = v === "progress";
     $("tb-close").disabled = busy;
     $("b-cancel").hidden = v !== "options";
+    $("b-cancel").onclick = close;
   }
 
   function footer(main, second) {
@@ -139,7 +166,8 @@
     hint(inst ? tx("Atualizações ficam na pasta atual do PersonalBB.", "Updates stay in PersonalBB's current folder.") : "");
     $("o-desktop-row").hidden = !!inst; // an update keeps the shortcuts the user already has
     $("o-desktop").checked = !inst;
-    $("o-space").textContent = info.needs_mb ? `≈ ${fmt(info.needs_mb)} MB` : info.payload_mb ? `≈ ${fmt(info.payload_mb * 2)} MB` : "—";
+    renderPbq(rel);
+    renderSpace();
     $("o-data").textContent = info.data_dir;
 
     for (const n of [$("o-dir"), $("o-browse"), $("o-desktop"), $("o-open")]) n.disabled = rel === "newer";
@@ -154,6 +182,43 @@
   }
 
   const fmt = (n) => Math.round(n).toLocaleString(pt ? "pt-BR" : "en-US");
+
+  // PBQuant Desktop: a checkbox only when this installer can install it now; otherwise a line saying why not.
+  function renderPbq(rel) {
+    const p = info.pbquant || { state: "unavailable", reason: "no-manifest" };
+    const row = $("o-pbq-row"), box = $("o-pbq"), note = $("o-pbq-note");
+    // An older payload without the pack: say nothing (no promise to break). Nothing to install from a newer install.
+    row.hidden = rel === "newer" || (p.state === "unavailable" && p.reason !== "not-bundled");
+    row.classList.toggle("off", p.state !== "offer");
+    $("o-pbq-label").textContent = p.state === "installed" ? tx("PBQuant Desktop", "PBQuant Desktop") : t("pbq");
+    if (p.state === "offer") {
+      box.disabled = false;
+      box.checked = false; // opt-in, also on an update where it was never installed
+      note.textContent = `${PBQ_WHAT()} ${tx(`Ocupa mais ≈ ${fmt(p.disk_mb)} MB.`, `Takes ≈ ${fmt(p.disk_mb)} MB more.`)}`;
+    } else if (p.state === "installed") {
+      box.disabled = true;
+      box.checked = true;
+      note.textContent = tx("Já instalado: nada a fazer. Para removê-lo, use SOURCES → Packs no PersonalBB.",
+                            "Already installed: nothing to do. To remove it, use SOURCES → Packs in PersonalBB.");
+    } else {
+      box.disabled = true;
+      box.checked = false;
+      note.textContent = tx("Este instalador não traz as bibliotecas dele. Dá para instalá-lo depois pelo PersonalBB (função BQNT, ou SOURCES → Packs).",
+                            "This installer does not carry its libraries. You can install it later from PersonalBB (function BQNT, or SOURCES → Packs).");
+    }
+  }
+
+  const pbqChosen = () => !!info && !!info.pbquant && info.pbquant.state === "offer" && $("o-pbq").checked;
+
+  function renderSpace() {
+    const base = info.needs_mb || (info.payload_mb ? info.payload_mb * 2 : 0);
+    if (!base) { $("o-space").textContent = "—"; return; }
+    const extra = pbqChosen() ? info.pbquant.disk_mb : 0;
+    $("o-space").textContent = extra
+      ? `≈ ${fmt(base + extra)} MB (PersonalBB ≈ ${fmt(base)} MB + PBQuant Desktop ≈ ${fmt(extra)} MB)`
+      : `≈ ${fmt(base)} MB`;
+  }
+  $("o-pbq").addEventListener("change", renderSpace);
 
   function hint(text, bad) {
     const h = $("o-dir-hint");
@@ -181,7 +246,7 @@
   async function start() {
     const dir = $("o-dir").value;
     try {
-      await invoke("setup_install", { dir, desktop: $("o-desktop").checked && !info.installed });
+      await invoke("setup_install", { dir, desktop: $("o-desktop").checked && !info.installed, pbquant: pbqChosen() });
     } catch (e) {
       const key = String(e);
       if (key.startsWith("dir-")) { hint(errorText(key), true); $("o-dir").focus(); return; }
@@ -195,31 +260,70 @@
     poll = setInterval(tick, 350);
   }
 
-  function setProgress(p, phase) {
+  const clock = (s) => (s >= 60 ? `${Math.floor(s / 60)} min ${String(s % 60).padStart(2, "0")} s` : `${s} s`);
+
+  function setProgress(p, phase, st) {
     const bar = $("p-bar");
-    $("p-step").textContent = phase === "preparing"
-      ? tx("Preparando os arquivos…", "Preparing the files…")
-      : tx("Copiando os arquivos do programa…", "Copying the program files…");
+    const det = $("p-detail");
+    if (phase === "packs") {
+      $("p-title").textContent = tx("Instalando o PBQuant Desktop…", "Installing PBQuant Desktop…");
+      $("p-step").textContent = st.step === "status"
+        ? tx("Instalando o PBQuant Desktop: verificando o que já está instalado…", "Installing PBQuant Desktop: checking what is already installed…")
+        : tx(`Instalando o PBQuant Desktop: ${packName(st.step)}…`, `Installing PBQuant Desktop: ${packName(st.step)}…`);
+      const d = st.detail === "verify" ? tx("conferindo a instalação", "checking the install") : st.detail;
+      det.hidden = false;
+      det.textContent = [tx("O PersonalBB já está instalado.", "PersonalBB is already installed."), d, st.elapsed != null ? clock(st.elapsed) : ""]
+        .filter(Boolean).join(" · ");
+      footer({ label: tx("Instalando…", "Installing…"), run: () => {}, disabled: true },
+             { label: st.cancelling ? tx("Cancelando…", "Cancelling…") : tx("Pular o PBQuant Desktop", "Skip PBQuant Desktop"),
+               run: cancelPacks });
+      $("b-second").disabled = !!st.cancelling;
+    } else {
+      $("p-title").textContent = t("installing");
+      $("p-step").textContent = phase === "preparing"
+        ? tx("Preparando os arquivos…", "Preparing the files…")
+        : tx("Copiando os arquivos do programa…", "Copying the program files…");
+      det.hidden = true;
+    }
     bar.classList.toggle("indet", p == null);
     $("p-fill").style.width = p == null ? "" : `${Math.round(p * 100)}%`;
     $("p-pct").textContent = p == null ? "" : `${Math.round(p * 100)}%`;
   }
 
+  // Stops the packs step only: the app itself is installed by then and stays installed.
+  async function cancelPacks() {
+    $("b-second").disabled = true;
+    try { await invoke("setup_cancel_packs"); } catch { /* the step may have just ended */ }
+  }
+
   async function tick() {
     let st;
     try { st = JSON.parse(await invoke("setup_state")); } catch { return; }
-    if (st.phase === "preparing" || st.phase === "installing") return setProgress(st.progress, st.phase);
+    if (st.phase === "preparing" || st.phase === "installing" || st.phase === "packs") return setProgress(st.progress, st.phase, st);
     clearInterval(poll);
-    if (st.phase === "done") return renderDone();
+    if (st.phase === "done") return renderDone(st.packs);
     if (st.phase === "error") return renderError(st.error);
   }
 
-  function renderDone() {
+  function renderDone(packs) {
     $("p-fill").style.width = "100%";
+    $("b-second").disabled = false;
     show("done");
     $("d-title").textContent = tx(`PersonalBB ${info.version} está instalado`, `PersonalBB ${info.version} is installed`);
+    const box = $("d-pbq");
+    box.hidden = !packs;
+    if (packs) {
+      const ok = packs === "ok" || packs === "already";
+      box.className = "banner " + (ok ? "ok" : "warn");
+      $("d-pbq-ico").textContent = ok ? "✓" : "!";
+      $("d-pbq-msg").textContent = ok
+        ? tx("O PBQuant Desktop também está instalado: abra-o no PersonalBB com a função BQNT.",
+             "PBQuant Desktop is installed too: open it in PersonalBB with the function BQNT.")
+        : `${tx("O PBQuant Desktop não pôde ser instalado agora", "PBQuant Desktop could not be installed now")}: ${packsReason(packs.replace(/^error:/, ""))} ${LATER()}`;
+    }
     footer({ label: tx("Abrir o PersonalBB", "Open PersonalBB"), run: launch }, { label: t("close"), run: close });
-    if ($("o-open").checked) setTimeout(launch, 900);
+    // Opening by itself only when there is nothing the user should read first.
+    if ($("o-open").checked && (!packs || packs === "ok" || packs === "already")) setTimeout(launch, 900);
   }
 
   function renderError(key) {

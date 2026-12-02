@@ -279,12 +279,13 @@ if (-not $NoSetupApp) {
   @{ pid = $PID; worktree = $repo; started = (Get-Date).ToString('o'); task = 'package-setup' } | ConvertTo-Json | Set-Content -Encoding utf8 $lock
   $env:PBB_SETUP_PAYLOAD = $setup.FullName                     # embedded by apps\setup\src-tauri\build.rs
   $env:PBB_SETUP_EXPECTED_BYTES = "$expected"
+  $env:PBB_SETUP_PACKS_BUNDLED = $(if ($NoPacks) { '0' } else { '1' })   # the setup window offers PBQuant Desktop only with the wheels
   $env:TAURI_CONFIG = (@{ version = $appVersion } | ConvertTo-Json -Compress)  # the window shows the app's version
   try {
     & cargo build --release --manifest-path (Join-Path $repo 'apps\setup\src-tauri\Cargo.toml')
     if ($LASTEXITCODE) { throw "Setup window build failed ($LASTEXITCODE)." }
   } finally {
-    Remove-Item Env:PBB_SETUP_PAYLOAD, Env:PBB_SETUP_EXPECTED_BYTES, Env:TAURI_CONFIG -ErrorAction SilentlyContinue
+    Remove-Item Env:PBB_SETUP_PAYLOAD, Env:PBB_SETUP_EXPECTED_BYTES, Env:PBB_SETUP_PACKS_BUNDLED, Env:TAURI_CONFIG -ErrorAction SilentlyContinue
     Remove-Item $lock -ErrorAction SilentlyContinue
   }
   $setupApp = Join-Path $setup.DirectoryName "PersonalBB-Setup-$appVersion.exe"

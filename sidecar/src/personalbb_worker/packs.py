@@ -499,6 +499,7 @@ def status() -> dict:
 
 def _say(job: dict, line: str) -> None:
     job["log"].append(line.rstrip()[:400])
+    job["lines"] = job.get("lines", 0) + 1  # total ever logged: the deque keeps only the last 200
 
 
 def _pip_usable(wh: Path | None, lk: dict) -> bool:
@@ -784,10 +785,10 @@ def main(argv: list[str]) -> int:
                 wait(0.5)
                 with _lock:
                     j = _jobs[args.pack]
-                    lines = list(j["log"])
-                for line in lines[seen:]:
+                    lines, total = list(j["log"]), j.get("lines", 0)
+                for line in lines[max(0, len(lines) - (total - seen)):]:  # the log is a window of the last lines
                     print(line)
-                seen = len(lines)
+                seen = total
                 if j["state"] != "running":
                     break
             return 0 if j["state"] == "done" else 1

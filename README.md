@@ -10,7 +10,7 @@ Quotes, fundamentals, rates, macro, quant tools and an AI analyst, all in one de
 ![Tauri](https://img.shields.io/badge/Tauri-2-24C8DB?logo=tauri&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-UI-3178C6?logo=typescript&logoColor=white)
 ![Python](https://img.shields.io/badge/Python-3.11%2B%20·%20stdlib%20core%20%2B%20optional%20packs-3776AB?logo=python&logoColor=white)
-![Functions](https://img.shields.io/badge/functions-258-ff9800)
+![Functions](https://img.shields.io/badge/functions-260-ff9800)
 ![Tests](https://img.shields.io/badge/tests-3500%2B-2ea44f)
 ![Supabase](https://img.shields.io/badge/accounts-Supabase-3ECF8E?logo=supabase&logoColor=white)
 
@@ -68,7 +68,7 @@ Also: **Terminal** (amber on black, modern shapes), **Marinho** (navy) and **Esc
 
 ## 🧭 Functions
 
-258 functions, each opened by a mnemonic. Every one has `HELP <FN>`. Click a group to expand it.
+260 functions, each opened by a mnemonic. Every one has `HELP <FN>`. Click a group to expand it.
 
 <details open>
 <summary><b>📈 Markets and monitors</b></summary>
@@ -174,6 +174,7 @@ Also: **Terminal** (amber on black, modern shapes), **Marinho** (navy) and **Esc
 | `NEWS` · `NSE` · `ALT` | Market news (official + press, topic filter, ✦ AI brief), full-text search of the local corpus, alternative data |
 | `ASK` | AI research assistant (Claude): answers from the terminal's data with source chips, charts/tables in the answer, follow-up chips, awareness of the open panels, reusable workflows; opens functions for you |
 | `QL` · `NB` · `SNAP` · `XL` · `APIDOC` | Read-only SQL (✦ ask in plain language), notebooks, reproducible snapshots, Excel formulas, local API reference |
+| `BQNT` · `BQAP` | PBQuant Desktop: JupyterLab research environment in its own window, with the `pql` data library, an examples catalogue, projects with snapshots and notebooks published as apps; `BQAP` lists the apps and pins them to the Launchpad (optional `pbquant` pack, [docs/pbquant.md](docs/pbquant.md)) |
 | `RTN` | Command routines: scripts of terminal commands and exports with variables, B3-calendar dates and foreach over W lists, with run history |
 | `AIR` · `SHIP` | Aircraft (adsb.lol) and vessels at Brazilian ports (AISStream) |
 | `LP` · `BLP` | Launcher: opens functions as loose windows outside the terminal; saved views and pages |
@@ -220,7 +221,7 @@ Build the per-user installer (no admin rights needed):
 powershell -File scripts\package.ps1
 ```
 
-It downloads the official Python 3.13 embeddable package once, checks its SHA-256, builds the hash-locked wheelhouse of the optional packs (`scripts\build-wheelhouse.ps1`, ≈ 93 MB; `-NoPacks` leaves it out) and runs `tauri build`. The installer is ≈ 114 MB. Run the setup it produces. On first launch the app asks you to sign in or create an account (see [Accounts & security](#-accounts--security)).
+It downloads the official Python 3.13 embeddable package once, checks its SHA-256, builds the hash-locked wheelhouse of the optional packs (`scripts\build-wheelhouse.ps1`, ≈ 215 MB; `-NoPacks` leaves it out) and runs `tauri build`. The installer is ≈ 233 MB. Run the setup it produces; its window offers to install PBQuant Desktop too (the `analysis` and `pbquant` packs, from the bundled wheels). On first launch the app asks you to sign in or create an account (see [Accounts & security](#-accounts--security)).
 
 ### Windows: from source
 Needs Python 3.11+ and Node (pnpm or npm). Rust is only needed for the native window and for the optional Rust kernels (`scripts\build-native.ps1`; faster GARCH/HMM fits, same results; Python 3.12+).
@@ -280,7 +281,7 @@ flowchart LR
 ```
 
 - **UI** (`apps/desktop/src`): one module per function, lazy-loaded. The panel manager handles windows, snapping, workspaces and link groups. The shell provides the top bar, search, function gallery and themes.
-- **Optional packs** (`packs.py`, [docs/packs.md](docs/packs.md)): numpy/pandas/scipy/statsmodels (`analysis`), matplotlib (`plots`) and pydantic (`schema`) ship as hash-locked wheels in the installer and are installed per user only after a confirmation; a function that needs one shows an install card, and everything else runs without them.
+- **Optional packs** (`packs.py`, [docs/packs.md](docs/packs.md)): numpy/pandas/scipy/statsmodels (`analysis`), matplotlib (`plots`), pydantic (`schema`) and JupyterLab/ipywidgets/plotly/Voilà (`pbquant`, PBQuant Desktop) ship as hash-locked wheels in the installer and are installed per user only after a confirmation; a function that needs one shows an install card, and everything else runs without them.
 - **Worker** (`sidecar/src/personalbb_worker`): routes registered per module. It has a bounded HTTP pool, single-flight fetches with retries, per-source circuit breakers, a raw cache with a size limit, daily SQLite backups and a cross-site request guard.
 - **Shell** (`apps/desktop/src-tauri`): starts and supervises the worker, replaces stale or dev workers, and requires sign-in in installed builds.
 

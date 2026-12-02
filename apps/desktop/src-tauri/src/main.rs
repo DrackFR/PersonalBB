@@ -564,7 +564,8 @@ fn square_corners<R: tauri::Runtime>(window: &tauri::Window<R>) {
 fn square_corners<R: tauri::Runtime>(_: &tauri::Window<R>) {}
 
 /// Windows that keep the app running by themselves: the terminal, the Launcher and the components it opens
-/// (launcher.ts, "panel-lp-…"). Not the hidden settings window, nor the panels popped out of the terminal.
+/// (launcher.ts, "panel-lp-…"). Not the hidden settings window, nor the panels popped out of the terminal, nor the
+/// PBQuant Desktop windows ("pbq-…", pbqwindow.ts: pages of the Jupyter server the worker runs).
 fn stands_alone(label: &str) -> bool {
     label == "main" || label == "launcher" || label.starts_with("panel-lp-")
 }
@@ -573,7 +574,8 @@ fn stands_alone(label: &str) -> bool {
 enum AfterClose {
     Nothing,
     Exit,
-    /// The terminal closed and the Launcher or its windows stay: the panels popped out of the terminal go with it.
+    /// The terminal closed and the Launcher or its windows stay: the panels popped out of the terminal and the
+    /// PBQuant Desktop windows it opened go with it.
     ClosePopOuts(Vec<String>),
 }
 
@@ -588,7 +590,7 @@ fn after_close(closed: &str, open: &[String]) -> AfterClose {
     if closed != "main" {
         return AfterClose::Nothing;
     }
-    AfterClose::ClosePopOuts(open.iter().filter(|l| l.starts_with("panel-") && !stands_alone(l)).cloned().collect())
+    AfterClose::ClosePopOuts(open.iter().filter(|l| (l.starts_with("panel-") || l.starts_with("pbq-")) && !stands_alone(l)).cloned().collect())
 }
 
 fn main() {
@@ -698,6 +700,11 @@ mod tests {
         // pop-outs and settings change nothing
         assert_eq!(after_close("panel-x1", &l(&["panel-x1"])), AfterClose::Nothing);
         assert_eq!(after_close("settings", &l(&["main"])), AfterClose::Nothing);
+        // PBQuant Desktop windows: never keep the app running, and go with the terminal
+        assert_eq!(after_close("pbq-main", &l(&["pbq-main"])), AfterClose::Nothing);
+        assert_eq!(after_close("main", &l(&["main", "pbq-main", "pbq-app-x"])), AfterClose::Exit);
+        assert_eq!(after_close("main", &l(&["main", "launcher", "pbq-main", "pbq-project-a", "panel-lp-a"])),
+                   AfterClose::ClosePopOuts(l(&["pbq-main", "pbq-project-a"])));
     }
 
     #[test]

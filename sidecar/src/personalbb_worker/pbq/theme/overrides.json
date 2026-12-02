@@ -1,0 +1,62 @@
+{
+  "@jupyterlab/apputils-extension:themes": {
+    "theme": "JupyterLab Dark",
+    "theme-scrollbars": true
+  },
+  "@jupyterlab/apputils-extension:notification": {
+    "checkForUpdates": false,
+    "fetchNews": "false",
+    "doNotDisturbMode": false
+  },
+  "@jupyterlab/extensionmanager-extension:plugin": {
+    "enabled": false
+  },
+  "@jupyterlab/notebook-extension:tracker": {
+    "codeCellConfig": {
+      "lineNumbers": true,
+      "lineWrap": false
+    },
+    "kernelStatus": {
+      "showOnStatusBar": true,
+      "showProgress": true,
+      "showJumpToRecentExecutionButton": false
+    },
+    "recordTiming": true,
+    "maxNumberOutputs": 200,
+    "kernelShutdown": false
+  },
+  "@jupyterlab/fileeditor-extension:plugin": {
+    "editorConfig": {
+      "lineNumbers": true
+    }
+  },
+  "@jupyterlab/docmanager-extension:plugin": {
+    "autosave": true,
+    "autosaveInterval": 60
+  },
+  "@jupyterlab/mainmenu-extension:plugin": {
+    "menus": [
+      {
+        "id": "jp-mainmenu-pbquant-project",
+        "label": "Project",
+        "rank": 0,
+        "items": [
+          { "command": "pbquant:management-center", "rank": 1 },
+          { "type": "separator", "rank": 10 },
+          { "command": "pbquant:snapshot", "rank": 11 },
+          { "command": "pbquant:revert", "rank": 12 },
+          { "type": "separator", "rank": 20 },
+          { "command": "pbquant:publish", "rank": 21 },
+          { "command": "pbquant:export", "rank": 22 },
+          { "type": "separator", "rank": 30 },
+          { "command": "pbquant:examples", "rank": 31 },
+          { "command": "pbquant:help", "rank": 32 }
+        ]
+      }
+    ]
+  },
+  "@jupyterlab/filebrowser-extension:browser": {
+    "showLastModifiedColumn": true,
+    "showHiddenFiles": false
+  }
+}
