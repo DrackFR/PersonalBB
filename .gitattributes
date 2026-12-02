@@ -1,0 +1,4 @@
+# Line endings that must not depend on the machine that checks the repo out.
+# The example notebooks of PBQuant Desktop ship as they are (the installer copies the worker folder): keep them LF,
+# the way JupyterLab writes them (test_pbq_examples checks it).
+sidecar/src/personalbb_worker/pbq/examples/**/*.ipynb text eol=lf
