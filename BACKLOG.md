@@ -845,3 +845,17 @@ User decisions 2026-11-29: (1) where another source already covers the data, **b
 | Proceeds restated twice: brapi's `rate` is already in current shares; v5 restates the declared `rawRate` once with our corrected factors, keeps brapi's `rate` without it (MGLU3 2017: 0.0014 → 0.0378) | brapi-v2 (user OK 2026-11-29) | done — landed in 3b069dd; cache v4 → v5 |
 | MEMB stays B3-first, brapi as fallback (brapi's index composition is the replicating ETF's portfolio, months late) | brapi-v2 | decided by the user 2026-11-29 |
 | Existing screens use the new data: DES/TEAR/COMP/CHART (sem ajuste, news markers)/DIV; PORT overview (`/api/portview`), EXPO look-through + activity, DVDCAL PORT + declared, HOME "Carteira hoje"; MMAP metrics/filters, MOST filters, SECTOR brapi panel, market news on TOP/HOME; W 13 v2 columns, 5 alert kinds, ASK capabilities; worker caches (screener 1 h, earnings 6 h, news 10 min, portfolio book 15 min) | brapi-v2 / sub-agents sc-company, sc-port (Opus), sc-market, sc-monitor (Codex → Sonnet after the Codex quota ran out) | done — landed in 3b069dd (2026-11-29) |
+
+## PBQuant Desktop — research environment in the style of BQuant Desktop (user request 2026-12-02) — claimed 2026-12-02 (orchestrator session "pbquant", worktree `worktrees/pbquant`, branch `wip/pbquant`; sub-agents work inside that worktree)
+
+User decisions 2026-12-02: engine = real JupyterLab; **new dependencies approved: jupyterlab, ipykernel, ipywidgets, plotly, voila** (and their locked closure) as the `pbquant` pack (needs `analysis`); wheels bundled in the installer, whose setup window asks whether to install PBQuant Desktop. Justification: a notebook IDE, kernel protocol, widgets and interactive charts cannot be rewritten in stdlib at a reasonable cost. Contract: `docs/pbquant.md`.
+
+| ID | Item | Owner | Status |
+|---|---|---|---|
+| PBQ-0 | `pbquant` pack in packs.json/lock, wheelhouse, docs/dependencies.md; Jupyter server manager (`pbquant.py`, `pbq/boot.py`, server extension), wiring, final check | lead (Claude Fable 5.2) | landed (fe6863f, 2026-12-02); not checked: Tauri window path, real NSIS install, Launchpad pin |
+| PBQ-1 | `pql` data library for kernels | sub-agent | landed (fe6863f, 2026-12-02) |
+| PBQ-2 | Project store: projects, snapshots, examples catalogue, apps (`pbq_projects.py`) | sub-agent | landed (fe6863f, 2026-12-02) |
+| PBQ-3 | Shell: Management Center, Help Center, project/app frames, JupyterLab theme; fidelity pass against the user's references (PBQ-7, 2026-12-02) | sub-agent + lead | landed (fe6863f, 2026-12-02) |
+| PBQ-4 | Setup window option "install PBQuant Desktop too" | sub-agent | landed (fe6863f, 2026-12-02) |
+| PBQ-5 | Example notebooks | sub-agent | landed (fe6863f, 2026-12-02) |
+| PBQ-6 | Terminal: `BQNT`, `BQAP` hub, Launchpad pin | sub-agent | landed (fe6863f, 2026-12-02) |
