@@ -1117,6 +1117,22 @@ ROUTES: dict[str, dict[str, str]] = {
     "portview": {
         r"^/api/portview$": PERSONAL,
     },
+    # TEV: the LEDGER's (or a saved POPT proposal's) active risk; the PBB-BR1 factor model itself is public data
+    "tev": {
+        r"^/api/tev$": PERSONAL,
+        r"^/api/riskmodel$": PUBLIC,
+    },
+    # POPT: saved optimization tasks and their proposals (user-authored, run on the LEDGER); the field list is public
+    "optask": {
+        r"^/api/popt/fields$": PUBLIC,
+        r"^/api/popt/tasks$": PERSONAL,
+        r"^/api/popt/task/([^/]+)$": PERSONAL,
+        r"^/api/popt/proposal/([^/]+)$": PERSONAL,
+    },
+    # SCEN historical grid: the LEDGER positions under past scenarios
+    "scengrid": {
+        r"^/api/scengrid$": PERSONAL,
+    },
 }
 
 # Personal routes that read no personal data when the query names it explicitly: {pattern: predicate(q, groups)}.
@@ -1675,6 +1691,7 @@ TABLES: dict[str, str] = {
     "snapshot": PERSONAL, "salt_rule": PERSONAL, "salt_trigger": PERSONAL, "alert_watch": PERSONAL,
     "alert_item": PERSONAL, "air_watch": PERSONAL, "air_track": PERSONAL, "chart_drawing": PERSONAL,
     "thesis": PERSONAL, "thesis_review": PERSONAL, "decision": PERSONAL, "dcf_case": PERSONAL, "plan_case": PERSONAL, "cix_def": PERSONAL,
+    "opt_task": PERSONAL,  # optask.py: POPT saved optimization tasks (goals, universes, constraints)
     "paper_order": PERSONAL, "ivhist_watch": PERSONAL, "news_source_state": PERSONAL,
     "bi_feed_state": PERSONAL,  # bi_feed.py: the user's on/off switch of each research feed and its poll state
     "bi_item": PUBLIC,          # bi_feed.py: public research items (title, link, lead)
@@ -1755,6 +1772,8 @@ KV: dict[str, str] = {
     # user's data, or results derived from the ledger / saved definitions
     "alerts": PERSONAL, "algo": PERSONAL, "cix": PERSONAL, "geqs:saved": PERSONAL, "riskgarch": PERSONAL,
     "scen": PERSONAL, "vtgt": PERSONAL,
+    "popt": PERSONAL,       # POPT: the last proposal of each saved task (weights of the user's optimised portfolio)
+    "riskmodel": PUBLIC,    # TEV: the PBB-BR1 factor model built from public prices and fundamentals
     # analytics caches keyed (or signed) by a user-chosen universe, by default the W list: anomalies, RRG, ERA,
     # pair scans. The key alone would tell the model which names the user follows.
     "anom": PERSONAL, "era": PERSONAL, "pairscan": PERSONAL, "rrg": PERSONAL,

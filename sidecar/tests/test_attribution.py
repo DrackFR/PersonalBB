@@ -99,6 +99,40 @@ class AttributeTest(unittest.TestCase):
         self.assertAlmostEqual(r["port_ret"], 0.10)
         self.assertIsNone(r["rows"][0]["allocation"])
 
+    def test_security_effects_add_up_to_sectors_and_active(self):
+        hold = [{"P": 1, "Y": 1}] * 3
+        r = attribute(self.days, hold, self.closes, {"X": 12.1 / 34.1, "Y": 22 / 34.1}, self.sector)
+        secs = {s["ticker"]: s for s in r["securities"]}
+        self.assertEqual(set(secs), {"P", "X", "Y"})
+        self.assertAlmostEqual(sum(s["total"] for s in secs.values()), r["active"], places=12)
+        rows = {x["sector"]: x for x in r["rows"]}
+        for sector, members in (("A", ("P", "X")), ("B", ("Y",))):
+            self.assertAlmostEqual(sum(secs[t]["allocation"] for t in members), rows[sector]["allocation"], places=12)
+            self.assertAlmostEqual(sum(secs[t]["selection"] for t in members),
+                                   rows[sector]["selection"] + rows[sector]["interaction"], places=12)
+        self.assertAlmostEqual(secs["X"]["wp"], 0.0)
+        self.assertGreater(secs["P"]["wp"], 0.6)
+        self.assertAlmostEqual(secs["P"]["ret"], 0.10)
+        self.assertEqual(r["totals"]["currency"], 0.0)
+
+    def test_currency_effect_for_foreign_holdings(self):
+        # F: USD stock flat in dollars, the dollar +5% then +2% → the whole BRL gain is currency effect
+        days = self.days
+        local = {"F": {d: 100.0 for d in days}}
+        brl = {"F": {days[0]: 500.0, days[1]: 525.0, days[2]: 535.5}}
+        closes = {**self.closes, **brl}
+        hold = [{"P": 1, "F": 1}] * 3
+        sector = lambda t: "Exterior" if t == "F" else self.sector(t)
+        r = attribute(days, hold, closes, {"X": 12.1 / 34.1, "Y": 22 / 34.1}, sector, local=local)
+        self.assertGreater(r["totals"]["currency"], 0.0)
+        self.assertAlmostEqual(r["totals"]["total"], r["active"], places=12)
+        secs = {s["ticker"]: s for s in r["securities"]}
+        self.assertAlmostEqual(secs["F"]["ret"], 535.5 / 500 - 1)
+        self.assertAlmostEqual(secs["P"]["currency"], 0.0)
+        self.assertAlmostEqual(sum(s["currency"] for s in secs.values()), r["totals"]["currency"], places=12)
+        # portfolio return in BRL: (50+500) → (55+525) → (55+535.5)
+        self.assertAlmostEqual(r["port_ret"], 590.5 / 550 - 1)
+
 
 class HandlerTest(unittest.TestCase):
     def _series(self, start: date, growth: float, p0: float) -> dict[str, float]:
@@ -119,14 +153,15 @@ class HandlerTest(unittest.TestCase):
                         {"id": 2, "trade_date": first, "kind": "BUY", "ticker": "AAPL.US", "qty": 1, "price": 1, "amount": -1,
                          "currency": "USD"}]
 
-    def _run(self, weights):
+    def _run(self, weights, **q):
         smap = ({"PPPP3": "Finance", "XXXX3": "Finance", "YYYY3": "Utilities"}, "test")
         wfn = (lambda: (weights, "test")) if weights else mock.Mock(side_effect=LookupError("offline"))
         with mock.patch.object(ledger, "_active", return_value=self.entries), \
                 mock.patch.object(stats_api, "closes", side_effect=lambda t: (self.series[t], "test")), \
                 mock.patch.object(attribution, "ibov_weights", wfn), \
+                mock.patch.object(attribution, "_asset_classes", return_value={}), \
                 mock.patch.object(attribution, "sector_map", return_value=smap):
-            return attribution.h_attr({"period": "ALL"})
+            return attribution.h_attr({"period": "ALL", **q})
 
     def test_sectors(self):
         r = self._run({"XXXX3": 0.5, "YYYY3": 0.5})
@@ -144,6 +179,37 @@ class HandlerTest(unittest.TestCase):
         self.assertAlmostEqual(r["bench_ret"], r["bench_published"])
         self.assertAlmostEqual(r["active"], r["port_ret"] - r["bench_published"])
         self.assertTrue(any("indisponível" in n for n in r["notes"]))
+
+    def test_multi_currency_brings_usd_holdings_in(self):
+        start = date.today() - timedelta(days=60)
+        self.series["AAPL.US"] = self._series(start, 0.0, 200)
+        rates = self._series(start, 0.0005, 5.0)
+        fx = {"USD": (sorted(rates), rates)}
+        from personalbb_worker import portfx
+        with mock.patch.object(portfx, "fx_series_loader", return_value=fx):
+            r = self._run({"XXXX3": 0.5, "YYYY3": 0.5}, currency="multi")
+        self.assertEqual(r["currency"], "multi")
+        self.assertEqual(r["excluded"], [])
+        secs = {s["ticker"]: s for s in r["securities"]}
+        self.assertIn("AAPL.US", secs)
+        self.assertEqual(secs["AAPL.US"]["sector"], attribution.FOREIGN)
+        self.assertGreater(secs["AAPL.US"]["currency"], 0.0)
+        self.assertAlmostEqual(secs["AAPL.US"]["selection"] + secs["AAPL.US"]["allocation"], 0.0, delta=0.01)
+        self.assertAlmostEqual(r["totals"]["total"], r["active"], places=12)
+
+    def test_other_benchmark_through_members(self):
+        from personalbb_worker import members
+        with mock.patch.object(members, "weights", return_value={"XXXX3": 3.0, "YYYY3": 1.0}):
+            r = self._run({"XXXX3": 0.5, "YYYY3": 0.5}, bench="SMLL")
+        self.assertEqual(r["bench"], "SMLL")
+        self.assertEqual(r["mode"], "sectors")
+        self.assertIsNone(r["bench_published"])          # no published series for SMLL here
+        span = (date.fromisoformat(r["until"]) - date.fromisoformat(r["since"])).days
+        # 75% XXXX3 (+0.1%/day), 25% YYYY3 (flat), by today's weights carried back
+        self.assertGreater(r["bench_ret"], 0.0)
+        self.assertLess(r["bench_ret"], 1.001 ** span - 1)
+        with self.assertRaises(ValueError):
+            self._run(None, bench="NOPE")
 
 
 if __name__ == "__main__":

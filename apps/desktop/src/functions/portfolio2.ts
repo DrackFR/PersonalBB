@@ -25,6 +25,7 @@ import "./portfolio2.css";
 import { withBar } from "./actbar";
 import { portfolioTickerNotice } from "./brapitkr";
 import { extraGrouping, lookKpi, type ExtraGrouping } from "./portview";
+import { renderScenGrid, scenPages } from "./scengrid";
 
 /** EXPO's notice about held codes brapi v2 sees as renamed / unknown / not covered: one check per panel render. */
 const tickerNotices = new WeakMap<View, HTMLElement>();
@@ -294,14 +295,18 @@ const DEFAULT_SHOCKS: Record<string, number> = { IBOV: -10, USD: 8, DI: 150, BRE
 register({
   name: "SCEN",
   title: ["Cenários da carteira", "Portfolio scenarios"],
-  tails: [...WINDOWS, "D", "W", ...FIDS.map((f) => `-${f}`)],
-  usage: "SCEN [1Y|2Y|3Y] [D|W] [-IBOV|-USD|-DI|-BRENT|-SPX]",
+  tails: [...WINDOWS, "D", "W", ...FIDS.map((f) => `-${f}`), "GRID"],
+  usage: "SCEN [1Y|2Y|3Y] [D|W] [-IBOV|-USD|-DI|-BRENT|-SPX] | SCEN GRID",
   help: [
     "Cenários de choque nas posições atuais do LEDGER. Para cada posição, regressão múltipla (MQO com intercepto) dos retornos em reais (USD convertido pela PTAX) nos movimentos dos fatores: Ibovespa, dólar (USDBRL PTAX), DI1 de 1 ano (variação da taxa do vértice de 252 DU da curva DI1 — histórico local do CURVE BR, cerca de 1 ano), Brent e S&P 500, na janela escolhida (padrão 2 anos), semanal (padrão: fechamentos de B3, PTAX, Brent e S&P em horários diferentes enviesam betas diários para zero) ou diária. P&L do cenário = valor × Σ beta × choque (choques em %, DI em pontos-base); posições sem histórico suficiente ficam sem P&L (nunca assumido). Cenários prontos (Risco Brasil, commodities, juros, aversão global, rali) e históricos: os movimentos reais dos fatores em 2008, Joesley Day, greve de 2018, Covid-19, aperto do Fed de 2022 e estresse fiscal de 2024 aplicados aos betas de hoje, ao lado do retorno realizado de cada posição na mesma janela. Linear e estático: sem convexidade, sem mudança de correlação. Retire um fator com -FATOR (ex.: SCEN -DI usa a janela inteira sem o DI).",
     "Shock scenarios on the current LEDGER holdings. For each holding, a multiple regression (OLS with intercept) of its BRL returns (USD converted at PTAX) on the factor moves: Ibovespa, US dollar (USDBRL PTAX), 1-year DI1 (change of the 252-business-day vertex rate of the DI1 curve — CURVE BR's local history, about 1 year), Brent and S&P 500, over the chosen window (default 2 years), weekly (default: B3, PTAX, Brent and S&P close at different times, which biases daily betas toward zero) or daily. Scenario P&L = value × Σ beta × shock (shocks in %, DI in basis points); holdings without enough history get no P&L (never assumed). Presets (Brazil risk, commodities, rates, global risk-off, rally) and historical replays: the factors' actual moves in 2008, Joesley Day, the 2018 strike, Covid-19, the 2022 Fed tightening and the 2024 fiscal stress applied to today's betas, next to each holding's realised return over the same window. Linear and static: no convexity, no correlation change. Drop a factor with -FACTOR (e.g. SCEN -DI uses the full window without DI).",
   ],
   async render(v) {
     const tails = v.ctx.tails;
+    if (tails.some((x) => x.toUpperCase() === "GRID")) {  // historical / factor-shock grid by class (scengrid.ts)
+      v.tool.replaceChildren(withBar(v, { title: t("Cenários", "Scenario Analysis"), cmds: SUITE_CMDS("SCEN") }, suiteTabs(v, "SCEN")));
+      return renderScenGrid(v);
+    }
     const window = tails.find((x) => WINDOWS.includes(x)) ?? "2Y";
     const freq = tails.includes("D") ? "D" : "W";
     const off = new Set(FIDS.filter((f) => tails.includes(`-${f}`)));
@@ -341,6 +346,7 @@ register({
       const d = await api(`/api/scen?${qs({ window, freq, factors: FIDS.filter((f) => !off.has(f)).join(",") })}`, { signal: v.signal });
       if (d.empty) return sh.into(() => emptyState(v, "Sem posições — registre operações em LEDGER", "No holdings — record trades in LEDGER", ["LEDGER"]));
       drawScen(v, sh, shockHost, d);
+      sh.main.prepend(scenPages(v, "SHOCK", tails));
       asOf.textContent = date(d.as_of);
     } catch (e) {
       sh.into(() => showError(v, e));

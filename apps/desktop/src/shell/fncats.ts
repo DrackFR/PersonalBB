@@ -55,7 +55,7 @@ export const FN_CATS: Readonly<Record<string, readonly [Cat, Pic]>> = {
   IVS: ["quant", "heat"], DVOL: ["quant", "bands"], FCTR: ["quant", "line"], FAMA: ["quant", "line"], REIA: ["quant", "bands"], PLUTO: ["quant", "list"],
   // Risco e Carteira
   PORT: ["risk", "donut"], LEDGER: ["risk", "list"], PERF: ["risk", "area"], RISK: ["risk", "gauge"], ATTR: ["risk", "waterfall"],
-  EXPO: ["risk", "bars"], FRSK: ["risk", "bars"], SCEN: ["risk", "waterfall"], VTGT: ["risk", "bars"], TESE: ["risk", "doc"], DECI: ["risk", "list"],
+  EXPO: ["risk", "bars"], FRSK: ["risk", "bars"], SCEN: ["risk", "waterfall"], TEV: ["risk", "gauge"], POPT: ["risk", "scatter"], ATTD: ["risk", "bars"], VTGT: ["risk", "bars"], TESE: ["risk", "doc"], DECI: ["risk", "list"],
   PLAN: ["risk", "area"], ERA: ["risk", "donut"], ARGOS: ["risk", "gauge"],
   // Juros, câmbio e macro
   MACRO: ["macro", "line"], CURVE: ["macro", "curve"], YIELDS: ["macro", "bars"], FOCUS: ["macro", "line"], ECON: ["macro", "table"],
@@ -98,7 +98,7 @@ export const FN_FAMILY: readonly (readonly string[])[] = [
   ["BI", "BNEF", "DS", "DOCV", "TOP", "FIRS", "NSE"], ["TOP", "FIRS", "NEWS", "BI", "NSIG", "ATTN", "DS", "TV"],
   ["W", "WLIB", "WSL", "CGRID", "COT", "MOST"], ["WEI", "MOST", "IMAP", "MMAP", "GMM", "GICS", "MKT", "BRDTH"],
   ["SDRV", "SWAP", "CURVE", "AUCT", "CRED", "DEB"], ["CAL", "ECON", "FOCUS", "SURP", "NOWC", "INFL"],
-  ["PORT", "PERF", "RISK", "ATTR", "EXPO", "FRSK", "SCEN", "LEDGER"], ["PERP", "DOM", "TAS", "MT5", "CRYPTO", "DEFI", "PRED", "DVOL"],
+  ["PORT", "PERF", "RISK", "TEV", "ATTR", "ATTD", "EXPO", "FRSK", "SCEN", "POPT", "LEDGER"], ["PERP", "DOM", "TAS", "MT5", "CRYPTO", "DEFI", "PRED", "DVOL"],
   ["OPTUS", "VXC", "OPT", "OPTA", "OSTR", "IVS", "DVOL"], ["XSCR", "GEQS", "SCREEN", "TSCR", "DELPHI"],
   ["CHART", "G", "CGRID", "SEAS", "HP", "GD"], ["EE", "EEG", "EM", "EST", "ANR", "MODL", "ERN"], ["IB", "ALRT", "SALT", "NEWS"],
   ["IDS", "CNPJ", "RELS", "MGMT", "HDS", "GOVC", "CO2", "SPLC"],

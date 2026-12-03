@@ -43,8 +43,11 @@ export const NEXT_STEPS: Readonly<Record<string, readonly string[]>> = {
   // portfolio and risk
   PORT: ["PERF", "RISK", "ATTR"],
   PERF: ["ATTR", "RISK"],
-  RISK: ["SCEN", "EXPO"],
-  ATTR: ["EXPO", "PERF"],
+  RISK: ["TEV", "SCEN", "EXPO"],
+  ATTR: ["ATTD", "EXPO", "PERF"],
+  ATTD: ["ATTR", "PERF"],
+  TEV: ["POPT", "RISK", "SCEN"],
+  POPT: ["TEV", "SCEN"],
   EXPO: ["FACT", "RISK"],
   SCEN: ["RISK", "EXPO"],
   // quant

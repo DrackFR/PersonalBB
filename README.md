@@ -10,7 +10,7 @@ Quotes, fundamentals, rates, macro, quant tools and an AI analyst, all in one de
 ![Tauri](https://img.shields.io/badge/Tauri-2-24C8DB?logo=tauri&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-UI-3178C6?logo=typescript&logoColor=white)
 ![Python](https://img.shields.io/badge/Python-3.11%2B%20·%20stdlib%20core%20%2B%20optional%20packs-3776AB?logo=python&logoColor=white)
-![Functions](https://img.shields.io/badge/functions-260-ff9800)
+![Functions](https://img.shields.io/badge/functions-263-ff9800)
 ![Tests](https://img.shields.io/badge/tests-3500%2B-2ea44f)
 ![Supabase](https://img.shields.io/badge/accounts-Supabase-3ECF8E?logo=supabase&logoColor=white)
 
@@ -68,7 +68,7 @@ Also: **Terminal** (amber on black, modern shapes), **Marinho** (navy) and **Esc
 
 ## 🧭 Functions
 
-260 functions, each opened by a mnemonic. Every one has `HELP <FN>`. Click a group to expand it.
+263 functions, each opened by a mnemonic. Every one has `HELP <FN>`. Click a group to expand it.
 
 <details open>
 <summary><b>📈 Markets and monitors</b></summary>
@@ -157,6 +157,7 @@ Also: **Terminal** (amber on black, modern shapes), **Marinho** (navy) and **Esc
 | `LEDGER` · `PORT` · `PERF` | Append-only ledger, positions with average cost and realised P&L, TWR/MWR against benchmarks; `PERF STATS` QuantStats-style tear sheet |
 | `PLAN` · `CIX` | Goals and retirement Monte Carlo (fan, success, safe withdrawal, required contribution); custom basket indices (10 weighting methods, saved, usable as `NAME.CIX`) |
 | `RISK` · `ATTR` · `EXPO` · `SCEN` · `VTGT` | VaR/ES and stress, Brinson attribution, exposure by sector/currency/factor, scenario shocks, vol targeting and position sizing |
+| `TEV` · `POPT` · `ATTD` | Tracking error on the PBB-BR1 factor model (CTEV by factor, class and security; risk change), task-based portfolio optimisation (goals, universes, constraints, frontier, back-test, trades), attribution dashboard; `SCEN GRID`: historical and factor-shock grid, Port / Bmrk / Diff by class |
 | `TESE` · `DECI` | Investment theses (target and invalidation become alerts) and a decision journal with reviews and hit-rate stats |
 | `SALT` | Price and news alerts |
 

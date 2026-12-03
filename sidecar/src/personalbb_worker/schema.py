@@ -106,6 +106,7 @@ CATALOGUE: dict[str, Obj] = {
     # namedcases.NamedCases(table) instances: the DDL is in namedcases.py, the table name in the owner
     **_tables("customindex", "cix_def", also=("namedcases",)),
     **_tables("plan", "plan_case", also=("namedcases",)),
+    **_tables("optask", "opt_task", also=("namedcases",)),
     **_tables("ivhist", "ivhist_b3", "ivhist_watch"),
     **_tables("newsfeed", "news_source_state", "news_item"),
     **_on("index", "newsfeed", "news_item", "ix_news_item_when", "ix_news_item_cluster"),
@@ -190,7 +191,7 @@ CATALOGUE: dict[str, Obj] = {
 # Modules whose DDL names its table through a placeholder (an f-string): what they create is listed above under the
 # module that supplies the name. The source test refuses a placeholder in DDL anywhere else.
 DYNAMIC_DDL = {
-    "namedcases": "one table per NamedCases(...) instance, named by it (cix_def, plan_case)",
+    "namedcases": "one table per NamedCases(...) instance, named by it (cix_def, plan_case, opt_task)",
     "ql": "the TEMP table kv_public (ql.KV_VIEW), on ql's own read-only connection",
     "aidocs": "an empty TEMP kv_public stand-in (ql.KV_VIEW) on a ql connection, to prepare the model's SQL",
 }

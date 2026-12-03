@@ -1,12 +1,12 @@
 // RISK: VaR/ES, beta, volatility, risk contributions and stress of the LEDGER holdings.
-// ATTR: Brinson–Fachler attribution of the LEDGER portfolio vs the Ibovespa by sector.
+// (ATTR, the attribution report, lives in attr.ts.)
 // Layout of reference 5 (portfolio.ts helpers, portfolio2.css): the suite's page tabs, a navigator with the report
 // definition, KPI cards and grouped tables; totals rows (.risk-total) and short-history rows (.risk-muted) there too.
-import { api, apiContract, qs } from "../api";
+import { apiContract, qs } from "../api";
 import { register } from "../command";
-import { big, date, num, pct, sectorName, signClass, t } from "../format";
+import { big, date, num, pct, signClass, t } from "../format";
 import { el, emptyState, loading, showError, table, tableExport, type Col } from "../ui";
-import { bookRows, card, expandable, findable, groupHead, kpiCard, navigator, navRow, navSec, reportShell, setExceptions, shownCols, staged, SUITE_CMDS, suiteTabs } from "./portfolio";
+import { bookRows, card, findable, groupHead, kpiCard, navigator, navRow, navSec, reportShell, setExceptions, shownCols, staged, SUITE_CMDS, suiteTabs } from "./portfolio";
 import { withBar } from "./actbar";
 
 const signed = (x: number | null | undefined, d = 2) => (x == null ? "—" : `${x > 0 ? "+" : ""}${pct(x, d)}`);
@@ -200,149 +200,3 @@ function garchSection(d: any): (HTMLElement | null)[] {
     card(t("σ GARCH por posição", "GARCH σ by holding"), null, table(g.positions, pcols, { sortable: true })),
     el("div", { class: "note" }, note)];
 }
-
-// ------------------------------------------------------------------ ATTR
-
-const PERIODS = ["1M", "3M", "6M", "YTD", "12M", "ALL"];
-
-register({
-  name: "ATTR",
-  title: ["Atribuição de desempenho", "Performance attribution"],
-  tails: PERIODS,
-  usage: "ATTR [1M|3M|6M|YTD|12M|ALL]",
-  help: [
-    "Atribuição Brinson–Fachler da carteira do LEDGER contra o Ibovespa, por setor: alocação (peso diferente em setores que foram melhor ou pior que o índice), seleção (ativos melhores ou piores dentro do setor) e interação. Calculada dia a dia com os pesos do início de cada dia e encadeada pelo método de Cariño, de modo que a soma dos efeitos é exatamente o retorno ativo composto (carteira − índice). A carteira são os ativos em reais em carteira a cada dia, a preços ajustados por proventos (sem caixa, aportes nem o movimento entre o preço da operação e o fechamento — pode diferir do TWR do PERF). O índice é a carteira teórica de hoje da B3 levada para trás com os preços de cada ação (quantidades constantes: rebalanceamentos quadrimestrais não são refeitos); o retorno reconstruído aparece ao lado do ^BVSP publicado. Setores da lista de ativos da brapi, iguais para os dois lados; desconhecido = Outros (setor fora do índice: o excesso todo aparece como interação). Sem dados dos constituintes, mostra só o retorno ativo total contra o Ibovespa (sem setores).",
-    "Brinson–Fachler attribution of the LEDGER portfolio against the Ibovespa, by sector: allocation (over/underweighting sectors that beat or lagged the index), selection (better or worse stocks within a sector) and interaction. Computed daily with start-of-day weights and linked with Cariño's method, so the effects add up exactly to the compounded active return (portfolio − index). The portfolio is the BRL securities held each day at dividend-adjusted prices (no cash, flows or the move from trade price to the close — it can differ from PERF's TWR). The index is B3's theoretical portfolio of today carried back with each stock's prices (constant quantities: the four-monthly rebalancings are not replayed); the reconstructed return is shown beside the published ^BVSP. Sectors from brapi's asset list, the same for both sides; unknown = Outros (a sector outside the index shows its whole excess as interaction). Without constituent data, only the total active return vs the Ibovespa is shown (no sectors).",
-  ],
-  async render(v) {
-    const period = v.ctx.tails.find((x) => PERIODS.includes(x)) ?? "12M";
-    v.tool.replaceChildren(withBar(v, { title: t("Atribuição de desempenho", "Performance Attribution"), cmds: SUITE_CMDS("ATTR") }, suiteTabs(v, "ATTR")));
-    const st = staged({ period }, (s) => v.retail([s.period]));
-    const asOf = el("span", { class: "pf-nav-v" }, "—");
-    const sh = reportShell(v, navigator(t("Navegador de atribuição", "Attribution Navigator"), st.apply,
-      navSec(t("Definição do relatório", "Report Definition"), ...bookRows(),
-        navRow("Benchmark", "Ibovespa"),
-        navRow(t("Data-base", "As of"), asOf),
-        navRow(t("Período", "Period"), st.seg("period", PERIODS.map((p) => [p, p === "ALL" ? t("Início", "Inception") : p])))),
-      navSec(t("Classificação", "Classification"),
-        el("select", { class: "field sm", disabled: true, title: t("Única classificação com dados para os dois lados", "The only classification with data for both sides") },
-          el("option", {}, t("Setor (brapi)", "Sector (brapi)")))),
-      st.foot));
-    sh.into(() => loading(v, t("preços da carteira e dos constituintes do Ibovespa", "portfolio and Ibovespa constituent prices")));
-    try {
-      const d = await api(`/api/attr?${qs({ period })}`, { signal: v.signal });
-      if (d.empty) return sh.into(() => emptyState(v, "Sem operações em reais no LEDGER", "No BRL trades in LEDGER", ["LEDGER"]));
-      const sectors = d.mode === "sectors";
-      const eff = (key: string, label: string, title: string): Col<any> =>
-        ({ key, label, num: true, heat: true, fmt: (x) => signed(x), headTitle: title });
-      const cols: Col<any>[] = [
-        { key: "sector", label: t("Setor", "Sector"), fmt: (x) => sectorName(x), raw: (r) => r.sector },
-        { key: "wp", label: t("Peso cart.", "Port. wt"), num: true, width: "80px", fmt: (x) => pct(x, 1), headTitle: t("Peso médio no período", "Average weight over the period") },
-        ...(sectors ? [{ key: "wb", label: t("Peso Ibov", "Ibov wt"), num: true, width: "80px", fmt: (x: any) => pct(x, 1) } as Col<any>] : []),
-        { key: "rp", label: t("Ret. cart.", "Port. ret"), num: true, width: "80px", fmt: (x) => signed(x), cls: (x) => signClass(x),
-          headTitle: t("Retorno composto do setor nos dias em carteira", "Sector's compounded return on days held") },
-        ...(sectors ? [
-          { key: "rb", label: t("Ret. Ibov", "Ibov ret"), num: true, width: "80px", fmt: (x: any) => signed(x), cls: (x: any) => signClass(x) } as Col<any>,
-          eff("allocation", t("Alocação", "Allocation"), "(w_p − w_b)(r_b,s − R_b)"),
-          eff("selection", t("Seleção", "Selection"), "w_b (r_p,s − r_b,s)"),
-          eff("interaction", t("Interação", "Interaction"), "(w_p − w_b)(r_p,s − r_b,s)"),
-          eff("total", "Total", t("Soma dos efeitos (p.p. do retorno ativo)", "Sum of effects (pp of active return)")),
-        ] : []),
-      ];
-      const totalRow = { sector: "Total", wp: d.rows.reduce((s: number, r: any) => s + r.wp, 0), wb: d.rows.reduce((s: number, r: any) => s + r.wb, 0),
-                         rp: d.port_ret, rb: d.bench_ret, ...(d.totals ?? {}), _total: true };
-      const rows = sectors ? [...d.rows, totalRow] : d.rows;
-      const holdCols: Col<any>[] = [
-        { key: "ticker", label: "Ticker", width: "90px" },
-        { key: "sector", label: t("Setor (brapi)", "Sector (brapi)"), fmt: (x) => sectorName(x), raw: (r) => r.sector },
-        { key: "qty", label: t("Qtde.", "Qty"), num: true, width: "100px", fmt: (x) => num(x, x % 1 ? 2 : 0) },
-      ];
-      const notes = [
-        t(`${d.n_days} pregões, ${date(d.since)} → ${date(d.until)}.`, `${d.n_days} sessions, ${date(d.since)} → ${date(d.until)}.`),
-        sectors ? t(`Ibovespa reconstruído com a carteira teórica de hoje (${d.bench_source}; ${pct(d.bench_coverage, 0)} do índice com preço): ${signed(d.bench_ret)} vs ${signed(d.bench_published)} publicado — diferença ${signed(d.bench_gap)} é o erro da aproximação (quantidades constantes).`,
-                    `Ibovespa rebuilt from today's theoretical portfolio (${d.bench_source}; ${pct(d.bench_coverage, 0)} of the index priced): ${signed(d.bench_ret)} vs ${signed(d.bench_published)} published — the ${signed(d.bench_gap)} gap is the approximation error (constant quantities).`)
-          : t("Benchmark = Ibovespa total publicado (sem setores): só o retorno ativo total é atribuível.", "Benchmark = published Ibovespa total (no sectors): only the total active return is attributable."),
-        t("Carteira = ativos em reais a preços ajustados, sem caixa e sem o movimento do dia da operação; pode diferir do TWR do PERF.",
-          "Portfolio = BRL securities at adjusted prices, no cash and no trade-day move; may differ from PERF's TWR."),
-        d.sector_source ? t(`Setores: ${d.sector_source}; desconhecido = Outros.`, `Sectors: ${d.sector_source}; unknown = Outros.`)
-          : t("Lista de setores indisponível: tudo em Outros.", "Sector list unavailable: everything in Outros."),
-        ...d.notes,
-        d.missing_prices.length ? t(`Sem preço em parte do período: ${d.missing_prices.join(", ")}.`, `Missing prices in part of the period: ${d.missing_prices.join(", ")}.`) : "",
-        d.excluded.length ? t(`Fora (outra moeda): ${d.excluded.join(", ")}.`, `Excluded (other currency): ${d.excluded.join(", ")}.`) : "",
-        Object.keys(d.errors).length ? t(`Erros: ${Object.entries(d.errors).map(([k, e]) => `${k} (${e})`).join("; ")}.`,
-                                         `Errors: ${Object.entries(d.errors).map(([k, e]) => `${k} (${e})`).join("; ")}.`) : "",
-      ].filter(Boolean).join(" ");
-      const tt = d.totals ?? {};
-      // On screen (reference 5): Total first, then the sector rows, each opening onto its current holdings;
-      // "% Wgt" / Return / Effects → the period → Port / Bmrk / Diff. The export keeps the columns and order above.
-      const pLabel = period === "ALL" ? t("Início", "Inception") : period;
-      const W = t("% Peso", "% Wgt"), R = t("Retorno", "Return"), E = t("Efeitos (p.p.)", "Effects (pp)");
-      const AG: Record<string, string[]> = { wp: [W, pLabel], wb: [W, pLabel], wd: [W, pLabel], rp: [R, pLabel], rb: [R, pLabel], rd: [R, pLabel],
-        allocation: [E, pLabel], selection: [E, pLabel], interaction: [E, pLabel], total: [E, pLabel] };
-      const sp = (x: number | null | undefined) => (x == null ? "—" : `${x > 0 ? "+" : ""}${num(x * 100, 2)}`);
-      const viewCols: Col<any>[] = [
-        { key: "sector", label: t("Classe", "Class"), fmt: (x, r) => (r._total ? t("Total", "Total") : sectorName(x)), raw: (r) => r.sector },
-        { key: "wp", label: "Port", num: true, fmt: (x) => num(x * 100, 2), headTitle: t("Peso médio no período", "Average weight over the period") },
-        ...(sectors ? [
-          { key: "wb", label: t("Ibov", "Bmrk"), num: true, fmt: (x: any) => num(x * 100, 2) } as Col<any>,
-          { key: "wd", label: "Diff", num: true, raw: (r: any) => r.wp - r.wb, fmt: (_: any, r: any) => sp(r.wp - r.wb), cls: (_: any, r: any) => signClass(r.wp - r.wb) } as Col<any>,
-        ] : []),
-        { key: "rp", label: "Port", num: true, fmt: (x) => sp(x), cls: (x) => signClass(x), headTitle: t("Retorno composto do setor nos dias em carteira", "Sector's compounded return on days held") },
-        ...(sectors ? [
-          { key: "rb", label: t("Ibov", "Bmrk"), num: true, fmt: (x: any) => sp(x), cls: (x: any) => signClass(x) } as Col<any>,
-          { key: "rd", label: "Diff", num: true, raw: (r: any) => (r.rp == null || r.rb == null ? null : r.rp - r.rb),
-            fmt: (_: any, r: any) => (r.rp == null || r.rb == null ? "—" : sp(r.rp - r.rb)), cls: (_: any, r: any) => signClass(r.rp == null || r.rb == null ? null : r.rp - r.rb) } as Col<any>,
-          ...cols.filter((c) => ["allocation", "selection", "interaction", "total"].includes(c.key)).map((c) => ({ ...c, fmt: (x: any) => sp(x) })),
-        ] : []),
-      ];
-      const shown = shownCols("ATTR", viewCols);
-      const viewRows = sectors ? [totalRow, ...d.rows] : d.rows;
-      const held = (s: string) => (d.holdings as any[]).filter((h) => h.sector === s);
-      const sectorTbl = expandable(groupHead(table(viewRows, shown, { rowClass: (r) => (r._total ? "risk-total" : "") }), shown, (k) => AG[k] ?? null),
-        (i) => (viewRows[i]._total ? [] : held(viewRows[i].sector).map((h) => el("tr", {},
-          el("td", { class: "pf-cl" }, h.ticker),
-          el("td", { class: "pf-cn", colspan: String(shown.length - 1) }, `${t("Qtde.", "Qty")} ${num(h.qty, h.qty % 1 ? 2 : 0)}`)))));
-      sectorTbl.classList.add("pf-find");
-      const recon = d.benchmark_reconstruction;
-      const approxBanner = recon?.approximate
-        ? el("div", { class: "note warn" },
-            el("span", { class: "badge warn" }, t("Benchmark aproximado (carteira atual)", "Approximate benchmark (current constituents)")),
-            " ",
-            t(recon.caveat_pt, recon.caveat_en),
-            recon.approximation_gap != null
-              ? ` ${t("Diferença vs publicado", "Gap vs published")}: ${signed(recon.approximation_gap)}.`
-              : "")
-        : null;
-      const reconNotes = Array.isArray(d.reconciliation_notes) && d.reconciliation_notes.length
-        ? d.reconciliation_notes.map((n: any) => el("div", {}, t(n.pt, n.en)))
-        : [];
-      sh.show(el("div", { class: "pf-page" },
-        approxBanner,
-        el("div", { class: "kpis sm" },
-          chip(t("Carteira", "Portfolio"), signed(d.port_ret), signClass(d.port_ret)),
-          chip(sectors ? t("Ibovespa (reconstr.)", "Ibovespa (rebuilt)") : "Ibovespa", signed(d.bench_ret), signClass(d.bench_ret)),
-          chip(t("Ativo", "Active"), signed(d.active), signClass(d.active)),
-          sectors ? chip(t("Alocação", "Allocation"), signed(tt.allocation), signClass(tt.allocation)) : null,
-          sectors ? chip(t("Seleção", "Selection"), signed(tt.selection), signClass(tt.selection)) : null,
-          sectors ? chip(t("Interação", "Interaction"), signed(tt.interaction), signClass(tt.interaction)) : null,
-          sectors && d.bench_published != null ? chip(t("^BVSP publicado", "^BVSP published"), signed(d.bench_published)) : null),
-        card(sectors ? t("Atribuição por setor — abra um setor para ver as posições", "Attribution by sector — open a sector for its holdings")
-          : t("Carteira por setor", "Portfolio by sector"), null, sectorTbl),
-        card(t("Classificação das posições atuais", "Current holdings classification"), null, findable(table(d.holdings, holdCols))),
-        el("div", { class: "note" }, notes, ...reconNotes)));
-      asOf.textContent = date(d.until);
-      sh.bar.loaded(viewCols);
-      setExceptions(v, [
-        ...d.missing_prices.map((x: string) => t(`${x}: sem preço em parte do período`, `${x}: missing prices in part of the period`)),
-        ...d.excluded.map((x: string) => t(`${x}: outra moeda — fora`, `${x}: other currency — excluded`)),
-        ...(d.holdings as any[]).filter((h) => !h.sector || h.sector === "Outros").map((h) => t(`${h.ticker}: sem setor (Outros)`, `${h.ticker}: no sector (Outros)`)),
-        ...Object.entries(d.errors).map(([k, e]) => `${k}: ${e}`),
-      ]);
-      v.setExport(() => tableExport(`atribuicao_${period}`, rows, cols));
-      v.status({ source: [t("LEDGER + preços ajustados", "LEDGER + adjusted prices"), d.bench_source, d.sector_source].filter(Boolean).join(" · "),
-                 base: `Brinson–Fachler · ${d.bench_label} · ${period}`, badge: "fresh", badgeText: t("calculado", "computed") });
-    } catch (e) {
-      sh.into(() => showError(v, e));
-    }
-  },
-});

@@ -13,6 +13,7 @@ import type { View } from "../types";
 import { openMenu, type MenuItem } from "../menus";
 import { el, fill, loading, showError, table, tableExport, toast, type Col } from "../ui";
 import { withBar } from "./actbar";
+import { isBench, wsBar, wsHidden, wsPair, wsToggleView } from "./paws";
 import { portOverview } from "./portview";
 
 type Kid = HTMLElement | SVGElement | string | null | undefined | false;
@@ -21,8 +22,9 @@ const kids = (xs: Kid[]) => xs.filter((x) => x !== null && x !== undefined && x 
 // ================================================================== shared layout (portfolio screens)
 
 const SUITE: [fn: string, pt: string, en: string][] = [
-  ["PORT", "Posições", "Positions"], ["EXPO", "Exposição", "Exposure"], ["RISK", "Risco", "Risk"], ["SCEN", "Cenários", "Scenarios"],
-  ["PERF", "Desempenho", "Performance"], ["ATTR", "Atribuição", "Attribution"], ["LEDGER", "Livro", "Ledger"],
+  ["PORT", "Posições", "Positions"], ["EXPO", "Exposição", "Exposure"], ["RISK", "Risco", "Risk"], ["TEV", "Risco ativo", "Tracking Error"],
+  ["SCEN", "Cenários", "Scenarios"], ["PERF", "Desempenho", "Performance"], ["ATTR", "Atribuição", "Attribution"],
+  ["POPT", "Otimização", "Optimization"], ["LEDGER", "Livro", "Ledger"],
 ];
 
 /** The other screens of the suite, for a bar's Actions menu. */
@@ -39,19 +41,39 @@ const tick = (fn: string) => {
 /** Marks a report's load state on every suite strip on screen. */
 export function reportState(fn: string, s: "ok" | "err" | null) {
   if (s) STATE[fn] = s; else delete STATE[fn];
-  document.querySelectorAll(`.pf-suite .tab[data-fn="${fn}"] .pf-tk`).forEach((x) => x.replaceWith(tick(fn)));
+  document.querySelectorAll(`.pf-suite [data-fn="${fn}"] .pf-tk`).forEach((x) => x.replaceWith(tick(fn)));
 }
 
-/** Page tabs across the portfolio analytics screens (reference 5): `Name ✓`, the current one filled; each tab opens its
- *  function in this panel. At the right, the EXCEPTIONS pill (setExceptions). */
+/** Views that take a benchmark: the workspace's current "portfolio vs benchmark" tab gives it (paws.ts). */
+const BENCHED = new Set(["TEV", "ATTR", "ATTD"]);
+const benchTail = (fn: string, tails: string[] = []) =>
+  BENCHED.has(fn) || (fn === "SCEN" && tails.some((x) => x.toUpperCase() === "GRID")) ? [wsPair().bench] : [];
+
+/** The suite's frame (Portfolio & Risk Analytics reference screens): the workspace row (Workspace ▾ ☆ Default · Save
+ *  Configuration), the "portfolio vs benchmark" tabs, then one tab per view with its checkbox (untick = hide the view
+ *  in this workspace; + brings hidden ones back), the current one filled blue. At the right, the EXCEPTIONS pill. */
 export function suiteTabs(v: View, cur: string): HTMLElement {
   reportState(cur, null);
   const pill: HTMLElement = el("button", { type: "button", class: "pf-exc", hidden: true, "aria-haspopup": "menu",
     onclick: () => openMenu(pill, (pill as any)._items ?? [], { plain: true, alignRight: true }) });
-  return el("div", { class: "tabs pf-suite", role: "tablist" }, ...SUITE.map(([fn, pt, en]) =>
-    el("button", { type: "button", class: `tab${fn === cur ? " on" : ""}`, role: "tab", "aria-selected": String(fn === cur), title: fn, "data-fn": fn,
-                   onclick: () => { if (fn !== cur) v.run(fn); } }, t(pt, en), tick(fn))),
-    el("span", { class: "tb-spacer" }), pill);
+  const hidden = wsHidden();
+  const go = (fn: string) => v.run([fn, ...benchTail(fn)].join(" "));
+  const views = SUITE.filter(([fn]) => fn === cur || !hidden.has(fn)).map(([fn, pt, en]) => {
+    const box = el("input", { type: "checkbox", class: "px-vchk", checked: true, tabindex: -1, disabled: fn === cur,
+      title: fn === cur ? undefined : t("Desmarque para ocultar a vista nesta área de trabalho", "Untick to hide the view in this workspace"),
+      onclick: (e: Event) => { e.stopPropagation(); wsToggleView(fn, false); (e.currentTarget as HTMLElement).closest(".px-view")?.remove(); } });
+    return el("div", { class: `px-view${fn === cur ? " on" : ""}`, role: "tab", "aria-selected": String(fn === cur), title: fn, "data-fn": fn },
+      el("button", { type: "button", class: "px-view-b", onclick: () => { if (fn !== cur) go(fn); } }, t(pt, en), tick(fn)), box);
+  });
+  const more: HTMLElement = el("button", { type: "button", class: "px-view-add", title: t("Mostrar uma vista oculta", "Show a hidden view"), "aria-haspopup": "menu",
+    onclick: () => {
+      const off = SUITE.filter(([fn]) => wsHidden().has(fn));
+      openMenu(more, off.length ? off.map(([fn, pt, en]) => ({ label: t(pt, en), run: () => { wsToggleView(fn, true); go(fn); } }))
+        : [{ label: t("Todas as vistas estão visíveis", "Every view is shown"), disabled: true, run: () => undefined }], { plain: true });
+    } }, "+");
+  const strip = el("div", { class: "tabs pf-suite px-views", role: "tablist" }, ...views, more, el("span", { class: "tb-spacer" }), pill);
+  return el("div", { class: "px-frame" },
+    wsBar(() => v.retail([...v.ctx.tails.filter((x) => !isBench(x)), ...benchTail(cur, v.ctx.tails)])), strip);
 }
 
 /** Takes the user to what an exception line names: its row in the table on screen (scrolled to and flashed), else the
@@ -75,6 +97,16 @@ export function setExceptions(v: View, list: string[]) {
   pill.replaceChildren(el("span", { class: "dot warn" }), t(`EXCEÇÕES (${list.length})`, `EXCEPTIONS (${list.length})`));
   pill.title = list.join("\n");
   (pill as any)._items = list.map((x): MenuItem => ({ label: x.length > 110 ? `${x.slice(0, 108)}…` : x, run: () => openException(v, x) }));
+}
+
+/** The line under a summary row of the reference screens: "Exceptions (n)" (a click lists them; an item with a ticker
+ *  scrolls to its row or opens it) and the report's as-of text. */
+export function excLine(v: View, list: string[], ...right: Kid[]): HTMLElement {
+  const b: HTMLElement = el("button", { type: "button", class: `px-exc${list.length ? "" : " none"}`, "aria-haspopup": list.length ? "menu" : undefined,
+    title: list.length ? list.join("\n") : t("Nada ficou de fora do cálculo", "Nothing was left out of the computation"),
+    onclick: () => { if (list.length) openMenu(b, list.map((x) => ({ label: x.length > 110 ? `${x.slice(0, 108)}…` : x, run: () => openException(v, x) })), { plain: true }); } },
+    t(`Exceções (${list.length})`, `Exceptions (${list.length})`));
+  return el("div", { class: "px-asof" }, b, ...kids(right));
 }
 
 /** A segmented control (kit .seg): one button per option, the current one filled. */
@@ -110,15 +142,15 @@ export function staged(init: Record<string, string>, apply: (val: Record<string,
   };
 }
 
-const NAV_OFF = "pbb.pfnav.off";
+const NAV_OFF = "pbb.pfnav.off2";   // collapsed by default, as in the reference screens ("TEV Navigator »")
 
 /** The left "navigator" column of reference 5: "<Report> Navigator «", then sections of label / control rows. Enter
  *  inside it runs `onEnter` (the staged Apply & Reload). */
 export function navigator(title: string, onEnter: (() => void) | null, ...body: Kid[]): HTMLElement {
   const nav: HTMLElement = el("aside", { class: "pf-nav" },
     el("div", { class: "pf-nav-t" }, el("span", {}, title),
-      el("button", { type: "button", class: "ibtn sm pf-nav-x", title: t("Recolher / mostrar o navegador", "Collapse / show the navigator"),
-                     onclick: () => { const off = !nav.parentElement?.classList.contains("navoff"); nav.parentElement?.classList.toggle("navoff", off); save(NAV_OFF, off); } },
+      el("button", { type: "button", class: "ibtn sm pf-nav-x", title: t("Recolher o navegador", "Collapse the navigator"),
+                     onclick: () => { nav.parentElement?.classList.add("navoff"); save(NAV_OFF, true); } },
         "«")),
     el("div", { class: "pf-nav-b" }, ...kids(body)));
   if (onEnter) nav.addEventListener("keydown", (e) => { if (e.key === "Enter" && !(e.target as HTMLElement).closest("textarea")) { e.preventDefault(); onEnter(); } });
@@ -151,9 +183,15 @@ const REFRESH = () => {
   return s;
 };
 
-/** The report toolbar of reference 5: Hide/Show (the main table's columns), refresh + last load time; at the right
- *  Export CSV and "Find a security" (filters the rows of the security tables, .pf-find). */
-function reportBar(v: View, fn: string, body: HTMLElement) {
+export interface ShellOpts {
+  /** Export CSV button and "Find a security" box at the right of the toolbar (default true). */
+  csv?: boolean; find?: boolean;
+}
+
+/** The report toolbar: "<Navigator> »" while the navigator is collapsed, the view's own controls (lead), Hide/Show (the
+ *  main table's columns), refresh + last load time; at the right Export CSV and "Find a security" (filters the rows of
+ *  the security tables, .pf-find). */
+function reportBar(v: View, fn: string, body: HTMLElement, navTitle: string | null, o: ShellOpts = {}) {
   let cols: Col<any>[] = [];
   const hideBtn: HTMLElement = el("button", { type: "button", class: "btn sm", disabled: true, "aria-haspopup": "menu",
     title: t("Mostrar / ocultar colunas da tabela principal", "Show / hide columns of the main table"),
@@ -165,14 +203,21 @@ function reportBar(v: View, fn: string, body: HTMLElement) {
   const time = el("span", { class: "pf-time" });
   const find = el("input", { class: "field sm pf-findin", type: "search", placeholder: t("Buscar um ativo", "Find a security"),
     oninput: () => filterRows(body, find.value) }) as HTMLInputElement;
-  const bar = el("div", { class: "toolbar pf-rbar" }, hideBtn,
+  const navBtn = navTitle ? el("button", { type: "button", class: "btn sm px-navbtn", title: t("Mostrar o navegador", "Show the navigator"),
+    onclick: () => { bar.closest(".pf-rep")?.classList.remove("navoff"); save(NAV_OFF, false); } }, `${navTitle} »`) : null;
+  const lead = el("span", { class: "px-lead" });
+  const bar = el("div", { class: "toolbar pf-rbar" }, navBtn, lead, hideBtn,
     el("button", { type: "button", class: "ibtn pf-reload", title: t("Recarregar", "Reload"), onclick: () => v.retail(v.ctx.tails) }, REFRESH()), time,
     el("span", { class: "tb-spacer" }),
-    el("button", { type: "button", class: "btn sm", title: t("Exporta a tabela principal em CSV", "Exports the main table as CSV"),
+    o.csv === false ? null : el("button", { type: "button", class: "btn sm", title: t("Exporta a tabela principal em CSV", "Exports the main table as CSV"),
                    onclick: () => (v.exportCsv ? v.exportCsv() : toast(t("Exportar: menu do painel", "Export: panel menu"))) }, "Export CSV"),
-    find);
+    o.find === false ? null : find);
   return {
     el: bar,
+    /** The view's own toolbar controls, after "<Navigator> »" (Summary toggles, Column Set…). */
+    lead(...nodes: Kid[]) { lead.replaceChildren(...kids(nodes)); },
+    /** Appends to the view's controls (after a load: toggles of regions drawn with the data). */
+    addLead(...nodes: Kid[]) { lead.append(...kids(nodes)); },
     /** After a load: the time, the Hide/Show columns, the current Find filter re-applied. */
     loaded(c?: Col<any>[]) {
       time.textContent = new Date().toTimeString().slice(0, 5);
@@ -194,24 +239,40 @@ function filterRows(root: HTMLElement, q: string) {
 
 /** Navigator (left, optional) + the report (right: toolbar, then the scrolling content) in the panel body. Loading,
  *  error and empty states go into the report side, so the navigator stays usable whatever the request returns. */
-export function reportShell(v: View, nav: HTMLElement | null, fn = v.ctx.fn) {
+export function reportShell(v: View, nav: HTMLElement | null, fn = v.ctx.fn, opts: ShellOpts = {}) {
   const body = el("div", { class: "pf-body" });
-  const bar = reportBar(v, fn, body);
+  const bar = reportBar(v, fn, body, nav?.querySelector(".pf-nav-t > span")?.textContent ?? null, opts);
   const main = el("div", { class: "pf-main" }, bar.el, body);
-  const root = el("div", { class: `pf-rep${nav ? "" : " nonav"}${nav && load<boolean>(NAV_OFF, false) ? " navoff" : ""}` }, nav, main);
+  const root = el("div", { class: `pf-rep${nav ? "" : " nonav"}${nav && load<boolean>(NAV_OFF, true) ? " navoff" : ""}` }, nav, main);
+  const sig = v.signal;  // this render's; a later render of the panel aborts it
   const attach = () => { if (root.parentNode !== v.body) v.body.replaceChildren(root); };
   return {
     root, main: body, bar,
     /** Runs a writer of v.body (loading, showError, emptyState) and moves what it wrote into the report side. */
     into(write: () => void) {
+      // a superseded render (the panel moved on to another command while this one awaited) must not write: its
+      // "written" nodes would be the new command's screen, pulled into this stale shell
+      if (sig.aborted) return;
       write();
       const written = [...v.body.childNodes].filter((n) => n !== root);
       body.replaceChildren(...written);
       attach();
       reportState(fn, body.querySelector(".err") ? "err" : body.querySelector(".skeleton") ? null : "ok");
     },
-    show(...content: Kid[]) { fill(body, ...kids(content)); attach(); reportState(fn, "ok"); bar.loaded(); },
+    show(...content: Kid[]) { if (sig.aborted) return; fill(body, ...kids(content)); attach(); reportState(fn, "ok"); bar.loaded(); },
   };
+}
+
+const SUM_OFF = (fn: string, key: string) => `pbb.pa.${key}.${fn}`;
+/** A toolbar toggle for a region of the view ("≈ Summary", "AI Portfolio Commentary »"): shows / hides `region`,
+ *  remembered per view. */
+export function regionToggle(fn: string, key: string, label: string, region: HTMLElement, icon: string | null = "≈", hiddenByDefault = false): HTMLElement {
+  const off = load<boolean>(SUM_OFF(fn, key), hiddenByDefault);
+  region.hidden = off;
+  const b: HTMLElement = el("button", { type: "button", class: `btn sm px-tgl${off ? "" : " on"}`, "aria-pressed": String(!off),
+    onclick: () => { const now = !region.hidden; region.hidden = now; save(SUM_OFF(fn, key), now); b.classList.toggle("on", !now); b.setAttribute("aria-pressed", String(!now)); } },
+    icon ? el("span", { class: "px-tgl-i", "aria-hidden": "true" }, icon) : null, label);
+  return b;
 }
 
 /** Group heading rows over a grid's header (reference 5: "% Wgt" → "1D" → Port / Bmrk / Diff). `groupOf` gives a

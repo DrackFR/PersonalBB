@@ -896,6 +896,7 @@ ROUTE_MODULES = (
     "portview",  # PORT Visão geral / HOME Carteira hoje: cached look-through, events, news, currency, income, derivatives
     "pbquant",  # BQNT / BQAP: PBQuant Desktop — the Jupyter server from the pbquant pack (docs/pbquant.md)
     "pbq_projects",  # PBQuant Desktop: projects, snapshots, examples catalogue, published apps (docs/pbquant.md)
+    "tev", "optask", "scengrid",  # TEV active risk (PBB-BR1 factor model), POPT optimization tasks, SCEN historical grid
 )
 
 

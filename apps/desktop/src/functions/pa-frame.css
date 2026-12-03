@@ -1,0 +1,73 @@
+/* Frame of the portfolio suite (paws.ts + portfolio.ts suiteTabs/reportShell), after the Portfolio & Risk Analytics
+   reference screens: Workspace row, "portfolio vs benchmark" tabs, view tabs with checkboxes, the toolbar's
+   "<Navigator> »" and region toggles. Tokens only (both themes). */
+
+.px-frame { display: flex; flex-direction: column; flex: none; min-width: 0; background: var(--bg-panel); }
+
+/* row 1: Workspace [▾] ☆ ☐ Default  [Save Configuration ▾]  ⚠ Unsaved updates. */
+.px-ws { display: flex; align-items: center; gap: 8px; min-height: calc(25px * var(--fs-scale)); padding: 2px var(--pad); }
+.px-ws-l { color: var(--bb-amber-text); white-space: nowrap; }
+.px-ws-sel.field { width: 210px; }
+.px-ws-fav { color: var(--text-secondary); }
+.px-ws-fav.on { color: var(--bb-amber-text); background: transparent; }
+.px-ws-def { display: inline-flex; align-items: center; gap: 4px; color: var(--text-primary); white-space: nowrap; cursor: pointer; }
+.px-split { display: inline-flex; }
+.px-split > .btn:first-child { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.px-split-c.btn { padding: 0 4px; border-top-left-radius: 0; border-bottom-left-radius: 0; border-left-color: var(--btn-lo); }
+.px-disk { display: inline-block; width: 10px; height: 10px; border: 1.5px solid currentColor; border-radius: 1px;
+  box-shadow: inset 0 3px 0 -1px currentColor; opacity: .85; }
+.px-unsaved { display: inline-flex; align-items: center; gap: 4px; color: var(--text-primary); white-space: nowrap; }
+.px-warn { color: var(--bb-yellow); }
+
+/* row 2: portfolio-vs-benchmark tabs */
+.px-pairs { --tab-fill: var(--btn); --on-tab: var(--text-primary); display: flex; align-items: flex-end; gap: 2px; min-height: calc(21px * var(--fs-scale)); padding: 0 var(--pad);
+  border-bottom: 1px solid var(--border-strong); overflow-x: auto; scrollbar-width: none; }
+.px-pair { display: inline-flex; align-items: center; height: calc(20px * var(--fs-scale)); border: 1px solid var(--border-strong);
+  border-bottom: 0; border-radius: var(--r-sm) var(--r-sm) 0 0; background: var(--bg-raised); white-space: nowrap; }
+.px-pair.on { background: var(--btn); }
+.px-pair-b { height: 100%; padding: 0 10px; border: 0; background: transparent; color: var(--text-secondary); font: inherit; cursor: pointer; }
+.px-pair.on .px-pair-b { color: var(--text-primary); }
+.px-pair-x { width: 16px; height: 100%; padding: 0; border: 0; background: transparent; color: var(--text-muted); font: inherit; cursor: pointer; visibility: hidden; }
+.px-pair:hover .px-pair-x, .px-pair.on .px-pair-x { visibility: visible; }
+.px-pair-x:hover { color: var(--text-primary); }
+.px-pair-add, .px-view-add { align-self: center; min-width: 22px; height: calc(18px * var(--fs-scale)); margin-left: 4px; padding: 0 6px; border: 0;
+  border-radius: var(--r-sm); background: transparent; color: var(--text-primary); font: inherit; font-weight: 600; cursor: pointer; }
+.px-pair-add:hover, .px-view-add:hover { background: var(--bg-hover); }
+
+/* row 3: views — "Name ☑", the current one blue */
+.px-views.tabs { --tab-fill: var(--bb-blue); --on-tab: var(--bb-on-blue); align-items: center; gap: 3px; min-height: calc(23px * var(--fs-scale)); padding: 2px var(--pad); border-bottom: 1px solid var(--border); }
+.px-view { display: inline-flex; align-items: center; gap: 5px; height: calc(19px * var(--fs-scale)); padding: 0 6px 0 0; border-radius: var(--r-sm);
+  background: var(--hdr); color: var(--hdr-text); white-space: nowrap; }
+.px-view.on { background: var(--bb-blue); color: var(--bb-on-blue); }
+.px-view-b { display: inline-flex; align-items: center; gap: 3px; height: 100%; padding: 0 0 0 8px; border: 0; background: transparent; color: inherit;
+  font: inherit; cursor: pointer; }
+.px-view:not(.on):hover { background: var(--btn-hover); color: var(--text-primary); }
+.px-view .pf-tk { display: none; }
+.px-view .pf-tk.dot { display: inline-block; }
+.px-vchk { width: 12px; height: 12px; margin: 0; accent-color: var(--bb-blue); cursor: pointer; }
+.px-view.on .px-vchk { accent-color: var(--bb-on-blue); }
+.px-vchk:disabled { cursor: default; opacity: 1; }
+
+/* toolbar: "<Navigator> »", the view's own controls (lead), region toggles */
+.px-lead { display: contents; }
+.px-navbtn.btn { font-weight: 500; }
+.pf-rep:not(.navoff) .px-navbtn { display: none; }
+/* portfolio2.css (loaded after this file) keeps a 30px rail for the folded navigator; the suite drops the rail and
+   opens the navigator from the toolbar button instead */
+div.pf-rep.navoff { grid-template-columns: minmax(0, 1fr); }
+div.pf-rep.navoff > .pf-nav { display: none; }
+.px-tgl.btn { gap: 4px; }
+.px-tgl.btn.on { background: var(--bg-active); color: var(--text-primary); box-shadow: inset 0 0 0 1px var(--border-strong); }
+.px-tgl-i { color: var(--bb-amber-text); font-weight: 700; }
+
+/* Type of the reference screens: their chrome and BI pages are set in Avenir Next M for BBG, titles in its Demi cut.
+   Used by name when installed on this computer (never bundled: Bloomberg's font); a family picked on the FONTS screen
+   (--font-head / --font-body) still wins, and without the font the app's sans takes over. font-synthesis: none keeps
+   the browser from faking bold on top of the Demi face. */
+:root {
+  --pa-font: var(--font-body) "Avenir Next M for BBG", "Avenir Next", var(--sans);
+  --pa-font-med: var(--font-body) "Avenir Next M for BBG Medium", "Avenir Next M for BBG", "Avenir Next", var(--sans);
+  --pa-font-demi: var(--font-head) "Avenir Next M for BBG Demi", "Avenir Next Demi Bold", "Avenir Next", var(--sans);
+}
+.px-frame, .pf-rbar:has(.px-navbtn, .px-tgl), .bb-folder-tabs.pa-subtabs { font-family: var(--pa-font); }
+.px-ws-title { margin-right: 14px; color: var(--text-primary); font-family: var(--pa-font-demi); font-size: calc(var(--fs) * 1.15); font-weight: 600; font-synthesis: none; white-space: nowrap; }

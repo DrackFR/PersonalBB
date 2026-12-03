@@ -58,6 +58,7 @@ SYNC_TABLES = (
     "thesis", "thesis_review",                       # THES
     "decision",                                      # DECJ
     "dcf_case", "plan_case", "cix_def",              # saved DCF cases, PLAN cases, CIX definitions
+    "opt_task",                                      # POPT saved optimisation tasks
     "chart_drawing",                                 # chart drawings
     "paper_order",                                   # paper trading
     "alert_watch", "alert_item",                     # ALRT watch list and its log (read / hidden marks)
