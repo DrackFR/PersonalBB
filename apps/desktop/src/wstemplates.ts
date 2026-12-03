@@ -24,7 +24,8 @@ export type TplGroup = Panel["group"];
 /** One panel of a template. `sec`: the function takes the typed security (it also follows the link group). */
 export interface TplPanel {
   fn: string;
-  /** Command tails, as typed after the function ("CURVE BR": args ["BR"]). */
+  /** Command tails, as typed after the function ("CURVE BR": args ["BR"]). "{BENCH}" becomes the typed security's
+   *  market index (benchOf). */
   args?: string[];
   sec?: boolean;
   /** Initial security for a panel in a desk that needs no ticker prompt. */
@@ -197,7 +198,32 @@ export const BLOOMBERG_PRESETS: Template[] = [
     ],
     layout: row(0.36, col(0.58, 0, 5), row(0.56, col(0.55, 1, 2), col(0.5, 3, 4))),
   },
+  {
+    key: "equitylp", aliases: ["equity", "gddesk", "acoes", "telas"],
+    label: ["Mesa de Ações (Launchpad)", "Equity Launchpad"],
+    blurb: ["Monitor W, gráfico intradiário de 3 dias contra o índice (eixo próprio), 1 mês intradiário em candles com máxima e mínima, histograma da variação diária e o painel gráfico GD",
+            "W monitor, 3-day intraday chart against the index (own axis), 1-month intraday candles with high and low, daily change histogram and the GD graphic dashboard"],
+    needsSecurity: true, group: "A",
+    panels: [
+      { fn: "W" },                                                          // 0  Monitor (Analytics → Top/Bottom for movers)
+      { fn: "CHART", sec: true, args: ["3D", "VS", "{BENCH}", "LAX"] },     // 1  Intraday vs the index
+      { fn: "CHART", sec: true, args: ["1M", "30MIN", "CANDLE", "HILO"] },  // 2  Intraday 1M, Hi/Lo marked
+      { fn: "CHART", sec: true, args: ["3M", "FIELD:CHG_PCT_1D", "HIST"] }, // 3  Histogram of the 1D change
+      { fn: "GD", sec: true, args: ["TILES:px2d,iv,chg,peers,lend,eps,avat,ats,research"] }, // 4  Graphic dashboard
+    ],
+    //  W (30%) | CHART 3D vs index    | GD
+    //          | CHART 1M candles     |
+    //          | CHART 1D change hist |
+    layout: row(0.3, 0, row(0.7, col(0.4, 1, col(0.6, 2, 3)), 4)),
+  },
 ];
+
+/** The market index a security is compared with in a template ("{BENCH}"): the Ibovespa for a B3 ticker, the S&P 500
+ *  otherwise. */
+export function benchOf(security: string | undefined): string {
+  const s = (security ?? "").toUpperCase();
+  return /^[A-Z]{4}\d{1,2}[A-Z]?$/.test(s) || s.endsWith(".SA") ? "IBOV.IDX" : "IDX_GSPC.YF";
+}
 
 export const ALL_TEMPLATES: Template[] = [...TEMPLATES, ...BLOOMBERG_PRESETS];
 
@@ -301,7 +327,7 @@ export function expand(tpl: Template, opts: ExpandOpts = {}): Expansion {
   if (tree) tree = mapIds(tree, number);
   const panels: Panel[] = tpl.panels.filter((_, i) => keep[i]).map((p, i) => ({
     id: i + 1, group: p.group === undefined ? tpl.group : p.group, pinned: false,
-    ctx: { fn: p.fn, security: p.sec ? opts.security : p.defaultSecurity, tails: [...(p.args ?? [])] }, back: [],
+    ctx: { fn: p.fn, security: p.sec ? opts.security : p.defaultSecurity, tails: (p.args ?? []).map((a) => (a === "{BENCH}" ? benchOf(opts.security) : a)) }, back: [],
   }));
   const base = (tpl.needsSecurity ? `${t(...tpl.label)} · ${opts.security}` : t(...tpl.label)).slice(0, 40);
   // the tree must name exactly the panels (panels.ts prunes strays, but a template that disagrees is a bug)

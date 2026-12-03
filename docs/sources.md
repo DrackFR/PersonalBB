@@ -37,7 +37,7 @@ Fields marked *unverified* were written from provider documentation or memory, n
 | `finra_regsho` | FINRA Reg SHO *(no panel row)* | none | personal_use | public | raw_file_cache | tests: test_posfactor.py | gap |
 | `edgar_nport` | SEC Form N-PORT *(no panel row)* | key_required | allowed | public | raw_file_cache | tests: test_posfactor.py | gap |
 | `fama_french` | Kenneth R. French Data Library *(no panel row)* | none | personal_use | public | raw_file_cache | tests: test_posfactor.py | gap |
-| `finra` | FINRA short interest | none | personal_use | public | sqlite_cache | tests: test_lending.py | finra |
+| `finra` | FINRA short interest and OTC (ATS) transparency | none | personal_use | public | sqlite_cache | tests: test_lending.py, test_finra_ats.py | finra |
 | `finra_trace_api` | FINRA TRACE monthly volume and Query API | key_required | personal_use | never | sqlite_and_raw_cache | tests: test_ratescredit.py | gap |
 | `bcb_ifdata` | BCB IF.data *(no panel row)* | none | allowed | public | sqlite_cache | tests: test_ratescredit.py | gap |
 | `bls` | BLS (Bureau of Labor Statistics) | key_optional | allowed | public | sqlite_cache | bls | gap |
@@ -514,23 +514,23 @@ Fields marked *unverified* were written from provider documentation or memory, n
 - **Canary**: none — no scheduled canary
 - **Unverified**: nothing flagged
 
-## FINRA short interest (`finra`)
+## FINRA short interest and OTC (ATS) transparency (`finra`)
 
 - **Kind**: market_data; SOURCES panel connector
-- **Endpoints**: `https://api.finra.org/data/group/otcMarket/name/consolidatedShortInterest`
+- **Endpoints**: `https://api.finra.org/data/group/otcMarket/name/consolidatedShortInterest`, `https://api.finra.org/data/group/otcMarket/name/weeklySummary`
 - **Auth**: none — public data API, no key
-- **Coverage**: Semi-monthly consolidated short interest of US equities
-- **Delay**: scheduled — published twice a month for the settlement date (FINRA calendar) (basis: docs)
-- **Revisions**: FINRA may restate a settlement date; refetched when the cache expires
+- **Coverage**: Semi-monthly consolidated short interest of US equities; weekly ATS (per venue) and non-ATS OTC volume per US stock
+- **Delay**: scheduled — short interest published twice a month for the settlement date (FINRA calendar); OTC transparency weekly, NMS Tier 1 about 2 weeks and Tier 2 about 4 weeks after the week (basis: docs)
+- **Revisions**: FINRA may restate a settlement date or a week; refetched when the cache expires
 - **Automatic fallback**: none — none
 - **Manual alternatives**: none
-- **Cache**: 12h `sources/finra.py:TTL` (ttl)
+- **Cache**: 12h `sources/finra.py:TTL` (ttl); 12h `sources/finra_ats.py:TTL` (ttl)
 - **Rate limits**: none documented
 - **Storage / export / ASK**: sqlite_cache / personal_use / public — termos FINRA (dados públicos)
 - **Declared exceptions**: none
 - **Declared gaps**: none
-- **Routes checked against ai_exposure**: `^/api/si/([A-Za-z0-9.\-]+)$`
-- **Fixtures**: none; older tests: test_lending.py; gap: covered by test_lending.py
+- **Routes checked against ai_exposure**: `^/api/si/([A-Za-z0-9.\-]+)$`, `^/api/ats/([A-Za-z0-9.\-]+)$`
+- **Fixtures**: none; older tests: test_lending.py, test_finra_ats.py; gap: covered by test_lending.py and test_finra_ats.py
 - **Canary**: `finra`
 - **Unverified**: delay, revision
 

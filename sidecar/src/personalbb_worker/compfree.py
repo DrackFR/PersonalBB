@@ -202,7 +202,7 @@ def tv_row(sec_id: str, r: dict, ingested: str, stale: bool) -> dict:
         "ticker": sec_id, "name": r.get("description"), "sector": r.get("sector"), "subsector": r.get("industry"), "currency": r.get("currency"),
         "country": r.get("country"), "exchange": r.get("exchange"), "tv": r["symbol"],
         "statement_date": datetime.fromtimestamp(end, timezone.utc).date().isoformat() if end else None,
-        "price": _f(r.get("close")), "market_cap": _f(r.get("market_cap_basic")), "ev": ev, "pe": _f(r.get("price_earnings_ttm")),
+        "price": _f(r.get("close")), "change_1d": pc("change"), "market_cap": _f(r.get("market_cap_basic")), "ev": ev, "pe": _f(r.get("price_earnings_ttm")),
         "pvp": _f(r.get("price_book_ratio")), "ev_ebitda": _div(ev, ebitda) if ebitda and ebitda > 0 else None, "ev_revenue": _div(ev, rev),
         "dy": pc("dividends_yield_current"), "roe": pc("return_on_equity"), "roic": pc("return_on_invested_capital"),
         "gross_margin": pc("gross_margin_ttm"), "ebitda_margin": pc("ebitda_margin_ttm"), "net_margin": pc("net_margin_ttm"),

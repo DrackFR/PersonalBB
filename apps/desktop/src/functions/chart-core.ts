@@ -213,7 +213,7 @@ export function devFactors(tails: string[], defaults: number[]): number[] {
 export type Norm = "100" | "PCT" | "VIS" | null;
 export function normOf(tails: string[], hasCmp: boolean, dflt: "PX" | "B100"): Norm {
   const x = tails.find((y) => y.startsWith("NORM:"))?.slice(5);
-  if (tails.includes("PX")) return null;
+  if (tails.includes("PX") || tails.includes("LAX")) return null;  // LAX: real prices, the comparison on its own axis
   if (x === "PCT" || x === "VIS" || x === "100") return x;
   if (tails.includes("B100")) return "100";
   return hasCmp && dflt === "B100" ? "100" : null;

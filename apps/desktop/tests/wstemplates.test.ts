@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { parse, register } from "../src/command.ts";
 import { ids, rects, validTree, type Tile } from "../src/tiling.ts";
-import { ALL_TEMPLATES, checkTemplate, expand, findTemplate, parseTpl, resolveSecurity, TEMPLATES, templateFns, uniqueName, type Template } from "../src/wstemplates.ts";
+import { ALL_TEMPLATES, benchOf, checkTemplate, expand, findTemplate, parseTpl, resolveSecurity, TEMPLATES, templateFns, uniqueName, type Template } from "../src/wstemplates.ts";
 
 let n = 0;
 const ok = (name: string, f: () => void) => { f(); n++; console.log("ok -", name); };
@@ -230,6 +230,23 @@ ok("the command line: TEMPLATE / TPL / MODELO are shell commands; the security T
   const us = parse("TPL US DES");
   assert.equal(us.kind, "fn");
   if (us.kind === "fn") assert.equal(us.ctx.security, "TPL.US");
+});
+
+// ---------------------------------------------------------------- Equity Launchpad desk (the reference screen)
+ok("Equity Launchpad: W, three charts and GD; {BENCH} becomes the security's index; the tiles come as a TILES: tail", () => {
+  const x = ALL_TEMPLATES.find((y) => y.key === "equitylp")!;
+  assert.deepEqual(checkTemplate(x), []);
+  assert.deepEqual(templateFns(x), ["W", "CHART", "CHART", "CHART", "GD"]);
+  const us = expand(x, { security: "AAPL.US", exists: () => true }).view.panels.map((p) => p.ctx);
+  assert.deepEqual(us[1].tails, ["3D", "VS", "IDX_GSPC.YF", "LAX"]);
+  assert.deepEqual(us[3].tails, ["3M", "FIELD:CHG_PCT_1D", "HIST"]);
+  assert.ok(us[4].tails[0].startsWith("TILES:"));
+  assert.equal(us[0].security, undefined);
+  const br = expand(x, { security: "PETR4", exists: () => true }).view.panels.map((p) => p.ctx);
+  assert.deepEqual(br[1].tails, ["3D", "VS", "IBOV.IDX", "LAX"]);
+  assert.equal(benchOf("ITUB4"), "IBOV.IDX");
+  assert.equal(benchOf("TAEE11"), "IBOV.IDX");
+  assert.equal(benchOf("MSFT.US"), "IDX_GSPC.YF");
 });
 
 console.log(`${n} tests passed`);

@@ -1773,14 +1773,192 @@ function tile(title: string, period: string, value: Node | string, cls = "", cha
     chart ?? null);
 }
 
+/** A tile whose data comes from a slower source: a placeholder now, swapped in place when `make` resolves (null removes
+ *  it). A failure leaves "—" with the reason on hover; the click still opens the function, which explains in full. */
+function lateTile(v: View, title: string, period: string, open: () => void, make: () => Promise<HTMLElement | null>): HTMLElement {
+  const box = tile(title, period, "…", "muted", null, undefined, open);
+  make().then((n) => { if (!v.signal.aborted) n ? box.replaceWith(n) : box.remove(); },
+    (e) => {
+      if (v.signal.aborted || e?.name === "AbortError") return;
+      const n = tile(title, period, "—", "", null, t("sem dados", "no data"), open);
+      n.title = String(e?.message ?? e);
+      box.replaceWith(n);
+    });
+  return box;
+}
+
+const gdPct = (x: number, d = 2) => `${x > 0 ? "+" : ""}${pct(x, d)}`;
+
+/** Bars around a zero line, one per value; `mark` is drawn in the accent colour (GD's own security among its peers). */
+function zeroBars(values: number[], mark: number): SVGSVGElement {
+  const ns = "http://www.w3.org/2000/svg", w = 120, h = 34, mid = h / 2;
+  const svg = document.createElementNS(ns, "svg");
+  svg.setAttribute("width", String(w));
+  svg.setAttribute("height", String(h));
+  svg.setAttribute("aria-hidden", "true");
+  const max = Math.max(...values.map(Math.abs), 1e-9);
+  const bw = w / Math.max(values.length, 1);
+  values.forEach((x, i) => {
+    const r = document.createElementNS(ns, "rect");
+    const bh = Math.max(1, (Math.abs(x) / max) * (mid - 1));
+    r.setAttribute("x", (i * bw).toFixed(1));
+    r.setAttribute("y", (x >= 0 ? mid - bh : mid).toFixed(1));
+    r.setAttribute("width", Math.max(1, bw - 2).toFixed(1));
+    r.setAttribute("height", bh.toFixed(1));
+    r.setAttribute("fill", i === mark ? "var(--accent)" : x >= 0 ? "var(--up)" : "var(--down)");
+    svg.append(r);
+  });
+  const axis = document.createElementNS(ns, "line");
+  axis.setAttribute("x1", "0"); axis.setAttribute("x2", String(w));
+  axis.setAttribute("y1", String(mid)); axis.setAttribute("y2", String(mid));
+  axis.setAttribute("stroke", "var(--border-strong)");
+  svg.append(axis);
+  return svg;
+}
+
+/** GD's tiles from slower sources, built only when shown: 1M implied vol (HIVG), 1D change against the peers' average
+ *  (COMP's free TradingView path), the FY1 EPS consensus and the research coverage with its 90-day rating changes (ANR,
+ *  Yahoo), the two-day intraday price (W's 2Day graph), the borrow rate / short interest (SI) and the ATS share (FINRA). */
+function gdLateTiles(v: View, s: string, cur: string): Record<string, () => HTMLElement> {
+  const ivTitle = t("Vol. impl. 1M", "1M Imp Vol");
+  const iv = () => lateTile(v, ivTitle, "1Y", () => v.run(`${s} HIVG`), async () => {
+    // watch=0: read only; a B3 name joins the daily-snapshot list when the user opens HIVG, not by opening GD.
+    const d = await api<any>(`/api/hivg/${s}?${qs({ period: "1Y", watch: 0 })}`, { signal: v.signal, timeoutMs: 60_000 });
+    const st = d.stats ?? {};
+    const open = () => v.run(`${s} HIVG`);
+    if (st.iv == null)
+      return tile(ivTitle, "1Y", "—", "", null, st.rv != null ? `RV ${pct(st.rv, 1)} · ${t("sem IV registrada", "no IV recorded")}` : t("sem IV registrada", "no IV recorded"), open);
+    const sub = [st.rv != null ? `RV ${pct(st.rv, 1)}` : null, st.percentile != null ? `pct ${num(st.percentile * 100, 0)}` : null].filter(Boolean).join(" · ");
+    const n = tile(ivTitle, d.kind === "b3" ? "21DU" : d.index ?? "30D", pct(st.iv, 1), "", sparkline(d.iv ?? [], 120, 34, "var(--accent)"), sub || undefined, open);
+    if (d.kind !== "b3" && d.index && d.underlying !== s) n.title = t(`Índice ${d.index} da Cboe (referência de ${d.underlying ?? s})`, `Cboe ${d.index} index (reference for ${d.underlying ?? s})`);
+    return n;
+  });
+
+  const peerTitle = t("1D %Var vs pares", "1D %Chg vs peers");
+  const peers = () => lateTile(v, peerTitle, "1D", () => v.run(`${s} COMP`), async () => {
+    const d = await api<any>(`/api/compfree/${encodeURIComponent(s)}?${qs({ n: 8 })}`, { signal: v.signal, timeoutMs: 60_000 });
+    const me = d.target?.change_1d as number | null | undefined;
+    const rows = (d.peers ?? []).filter((r: any) => r.change_1d != null) as { ticker: string; change_1d: number }[];
+    if (me == null || !rows.length) throw new Error(t("sem variação dos pares", "no peer changes"));
+    const avg = rows.reduce((a, r) => a + r.change_1d, 0) / rows.length;
+    const diff = me - avg;
+    const all = [...rows.map((r) => r.change_1d), me].sort((a, b) => b - a);
+    const n = tile(peerTitle, "1D", `${diff > 0 ? "+" : ""}${num(diff * 100, 2)} pp`, signClass(diff), zeroBars(all, all.indexOf(me)),
+      `${gdPct(me)} · ${t("média", "avg")} ${gdPct(avg)} (n=${rows.length})`, () => v.run(`${s} COMP`));
+    n.title = `${t("Pares", "Peers")}: ${rows.map((r) => `${r.ticker} ${gdPct(r.change_1d)}`).join(", ")} · TradingView`;
+    return n;
+  });
+
+  // One request feeds both ANR tiles.
+  let anr: Promise<any> | null = null;
+  const analyst = () => (anr ??= api<any>(`/api/analyst/${encodeURIComponent(s)}`, { signal: v.signal, timeoutMs: 60_000 }));
+
+  const epsTitle = t("LPA estimado", "EPS estimate");
+  const eps = () => lateTile(v, epsTitle, "FY1", () => v.run(`${s} ANR`), async () => {
+    const d = await analyst();
+    const p = d.periods?.fy1 ?? null, p2 = d.periods?.fy2 ?? null;
+    if (p?.eps == null) throw new Error(t("sem consenso de LPA", "no EPS consensus"));
+    const ccy = p.currency ? curSym(p.currency) : cur;
+    const pts = [p.eps_year_ago, p.eps, p2?.eps].filter((x): x is number => x != null);
+    const sub = [`FY ${String(p.end ?? "").slice(0, 4)}`, p.eps_n != null ? `${num(p.eps_n, 0)} ${t("anal.", "est.")}` : null,
+                 p.eps_rev_30d != null ? `30D ${gdPct(p.eps_rev_30d, 1)}` : null].filter(Boolean).join(" · ");
+    const n = tile(epsTitle, "FY1", `${ccy} ${num(p.eps, 2)}`, "", pts.length >= 2 ? sparkline(pts, 120, 34, "var(--chart-line)") : null, sub, () => v.run(`${s} ANR`));
+    n.title = t(`Consenso de LPA (Yahoo): ano anterior → FY1 → FY2`, `EPS consensus (Yahoo): prior year → FY1 → FY2`);
+    return n;
+  });
+
+  const resTitle = t("Cobertura", "Research");
+  const research = () => lateTile(v, resTitle, "90D", () => v.run(`${s} ANR`), async () => {
+    const d = await analyst();
+    const n = d.rec?.n as number | null;
+    if (!n) throw new Error(t("sem cobertura de analistas", "no analyst coverage"));
+    const cut = new Date(Date.now() - 90 * 864e5).toISOString().slice(0, 10);
+    const recent = (d.actions ?? []).filter((a: any) => a.date >= cut);
+    const up = recent.filter((a: any) => a.action === "up").length, down = recent.filter((a: any) => a.action === "down").length;
+    const buy = d.rec?.buy_pct as number | null;
+    const sub = `${t("Rec.", "Rtg chg")} ${up}↑ ${down}↓${buy != null ? ` · ${t("compra", "buy")} ${pct(buy, 0)}` : ""}`;
+    const node = tile(resTitle, "90D", `${num(n, 0)} ${t("analistas", "analysts")}`, "", null, sub, () => v.run(`${s} ANR`));
+    node.title = recent.slice(0, 8).map((a: any) => `${a.date} ${a.firm ?? ""}: ${a.from ?? "—"} → ${a.to ?? "—"}`).join("\n") || t("Sem mudanças de recomendação em 90 dias", "No rating changes in 90 days");
+    return node;
+  });
+
+  const pxTitle = t("Preço", "Price");
+  const px2d = () => lateTile(v, pxTitle, "2D", () => v.run(`${s} CHART 3D`), async () => {
+    const sym = d2Sym(s);
+    if (!sym) throw new Error(t("sem barras intradiárias para este ativo", "no intraday bars for this security"));
+    const m = await import("./markets");
+    const bs = await m.intraday5d(sym);
+    if (!bs.length) throw new Error(t("sem barras intradiárias", "no intraday bars"));
+    const n = tile(pxTitle, "2D", num(bs[bs.length - 1].close), "", m.split2Day(bs, 120, 34, allDay(s)), undefined, () => v.run(`${s} CHART 3D`));
+    n.title = t("Pregão anterior e o de hoje, barras de 15 min (Yahoo, atrasado)", "Previous session and today's, 15-min bars (Yahoo, delayed)");
+    return n;
+  });
+
+  // "Finance rate": a B3 stock's average borrow rate (B3 lending), a US stock's short interest (FINRA), as in SI.
+  const lendTitle = t("Aluguel / vendido", "Borrow / short");
+  const lend = () => lateTile(v, lendTitle, "", () => v.run(`${s} SI`), async () => {
+    const d = await api<any>(`/api/si/${s}`, { signal: v.signal, timeoutMs: 60_000 });
+    const L = d.latest ?? {}, hist = d.history ?? [], open = () => v.run(`${s} SI`);
+    if (d.market === "BR") {
+      if (L.tkr_avg == null) throw new Error(t("sem taxa de aluguel recente", "no recent borrow rate"));
+      const sub = [L.pct_free_float != null ? `${pct(L.pct_free_float, 1)} ${t("do free float", "of float")}` : null,
+                   L.days_to_cover != null ? `${num(L.days_to_cover, 1)} ${t("dias", "days")}` : null].filter(Boolean).join(" · ");
+      return tile(t("Taxa de aluguel", "Borrow rate"), "B3", pct(L.tkr_avg, 2), "", sparkline(hist.map((h: any) => h.tkr_avg ?? null), 120, 34, "var(--accent)"), sub || undefined, open);
+    }
+    if (L.pct_shares == null && L.short_qty == null) throw new Error(t("sem short interest", "no short interest"));
+    const sub = [L.days_to_cover != null ? `${num(L.days_to_cover, 1)} ${t("dias p/ cobrir", "days to cover")}` : null, L.date ? date(L.date) : null].filter(Boolean).join(" · ");
+    return tile(t("Short interest", "Short interest"), "FINRA", L.pct_shares != null ? pct(L.pct_shares, 2) : big(L.short_qty), "",
+      sparkline(hist.map((h: any) => h.pct_shares ?? h.short_qty ?? null), 120, 34, "var(--accent)"), sub || undefined, open);
+  });
+
+  // ATS dark pools (US): the week's ATS volume as a share of consolidated volume, the top venues, the non-ATS OTC share.
+  const ats = () => lateTile(v, "ATS Dark", "1W", () => v.run(`${s} SI`), async () => {
+    const d = await api<any>(`/api/ats/${s}`, { signal: v.signal, timeoutMs: 60_000 });
+    const L = d.latest;
+    if (!L) throw new Error(t("sem semanas da FINRA", "no FINRA weeks"));
+    const venue = (x: any) => String(x.name ?? x.mpid ?? "").replace(/^[A-Z0-9]{4}\s+/, "");
+    const rows = el("div", { class: "gd-ats" }, ...(L.venues ?? []).slice(0, 3).map((x: any) =>
+      el("div", {}, el("span", {}, venue(x)), el("span", {}, x.share != null ? pct(x.share, 1) : big(x.shares)))));
+    const sub = [L.otc_share != null ? `${t("Outros OTC", "Other OTC")} ${pct(L.otc_share, 0)}` : null, L.week ? `${t("sem.", "wk")} ${date(L.week)}` : null].filter(Boolean).join(" · ");
+    const n = tile("ATS Dark", "1W", L.ats_share != null ? pct(L.ats_share, 1) : big(L.ats), "", rows, sub || undefined, () => v.run(`${s} SI`));
+    n.title = t("FINRA OTC Transparency: volume semanal em ATS (dark pools) e fora de bolsa sem ATS, como fração do volume consolidado; publicado 2 a 4 semanas depois.",
+                "FINRA OTC Transparency: weekly ATS (dark pool) and non-ATS off-exchange volume as a share of consolidated volume; published 2 to 4 weeks later.");
+    return n;
+  });
+
+  return { iv, peers, eps, research, px2d, lend, ats };
+}
+
+/** GD's tiles: key, menu label, on by default. This order is the default order. */
+export const GD_TILES: [key: string, pt: string, en: string, on: boolean][] = [
+  ["px", "Preço (60 pregões)", "Price (60 sessions)", true], ["chg", "Variação 1D", "1D %Chg", true], ["avat", "Volume médio 20D", "20D AVAT", true],
+  ["vol30", "Volatilidade 30D", "30D vol", true], ["r52", "Faixa de 52 semanas", "52-week range", true], ["div", "Proventos 12m", "Dividends 12M", true],
+  ["mcap", "Valor de mercado", "Market cap", true], ["doc", "Último documento", "Latest filing", true], ["fin", "Demonstrações", "Financials", true],
+  ["cons", "Consenso", "Consensus", true], ["pe", "P/L", "P/E", true], ["coin", "Rank (cripto)", "Rank (crypto)", true],
+  ["iv", "Vol. implícita 1M", "1M implied vol", true], ["peers", "Variação 1D vs pares", "1D %Chg vs peers", true],
+  ["eps", "LPA estimado (FY1)", "EPS estimate (FY1)", true], ["research", "Cobertura e mudanças de recomendação", "Research and rating changes", true],
+  ["px2d", "Preço (2 dias, intradiário)", "Price (2 days, intraday)", false], ["lend", "Aluguel / short interest", "Borrow rate / short interest", false],
+  ["ats", "ATS / dark pools (EUA)", "ATS dark pools (US)", false],
+];
+const GD_SAVED = "pbb.gd.tiles";
+const isGdKey = (k: string) => GD_TILES.some((g) => g[0] === k);
+/** The tiles shown, in order: a TILES:a,b,c tail (a template or a saved panel), else the user's Options, else the defaults. */
+export function gdChosen(tails: string[], saved: unknown): string[] {
+  const tail = tails.find((x) => x.toUpperCase().startsWith("TILES:"));
+  if (tail) return [...new Set(tail.slice(6).toLowerCase().split(",").filter(isGdKey))];
+  if (Array.isArray(saved) && saved.length) return [...new Set((saved as string[]).filter(isGdKey))];
+  return GD_TILES.filter((g) => g[3]).map((g) => g[0]);
+}
+
 register({
   name: "GD",
   title: ["Painel gráfico", "Graphic dashboard"],
   needsSecurity: true,
-  usage: "<TICKER> GD",
+  usage: "<TICKER> GD [TILES:px2d,iv,chg,peers,…]",
+  examples: ["PETR4 GD", "AAPL.US GD TILES:px2d,iv,chg,peers,lend,eps,avat,ats,research"],
   help: [
-    "Painel com blocos: preço, variação do dia, volume médio de 20 pregões, volatilidade de 30 dias anualizada, faixa de 52 semanas, proventos 12m e dividend yield, valor de mercado, último documento CVM. Clique num bloco para abrir a função correspondente.",
-    "Tile dashboard: price, 1-day change, 20-session average volume, 30-day annualised volatility, 52-week range, trailing dividends and yield, market cap, latest CVM filing. Click a tile to open the related function.",
+    "Painel com blocos: preço, variação do dia, volume médio de 20 pregões, volatilidade de 30 dias anualizada, faixa de 52 semanas, proventos 12m e dividend yield, valor de mercado, último documento CVM; e, quando chegam das fontes mais lentas, volatilidade implícita de 1 mês (HIVG; numa ação da B3 só aparece depois que o HIVG começou a registrar), variação do dia contra a média dos pares (TradingView, como no COMP), LPA estimado do próximo ano fiscal e cobertura de analistas com as mudanças de recomendação em 90 dias (Yahoo, como no ANR). Clique num bloco para abrir a função correspondente; passe o mouse para ver os detalhes. Opções liga e desliga blocos (a ordem é a da escolha) e tem mais: preço de 2 dias intradiário, taxa de aluguel (B3) ou short interest (EUA), como no SI, e ATS / dark pools (EUA, FINRA, semanal). Um modelo escolhe os blocos com TILES:px2d,iv,chg,… (chaves: px, px2d, chg, avat, vol30, r52, div, mcap, doc, fin, cons, pe, coin, iv, peers, eps, research, lend, ats).",
+    "Tile dashboard: price, 1-day change, 20-session average volume, 30-day annualised volatility, 52-week range, trailing dividends and yield, market cap, latest CVM filing; and, as the slower sources answer, 1-month implied volatility (HIVG; for a B3 stock it shows once HIVG has started recording it), the day's change against the peers' average (TradingView, as in COMP), the next fiscal year's EPS estimate and analyst coverage with the 90-day rating changes (Yahoo, as in ANR). Click a tile to open the related function; hover for details. Options turns tiles on and off (the order is the order you pick) and has more: a 2-day intraday price, the borrow rate (B3) or short interest (US), as in SI, and ATS / dark pools (US, FINRA, weekly). A template picks tiles with TILES:px2d,iv,chg,… (keys: px, px2d, chg, avat, vol30, r52, div, mcap, doc, fin, cons, pe, coin, iv, peers, eps, research, lend, ats).",
   ],
   async render(v) {
     const s = v.ctx.security!;
@@ -1817,28 +1995,51 @@ register({
         dayRets.map((r: number) => el("span", { style: { flex: "1", height: `${Math.min(100, Math.abs(r) * 1500)}%`, background: r >= 0 ? "var(--up)" : "var(--down)" } })));
       v.subtitle(sec?.security?.name ?? "");
       const cur = curSym(sec?.security?.currency);
+      const equity = !sec?.coin;
+      const late = equity ? gdLateTiles(v, s, cur) : {};
+      // Every tile by key; null = nothing to show for this security (no consensus, no P/E, not a coin, not a US stock…).
+      const make: Record<string, () => HTMLElement | null> = {
+        px: () => tile(t("Preço", "Price"), "60D", num(last.close), "", sparkline(closes, 120, 34, "var(--chart-line)"), undefined, () => v.run(`${s} CHART`)),
+        chg: () => tile("1D %Chg", "30D", `${chg > 0 ? "+" : ""}${pct(chg, 2)}`, signClass(chg), retBars),
+        avat: () => tile("20D AVAT", "20D", big(avat), "", bars(vols)),
+        vol30: () => tile(t("Volat. 30D", "30D Vol"), t("anual.", "ann."), pct(vol30, 1), "", sparkline(rets, 120, 34, "var(--accent)")),
+        r52: () => tile(t("52s Máx/Mín", "52wk High/Low"), "52W", el("span", {}, el("span", { class: "up" }, num(hi52)), " / ", el("span", { class: "down" }, num(lo52))), "", rangeBar(lo52, hi52, last.close)),
+        div: () => tile(t("Proventos 12m", "Dividends 12M"), "12M", `${cur} ${num(dps, 2)}`, "", null, `DY ${pct(dps / last.close, 2)} · ${divs.length} ${t("eventos", "events")}`, () => v.run(`${s} DIV`)),
+        mcap: () => tile(t("Valor de mercado", "Market cap"), "", q.market_cap ? `${cur} ${big(q.market_cap)}` : "—", "", null, q.volume ? `Vol ${big(q.volume)}` : undefined, () => v.run(`${s} DESC`)),
+        doc: () => tile(t("Último documento", "Latest filing"), sec?.security?.market === "US" ? "SEC" : "CVM", lastDoc ? date(lastDoc.delivered) : "—", "", null, lastDoc ? `${lastDoc.category}: ${lastDoc.subject}`.slice(0, 70) : undefined, () => v.run(`${s} CN`)),
+        fin: () => tile(t("Demonstrações", "Financials"), "DFP", el("span", { class: "lbl" }, "FIN »"), "", null, t("DRE · Balanço · DFC", "IS · BS · CF"), () => v.run(`${s} FIN`)),
+        cons: () => {
+          if (!sec?.consensus) return null;
+          const c = sec.consensus;
+          const n = c.strongBuy + c.buy + c.hold + c.sell + c.strongSell;
+          const score = n ? (c.strongBuy * 5 + c.buy * 4 + c.hold * 3 + c.sell * 2 + c.strongSell) / n : null;
+          return tile(t("Consenso", "Consensus"), c.period?.slice(0, 7) ?? "", score ? num(score, 2) : "—", score && score >= 3.5 ? "up" : score && score < 2.5 ? "down" : "",
+            null, `${c.strongBuy + c.buy} ${t("compra", "buy")} · ${c.hold} ${t("neutro", "hold")} · ${c.sell + c.strongSell} ${t("venda", "sell")}`, () => v.run(`${s} DESC`));
+        },
+        pe: () => (sec?.metrics?.pe != null ? tile("P/E", "TTM", num(sec.metrics.pe, 1), "", null, `EV/EBITDA ${sec.metrics.ev_ebitda != null ? num(sec.metrics.ev_ebitda, 1) : "—"} · Beta ${sec.metrics.beta != null ? num(sec.metrics.beta, 2) : "—"}`) : null),
+        coin: () => (sec?.coin ? tile("Rank", "CoinGecko", `#${sec.coin.rank ?? "—"}`, "", null, `${t("cap.", "mcap")} ${big(sec.coin.mcap)} · ATH ${num(sec.coin.ath)}`) : null),
+        ...late,
+        ...(sec?.security?.market === "US" || /\.US$/i.test(s) ? {} : { ats: () => null }),
+      };
+      const chosen = gdChosen(v.ctx.tails, load<unknown>(GD_SAVED, null));
+      // Options: tick a tile to show it (it joins at the end; untick and tick again to move one to the end), or go back to the
+      // defaults. A TILES: tail (a template's panel) wins over the saved choice, so the menu then edits the tail instead.
+      const byTail = v.ctx.tails.some((x) => x.toUpperCase().startsWith("TILES:"));
+      const apply = (keys: string[]) => {
+        if (byTail) return v.retail([...v.ctx.tails.filter((x) => !x.toUpperCase().startsWith("TILES:")), `TILES:${keys.join(",")}`]);
+        save(GD_SAVED, keys);
+        v.retail(v.ctx.tails);
+      };
+      (v.menu ?? v.tool).replaceChildren(menuAct(null, t("Opções", "Options"), () => [
+        ...GD_TILES.map(([k, pt, en], i): MenuItem => ({ label: t(pt, en), checked: chosen.includes(k), ...(i ? {} : { head: t("BLOCOS", "TILES") }),
+          run: () => apply(chosen.includes(k) ? chosen.filter((x) => x !== k) : [...chosen, k]) })),
+        { label: t("Todos os blocos", "All tiles"), sep: true, run: () => apply(GD_TILES.map((g) => g[0])) },
+        { label: t("Blocos padrão", "Default tiles"), run: () => { if (byTail) apply(gdChosen([], null)); else { save(GD_SAVED, null); v.retail(v.ctx.tails); } } },
+      ], true));
       fill(v.body,
         // The security (ticker, market, name) is shown once, in the panel header; no hero repeating it here.
         el("div", { class: "tiles", style: { gridTemplateColumns: "repeat(auto-fill, minmax(150px, 1fr))", gap: "8px", padding: "8px var(--pad)" } },
-          tile(t("Preço", "Price"), "60D", num(last.close), "", sparkline(closes, 120, 34, "var(--chart-line)"), undefined, () => v.run(`${s} CHART`)),
-          tile("1D %Chg", "30D", `${chg > 0 ? "+" : ""}${pct(chg, 2)}`, signClass(chg), retBars),
-          tile("20D AVAT", "20D", big(avat), "", bars(vols)),
-          tile(t("Volat. 30D", "30D Vol"), t("anual.", "ann."), pct(vol30, 1), "", sparkline(rets, 120, 34, "var(--accent)")),
-          tile(t("52s Máx/Mín", "52wk High/Low"), "52W", el("span", {}, el("span", { class: "up" }, num(hi52)), " / ", el("span", { class: "down" }, num(lo52))), "", rangeBar(lo52, hi52, last.close)),
-          tile(t("Proventos 12m", "Dividends 12M"), "12M", `${cur} ${num(dps, 2)}`, "", null, `DY ${pct(dps / last.close, 2)} · ${divs.length} ${t("eventos", "events")}`, () => v.run(`${s} DIV`)),
-          tile(t("Valor de mercado", "Market cap"), "", q.market_cap ? `${cur} ${big(q.market_cap)}` : "—", "", null, q.volume ? `Vol ${big(q.volume)}` : undefined, () => v.run(`${s} DESC`)),
-          tile(t("Último documento", "Latest filing"), sec?.security?.market === "US" ? "SEC" : "CVM", lastDoc ? date(lastDoc.delivered) : "—", "", null, lastDoc ? `${lastDoc.category}: ${lastDoc.subject}`.slice(0, 70) : undefined, () => v.run(`${s} CN`)),
-          tile(t("Demonstrações", "Financials"), "DFP", el("span", { class: "lbl" }, "FIN »"), "", null, t("DRE · Balanço · DFC", "IS · BS · CF"), () => v.run(`${s} FIN`)),
-          sec?.consensus ? (() => {
-            const c = sec.consensus;
-            const n = c.strongBuy + c.buy + c.hold + c.sell + c.strongSell;
-            const score = n ? (c.strongBuy * 5 + c.buy * 4 + c.hold * 3 + c.sell * 2 + c.strongSell) / n : null;
-            return tile(t("Consenso", "Consensus"), c.period?.slice(0, 7) ?? "", score ? num(score, 2) : "—", score && score >= 3.5 ? "up" : score && score < 2.5 ? "down" : "",
-              null, `${c.strongBuy + c.buy} ${t("compra", "buy")} · ${c.hold} ${t("neutro", "hold")} · ${c.sell + c.strongSell} ${t("venda", "sell")}`, () => v.run(`${s} DESC`));
-          })() : null,
-          sec?.metrics?.pe != null ? tile("P/E", "TTM", num(sec.metrics.pe, 1), "", null, `EV/EBITDA ${sec.metrics.ev_ebitda != null ? num(sec.metrics.ev_ebitda, 1) : "—"} · Beta ${sec.metrics.beta != null ? num(sec.metrics.beta, 2) : "—"}`) : null,
-          sec?.coin ? tile("Rank", "CoinGecko", `#${sec.coin.rank ?? "—"}`, "", null, `${t("cap.", "mcap")} ${big(sec.coin.mcap)} · ATH ${num(sec.coin.ath)}`) : null,
-        ));
+          ...chosen.map((k) => make[k]?.() ?? null)));
       v.status({ source: p.sources.join(" + ") + " · CVM", event: last.date, ingested: p.ingested_at, badge: "fresh", badgeText: t("calculado", "computed") });
     } catch (e) {
       hd.update(null);

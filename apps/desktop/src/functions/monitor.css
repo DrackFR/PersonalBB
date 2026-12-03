@@ -209,3 +209,8 @@ table.grid.wmon-groups tr.wmon-drop > td { box-shadow: inset 0 2px 0 var(--bb-am
 .wmon-ind .wmon-fpop-ind { width: 12px; font-style: normal; }
 table.grid.wmon td.wmon-est { font-style: italic; }
 table.grid.wmon td.wmon-mut { color: var(--text-muted); }
+
+/* GD: the ATS tile's top venues (name left, share right). */
+.tile .gd-ats { display: grid; gap: 1px; margin-top: 3px; font-size: var(--fs-xs); }
+.tile .gd-ats > div { display: flex; justify-content: space-between; gap: 6px; }
+.tile .gd-ats > div > span:first-child { overflow: hidden; color: var(--text-secondary); text-overflow: ellipsis; white-space: nowrap; }

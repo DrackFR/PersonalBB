@@ -308,6 +308,9 @@ ROUTES: dict[str, dict[str, str]] = {
         r"^/api/hivg/([A-Za-z0-9._^=\-]+)$": PERSONAL,
         r"^/api/hivg/([A-Za-z0-9._^=\-]+)/backfill$": NEVER,
     },
+    "ats": {
+        r"^/api/ats/([A-Za-z0-9.\-]+)$": PUBLIC,
+    },
     "lending": {
         r"^/api/si$": PUBLIC,
         r"^/api/si/([A-Za-z0-9.\-]+)$": PUBLIC,

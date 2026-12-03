@@ -41,11 +41,13 @@ export const BAR_TAILS = [...INTERVALS.map((i) => i[0]), ...FREQ_TAILS];
 /** Custom date range tail from the chart's date pickers: "2023-09-06..2024-09-05". */
 export const RANGE = /^(\d{4}-\d{2}-\d{2})\.\.(\d{4}-\d{2}-\d{2})$/;
 
-export type Kind = "LINE" | "MTN" | "CANDLE" | "BARS" | "HA";
+export type Kind = "LINE" | "MTN" | "CANDLE" | "BARS" | "HA" | "HIST";
 /** Chart types: tail, label, and whether the style needs open, high and low. */
 export const KINDS: [kind: Kind, pt: string, en: string, ohlc: boolean][] = [
   ["LINE", "Linha", "Line", false], ["MTN", "Montanha", "Mountain", false], ["CANDLE", "Candles", "Candles", true],
   ["BARS", "Barras OHLC", "OHLC bars", true], ["HA", "Heikin-Ashi", "Heikin-Ashi", true],
+  // HIST: one column per bar from zero, green/red by sign (a change field) or by the move from the previous bar (a price).
+  ["HIST", "Histograma", "Histogram", false],
 ];
 export const STYLES: string[] = KINDS.map((k) => k[0]);
 /** The chart type in the tails; one that needs OHLC falls back to the mountain when the data has none (or is rebased). */
@@ -182,7 +184,7 @@ export interface BarUi {
   openDefaults: (section?: number) => void;
   plotMenu: (price: number | null) => MenuItem[];
 }
-const KIND_ICON: Record<Kind, IconName> = { LINE: "line", MTN: "mountain", CANDLE: "candle", BARS: "bars", HA: "ha" };
+const KIND_ICON: Record<Kind, IconName> = { LINE: "line", MTN: "mountain", CANDLE: "candle", BARS: "bars", HA: "ha", HIST: "hist" };
 /** Bar sizes a period makes sense for, and the period kept when the bar size changes. */
 const fits = (period: string, freq: string) => {
   const months: Record<string, number> = { "1M": 1, "3M": 3, "6M": 6, YTD: 11, "1Y": 12, "2Y": 24, "5Y": 60, MAX: 1200 };
@@ -327,7 +329,7 @@ export function chartBar(v: View, o: BarOpts): BarUi {
         { label: t("Importar preços", "Import prices"), sep: true, run: () => v.run("IMPORT") }]),
     ],
     right: [el("span", { class: "gp-title" }, graph ? `${changed ? "* " : ""}G ${graph.id}: ${graph.title}` : { MTN: t("Gráfico de área", "Area Chart"), LINE: t("Gráfico de linha", "Line Chart"),
-      CANDLE: t("Gráfico de candles", "Candle Chart"), BARS: t("Gráfico de barras", "Bar Chart"), HA: "Heikin-Ashi" }[o.kind])],
+      CANDLE: t("Gráfico de candles", "Candle Chart"), BARS: t("Gráfico de barras", "Bar Chart"), HA: "Heikin-Ashi", HIST: t("Histograma", "Histogram") }[o.kind])],
   });
   if (!sugg.length) {
     const b = bar.querySelector<HTMLButtonElement>('[data-n="94"]');
@@ -548,8 +550,9 @@ function moreItems(v: View, o: BarOpts): MenuItem[] {
       inp.focus();
     }) },
     ...(vs ? [
-      { label: t("Base 100", "Base 100"), head: `VS ${vs}`, sep: true, checked: !!o.norm, run: () => { saveVsMode("B100"); go([...tails.filter((x) => x !== "PX" && x !== "B100" && !x.startsWith("NORM:")), "B100"]); } },
-      { label: t("Preço (mesmo eixo)", "Price (same axis)"), checked: !o.norm, run: () => { saveVsMode("PX"); go([...tails.filter((x) => x !== "PX" && x !== "B100" && !x.startsWith("NORM:")), "PX"]); } },
+      { label: t("Base 100", "Base 100"), head: `VS ${vs}`, sep: true, checked: !!o.norm, run: () => { saveVsMode("B100"); go([...tails.filter((x) => x !== "PX" && x !== "B100" && x !== "LAX" && !x.startsWith("NORM:")), "B100"]); } },
+      { label: t("Preço (mesmo eixo)", "Price (same axis)"), checked: !o.norm && !tails.includes("LAX"), run: () => { saveVsMode("PX"); go([...tails.filter((x) => x !== "PX" && x !== "B100" && x !== "LAX" && !x.startsWith("NORM:")), "PX"]); } },
+      { label: t("Preço (eixo próprio, à esquerda)", "Price (own axis, left)"), checked: !o.norm && tails.includes("LAX"), run: () => go([...tails.filter((x) => x !== "PX" && x !== "B100" && x !== "LAX" && !x.startsWith("NORM:")), "LAX"]) },
       { label: t("Remover comparação", "Remove comparison"), run: () => go(noVs) }] : []),
   ];
 }

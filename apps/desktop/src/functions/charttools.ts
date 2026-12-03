@@ -98,7 +98,7 @@ export interface ToolOpts {
 }
 
 export type IconName = "track" | "annotate" | "news" | "zoom" | "cog" | "content" | "calendar" | "studies" | "replay" | "mtf" | "paper"
-  | "line" | "mountain" | "candle" | "bars" | "ha" | "table" | "pencil" | "events" | "chev" | "fold" | "unfold" | "more" | "undo" | "redo";
+  | "line" | "mountain" | "candle" | "bars" | "ha" | "hist" | "table" | "pencil" | "events" | "chev" | "fold" | "unfold" | "more" | "undo" | "redo";
 const PATHS: Record<IconName, string> = {
   track: "M8 1v4M8 11v4M1 8h4M11 8h4M8 6.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3",
   annotate: "M13.5 2.5c-3 0-6.5 2.5-8.5 6.5l-1.5 4.5 4.5-1.5c4-2 6.5-5.5 6.5-8.5zM3.5 13.5l4-4M9 4.5l2.5 2.5",
@@ -115,6 +115,7 @@ const PATHS: Record<IconName, string> = {
   mountain: "M1.5 13.5V11l4-5 3 3 6-6v10.5zM1.5 13.5h13",
   candle: "M4.5 1.5v3M4.5 11.5v3M3 4.5h3v7H3zM11.5 2.5v2.5M11.5 10v3.5M10 5h3v5h-3z",
   bars: "M4.5 2v12M2.5 5h2M4.5 11h2M11.5 2v12M9.5 4h2M11.5 9h2",
+  hist: "M1 8h14M3 8V3M6 8V5M9 8v4M12 8v6",
   ha: "M4.5 2.5v11M3 5h3v6H3zM11.5 2.5v11M10 4h3v5h-3zM7 8h2",
   table: "M2 2.5h12v11H2zM2 6h12M2 9.5h12M6 6v7.5",
   pencil: "M10.5 2.5l3 3-8 8H2.5v-3zM9 4l3 3",
@@ -308,6 +309,8 @@ export function chartTools(o: ToolOpts) {
       ...scaleItems(true),
       ...(sideBtn ? [{ label: t("Barra de desenho", "Drawing bar"), checked: prefs.side, head: t("Mostrar", "Show"), sep: true, run: () => sideBtn.click() }] : []),
       { label: t("Máxima, média e mínima", "High, average and low"), checked: !prefs.fold, sep: !sideBtn, run: () => foldBtn.click() },
+      { label: t("Marcar máxima e mínima no gráfico", "Mark high and low on the plot"), checked: v.ctx.tails.includes("HILO"),
+        run: () => v.retail(v.ctx.tails.includes("HILO") ? v.ctx.tails.filter((x) => x !== "HILO") : [...v.ctx.tails, "HILO"]) },
       ...(o.link ? [{ label: t("Vincular ao grupo do painel", "Link to the panel's group"), checked: o.link.button.classList.contains("on"), run: () => o.link!.button.click() }] : []),
       { label: t("Importar COTAHIST…", "Import COTAHIST…"), sep: true, run: () => v.run("IMPORT") },
     ];

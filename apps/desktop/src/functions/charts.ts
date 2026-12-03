@@ -1,7 +1,7 @@
 // CHART (price history) and SERIES (macro time series), both on the terminal's GP screen, and MACRO (monitor tiles). The
 // head, the menus and the Edit Chart column are chartbar.ts; the data chartdata.ts; the pure logic chart-core.ts.
 import {
-  AreaSeries, BarSeries, CandlestickSeries, HistogramSeries, LineSeries, createChart, createTextWatermark,
+  AreaSeries, BarSeries, CandlestickSeries, HistogramSeries, LineSeries, createChart, createSeriesMarkers, createTextWatermark,
   type IChartApi, type IPriceLine, type ISeriesApi, type SeriesType, type Time,
 } from "lightweight-charts";
 import { api, qs } from "../api";
@@ -388,6 +388,7 @@ function addMain(chart: IChartApi, kind: Kind, extra: { title?: string; priceSca
     ? chart.addSeries(CandlestickSeries, { upColor: up, downColor: dn, borderVisible: false, wickUpColor: up, wickDownColor: dn, ...tag })
     : kind === "BARS" ? chart.addSeries(BarSeries, { upColor: line, downColor: line, thinBars: true, ...tag })
     : kind === "MTN" ? chart.addSeries(AreaSeries, { lineColor: line, lineWidth, lineStyle, ...mountain, ...tag })
+    : kind === "HIST" ? chart.addSeries(HistogramSeries, { color: line, base: 0, ...tag })
     : chart.addSeries(LineSeries, { color: line, lineWidth, lineStyle, ...tag });
   if (kind !== "HA") tagged(tags, s, extra.title);  // Heikin-Ashi: realLastLine registers the real close
   return s;
@@ -418,9 +419,43 @@ function exchangeTz(sec: string): string {
 }
 
 /** Points for the main series of `kind`. */
-function mainData(kind: Kind, bs: Bar[]): any[] {
+/** LAX tail: the VS security in real prices on the other price axis (its own scale), instead of sharing the main one.
+ *  Returns the scale id the comparison uses. */
+function cmpAxis(chart: IChartApi, side: string, own: boolean): string {
+  if (!own) return side;
+  const other = side === "left" ? "right" : "left";
+  chart.applyOptions(other === "left" ? { leftPriceScale: { visible: true, borderVisible: true } } : { rightPriceScale: { visible: true } });
+  return other;
+}
+
+/** HILO tail: "Hi:" over the highest bar of the window shown and "Lo:" under the lowest, repainted with the bars. */
+function hiLoMarkers(series: ISeriesApi<SeriesType>, on: boolean): (bs: Bar[]) => void {
+  if (!on) return () => {};
+  const m = createSeriesMarkers(series, []);
+  return (bs) => {
+    if (!bs.length) return m.setMarkers([]);
+    const hiOf = (b: Bar) => b.high ?? b.close, loOf = (b: Bar) => b.low ?? b.close;
+    let hi = 0, lo = 0;
+    bs.forEach((b, i) => { if (hiOf(b) > hiOf(bs[hi])) hi = i; if (loOf(b) < loOf(bs[lo])) lo = i; });
+    const color = cssVar("--text-secondary");
+    const marks = [
+      { i: hi, m: { time: bs[hi].time, position: "aboveBar" as const, shape: "arrowDown" as const, color, text: `Hi: ${num(hiOf(bs[hi]))}` } },
+      { i: lo, m: { time: bs[lo].time, position: "belowBar" as const, shape: "arrowUp" as const, color, text: `Lo: ${num(loOf(bs[lo]))}` } },
+    ].sort((a, b) => a.i - b.i).map((x) => x.m);
+    m.setMarkers(marks);
+  };
+}
+
+function mainData(kind: Kind, bs: Bar[], tails: string[] = []): any[] {
   const ohlc = ({ time, open, high, low, close }: Bar) => ({ time, open, high, low, close });
   if (kind === "HA") return heikinAshi(bs).map(ohlc);
+  if (kind === "HIST") {
+    // A field that crosses zero (a % change, a spread) is coloured by its sign; a price by its move from the previous bar.
+    const theme = chartTheme(tails), d = chartDefaults();
+    const up = theme?.up ?? (d.upColor || cssVar("--chart-candle-up")), dn = theme?.down ?? (d.downColor || cssVar("--chart-candle-down"));
+    const signed = bs.some((b) => b.close < 0);
+    return bs.map((b, i) => ({ time: b.time, value: b.close, color: (signed ? b.close >= 0 : i === 0 || b.close >= bs[i - 1].close) ? up : dn }));
+  }
   if (kind === "CANDLE" || kind === "BARS") return bs.map(ohlc);
   return bs.map((b) => ({ time: b.time, value: b.close }));
 }
@@ -537,12 +572,12 @@ register({
   name: "CHART",
   title: ["Gráfico de preços", "Price chart"],
   needsSecurity: true,
-  tails: [...CHART_PERIODS, "ADJ", "RAW", "SEMAJ", ...STYLES, "VS", "PX", "B100", ...STUDY_TAILS, "MTF", ...BAR_TAILS, "EVENTS"],
+  tails: [...CHART_PERIODS, "ADJ", "RAW", "SEMAJ", ...STYLES, "VS", "PX", "B100", "LAX", "HILO", ...STUDY_TAILS, "MTF", ...BAR_TAILS, "EVENTS"],
   aliases: ["GP", "GIP"],
-  usage: "<TICKER> CHART [1MIN|2MIN|5MIN|15MIN|30MIN|1H|90MIN|DAILY|WEEKLY|MONTHLY|QUARTERLY|SEMI|YEARLY] [período] [LINE|MTN|CANDLE|BARS|HA] [ADJ|RAW|SEMAJ] [MA|EMA|BB|VWAP|ICHI|VAP|GARCH|KC|DC|SUPERT|PSAR|KAMA|PIVOT|FIBPIV|RSI|MACD|STOCH|ADX|ATR|OBV|CCI|WILLR|MFI|CMF|AD|CHO|AROON|AROONOSC|VTX|TRIX|KST|STOCHRSI|ROC|PPO] [MTF] [VS <TICKER>|CDI|IBOV|USDBRL|BRENT [PX|B100]] [EVENTS]",
+  usage: "<TICKER> CHART [1MIN|2MIN|5MIN|15MIN|30MIN|1H|90MIN|DAILY|WEEKLY|MONTHLY|QUARTERLY|SEMI|YEARLY] [período] [LINE|MTN|CANDLE|BARS|HA|HIST] [HILO] [ADJ|RAW|SEMAJ] [MA|EMA|BB|VWAP|ICHI|VAP|GARCH|KC|DC|SUPERT|PSAR|KAMA|PIVOT|FIBPIV|RSI|MACD|STOCH|ADX|ATR|OBV|CCI|WILLR|MFI|CMF|AD|CHO|AROON|AROONOSC|VTX|TRIX|KST|STOCHRSI|ROC|PPO] [MTF] [VS <TICKER>|CDI|IBOV|USDBRL|BRENT [PX|LAX|B100]] [FIELD:<campo>] [EVENTS]",
   help: [
-    "Gráfico de preço + volume no leiaute do terminal: a linha de campos (datas, campo, moeda, médias móveis, eventos) e uma linha de teclas — períodos (1D e 3D são intradiários), tamanho da barra, tipo (linha, montanha, candles, barras OHLC, Heikin-Ashi), Tabela, Dados relacionados (índices, pares e campos do ativo), Adicionar dados (ativo, campo, série SGS:432… ou estudo; cada um vira uma série própria), Editar gráfico e ⚙ (padrões, escala, barra de desenho, vínculo). O campo (Últ preço) oferece o que existe para o ativo: preço e volatilidade calculados das barras, P/L, P/VP, EV/EBITDA e margens de 12 meses ponto no tempo (CVM / SEC; Yahoo na falta), estimativas e preço-alvo do consenso, posição vendida, vol implícita, insiders e notícias; um campo sem dados diz por quê. 97) Editar tem Indicadores (médias, EMA, Bollinger, VWAP, Ichimoku, perfil de volume, IFR, MACD, estocástico, ADX, ATR, OBV; Keltner, Donchian, Supertrend, SAR parabólico, KAMA, pivôs clássicos e de Fibonacci, CCI, Williams %R, MFI, CMF, A/D, Chaikin, Aroon, Vortex, TRIX, KST, StochRSI, ROC, PPO; os osciladores ficam num painel abaixo ou, com 'sobre o preço', sobrepostos ao gráfico numa escala própria — cauda OV:MACD etc.), 96) Ações tem Replay (toca as barras em sequência a partir de um ponto clicado), MTF (o mesmo ativo em 3 tempos gráficos) e Paper (ordens simuladas sobre o preço atrasado, sem corretora). Annotate abre a barra de desenho à esquerda (linhas, Fibonacci, texto, alerta de preço que vira regra no SALT). O último preço e cada indicador aparecem como etiqueta no eixo. Ctrl+Z / Ctrl+Y desfazem e refazem edições. » guarda o ajuste e a comparação; sobre o gráfico: Track (cruz e leitura), Annotate, News (manchetes por dia; clique abre) e, em Eventos, resultados, proventos, desdobramentos, recomendações, arquivamentos e insiders no eixo do tempo e Zoom (arraste um período; duplo clique volta). VS <TICKER> sobrepõe outro ativo em linha pontilhada: 'Base 100' (B100) rebaseia ambos a 100; 'Preço' (PX) mostra o preço real dos dois no mesmo eixo. A última escolha vira o padrão. Fontes: COTAHIST importado manualmente (IMPORT) tem prioridade; brapi completa os últimos ~3 meses. ADJ sobrepõe a série ajustada por proventos calculada internamente (fator 1 − D/P na data-com). SEMAJ (» Ajuste → Sem ajuste) mostra uma ação da B3 como negociada, sem desdobramentos nem proventos, pelas barras cruas que a brapi v2 enviou (includeRaw, plano Pro). A base é impressa no gráfico. Também gráfico de índices, commodities e câmbio (CDI, IPCA, IBOV, BRENT, WTI, USDBRL; ex.: BRENT CMDTY CHART). VS CDI/SELIC/IPCA fica sempre em base 100, com a ação em retorno total (proventos reinvestidos; RAW = só preço) e o excesso em p.p. na legenda.",
-    "Price + volume chart in the terminal's layout: the field line (dates, field, currency, moving averages, key events) and one row of keys — ranges (1D and 3D are intraday), bar size, chart type (line, mountain, candles, OHLC bars, Heikin-Ashi), Table, Related Data (indices, peers and the security's fields), Add Data (a security, a field, a series such as SGS:432 or a study; each becomes a series of its own), Edit Chart and ⚙ (defaults, price scale, drawing bar, link). The field (Last Px) lists what the security has: price and volatility from the bars, 12-month P/E, P/B, EV/EBITDA and margins point in time (CVM / SEC; Yahoo otherwise), consensus estimates and target price, short interest, implied vol, insiders and news; a field without data says why. 97) Edit has Indicators (moving averages, EMA, Bollinger, VWAP, Ichimoku, volume profile, RSI, MACD, stochastic, ADX, ATR, OBV; Keltner, Donchian, Supertrend, parabolic SAR, KAMA, classic and Fibonacci pivots, CCI, Williams %R, MFI, CMF, A/D, Chaikin, Aroon, Vortex, TRIX, KST, StochRSI, ROC, PPO; oscillators sit in a pane below or, with 'over price', over the chart on a scale of their own — tail OV:MACD etc.), 96) Actions has Replay (plays the bars in sequence from a clicked point), MTF (the same security on 3 timeframes) and Paper (simulated orders on the delayed price, no broker). Annotate opens the drawing bar at the left (lines, Fibonacci, text, a price alert that becomes a SALT rule). The last price and every study show as a tag on the axis. Ctrl+Z / Ctrl+Y undo and redo chart edits. » holds the adjustment and the comparison; over the plot: Track (crosshair and readout), Annotate, News (headlines by day; click opens) and, under Key Events, earnings, dividends, splits, rating changes, filings and insiders on the time axis and Zoom (drag a period; double-click resets). VS <TICKER> overlays another security as a dotted line: 'Base 100' (B100) rebases both to 100; 'Price' (PX) shows both real prices on the same axis. Your last choice becomes the default. Manually imported COTAHIST (IMPORT) takes priority; brapi fills the last ~3 months. ADJ overlays the in-house dividend-adjusted series (factor 1 − D/P on the cum date). SEMAJ (» Adjust → Unadjusted) shows a B3 equity as traded, without splits or dividends, from the raw bars brapi v2 sent (includeRaw, Pro plan). The base is printed on the chart. Also charts indexes, commodities and FX (CDI, IPCA, IBOV, BRENT, WTI, USDBRL; e.g. BRENT CMDTY CHART). VS CDI/SELIC/IPCA is always base 100, with the stock as total return (dividends reinvested; RAW = price only) and the excess in pp in the legend.",
+    "Gráfico de preço + volume no leiaute do terminal: a linha de campos (datas, campo, moeda, médias móveis, eventos) e uma linha de teclas — períodos (1D e 3D são intradiários), tamanho da barra, tipo (linha, montanha, candles, barras OHLC, Heikin-Ashi), Tabela, Dados relacionados (índices, pares e campos do ativo), Adicionar dados (ativo, campo, série SGS:432… ou estudo; cada um vira uma série própria), Editar gráfico e ⚙ (padrões, escala, barra de desenho, vínculo). O campo (Últ preço) oferece o que existe para o ativo: preço e volatilidade calculados das barras, P/L, P/VP, EV/EBITDA e margens de 12 meses ponto no tempo (CVM / SEC; Yahoo na falta), estimativas e preço-alvo do consenso, posição vendida, vol implícita, insiders e notícias; um campo sem dados diz por quê. 97) Editar tem Indicadores (médias, EMA, Bollinger, VWAP, Ichimoku, perfil de volume, IFR, MACD, estocástico, ADX, ATR, OBV; Keltner, Donchian, Supertrend, SAR parabólico, KAMA, pivôs clássicos e de Fibonacci, CCI, Williams %R, MFI, CMF, A/D, Chaikin, Aroon, Vortex, TRIX, KST, StochRSI, ROC, PPO; os osciladores ficam num painel abaixo ou, com 'sobre o preço', sobrepostos ao gráfico numa escala própria — cauda OV:MACD etc.), 96) Ações tem Replay (toca as barras em sequência a partir de um ponto clicado), MTF (o mesmo ativo em 3 tempos gráficos) e Paper (ordens simuladas sobre o preço atrasado, sem corretora). Annotate abre a barra de desenho à esquerda (linhas, Fibonacci, texto, alerta de preço que vira regra no SALT). O último preço e cada indicador aparecem como etiqueta no eixo. Ctrl+Z / Ctrl+Y desfazem e refazem edições. » guarda o ajuste e a comparação; sobre o gráfico: Track (cruz e leitura), Annotate, News (manchetes por dia; clique abre) e, em Eventos, resultados, proventos, desdobramentos, recomendações, arquivamentos e insiders no eixo do tempo e Zoom (arraste um período; duplo clique volta). VS <TICKER> sobrepõe outro ativo em linha pontilhada: 'Base 100' (B100) rebaseia ambos a 100; 'Preço' (PX) mostra o preço real dos dois no mesmo eixo. 'Eixo próprio' (LAX) põe o ativo comparado em preço real num eixo à esquerda. HIST desenha o campo como histograma (verde/vermelho pelo sinal; ex.: FIELD:CHG_PCT_1D HIST = variação diária em colunas) e HILO marca a máxima e a mínima no gráfico (⚙). A última escolha vira o padrão. Fontes: COTAHIST importado manualmente (IMPORT) tem prioridade; brapi completa os últimos ~3 meses. ADJ sobrepõe a série ajustada por proventos calculada internamente (fator 1 − D/P na data-com). SEMAJ (» Ajuste → Sem ajuste) mostra uma ação da B3 como negociada, sem desdobramentos nem proventos, pelas barras cruas que a brapi v2 enviou (includeRaw, plano Pro). A base é impressa no gráfico. Também gráfico de índices, commodities e câmbio (CDI, IPCA, IBOV, BRENT, WTI, USDBRL; ex.: BRENT CMDTY CHART). VS CDI/SELIC/IPCA fica sempre em base 100, com a ação em retorno total (proventos reinvestidos; RAW = só preço) e o excesso em p.p. na legenda.",
+    "Price + volume chart in the terminal's layout: the field line (dates, field, currency, moving averages, key events) and one row of keys — ranges (1D and 3D are intraday), bar size, chart type (line, mountain, candles, OHLC bars, Heikin-Ashi), Table, Related Data (indices, peers and the security's fields), Add Data (a security, a field, a series such as SGS:432 or a study; each becomes a series of its own), Edit Chart and ⚙ (defaults, price scale, drawing bar, link). The field (Last Px) lists what the security has: price and volatility from the bars, 12-month P/E, P/B, EV/EBITDA and margins point in time (CVM / SEC; Yahoo otherwise), consensus estimates and target price, short interest, implied vol, insiders and news; a field without data says why. 97) Edit has Indicators (moving averages, EMA, Bollinger, VWAP, Ichimoku, volume profile, RSI, MACD, stochastic, ADX, ATR, OBV; Keltner, Donchian, Supertrend, parabolic SAR, KAMA, classic and Fibonacci pivots, CCI, Williams %R, MFI, CMF, A/D, Chaikin, Aroon, Vortex, TRIX, KST, StochRSI, ROC, PPO; oscillators sit in a pane below or, with 'over price', over the chart on a scale of their own — tail OV:MACD etc.), 96) Actions has Replay (plays the bars in sequence from a clicked point), MTF (the same security on 3 timeframes) and Paper (simulated orders on the delayed price, no broker). Annotate opens the drawing bar at the left (lines, Fibonacci, text, a price alert that becomes a SALT rule). The last price and every study show as a tag on the axis. Ctrl+Z / Ctrl+Y undo and redo chart edits. » holds the adjustment and the comparison; over the plot: Track (crosshair and readout), Annotate, News (headlines by day; click opens) and, under Key Events, earnings, dividends, splits, rating changes, filings and insiders on the time axis and Zoom (drag a period; double-click resets). VS <TICKER> overlays another security as a dotted line: 'Base 100' (B100) rebases both to 100; 'Price' (PX) shows both real prices on the same axis. 'Own axis' (LAX) puts the compared security in real prices on a left axis. HIST draws the field as a histogram (green/red by sign; e.g. FIELD:CHG_PCT_1D HIST = the daily change as columns) and HILO marks the high and low on the plot (⚙). Your last choice becomes the default. Manually imported COTAHIST (IMPORT) takes priority; brapi fills the last ~3 months. ADJ overlays the in-house dividend-adjusted series (factor 1 − D/P on the cum date). SEMAJ (» Adjust → Unadjusted) shows a B3 equity as traded, without splits or dividends, from the raw bars brapi v2 sent (includeRaw, Pro plan). The base is printed on the chart. Also charts indexes, commodities and FX (CDI, IPCA, IBOV, BRENT, WTI, USDBRL; e.g. BRENT CMDTY CHART). VS CDI/SELIC/IPCA is always base 100, with the stock as total return (dividends reinvested; RAW = price only) and the excess in pp in the legend.",
   ],
   async render(v) {
     const tails = v.ctx.tails, id = v.ctx.security ?? "";
@@ -792,6 +827,7 @@ async function renderDaily(v: View, id: string) {
     main$.applyOptions({ visible: !tails.includes("HIDE:MAIN") });
     if (!isPrice && value.unit === "money") main$.applyOptions({ priceFormat: { type: "custom", formatter: (x: number) => big(x), minMove: 0.01 } });
     const lastTag = realLastLine(main$, kind, tags);
+    const hiLo = hiLoMarkers(main$, tails.includes("HILO"));
     const barTimes = bars.map((b) => Date.parse(`${b.date}T00:00:00Z`) / 1000);
     // Drawings are anchored to (date, value): a rebased chart pauses them; a field or a converted currency has its own set.
     const scope = ["D", ...(isPrice ? (display.currency === (sec.currency ?? null) ? [] : ["PR005", display.currency ?? ""]) : [field.code, ...(ccy ? [ccy] : [])])].join(":");
@@ -800,9 +836,10 @@ async function renderDaily(v: View, id: string) {
       lastPrice: () => (norm ? null : latest?.close ?? last.close), alerts: plain && !series && !isMacro(sec), tags, onEdit: (before) => drawingEdited(v, scope, before) });
     trackDrawings(v, scope, layer);
     const cmpColor = seriesColor(tails, "CMP", cssVar("--series-2")), cmpLook = serProps(tails, "CMP");
-    const cmpLine = hasCmp ? chart.addSeries(LineSeries, { color: cmpColor, lineWidth: (cmpLook.w ?? 1) as 1 | 2, lineStyle: cmpLook.d ?? 0, priceScaleId: side, priceLineVisible: false,
-      visible: !tails.includes("HIDE:CMP"), ...(norm ? {} : { title: chartLabel(vs!, cmpSec) }) }) : null;
-    if (cmpLine) tagged(tags, cmpLine, norm ? undefined : chartLabel(vs!, cmpSec));
+    const cmpSide = cmpAxis(chart, side, hasCmp && !norm && tails.includes("LAX"));
+    const cmpLine = hasCmp ? chart.addSeries(LineSeries, { color: cmpColor, lineWidth: (cmpLook.w ?? 1) as 1 | 2, lineStyle: cmpLook.d ?? 0, priceScaleId: cmpSide, priceLineVisible: false,
+      visible: !tails.includes("HIDE:CMP"), ...(norm ? {} : { title: chartLabel(vs!, cmpSec) }), ...(cmpSide !== side ? { lastValueVisible: true } : {}) }) : null;
+    if (cmpLine && cmpSide === side) tagged(tags, cmpLine, norm ? undefined : chartLabel(vs!, cmpSec));
     // As-of join onto the main bars: dates the comparison has and the main series lacks would add slots to the shared time
     // scale and shift every logical index that drawings, the magnet and replay read as a main-bar index.
     const cmpVals = asOfJoin(ends, inCmp.map((b) => ({ time: b.date, value: sc(val(b), c0) })));
@@ -880,7 +917,8 @@ async function renderDaily(v: View, id: string) {
     const show = (n: number) => {
       shownN = n;
       const sh = all.slice(0, n), lastDate = bars[n - 1].date;
-      main$.setData(mainData(kind, sh));
+      main$.setData(mainData(kind, sh, tails));
+      hiLo(sh.slice(W0));
       cmpLine?.setData(cmpPts.filter((p) => String(p.time) <= lastDate));
       adjLine?.setData(bars.slice(0, n).flatMap((b) => (finite(b.adj_close) ? [{ time: b.date as Time, value: b.adj_close }] : [])));
       volume?.update(sh);
@@ -1055,11 +1093,13 @@ async function renderIntraday(v: View, iv: (typeof INTERVALS)[number]) {
     const tags = side === "right" && defs.lastTags ? axisTags(chart, wrap, { fmtTime: (x) => hm.format(new Date(Number(x) * 1000)) }) : null;
     v.onDispose(() => tags?.dispose());
     const main = addMain(chart, kind, { priceScaleId: side, ...(vs && !norm ? { title: secLabel(id) } : {}) }, tags, tails);
+    const hiLo = hiLoMarkers(main, tails.includes("HILO"));
     main.applyOptions({ visible: !tails.includes("HIDE:MAIN") });
     const cmpColor = seriesColor(tails, "CMP", cssVar("--series-2"));
-    const cmpLine = vs ? chart.addSeries(LineSeries, { color: cmpColor, lineWidth: (serProps(tails, "CMP").w ?? 1) as 1 | 2, lineStyle: serProps(tails, "CMP").d ?? 0, priceScaleId: side, visible: !tails.includes("HIDE:CMP"),
-      priceLineVisible: false, ...(norm ? {} : { title: secLabel(vs) }) }) : null;
-    if (cmpLine) tagged(tags, cmpLine, norm ? undefined : secLabel(vs!));
+    const cmpSide = cmpAxis(chart, side, !!vs && !norm && tails.includes("LAX"));
+    const cmpLine = vs ? chart.addSeries(LineSeries, { color: cmpColor, lineWidth: (serProps(tails, "CMP").w ?? 1) as 1 | 2, lineStyle: serProps(tails, "CMP").d ?? 0, priceScaleId: cmpSide, visible: !tails.includes("HIDE:CMP"),
+      priceLineVisible: false, ...(norm ? {} : { title: secLabel(vs) }), ...(cmpSide !== side ? { lastValueVisible: true } : {}) }) : null;
+    if (cmpLine && cmpSide === side) tagged(tags, cmpLine, norm ? undefined : secLabel(vs!));
     const colors = palette();
     const extras = extraAsk.map((a, i) => {
       const color = seriesColor(tails, a.key, colors[i % colors.length]), ax = serProps(tails, a.key).ax ?? (norm ? "R" : "L");
@@ -1133,7 +1173,8 @@ async function renderIntraday(v: View, iv: (typeof INTERVALS)[number]) {
     const show = (n: number) => {
       shownN = n;
       const raw = data.bars.slice(0, n), sh = all.slice(0, n);
-      main.setData(mainData(kind, sh));
+      main.setData(mainData(kind, sh, tails));
+      hiLo(sh.slice(W0));
       volume?.update(sh);
       averages.update(sh);
       // Comparison as of each main bar (one time scale = the main bars), rebased at its last bar at or before the first bar of

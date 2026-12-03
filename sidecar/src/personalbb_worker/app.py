@@ -766,6 +766,7 @@ ROUTE_MODULES = (
     "aircraft", "vessels",  # AIR, SHIP
     "optimiser", "backtest", "factors",  # PORTOPT, BTST, FACT
     "optbacktest", "ivhist", "lending", "relsec", "debentures",  # OBT, HIVG, SI, RELS, DEB
+    "ats",  # GD ATS tile: FINRA weekly ATS / non-ATS volume (US)
     "vintages",  # VINT revision history
     "xl",  # Excel BDP/BDH/BDS, PersonalBB.bas
     "events",  # ERN results calendar, EVTS event study

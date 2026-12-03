@@ -5,6 +5,7 @@ from _isolation import TMP as _TMP  # noqa: F401
 import math
 import unittest
 from datetime import date, timedelta
+from unittest import mock
 
 from personalbb_worker import ivhist
 
@@ -91,6 +92,20 @@ class StoreTest(unittest.TestCase):
         ivhist.watch("TEST3")
         self.assertIn("TEST3", ivhist.watched())
         self.assertIn("PETR4", ivhist.watched())
+
+    def test_watch_zero_reads_without_watching(self):
+        """GD's IV tile asks with watch=0: a B3 name is read, never added to the daily-snapshot list; HIVG still adds it."""
+        no_net = [mock.patch.object(ivhist.config, "MODE", "live"),
+                  mock.patch.object(ivhist, "_closes", return_value=([], None, None)),
+                  mock.patch.object(ivhist, "cboe_series", side_effect=LookupError("offline"))]
+        for p in no_net:
+            p.start()
+            self.addCleanup(p.stop)
+        out = ivhist.h_hivg({"watch": "0"}, "ZZPEEK3")
+        self.assertEqual(out["kind"], "b3")
+        self.assertNotIn("ZZPEEK3", ivhist.watched())
+        ivhist.h_hivg({}, "ZZPEEK3")
+        self.assertIn("ZZPEEK3", ivhist.watched())
 
     def test_monthly_after_respects_min_du(self):
         e = ivhist._monthly_after(date(2026, 11, 16))  # Nov expiry 2026-11-19 is < 5 DU away

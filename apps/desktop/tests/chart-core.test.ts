@@ -89,6 +89,7 @@ ok("band factors and normalisation", () => {
   assert.equal(normOf([], false, "B100"), null);
   assert.equal(normOf(["B100"], false, "PX"), "100");
   assert.equal(normOf(["NORM:PCT"], false, "PX"), "PCT");
+  assert.equal(normOf(["LAX"], true, "B100"), null);  // LAX: real prices, the comparison on its own axis
   assert.equal(normOf(["PX", "NORM:PCT"], true, "B100"), null);
 });
 

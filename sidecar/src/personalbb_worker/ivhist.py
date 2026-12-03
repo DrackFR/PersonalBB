@@ -425,7 +425,9 @@ def index_view(sym: str, period: str = "5Y", rv_n: int = 21) -> dict:
                       "de referência (preços ajustados)."]}
 
 
-def security_view(ticker: str, period: str = "1Y", rv_n: int = 21) -> dict:
+def security_view(ticker: str, period: str = "1Y", rv_n: int = 21, watch_b3: bool = True) -> dict:
+    """watch_b3=False reads a B3 name's history without adding it to the watch list (GD's IV tile: opening a
+    dashboard must not start daily paid chain snapshots; HIVG itself keeps watching)."""
     t = ticker.upper()
     r = markets.route(t)
     sym = r.symbol if r is not None and r.market == "US" else t
@@ -443,7 +445,7 @@ def security_view(ticker: str, period: str = "1Y", rv_n: int = 21) -> dict:
     if r is not None:
         raise LookupError("HIVG: disponível para ações/ETFs da B3 e dos EUA / HIVG: available for B3 and US stocks/ETFs")
     # B3: local snapshots (+ backfill / OPT captures); VXEWZ as the index-level Brazil proxy
-    if config.MODE != "fixtures":
+    if config.MODE != "fixtures" and watch_b3:
         watch(t)
     pts = b3_points(t)
     iv_pts = [(p["trade_date"], p.get("iv_cm") or p.get("iv_front")) for p in pts]
@@ -531,7 +533,8 @@ def h_hivg_index(q):
 
 
 def h_hivg(q, ticker):
-    """IV history for a security. q: period=, rv=21, snapshot=1 (take today's B3 snapshot first)."""
+    """IV history for a security. q: period=, rv=21, snapshot=1 (take today's B3 snapshot first), watch=0 (read a B3
+    name without adding it to the daily-snapshot watch list)."""
     period = (q.get("period") or "1Y").upper()
     if period not in PERIODS:
         raise ValueError(f"period ∈ {list(PERIODS)}")
@@ -541,7 +544,7 @@ def h_hivg(q, ticker):
             snapshot(ticker)
         except (SourceError, LookupError, ValueError) as e:
             errors.append(f"snapshot: {e}")
-    out = security_view(ticker, period, int(q.get("rv") or 21))
+    out = security_view(ticker, period, int(q.get("rv") or 21), watch_b3=q.get("watch") != "0")
     out["errors"] = errors + out.get("errors", [])
     return out
 
