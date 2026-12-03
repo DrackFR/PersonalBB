@@ -902,3 +902,12 @@ User decisions 2026-12-02: engine = real JupyterLab; **new dependencies approved
 | NT-3 | First Word data stories: generated wire items from structured data (price-target / rating changes, earnings vs estimates, guidance table) | news-terminal + sub-agents | done 2026-12-03, landed (f739b25, 9bcaf1a) |
 | NT-4 | News Trends screen (reader activity, news sentiment, social sentiment/volume/velocity, news volume; Most Negative / Most Positive; trend period; Δ price, Δ volume vs average, news summary) | news-terminal + sub-agents | done 2026-12-03, landed (f739b25, 9bcaf1a) |
 | NT-5 | Automated security summary (no AI by default): price move vs sector, pre-market, related headlines, Market Insights (52w / 5d / 30d, forward P/E, dividend yield, short interest) | news-terminal + sub-agents | done 2026-12-03, landed (f739b25, 9bcaf1a) |
+
+## Faster test gate: parallel Python suite on pytest + pytest-xdist, changed-only dev loop (pytest-testmon), parallel tsc/UI step, slowest tests shrunk (user request 2026-12-03; user approved pytest, pytest-xdist, pytest-testmon, coverage as dev/test tools) — claimed 2026-12-03 (session "test-speed", worktree `worktrees/test-speed`, branch `wip/test-speed`)
+
+| ID | Item | Owner | Status |
+|---|---|---|---|
+| TS-1 | Six test modules without `import _isolation` (now enforced by `test_isolation_env`); `conftest.py` pins isolation per xdist worker and runs unittest module cleanups | test-speed (Claude Opus 5.5) | done — landed b78bc4e |
+| TS-2 | `wt.ps1 verify` on `pytest -n auto --dist loadfile` (hash-pinned dev requirements, serial fallback, order-check rerun), tsc + UI tests alongside, `--durations` report; `land` verifies with the rebased script | test-speed | done — landed b78bc4e (≈ 11 min → ≈ 1.5–2.5 min) |
+| TS-3 | `wt.ps1 test`: changed-only (`--testmon`), last-failed first, module shortcut, any pytest args | test-speed | done — landed b78bc4e, ef6d1e1 |
+| TS-4 | Slowest tests shrunk, same coverage (route-table scan 45 s → 2 s, native parity split in 4 modules, test_packs split, leaked Tesouro download stubbed, poll_interval on test servers) + order-dependent tests fixed | test-speed + sub-agents | done — landed ef6d1e1: whole `verify` ≈ 11.5 min → ≈ 80 s; slowest test 8.6 s |
