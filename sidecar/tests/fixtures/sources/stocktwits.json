@@ -1,0 +1,238 @@
+{
+ "family": "stocktwits",
+ "sources": [
+  "stocktwits"
+ ],
+ "functions": [
+  "sources/stocktwits.py:parse_stream",
+  "sources/stocktwits.py:parse_trending"
+ ],
+ "origin": "synthetic, shaped like api.stocktwits.com/api/2 streams/symbol and trending/symbols answers (ids, dates and texts invented)",
+ "cases": {
+  "success": {
+   "input": {
+    "symbol": "AAPL",
+    "payload": {
+     "response": {
+      "status": 200
+     },
+     "symbol": {
+      "id": 686,
+      "symbol": "AAPL",
+      "title": "Apple Inc"
+     },
+     "cursor": {
+      "more": true,
+      "since": 900000003,
+      "max": 900000001
+     },
+     "messages": [
+      {
+       "id": 900000003,
+       "body": "Synthetic message text that must never be stored",
+       "created_at": "2026-12-03T05:35:35Z",
+       "user": {
+        "id": 1,
+        "username": "synthetic_user"
+       },
+       "symbols": [
+        {
+         "symbol": "AAPL"
+        },
+        {
+         "symbol": "SPY"
+        }
+       ],
+       "entities": {
+        "media": [],
+        "discussable": null,
+        "sentiment": {
+         "basic": "Bullish"
+        }
+       }
+      },
+      {
+       "id": 900000002,
+       "body": "Synthetic message text that must never be stored",
+       "created_at": "2026-12-03T05:02:33Z",
+       "user": {
+        "id": 1,
+        "username": "synthetic_user"
+       },
+       "symbols": [
+        {
+         "symbol": "AAPL"
+        },
+        {
+         "symbol": "SPY"
+        }
+       ],
+       "entities": {
+        "media": [],
+        "discussable": null,
+        "sentiment": null
+       }
+      },
+      {
+       "id": 900000001,
+       "body": "Synthetic message text that must never be stored",
+       "created_at": "2026-12-03T04:32:40Z",
+       "user": {
+        "id": 1,
+        "username": "synthetic_user"
+       },
+       "symbols": [
+        {
+         "symbol": "AAPL"
+        },
+        {
+         "symbol": "SPY"
+        }
+       ],
+       "entities": {
+        "media": [],
+        "discussable": null,
+        "sentiment": {
+         "basic": "Bearish"
+        }
+       }
+      }
+     ]
+    }
+   },
+   "expect": {
+    "symbol": "AAPL",
+    "messages": [
+     {
+      "id": 900000003,
+      "symbol": "AAPL",
+      "at": "2026-12-03T05:35:35Z",
+      "label": 1
+     },
+     {
+      "id": 900000002,
+      "symbol": "AAPL",
+      "at": "2026-12-03T05:02:33Z",
+      "label": 0
+     },
+     {
+      "id": 900000001,
+      "symbol": "AAPL",
+      "at": "2026-12-03T04:32:40Z",
+      "label": -1
+     }
+    ],
+    "cursor": {
+     "more": true,
+     "max": 900000001
+    }
+   }
+  },
+  "success_trending": {
+   "input": {
+    "trending": {
+     "response": {
+      "status": 200
+     },
+     "symbols": [
+      {
+       "symbol": "INFQ",
+       "title": "Synthetic Quantum Inc.",
+       "trending_score": 9.31662,
+       "watchlist_count": 17397,
+       "instrument_class": "Stock",
+       "trends": {
+        "summary": "Editorial summary text that must never be kept"
+       }
+      },
+      {
+       "symbol": "BTC.X",
+       "title": "Bitcoin",
+       "trending_score": 4.5,
+       "watchlist_count": 900000,
+       "instrument_class": "Crypto"
+      }
+     ]
+    }
+   },
+   "expect": {
+    "trending": [
+     {
+      "symbol": "INFQ",
+      "title": "Synthetic Quantum Inc.",
+      "score": 9.31662,
+      "watchlist": 17397,
+      "kind": "Stock"
+     },
+     {
+      "symbol": "BTC.X",
+      "title": "Bitcoin",
+      "score": 4.5,
+      "watchlist": 900000,
+      "kind": "Crypto"
+     }
+    ]
+   }
+  },
+  "empty": {
+   "input": {
+    "symbol": "ZZZZ",
+    "payload": {
+     "response": {
+      "status": 200
+     },
+     "symbol": {
+      "symbol": "ZZZZ"
+     },
+     "cursor": {
+      "more": false,
+      "max": null
+     },
+     "messages": []
+    }
+   },
+   "expect": {
+    "symbol": "ZZZZ",
+    "messages": [],
+    "cursor": {
+     "more": false,
+     "max": null
+    }
+   }
+  },
+  "revision": {
+   "na": "a message is immutable once posted and a stream page only grows: there is no revised value to compare (deleted messages simply stop appearing)"
+  },
+  "error": {
+   "input": {
+    "symbol": "AAPL",
+    "payload": {
+     "response": {
+      "status": 429
+     },
+     "errors": [
+      {
+       "message": "Rate limit exceeded"
+      }
+     ]
+    }
+   },
+   "raises": "SourceError",
+   "match": "Rate limit exceeded"
+  },
+  "error_shape": {
+   "input": {
+    "symbol": "AAPL",
+    "payload": {
+     "response": {
+      "status": 200
+     },
+     "cursor": {},
+     "messages": "changed"
+    }
+   },
+   "raises": "SourceError",
+   "match": "messages"
+  }
+ }
+}

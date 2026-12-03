@@ -22,6 +22,7 @@ import type { MenuItem } from "./menus";
 export const SYNC_KEYS: readonly string[] = [
   "pbb.settings",                                      // language, time zone, aliases, theme, layout, snapping, fonts
   "pbb.palette",                                       // colour-blind palette
+  "pbb.brief.prefs",                                   // BRIEF: speech rate, voice, AI/no-AI text toggle
   "pbb.views",                                         // saved workspaces
   "pbb.watch", "pbb.watch.name", "pbb.lists", "pbb.lists.renamed",            // W lists and their names
   "pbb.watch.cols", "pbb.watch.group", "pbb.watch.collapsed", "pbb.watch.noflag", "pbb.watch.every", "pbb.watch.cgroups", // per list

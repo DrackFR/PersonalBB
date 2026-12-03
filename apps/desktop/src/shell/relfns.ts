@@ -41,7 +41,7 @@ const f = (...codes: string[]): RelItem[] => codes.map((c) => (c.endsWith("*") ?
 
 const COLUMNS: Record<AssetClass, RelItem[][]> = {
   equity: [
-    [h("Visão geral da empresa", "Company Overview", "company"), ...f("DESC*", "TEAR", "CN", "BI"),
+    [h("Visão geral da empresa", "Company Overview", "company"), ...f("DESC*", "TEAR", "AIOD", "CN", "BI"),
      h("Análise da empresa", "Company Analysis", "company"), ...f("FIN*", "HDS", "FHLD", "RELS", "SCORE"),
      h("Pesquisa e estimativas", "Research & Estimates", "company"), ...f("MODL*", "DOCS*", "ANR", "EE*", "EEG", "EST", "ERN"),
      h("Análise comparativa", "Comparative Analytics", "company"), ...f("COMP*", "SETOR", "DCF"),
@@ -52,7 +52,7 @@ const COLUMNS: Record<AssetClass, RelItem[][]> = {
      h("Derivativos", "Derivatives", "quant"), ...f("OPT*", "OPTA", "OSTR", "IVS", "HIVG*", "SI")],
   ],
   equityUs: [
-    [h("Visão geral da empresa", "Company Overview", "company"), ...f("DESC*", "TEAR", "CN", "BI"),
+    [h("Visão geral da empresa", "Company Overview", "company"), ...f("DESC*", "TEAR", "AIOD", "CN", "BI"),
      h("Análise da empresa", "Company Analysis", "company"), ...f("FIN*", "HDS", "HDSI", "SCORE", "FH"),
      h("Pesquisa e estimativas", "Research & Estimates", "company"), ...f("MODL*", "DOCS*", "ANR", "EE*", "EEG", "EM", "ERN"),
      h("Análise comparativa", "Comparative Analytics", "company"), ...f("COMP*", "DCF", "XSCR"),

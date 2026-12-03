@@ -355,7 +355,7 @@ def _nf_story(g: dict) -> dict:
             "group": "official" if g["kind"] == "oficial" else "press", "kind": g["kind"], "category": g["category"], "title": g["title"], "url": g["url"],
             "summary": g["summary"], "published_at": g["published_at"], "collected_at": g["collected_at"], "latest": g["latest"], "topics": g["topics"],
             "cats": cats, "tickers": g["tickers"], "others": g["others"], "outlets": 1 + len(g["others"]), "alert": bool(g["alert"]),
-            "regions": ["BR"], "lang": "pt", "macro": bool(MACRO_TOPICS & set(g["topics"])), "doc": None, "authors": []}
+            "regions": ["BR"], "lang": "pt", "macro": bool(MACRO_TOPICS & set(g["topics"])), "doc": None, "authors": [], "image": bool(g.get("img"))}
 
 
 def _bi_group(r: dict) -> str:
@@ -380,7 +380,7 @@ def _bi_story(r: dict) -> dict:
             "summary": r["summary"], "published_at": r["published_at"], "collected_at": r["collected_at"], "latest": bi_feed.when(r), "topics": topics,
             "cats": categories(r["title"], r["summary"], topics, nodes, r["kind"]), "tickers": tickers, "others": [], "outlets": 1,
             "alert": r["feed"] in ALERT_FEEDS and bool(_ALERT_RX.search(r["title"])), "regions": regions, "lang": r["lang"],
-            "macro": bool(MACRO_TOPICS & set(topics)), "doc": r["doc"], "authors": json.loads(r["authors"])}
+            "macro": bool(MACRO_TOPICS & set(topics)), "doc": r["doc"], "authors": json.loads(r["authors"]), "image": bool(r.get("img"))}
 
 
 def collapse(stories: list[dict], clusters: dict[str, str]) -> list[dict]:
@@ -401,6 +401,7 @@ def collapse(stories: list[dict], clusters: dict[str, str]) -> list[dict]:
             lead.update(others=others, outlets=1 + len({o["publisher"] for o in others}), latest=max(x["latest"] or "" for x in g),
                         tickers=sorted({t for x in g for t in x["tickers"]}), topics=list(dict.fromkeys(t for x in g for t in x["topics"])),
                         regions=list(dict.fromkeys(t for x in g for t in x["regions"])), alert=any(x["alert"] for x in g),
+                        image=any(x.get("image") for x in g),
                         summary=lead["summary"] or next((x["summary"] for x in g if x["summary"]), None))
         out.append(lead)
     # The same headline that the clustering left in two rows (one feed publishing it twice under two links, or a copy outside
@@ -435,7 +436,8 @@ def bi_rows(since_iso: str) -> list[dict]:
     st = None if ai_exposure.history_free() else bi_feed.state()
     on = {f["id"] for f in bi_feed.enabled_feeds(st)} | {f["id"] for f in world_enabled(st)}
     on -= DUPLICATED
-    rows = store.rows(f"SELECT {bi_feed._COLS} FROM bi_item WHERE future=0 AND coalesce(published_at, collected_at) >= ?", (since_iso,))
+    rows = store.rows(f"SELECT {bi_feed._COLS}, image_url IS NOT NULL AS img FROM bi_item WHERE future=0 AND coalesce(published_at, collected_at) >= ?",
+                      (since_iso,))
     rows = [r for r in rows if r["feed"] in on]
     rows.sort(key=bi_feed.when, reverse=True)
     return rows
@@ -538,8 +540,29 @@ def searched(items: list[dict], q: str = "", ticker: str = "", only: str = "") -
     return out
 
 
+SPOT_HOURS = 24
+SPOT_MAX = 5
+
+
+def spotlight(items: list[dict], now: float, n: int = SPOT_MAX, hours: float = SPOT_HOURS) -> list[dict]:
+    """TOP's Spotlight: up to n of the best-ranked stories of the last `hours` that carry the feed's picture (`image`),
+    press first and stories several outlets ran next, one per publisher before a second one. Sports and press
+    releases stay out. The picture itself is served by /api/newsimg?key=."""
+    def fresh(s: dict) -> bool:
+        at = _epoch(s.get("latest") or s.get("published_at"))
+        return at is not None and now - at <= hours * 3600
+    pool = [s for s in items if s.get("image") and s["group"] not in ("sport", "release") and fresh(s)]
+    pool.sort(key=lambda s: -((s.get("rank") or {}).get("score", 0) + (1.0 if s["group"] == "press" else 0) + (0.5 if s["outlets"] > 1 else 0)))
+    out, seen, rest = [], set(), []
+    for s in pool:
+        (rest if s["publisher"] in seen else out).append(s)
+        seen.add(s["publisher"])
+    return (out + rest)[:n]
+
+
 def h_top(q):
-    """TOP: the stories of the window ranked by coverage, opinion / research / newsletters, and the wire of the First Word column.
+    """TOP: the stories of the window ranked by coverage, opinion / research / newsletters, the Spotlight's photo stories
+    (`spotlight`; a story with `image` true has the feed's picture at /api/newsimg?key=) and the wire of the First Word column.
 
     q: edition= (ALL, BR, NA, EMEA, APAC, CRYPTO, DOCS) &hours= (72; at most 1440) &limit= &q= (terms, ";" = and, "|" = or, "-x" = without)
     &ticker= &only= (publishers, "|")."""
@@ -579,6 +602,7 @@ def h_top(q):
     pubs = Counter(s["publisher"] for s in items + ops)
     st = status()
     return {"edition": edition, "hours": hours, "stories": out, "total": total, "opinion": mix_opinions(ops)[:240], "opinion_total": len(ops),
+            "spotlight": spotlight(items, time.time()),
             "sections": {k: n for k, n in per.items() if k}, "publishers": [{"publisher": p, "n": n} for p, n in pubs.most_common()],
             "editions": [{"id": i, "pt": pt, "en": en} for i, pt, en in EDITIONS], "categories": [{"id": i, "pt": pt, "en": en} for i, pt, en in CATEGORIES],
             "sports": any(f["id"] == "w_bbc_sport" for f in world_enabled()), "meta": st, "errors": errors, "source": source, "as_of": now_iso()}
@@ -748,14 +772,55 @@ def yahoo_news(ticker: str) -> list[dict]:
     return data
 
 
+_NAME_STOP = {"bank", "banco", "first", "american", "general", "united", "national", "international", "global", "group", "grupo", "companhia",
+              "energy", "energia", "capital", "financial", "holdings", "technologies", "systems", "the", "new", "royal", "brasil", "brazil"}
+
+
+def _company_name(ticker: str) -> str | None:
+    """The listed company's name (EDGAR's ticker list for US, the security master for B3), for the Yahoo tag test."""
+    try:
+        if ticker.endswith(".US"):
+            r = store.one("SELECT name FROM us_security WHERE ticker=?", (ticker[:-3].replace("-", "."),)) or \
+                store.one("SELECT name FROM us_security WHERE ticker=?", (ticker[:-3],))
+        else:
+            r = store.one("SELECT name FROM security WHERE ticker=? AND name IS NOT NULL LIMIT 1", (ticker,))
+    except Exception:  # noqa: BLE001 — table not built yet: the symbol test alone
+        r = None
+    return (r or {}).get("name")
+
+
+def mentions(text: str, ticker: str, name: str | None = None) -> bool:
+    """Does a headline / lead name the security? $SYM, (SYM), "NYSE: SYM", the bare symbol (3+ letters, case-sensitive) or the
+    company's short name (accent- and case-folded, whole words; a generic first word alone is not enough)."""
+    from .datawire import fold, short_name
+    sym = re.sub(r"\.(US|SA|CRYPTO|YF)$", "", ticker.upper())
+    s = re.escape(sym)
+    if re.search(rf"(?:\$|\(|(?:NYSE|NASDAQ|Nasdaq|AMEX|B3|BOVESPA):\s?){s}(?![A-Za-z0-9])", text or ""):
+        return True
+    if len(sym) >= 3 and re.search(rf"(?<![A-Za-z0-9]){s}(?![A-Za-z0-9])", text or ""):
+        return True
+    short = fold(short_name(name or "")).strip()
+    if len(short) < 3:
+        return False
+    hay = fold(text or "")
+    if re.search(rf"(?<![a-z0-9]){re.escape(short)}(?![a-z0-9])", hay):
+        return True
+    first = short.split()[0]
+    return len(first) >= 5 and first not in _NAME_STOP and bool(re.search(rf"(?<![a-z0-9]){re.escape(first)}(?![a-z0-9])", hay))
+
+
 def yahoo_stories(ticker: str) -> list[dict]:
+    """Yahoo's headlines of one security as wire rows; tagged with the security only when the text names it (Yahoo's feed
+    mixes in other companies' stories), the rest stay untagged as related reading."""
     t = ticker.upper()
+    name = _company_name(t)
     out = []
     for x in yahoo_news(t):
         topics = newsfeed.topics_of(f"{x['title']} {x['summary'] or ''}")
+        tagged = mentions(f"{x['title']} {x['summary'] or ''}", t, name)
         out.append({"key": f"yrss:{rf.item_key(x['url'])}", "source": "yahoo_rss", "publisher": x["publisher"], "code": "YHOO", "group": "press", "kind": "imprensa",
                     "category": None, "title": x["title"], "url": x["url"], "summary": x["summary"], "published_at": x["at"], "collected_at": None,
-                    "latest": x["at"], "topics": topics, "cats": categories(x["title"], x["summary"], topics), "tickers": [t], "others": [], "outlets": 1,
+                    "latest": x["at"], "topics": topics, "cats": categories(x["title"], x["summary"], topics), "tickers": [t] if tagged else [], "others": [], "outlets": 1,
                     "alert": False, "regions": ["NA"] if t.endswith(".US") else [], "lang": "en", "macro": bool(MACRO_TOPICS & set(topics)), "doc": None, "authors": []})
     return out
 
@@ -785,8 +850,10 @@ def ticker_match(tickers: list[str], want: str) -> bool:
     return any(norm(t) == norm(want) for t in tickers)
 
 
-def wire(desk: str, hours: int, region: str = "", ticker: str = "", tz: str = "America/Sao_Paulo", now: datetime | None = None) -> tuple[list[dict], list[dict]]:
-    """(items newest first, errors [{source, error}]) of a First Word desk."""
+def wire(desk: str, hours: int, region: str = "", ticker: str = "", tz: str = "America/Sao_Paulo", now: datetime | None = None,
+         lang: str = "pt") -> tuple[list[dict], list[dict]]:
+    """(items newest first, errors [{source, error}]) of a First Word desk. Data Wire stories (datawire.py) join every desk but
+    Insight; a raw row they replace (their `aliases`, e.g. the 8-K of a results story) is dropped."""
     now = now or datetime.now(timezone.utc)
     errors: list[dict] = []
 
@@ -820,6 +887,15 @@ def wire(desk: str, hours: int, region: str = "", ticker: str = "", tz: str = "A
             a = local.replace(hour=0, minute=0, second=0, microsecond=0).timestamp()
             b = local.replace(hour=10, minute=0, second=0, microsecond=0).timestamp()
             items = [s for s in items if s["group"] in ("press", "official", "data", "trade") and a <= (_epoch(s["published_at"] or s["latest"]) or 0) <= b]
+    if desk != "insight":
+        try:  # Data Wire: one more source; its failure never fails the wire
+            from . import datawire
+            dw = datawire.items(desk, hours, ticker, tz, now, lang)
+        except Exception as e:  # noqa: BLE001
+            errors.append({"source": "Data Wire", "error": str(e)[:200]})
+            dw = []
+        gone = {a for s in dw for a in s.get("aliases") or []}
+        items = [s for s in items if s["key"] not in gone] + dw
     if region:
         items = [s for s in items if in_edition(s, region)]
         if region == "CRYPTO" and config.FINNHUB_API_KEY and desk != "insight" and config.MODE != "fixtures":
@@ -830,15 +906,18 @@ def wire(desk: str, hours: int, region: str = "", ticker: str = "", tz: str = "A
             got = ask("Yahoo Finance RSS", lambda: yahoo_stories(ticker))
             urls = {s["url"].split("?")[0] for s in items if s["url"]}
             items += [s for s in got if s["url"].split("?")[0] not in urls]
-    items.sort(key=lambda s: s["latest"] or "", reverse=True)
+    # strict wire order by the time the row shows (first publication, as the UI's whenOf), newest cluster time as fallback
+    items.sort(key=lambda s: _epoch(s.get("published_at") or s.get("latest")) or 0.0, reverse=True)
     return items, errors
 
 
 def h_firs(q):
-    """First Word: a live wire by desk. q: desk= (na, live, morning, insight) &region= (BR, NA, EMEA, APAC, CRYPTO) &ticker= &tz= &hours= (72) &limit=.
+    """First Word: a live wire by desk. q: desk= (na, live, morning, insight) &region= (BR, NA, EMEA, APAC, CRYPTO) &ticker= &tz= &hours= (72) &limit=
+    &lang= (pt, en: the language of the Data Wire headlines).
 
     na: US stories of every feed, EDGAR 8-K filings of listed companies, Finnhub with a key; live: market-moving stories of all regions;
-    morning: today's stories from 00:00 to 10:00 in tz; insight: opinion, research, newsletters, speeches."""
+    morning: today's stories from 00:00 to 10:00 in tz; insight: opinion, research, newsletters, speeches. Every desk but insight
+    also carries Data Wire stories (datawire.py); `datawire` is its generators' status."""
     ensure()
     desk = (q.get("desk") or "live").lower()
     if desk not in DESKS:
@@ -850,13 +929,15 @@ def h_firs(q):
     ticker = (q.get("ticker") or "").strip().upper()
     hours = max(1, min(int(q.get("hours") or (72 if not ticker else 720)), 60 * 24))
     limit = max(10, min(int(q.get("limit") or 200), 500))
-    items, errors = wire(desk, hours, region, ticker, q.get("tz") or "America/Sao_Paulo")
+    items, errors = wire(desk, hours, region, ticker, q.get("tz") or "America/Sao_Paulo", lang=q.get("lang") or "pt")
     now = time.time()
     for s in items:
         s.setdefault("rank", rank(s, now))
     st = status()
+    from . import datawire
     return {"desk": desk, "region": region, "ticker": ticker, "items": items[:limit], "total": len(items), "errors": errors, "meta": st,
-            "publishers": [{"publisher": p, "n": n} for p, n in Counter(s["publisher"] for s in items).most_common()], "as_of": now_iso()}
+            "publishers": [{"publisher": p, "n": n} for p, n in Counter(s["publisher"] for s in items).most_common()], "as_of": now_iso(),
+            "datawire": datawire.status()}
 
 
 # ------------------------------------------------------------------ NSE: themes and outlets of the result set
@@ -1017,9 +1098,332 @@ def translate(body: dict) -> dict:
     return {**out, "cost": round(msg["_cost"], 5), "cached": False, "model": RANK_MODEL}
 
 
+# ------------------------------------------------------------------ story pictures (TOP's Spotlight, BRIEF's hero image)
+
+IMG_SOURCE = "News images"
+IMG_MAX = 2 * 1024 * 1024
+IMG_TTL = 86400  # seconds a picture is kept (sources_inventory world_news cache)
+IMG_MISS_TTL = 3600  # the host said no (404, not an image, too large): not asked again for an hour
+IMG_RETRY_TTL = 120  # it failed on the way (timeout, reset, 5xx): asked again after two minutes
+IMG_CANDIDATES = 3  # pictures tried for one story: its own, then the other outlets of its story
+IMG_ACCEPT = "image/webp,image/jpeg,image/png,image/*;q=0.8"
+_img_miss: dict[str, float] = {}  # url -> until when (epoch) it is not asked again
+_img_miss_lock = threading.Lock()
+
+
+class NoImage(LookupError):
+    """404 with a JSON body (app.py sends `status` / `payload` of a LookupError as they are). `miss`: seconds the URL is
+    not asked again (None = ask again next time)."""
+
+    def __init__(self, msg: str, miss: float | None = IMG_MISS_TTL):
+        super().__init__(msg)
+        self.status, self.payload, self.miss = 404, {"error": msg}, miss
+
+
+def image_urls_of(key: str) -> list[str]:
+    """The pictures the feeds gave for a story: its own row's first, then the other items of its cluster (newest first),
+    at most IMG_CANDIDATES. Only what the poller stored from the feed XML, never a URL from the request. A row whose
+    cluster_key is empty leads the cluster of its own key (as newsfeed.feed groups them)."""
+    newsfeed._db()
+    bi_feed._db()
+    out: list[str] = []
+    r = store.one("SELECT image_url, cluster_key FROM bi_item WHERE key=?", (key,))
+    if r:
+        c = r["cluster_key"] or key
+        others = store.rows("SELECT image_url FROM bi_item WHERE (cluster_key=? OR key=?) AND key<>? AND image_url IS NOT NULL "
+                            "ORDER BY coalesce(published_at, collected_at) DESC LIMIT ?", (c, c, key, IMG_CANDIDATES))
+    else:
+        r = store.one("SELECT n.cluster_key, i.image_url FROM news_item n LEFT JOIN news_item_image i ON i.key = n.key WHERE n.key=?", (key,))
+        if not r:
+            return []
+        c = r["cluster_key"] or key
+        others = store.rows("SELECT i.image_url FROM news_item n JOIN news_item_image i ON i.key = n.key WHERE (n.cluster_key=? OR n.key=?) AND n.key<>? "
+                            "ORDER BY coalesce(n.published_at, n.collected_at) DESC LIMIT ?", (c, c, key, IMG_CANDIDATES))
+    for u in [r["image_url"], *(x["image_url"] for x in others)]:
+        if u and u not in out:
+            out.append(u)
+    return out[:IMG_CANDIDATES]
+
+
+def image_url_of(key: str) -> str | None:
+    """The first of image_urls_of (the story's own picture, else another outlet's)."""
+    got = image_urls_of(key)
+    return got[0] if got else None
+
+
+def image_kind(data: bytes) -> str | None:
+    """Content type from the bytes themselves (JPEG, PNG, GIF, WebP, AVIF; never SVG, which can carry script)."""
+    if data[:3] == b"\xff\xd8\xff":
+        return "image/jpeg"
+    if data[:8] == b"\x89PNG\r\n\x1a\n":
+        return "image/png"
+    if data[:6] in (b"GIF87a", b"GIF89a"):
+        return "image/gif"
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return "image/webp"
+    if data[4:12] in (b"ftypavif", b"ftypavis"):  # some CDNs answer AVIF even to image/* (the webview draws it)
+        return "image/avif"
+    return None
+
+
+def safe_image_url(url: str | None) -> bool:
+    """https, a named host (no IP literal, no localhost or intranet names, a trailing dot ignored), no credentials.
+    Checked on the stored URL and again on every redirect; the address the name resolves to is checked at connect time
+    (_image_opener)."""
+    try:
+        u = urllib.parse.urlsplit(url or "")
+        host = (u.hostname or "").lower().rstrip(".")
+    except ValueError:
+        return False
+    if u.scheme != "https" or not host or u.username or u.password or "." not in host:
+        return False
+    if re.fullmatch(r"[\d.]+|\[?[0-9a-f:]+\]?|0x[0-9a-f.x]+", host) or host == "localhost" \
+            or host.endswith((".local", ".localhost", ".internal", ".lan", ".home", ".arpa")):
+        return False
+    return True
+
+
+def public_address(ip: str) -> bool:
+    """A global unicast address (not loopback, private, link-local, CGNAT, multicast or reserved; IPv4-mapped IPv6
+    is judged as its IPv4)."""
+    import ipaddress
+    try:
+        a = ipaddress.ip_address(ip.split("%")[0])
+    except ValueError:
+        return False
+    a = getattr(a, "ipv4_mapped", None) or a
+    return a.is_global and not a.is_multicast
+
+
+@functools.lru_cache(maxsize=1)
+def _image_opener():
+    """urllib opener for the pictures: https only; every redirect (at most 4) re-checked with safe_image_url; the TCP
+    peer must be a public address (public_address) before TLS starts, so a feed's URL, a redirect or a DNS name can
+    never reach this machine (the worker's own port) or the LAN. Refusals raise NoImage."""
+    import http.client
+    import socket
+    import urllib.request
+    from .net import _SSL
+
+    def refuse_private(sock) -> None:
+        try:
+            peer = sock.getpeername()[0]
+        except OSError:
+            peer = ""
+        if not public_address(peer):
+            sock.close()
+            raise NoImage("endereço não público / not a public address")
+
+    class PublicHTTPS(http.client.HTTPSConnection):
+        def __init__(self, *a, **kw):
+            super().__init__(*a, **kw)
+            self._create_connection = self._public_connection
+
+        def _public_connection(self, address, *a, **kw):
+            if self._tunnel_host is not None:  # through a proxy the peer is the proxy, which resolves the name itself
+                return socket.create_connection(address, *a, **kw)
+            infos = socket.getaddrinfo(address[0], address[1], 0, socket.SOCK_STREAM)
+            if not infos or not all(public_address(i[4][0]) for i in infos):
+                raise NoImage("endereço não público / not a public address")
+            sock = socket.create_connection(address, *a, **kw)
+            refuse_private(sock)  # the name may resolve differently the second time
+            return sock
+
+    class Https(urllib.request.HTTPSHandler):
+        def https_open(self, req):
+            return self.do_open(PublicHTTPS, req, context=self._context)
+
+    class NoHttp(urllib.request.HTTPHandler):
+        def http_open(self, req):
+            raise NoImage("só https / https only")
+
+    class Redirect(urllib.request.HTTPRedirectHandler):
+        max_redirections = 4
+
+        def redirect_request(self, req, fp, code, msg, headers, newurl):
+            if not safe_image_url(newurl):
+                fp.close()
+                raise NoImage("redirecionamento recusado / redirect refused")
+            return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+    return urllib.request.build_opener(Https(context=_SSL), NoHttp(), Redirect())
+
+
+def _open_image(url: str):
+    """GET the picture with _image_opener, through net's bookkeeping (online check, circuit breaker, the download cap,
+    provider stats): the open response, which the caller reads, closes and records (net.record_ok). Never retried.
+    HTTP errors and network errors raise SourceError (status = the HTTP code, None without an answer)."""
+    import http.client
+    import urllib.error
+    from . import admission, net
+    req = net._request(IMG_SOURCE, url, headers={"User-Agent": net.USER_AGENT, "Accept": IMG_ACCEPT})
+    net._require_online(IMG_SOURCE)
+    net._breaker_enter(IMG_SOURCE)
+    healthy = release = None
+    invalid_url = False
+    try:
+        release = net._download_slot(req, IMG_SOURCE)
+        admission.current_token().check()
+        try:
+            resp = _image_opener().open(req, timeout=20)
+        except NoImage:
+            raise  # refused by the rules above (healthy stays None: says nothing about the host)
+        except urllib.error.HTTPError as e:
+            net._count_request(IMG_SOURCE)
+            healthy = not net._unhealthy_status(e.code)
+            net._stat(IMG_SOURCE, False, f"HTTP {e.code}")
+            raise net._http_error(IMG_SOURCE, e) from None
+        except (http.client.InvalidURL, ValueError):
+            invalid_url = True
+        except net._NETWORK_ERRORS as e:
+            if net._is_cert_error(e):
+                raise net._fatal(IMG_SOURCE, "certificado TLS inválido / invalid TLS certificate") from e
+            healthy = False
+            net._stat(IMG_SOURCE, False, "network error")
+            err = net._network_error(IMG_SOURCE, e)
+            err.reached = True  # the host was tried (timeout, refused, reset): _miss_for
+            raise err from None
+        else:
+            net._count_request(IMG_SOURCE)
+            healthy = True
+            return resp
+        if invalid_url:
+            raise net._fatal(IMG_SOURCE, "URL inválida / invalid URL")
+    finally:
+        if release is not None:
+            release()
+        net._breaker_exit(IMG_SOURCE, healthy)
+
+
+def _fetch_image(url: str) -> tuple[bytes, str]:
+    """GET the picture, reading at most IMG_MAX bytes; the answer must say image/* (or octet-stream) and be one."""
+    import http.client
+    from .net import record_ok
+    resp = _open_image(url)
+    try:
+        ctype = (resp.headers.get("Content-Type") or "").split(";")[0].strip().lower()
+        size = resp.headers.get("Content-Length")
+        if size and size.isdigit() and int(size) > IMG_MAX:
+            raise NoImage("imagem grande demais / image too large")
+        try:
+            data = resp.read(IMG_MAX + 1)
+        except (OSError, http.client.HTTPException) as e:  # a timeout, a reset or a cut-off body after the headers
+            record_ok(IMG_SOURCE, False, f"network error: {type(e).__name__}")
+            raise NoImage("imagem indisponível / picture unavailable", miss=IMG_RETRY_TTL) from None
+    finally:
+        resp.close()
+    record_ok(IMG_SOURCE)
+    if len(data) > IMG_MAX:
+        raise NoImage("imagem grande demais / image too large")
+    kind = image_kind(data)
+    if not kind or (ctype and not ctype.startswith("image/") and ctype not in ("application/octet-stream", "binary/octet-stream")):
+        raise NoImage("a resposta não é uma imagem / the response is not an image")
+    return data, kind
+
+
+def _miss_for(e: Exception) -> float | None:
+    """Seconds a failed URL is not asked again: an hour when the host said no (NoImage, HTTP 4xx but 429), two minutes
+    when it failed on the way (5xx, 429, no answer); never for this worker's own limits (the circuit breaker, the download
+    cap, offline mode), which say nothing about the picture."""
+    if isinstance(e, NoImage):
+        return e.miss
+    status = getattr(e, "status", None)
+    if getattr(e, "saturated", False) or status is None and not getattr(e, "reached", False):
+        return None  # breaker open, download cap, offline / disabled, a malformed URL: nothing was asked of the host
+    if status is not None and 400 <= status < 500 and status != 429:
+        return IMG_MISS_TTL
+    return IMG_RETRY_TTL
+
+
+def _missed(url: str) -> bool:
+    with _img_miss_lock:
+        until = _img_miss.get(url)
+    return until is not None and time.time() < until
+
+
+def _remember_miss(url: str, seconds: float) -> None:
+    with _img_miss_lock:
+        if len(_img_miss) > 2000:
+            _img_miss.clear()
+        _img_miss[url] = time.time() + seconds
+
+
+def _cached_image(url: str) -> tuple[bytes, str] | None:
+    import hashlib
+    from . import net
+    name = hashlib.sha1(url.encode("utf-8")).hexdigest()
+    folder = net.raw_root() / "news_images"
+    path, meta_path = folder / f"{name}.img", folder / f"{name}.img{net.META_SUFFIX}"
+    meta = net.read_meta(meta_path)
+    if meta and path.exists() and time.time() - meta["fetched_epoch"] < IMG_TTL and meta.get("content_type"):
+        try:
+            data = path.read_bytes()
+        except OSError:
+            data = b""
+        if data and image_kind(data) == meta["content_type"]:
+            net._mark_used(path)
+            return data, meta["content_type"]
+    return None
+
+
+def _keep_image(url: str, data: bytes, kind: str) -> None:
+    import hashlib
+    from . import net
+    name = hashlib.sha1(url.encode("utf-8")).hexdigest()
+    folder = net.raw_root() / "news_images"
+    path, meta_path = folder / f"{name}.img", folder / f"{name}.img{net.META_SUFFIX}"
+    try:
+        folder.mkdir(parents=True, exist_ok=True)
+        net._atomic_write(path, data)
+        net._atomic_write(meta_path, json.dumps({"url": net.redact_url(url), "source": IMG_SOURCE, "fetched_at": now_iso(), "fetched_epoch": time.time(),
+                                                 "bytes": len(data), "ttl": IMG_TTL, "content_type": kind}).encode("utf-8"))
+    except OSError:
+        pass  # the picture is still served; the cache is a courtesy
+
+
+def story_image(key: str) -> tuple[bytes, str]:
+    """(bytes, content type) of a story's picture, kept 24 h in the raw download cache (cachegc may collect it): its own,
+    else the next picture of its story (image_urls_of) when one is missing, too large or not an image."""
+    urls = [u for u in image_urls_of(key) if safe_image_url(u)]
+    if not urls:
+        raise NoImage("matéria sem imagem / story without a picture")
+    for url in urls:
+        hit = _cached_image(url)
+        if hit:
+            return hit
+    for url in urls:
+        if _missed(url):
+            continue
+        try:
+            data, kind = _fetch_image(url)
+        except (NoImage, SourceError) as e:
+            miss = _miss_for(e)
+            if miss:
+                _remember_miss(url, miss)
+            continue
+        _keep_image(url, data, kind)
+        return data, kind
+    raise NoImage("imagem indisponível / picture unavailable")
+
+
+def h_newsimg(q):
+    """The feed's picture of a story (TOP's Spotlight, BRIEF), by the story's key: only the URL the poller stored from the
+    feed XML is fetched (https, public addresses only, every redirect re-checked; at most 2 MB, JPEG / PNG / GIF / WebP /
+    AVIF), kept 24 h; when it fails, the next picture of the story. 404 JSON when the story has none.
+
+    q: key= (the story's key, as in /api/top)."""
+    from .docviewer import Raw
+    key = (q.get("key") or "").strip()
+    if not key or len(key) > 1000:
+        raise ValueError("informe key / provide key")
+    data, kind = story_image(key)
+    return Raw(data, kind, {"Cache-Control": "max-age=86400"})
+
+
 ROUTES_GET: list = [
     (r"^/api/top$", h_top),
     (r"^/api/top/themes$", h_themes),
+    (r"^/api/newsimg$", h_newsimg),
     (r"^/api/firs$", h_firs),
     (r"^/api/newspages/nse$", h_nse_facets),
     (r"^/api/newspages/sources$", h_sources),

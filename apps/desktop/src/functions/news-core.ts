@@ -29,6 +29,8 @@ export interface Story {
   macro?: boolean;
   authors?: string[];
   rank?: { score: number; parts: Record<string, number> };
+  /** The feed gave a picture for it: GET /api/newsimg?key=<key> serves it (TOP's Spotlight). */
+  image?: boolean;
   raw?: any;
 }
 
@@ -47,15 +49,21 @@ export const hoursOf = (r: DateRange): number => DATE_RANGES.find(([k]) => k ===
 export const dayIn = (d: Date, tz: string): string => new Intl.DateTimeFormat("en-CA", { timeZone: tz }).format(d);
 export const whenOf = (s: { published_at?: string | null; latest?: string | null; collected_at?: string | null }): string => s.published_at ?? s.latest ?? s.collected_at ?? "";
 
-/** "16:05" today, "27/10" otherwise; a bare date (CVM filings) is the day. Empty when unknown. */
-export function clock(iso: string | null | undefined, tz: string, now = new Date()): string {
+export type ClockLang = "pt" | "en";
+let clockLangOf: () => ClockLang = () => "pt";
+/** Where clock() reads the screen language when it is not passed (newskit.ts points it at the settings). */
+export function useClockLang(f: () => ClockLang): void { clockLangOf = f; }
+
+/** "16:05" today, otherwise the day: "27/10" in Portuguese, "10/27" in English; a bare date (CVM filings) is the day too.
+ *  Empty when unknown. The hour is 24 h in both languages. */
+export function clock(iso: string | null | undefined, tz: string, now = new Date(), lang: ClockLang = clockLangOf()): string {
   if (!iso) return "";
   const bare = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
-  if (bare) return `${bare[3]}/${bare[2]}`;
+  if (bare) return lang === "en" ? `${bare[2]}/${bare[3]}` : `${bare[3]}/${bare[2]}`;
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "";
-  const opts = dayIn(d, tz) === dayIn(now, tz) ? ({ hour: "2-digit", minute: "2-digit" } as const) : ({ day: "2-digit", month: "2-digit" } as const);
-  return new Intl.DateTimeFormat("pt-BR", { timeZone: tz, ...opts }).format(d);
+  if (dayIn(d, tz) === dayIn(now, tz)) return new Intl.DateTimeFormat("en-GB", { timeZone: tz, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(d);
+  return new Intl.DateTimeFormat(lang === "en" ? "en-US" : "pt-BR", { timeZone: tz, day: "2-digit", month: "2-digit" }).format(d);
 }
 
 /** Within the chosen dates ("today" = the same calendar day in the display time zone). An undated story is kept only by "all". */
@@ -200,6 +208,54 @@ export const wireOf = (all: Story[], shown: ReadonlySet<string>, n: number): Sto
 
 export const pageCount = (n: number, size: number, max = 3): number => Math.max(1, Math.min(max, Math.ceil(n / size)));
 
+/** The tail of a headline after its last ": " when it is one to three short words ("Markets Wrap", "Live updates"); null otherwise. */
+export function tailOf(title: string): string | null {
+  const i = title.lastIndexOf(": ");
+  if (i < 8) return null;
+  const tail = title.slice(i + 2).trim().replace(/[.…]+$/, "");
+  const words = tail.split(/\s+/).filter(Boolean);
+  if (!words.length || words.length > 3 || tail.length > 32 || /\d{3,}|[?!"“”]/.test(tail)) return null;
+  return tail;
+}
+
+/** Series of the window: headline tails (tailOf) that two or more distinct headlines share, folded. A tail a single
+ *  outlet's one story carries ("…: Intelligence" once) is not a series. */
+export function seriesTails(list: readonly { title: string }[], min = 2): Set<string> {
+  const n = new Map<string, Set<string>>();
+  for (const s of list) {
+    const tail = tailOf(s.title);
+    if (!tail) continue;
+    const k = fold(tail);
+    if (!n.has(k)) n.set(k, new Set());
+    n.get(k)!.add(fold(s.title));
+  }
+  return new Set([...n].filter(([, titles]) => titles.size >= min).map(([k]) => k));
+}
+
+/** [head, tail] of a headline whose tail is a series of the window (the head keeps its ": "); null when it has none. */
+export function splitTail(title: string, tails: ReadonlySet<string>): [string, string] | null {
+  const tail = tailOf(title);
+  if (!tail || !tails.has(fold(tail))) return null;
+  const i = title.lastIndexOf(": ");
+  return [title.slice(0, i + 2), title.slice(i + 2)];
+}
+
+/** The row cursor of a list of n rows: where `key` moves the selection from i (-1 = none yet). `page` rows per page.
+ *  null for a key the cursor does not use or an empty list. */
+export function moveSel(n: number, i: number, key: string, page = 10): number | null {
+  if (n <= 0) return null;
+  const at = (x: number) => Math.max(0, Math.min(n - 1, x));
+  switch (key) {
+    case "ArrowDown": return i < 0 ? 0 : at(i + 1);
+    case "ArrowUp": return i < 0 ? 0 : at(i - 1);
+    case "PageDown": return at((i < 0 ? 0 : i) + Math.max(1, page));
+    case "PageUp": return at((i < 0 ? 0 : i) - Math.max(1, page));
+    case "Home": return 0;
+    case "End": return n - 1;
+    default: return null;
+  }
+}
+
 /** Stories in `next` that the page on screen did not have. */
 export function freshKeys(prev: readonly { key: string }[], next: readonly { key: string }[]): number {
   const have = new Set(prev.map((x) => x.key));
@@ -220,11 +276,35 @@ export function rankText(s: Story, en: boolean): string {
 
 /** The lead as First Word bullets: full sentences, at most three; what is left is the body. A lead the feed cut ("…") keeps its
  *  broken last sentence in the body, never as a bullet. Nothing is invented: no lead, no text. */
+/** Titles and short forms that end with a period but do not end a sentence ("Sen. Richard…", "U.S. stocks", "(D-Conn.)"). */
+const ABBREV = new Set(["mr", "mrs", "ms", "dr", "sr", "sra", "jr", "st", "sen", "rep", "gov", "gen", "col", "lt", "sgt", "pres", "prof", "rev",
+  "inc", "corp", "co", "ltd", "plc", "cia", "no", "nº", "vs", "jan", "feb", "fev", "apr", "abr", "aug", "sep", "sept", "oct",
+  "nov", "dec", "dez", "fig", "approx", "est", "dept", "univ", "av", "dra", "eng", "exmo"]);
+/** True when a piece ends with an abbreviation, an initial or a dotted acronym rather than a sentence. */
+export function endsWithAbbrev(piece: string): boolean {
+  const m = /([A-Za-zÀ-ÿº.\-]+)\.\)?$/.exec(piece);
+  if (!m) return false;
+  const w = m[1].replace(/^.*-/, "");  // "(D-Conn." → "Conn"
+  if (/^[A-Za-z]$/.test(w)) return true;  // an initial: "John F. Kennedy"
+  if (/^(?:[A-Za-z]\.){1,3}[A-Za-z]$/.test(w)) return true;  // "U.S", "U.K", "S.A"
+  if (/^[A-Z][a-z]{1,3}$/.test(w) && piece.trimEnd().endsWith(".)")) return true;  // "(D-Conn.)"
+  return ABBREV.has(w.toLowerCase());
+}
+/** Glue back the pieces a sentence split cut after an abbreviation. */
+export function joinAbbrev(pieces: string[]): string[] {
+  const out: string[] = [];
+  for (const p of pieces) {
+    if (out.length && endsWithAbbrev(out[out.length - 1])) out[out.length - 1] += ` ${p}`;
+    else out.push(p);
+  }
+  return out;
+}
+
 export function leadParts(summary: string | null | undefined): { bullets: string[]; body: string; cut: boolean } {
   const clean = (summary ?? "").replace(/\s+/g, " ").trim();
   if (!clean) return { bullets: [], body: "", cut: false };
   const cut = /(…|\.\.\.)$/.test(clean);
-  const sents = clean.split(/(?<=[.!?])\s+(?=[A-ZÀ-Ý0-9“"'(])/).filter(Boolean);
+  const sents = joinAbbrev(clean.split(/(?<=[.!?])\s+(?=[A-ZÀ-Ý0-9“"'(])/).filter(Boolean));
   if (sents.length < 2) return { bullets: [], body: clean, cut };
   const whole = cut ? sents.slice(0, -1) : sents;
   const tail = cut ? [sents[sents.length - 1]] : [];

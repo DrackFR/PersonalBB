@@ -1,0 +1,144 @@
+{
+ "family": "apewisdom",
+ "sources": [
+  "apewisdom"
+ ],
+ "functions": [
+  "sources/apewisdom.py:parse_page"
+ ],
+ "origin": "synthetic, shaped like apewisdom.io/api/v1.0/filter/all-stocks/page/N (counts invented; names HTML-escaped as the site sends them)",
+ "cases": {
+  "success": {
+   "input": {
+    "payload": {
+     "count": 860,
+     "pages": 9,
+     "current_page": 1,
+     "results": [
+      {
+       "rank": 1,
+       "ticker": "NVDA",
+       "name": "NVIDIA",
+       "mentions": 489,
+       "upvotes": 2718,
+       "rank_24h_ago": 1,
+       "mentions_24h_ago": 563
+      },
+      {
+       "rank": 2,
+       "ticker": "SPY",
+       "name": "SPDR S&amp;P 500 ETF Trust",
+       "mentions": "265",
+       "upvotes": 643,
+       "rank_24h_ago": "2",
+       "mentions_24h_ago": 284
+      }
+     ]
+    }
+   },
+   "expect": {
+    "pages": 9,
+    "rows": [
+     {
+      "ticker": "NVDA",
+      "name": "NVIDIA",
+      "rank": 1,
+      "rank_24h": 1,
+      "mentions": 489,
+      "mentions_24h": 563,
+      "upvotes": 2718
+     },
+     {
+      "ticker": "SPY",
+      "name": "SPDR S&P 500 ETF Trust",
+      "rank": 2,
+      "rank_24h": 2,
+      "mentions": 265,
+      "mentions_24h": 284,
+      "upvotes": 643
+     }
+    ]
+   }
+  },
+  "empty": {
+   "input": {
+    "payload": {
+     "count": 0,
+     "pages": 0,
+     "current_page": 1,
+     "results": []
+    }
+   },
+   "expect": {
+    "pages": 0,
+    "rows": []
+   }
+  },
+  "revision": {
+   "note": "the 24 h rolling count moves between two fetches of the same page",
+   "first": {
+    "payload": {
+     "pages": 9,
+     "current_page": 1,
+     "results": [
+      {
+       "rank": 1,
+       "ticker": "NVDA",
+       "mentions": 489,
+       "mentions_24h_ago": 563
+      },
+      {
+       "rank": 2,
+       "ticker": "SPY",
+       "mentions": 265,
+       "mentions_24h_ago": 284
+      }
+     ]
+    }
+   },
+   "second": {
+    "payload": {
+     "pages": 9,
+     "current_page": 1,
+     "results": [
+      {
+       "rank": 1,
+       "ticker": "NVDA",
+       "mentions": 501,
+       "mentions_24h_ago": 560
+      },
+      {
+       "rank": 3,
+       "ticker": "TSLA",
+       "mentions": 240,
+       "mentions_24h_ago": 200
+      }
+     ]
+    }
+   },
+   "expect": {
+    "changed": {
+     "NVDA": [
+      489,
+      501
+     ]
+    },
+    "added": [
+     "TSLA"
+    ],
+    "dropped": [
+     "SPY"
+    ]
+   }
+  },
+  "error": {
+   "input": {
+    "payload": {
+     "error": "Invalid filter"
+    }
+   },
+   "raises": "SourceError",
+   "match": "Invalid filter"
+  }
+ }
+}

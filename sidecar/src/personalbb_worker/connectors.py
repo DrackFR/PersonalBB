@@ -199,6 +199,14 @@ CONNECTORS = [
      "kinds": "visualizações diárias de artigos da Wikipédia por empresa — proxy de atenção pública (ATTN / NSIG)",
      "source": "Wikimedia", "secret": None, "licence": "CC0 1.0 (Wikimedia Pageviews REST API)",
      "url": "https://pageviews.wmcloud.org/"},
+    {"id": "stocktwits", "module": "stocktwits", "name": "StockTwits", "region": "US",
+     "kinds": "rótulos Bullish/Bearish e contagem de mensagens por símbolo (só o universo público) — NTRD Sentimento/Volume social",
+     "source": "StockTwits", "secret": None, "licence": "API pública sem chave; uso pessoal, só id/hora/rótulo guardados (sem texto nem usuário)",
+     "url": "https://api.stocktwits.com/developers/docs"},
+    {"id": "apewisdom", "module": "apewisdom", "name": "ApeWisdom", "region": "US",
+     "kinds": "menções de ações em fóruns (Reddit e outros) por 24 h e ranking — NTRD Velocidade social",
+     "source": "ApeWisdom", "secret": None, "licence": "API pública sem chave; uso pessoal",
+     "url": "https://apewisdom.io/api/"},
 ]
 
 

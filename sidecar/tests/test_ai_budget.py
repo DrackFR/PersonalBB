@@ -834,7 +834,9 @@ class NoBypass(Base):
                                  "krns_redline", "krns_brief", "forensic", "debate", "qrank_note", "argos",
                                  "ern_note", "bt_critique", "screen_parse", "sector_primer",  # KRNS AI wave 1
                                  "bi_brief", "doc_translate",  # BI's on-click AI brief; DOCV's on-click translation
-                                 "splc_extract"})  # SPLC: the reading of the filings on a company's first open
+                                 "splc_extract",  # SPLC: the reading of the filings on a company's first open
+                                 "brief_edition",  # BRIEF: the optional AI rewrite of an edition (click, or scheduled with content=ai)
+                                 "aiod_note"})  # AIOD: the on-click AI paragraph over the summary's numbered sentences
 
 
 class AskBetweenSteps(Base):

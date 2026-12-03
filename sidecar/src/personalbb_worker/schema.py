@@ -110,9 +110,11 @@ CATALOGUE: dict[str, Obj] = {
     **_tables("ivhist", "ivhist_b3", "ivhist_watch"),
     **_tables("newsfeed", "news_source_state", "news_item"),
     **_on("index", "newsfeed", "news_item", "ix_news_item_when", "ix_news_item_cluster"),
+    **_tables("newsfeed", "news_item_image", since=2),  # TOP Spotlight: the picture URL the feed gave for an item
     # bi_feed.py — BI: public research items (title, link, lead) and the state / on-off switch of each feed
     **_tables("bi_feed", "bi_item", "bi_feed_state"),
     **_on("index", "bi_feed", "bi_item", "ix_bi_item_when", "ix_bi_item_feed"),
+    "bi_item.image_url": Obj("column", "bi_feed", "bi_item", since=2),  # TOP Spotlight: the picture URL the feed gave for an item
     # caches and public data
     **_tables("kvcache", "kv_access"),
     **_tables("cvmfunds", "cvmf_loaded", "cvmf_cda_pos", "cvmf_cda_fund", "cvmf_cda_agg", "cvmf_flow", "cvmf_reg",
@@ -179,6 +181,15 @@ CATALOGUE: dict[str, Obj] = {
     # surprise.py — point-in-time consensus snapshots: captured over time, NOT re-downloadable (kept in backups)
     **_tables("surprise", "surprise_release", "surprise_consensus"),
     **_on("index", "surprise", "surprise_release", "ix_surprise_release_ind"),
+    # datawire.py — FIRS Data Wire stories (regenerable from public sources) and the generators' run state
+    **_tables("datawire", "datawire_story", "datawire_state"),
+    **_on("index", "datawire", "datawire_story", "ix_datawire_seen", "ix_datawire_ticker"),
+    # briefing.py — BRIEF morning-brief editions (archive)
+    **_tables("briefing", "brief_edition"),
+    **_on("index", "briefing", "brief_edition", "ix_brief_edition_day"),
+    # socialfeed.py — NTRD social labels / mention snapshots (public universe, 30-day retention)
+    **_tables("socialfeed", "social_msg", "social_mention", "social_poll"),
+    **_on("index", "socialfeed", "social_msg", "ix_social_msg_symbol_at"),
     # krnsx.py — KRNS reading archive: lexicon scores of central-bank texts, captured over time (the feeds drop old items)
     **_tables("krnsx", "krns_reading"),
     **_on("index", "krnsx", "krns_reading", "ix_krns_reading_bank"),

@@ -28,7 +28,7 @@ from unittest import mock
 from personalbb_worker import config, factset, net, sources_inventory as si, store
 from personalbb_worker.sources import (altme, bcb, bls, cvm, crypto, defillama, ecb, edgar, eia, fiscaldata, forexfactory,
                                        fred, hyperliquid, kalshi, kraken, polygon, polymarket_gamma, tradingview_calendar,
-                                       ust, worldbank, yahoo)
+                                       ust, worldbank, yahoo, apewisdom, stocktwits)
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures" / "sources"
 MANDATORY = ("success", "empty", "revision", "error")
@@ -283,7 +283,20 @@ def a_cvm(inp, st):
             "escala": r["escala"], "moeda": r["moeda"], "values": values, "points": pts}
 
 
+def a_stocktwits(inp, st):
+    if "trending" in inp:
+        return {"trending": stocktwits.parse_trending(inp["trending"])}
+    d = stocktwits.parse_stream(inp["payload"], inp.get("symbol"))
+    return {"symbol": d["symbol"], "messages": d["messages"], "cursor": d["cursor"]}
+
+
+def a_apewisdom(inp, st):
+    d = apewisdom.parse_page(inp["payload"])
+    return {"pages": d["pages"], "rows": d["rows"], "points": {r["ticker"]: r["mentions"] for r in d["rows"]}}
+
+
 ADAPTERS = {
+    "stocktwits": a_stocktwits, "apewisdom": a_apewisdom,
     "bls": a_bls, "eia": a_eia, "worldbank": a_worldbank, "fiscaldata": a_fiscaldata, "ecb": a_ecb, "ust": a_ust,
     "kraken": a_kraken, "polygon": a_polygon, "yahoo": a_yahoo, "crypto_exchanges": a_crypto, "altme": a_altme,
     "defillama": a_defillama, "forexfactory": a_forexfactory, "tradingview": a_tradingview, "kalshi": a_kalshi,

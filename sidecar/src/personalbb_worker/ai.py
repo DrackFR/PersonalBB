@@ -1524,6 +1524,7 @@ PERSONAL_FNS = frozenset({
     "LEDGER", "PORT", "PERF", "RISK", "ATTR", "EXPO", "SCEN", "LIQ", "VTGT", "TESE", "DECI", "SALT", "ALRT", "W",
     "FAV", "ALGO", "DCF", "PLAN", "CIX", "SNAP", "DVDCAL", "NEFIN", "NSIG", "FFLD", "BTST", "FACT", "OBT", "HIVG",
     "PORTOPT", "GEQS", "ANOM", "RRG", "ERA", "RMAP", "CORM", "CGRID", "IMPORT", "HOME",
+    "BRIEF",  # BRIEF: an edition can carry watch-list earnings and user-chosen sections
     "AIP"})  # AIP: a saved AI panel is a saved definition (AF-3)
 # Settings, account and diagnostics screens: never described to the model.
 SYSTEM_FNS = frozenset({"SOURCES", "USERS", "STATUS", "MCP", "NB", "XL", "FONTS", "APIDOC",

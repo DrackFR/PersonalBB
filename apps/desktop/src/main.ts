@@ -22,6 +22,7 @@ import { closeMenu, openMenu, type MenuItem } from "./menus";
 import { startAlertBadge } from "./functions/alerts";
 import { startSeen } from "./homeseen";
 import { startSaltBadge } from "./functions/saltbadge";
+import { startBriefNotice } from "./functions/briefbadge";
 import { el, fill, toast } from "./ui";
 import { licenseGate, session } from "./login";
 import { accountMenuItems, startAccount } from "./account";
@@ -914,6 +915,7 @@ if (settingsCmd) {
   if (!solo) startSeen(); // "last seen" heartbeat for HOME's alerts card (homeseen.ts)
   // Triggered price/news alerts (SALT) not yet seen.
   if (!solo) startSaltBadge((n) => { saltCount = n; paintStatus(); topbar.paint(); });
+  if (!solo) startBriefNotice(); // BRIEF: notice when the scheduled morning brief is ready (only with Alerts ▾ → Notify on)
   // Scrolling quotes and top headlines over the footer, and breaking-news notices (score 5); a clicked notice
   // (ALRT, SALT or news) runs its command here.
   if (!solo) {

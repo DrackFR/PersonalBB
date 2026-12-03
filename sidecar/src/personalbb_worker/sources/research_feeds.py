@@ -55,8 +55,15 @@ def _f(fid: str, publisher: str, code: str, name: str, url: str, poll: int, lice
             "marque_re": re.compile(marque_re, re.I) if marque_re else None, "max_age_days": max_age_days, "events": events, "cap": cap}
 
 
+# Industry Dive titles: one short code each (the Src column of TOP / FIRS tells them apart).
+DIVE_CODE = {"utilitydive": "UTD", "retaildive": "RTD", "grocerydive": "GCD", "fooddive": "FOD", "bankingdive": "BKD", "paymentsdive": "PYD",
+             "biopharmadive": "BPD", "healthcaredive": "HCD", "medtechdive": "MTD", "manufacturingdive": "MFD", "constructiondive": "CSD",
+             "truckingdive": "TRD", "supplychaindive": "SCD", "wastedive": "WSD", "packagingdive": "PKD", "multifamilydive": "MLD",
+             "cybersecuritydive": "CYD", "cfodive": "CFD", "esgdive": "ESD"}
+
+
 def _dive(fid: str, name: str, nodes: str, coverages: str = "industry", group: str = "", core: bool = False) -> dict:
-    return _f(fid, name, "DIVE", "News", f"https://www.{fid}.com/feeds/news/", 60, TRADE, nodes, "NA", coverages, "news",
+    return _f(fid, name, DIVE_CODE.get(fid, "DIV"), "News", f"https://www.{fid}.com/feeds/news/", 60, TRADE, nodes, "NA", coverages, "news",
               group=group, core=core, deny=r"^(sponsored|webinar|\d+ (ways|tips) )")
 
 
@@ -176,7 +183,7 @@ FEEDS: list[dict] = [
     _gov("fazenda", "Ministério da Fazenda", "FAZ", "econ_fiscal econ_br", "policy macro"),
     _gov("agricultura", "Ministério da Agricultura", "MAPA", "agri", "policy industry"),
     _gov("cade", "CADE", "CADE", "gov_antitrust", "policy"),
-    _gov("conab", "Conab", "CONAB", "agri", "data industry"),
+    _gov("conab", "Conab", "CNB", "agri", "data industry"),
     _gov("antt", "ANTT", "ANTT", "transport infra", "policy industry"),
     _gov("mdic", "MDIC", "MDIC", "econ_trade econ_br", "policy macro"),
     _f("ibge", "IBGE", "IBGE", "Releases (do feed NEWS do app)", "local:news_item/ibge", 30,
@@ -193,7 +200,7 @@ FEEDS: list[dict] = [
        marque_re=r"^(world energy outlook \d{4}|oil market report.{0,30}|electricity \d{4}|global ev outlook \d{4}|renewables \d{4})$"),
     _f("doe", "US Department of Energy", "DOE", "News", "https://www.energy.gov/rss/energygov/2193718", 180, PD, "energy", "NA", "policy industry", "policy", group="bnef"),
     _f("pvmag", "pv magazine", "PVM", "Global", "https://www.pv-magazine.com/feed/", 60, TRADE, "solar", "GLOBAL", "industry", "news", group="bnef", core=True),
-    _f("pvmag_br", "pv magazine Brasil", "PVM", "Brasil", "https://www.pv-magazine-brasil.com/feed/", 60, TRADE, "solar", "BR", "industry", "news", "pt", group="bnef"),
+    _f("pvmag_br", "pv magazine Brasil", "PVB", "Brasil", "https://www.pv-magazine-brasil.com/feed/", 60, TRADE, "solar", "BR", "industry", "news", "pt", group="bnef"),
     _dive("utilitydive", "Utility Dive", "electric grid", group="bnef", core=True),
     _f("canary", "Canary Media", "CAN", "Articles", "https://www.canarymedia.com/rss.rss", 120, TRADE, "renew", "NA", "industry", "news", group="bnef"),
     _f("cleantechnica", "CleanTechnica", "CLT", "Articles", "https://cleantechnica.com/feed/", 120, TRADE, "", "GLOBAL", "industry", "news", group="bnef",
@@ -428,6 +435,62 @@ def doc_kind(url: str, enclosure_type: str = "") -> str | None:
     return None
 
 
+_IMG_ATTR = re.compile(r'\b(url|src|href|type|medium|width|height)\s*=\s*("([^"]*)"|\'([^\']*)\')', re.I)
+
+
+def _attrs(tag: str) -> dict[str, str]:
+    return {m[1].lower(): html.unescape(m[3] if m[3] is not None else m[4] or "").strip() for m in _IMG_ATTR.finditer(tag)}
+
+
+def _https(u: str | None) -> str | None:
+    u = (u or "").strip()
+    if u.startswith("//"):
+        u = "https:" + u
+    if not re.match(r"https://[^\s/]+\.[^\s/]+/", u) or len(u) > 1000 or re.search(r"[\s<>\"']", u):
+        return None
+    return u
+
+
+def image_of(item: str) -> str | None:
+    """The picture the feed gives for an item (never the article's page): the widest <media:content> image, then
+    <media:thumbnail>, an <enclosure> of type image/*, and the first <img src> of the description or content:encoded.
+    https only; None when the item has no picture."""
+    try:
+        best, width = None, -1
+        for tag in re.findall(r"<media:content\b[^>]*>", item, re.I):
+            a = _attrs(tag)
+            u = _https(a.get("url"))
+            is_img = a.get("medium", "").lower() == "image" or a.get("type", "").lower().startswith("image/") \
+                or (not a.get("medium") and not a.get("type") and re.search(r"\.(jpe?g|png|webp|gif)(\?|$)", u or "", re.I))
+            if u and is_img:
+                w = int(a["width"]) if a.get("width", "").isdigit() else 0
+                if w > width:
+                    best, width = u, w
+        if best:
+            return best
+        for tag in re.findall(r"<media:thumbnail\b[^>]*>", item, re.I):
+            if u := _https(_attrs(tag).get("url")):
+                return u
+        for tag in re.findall(r"<enclosure\b[^>]*>", item, re.I):
+            a = _attrs(tag)
+            if a.get("type", "").lower().startswith("image/") and (u := _https(a.get("url"))):
+                return u
+        for name in ("description", "content:encoded", "summary", "content"):
+            raw = _tag(item, name)
+            if not raw:
+                continue
+            raw = html.unescape(re.sub(r"<!\[CDATA\[([\s\S]*?)\]\]>", r"\1", raw[:60_000]))
+            for tag in re.findall(r"<img\b[^>]*>", raw, re.I):
+                a = _attrs(tag)
+                if a.get("width") in ("0", "1") or a.get("height") in ("0", "1"):  # tracking pixels
+                    continue
+                if u := _https(a.get("src")):
+                    return u
+    except (ValueError, TypeError, re.error):
+        return None
+    return None
+
+
 # ------------------------------------------------------------------ parsers (pure)
 
 _TITLE_FIX = {"snb": (re.compile(r"^\d{4}-\d{2}-\d{2}\s*-\s*[^-]{4,40}-\s*"), ""), "bcb_rpm": (re.compile(r"^(BC - )?RPM:"), "Relatório de Política Monetária:"),
@@ -435,7 +498,7 @@ _TITLE_FIX = {"snb": (re.compile(r"^\d{4}-\d{2}-\d{2}\s*-\s*[^-]{4,40}-\s*"), ""
 
 
 def _row(feed: dict, title: str, url: str, summary: str, raw_date: str, authors: list[str], cats: list[str] | None = None,
-         doc: str | None = None, media: str | None = None, now: datetime | None = None) -> dict | None:
+         doc: str | None = None, media: str | None = None, now: datetime | None = None, image: str | None = None) -> dict | None:
     url = canonical(urllib.parse.urljoin(feed["url"], (url or "").strip()) if url else "")
     title = re.sub(r"\s+", " ", title or "").strip()
     if feed["id"] in _TITLE_FIX:
@@ -459,7 +522,7 @@ def _row(feed: dict, title: str, url: str, summary: str, raw_date: str, authors:
     if summary.lower() == title.lower():
         summary = ""
     return {"key": item_key(url), "feed": feed["id"], "kind": feed["kind"], "title": title[:300], "url": url, "summary": newsfeed.lead(summary),
-            "authors": authors, "published_at": iso(dt), "lang": feed["lang"], "doc": doc or doc_kind(url), "media": media, "future": future,
+            "authors": authors, "published_at": iso(dt), "lang": feed["lang"], "doc": doc or doc_kind(url), "media": media, "image": _https(image), "future": future,
             "cats": [c for c in (cats or []) if c][:8]}
 
 
@@ -485,7 +548,7 @@ def parse_rss(feed: dict, xml: str, now: datetime | None = None) -> list[dict]:
                 doc, media = k, html.unescape(u[1])
         r = _row(feed, text_of(it, "title"), link, text_of(it, "description", "content:encoded", "summary"),
                  text_of(it, "pubDate", "dc:date", "date", "a10:updated", "published"),
-                 authors_of(raw_auth, feed["publisher"]), cats, doc, media if media and media.startswith("https://") else None, now=now)
+                 authors_of(raw_auth, feed["publisher"]), cats, doc, media if media and media.startswith("https://") else None, now=now, image=image_of(it))
         if r:
             rows.append(r)
     return rows
@@ -510,7 +573,7 @@ def parse_atom(feed: dict, xml: str, now: datetime | None = None) -> list[dict]:
         if feed["id"] in ("bcb_focus", "bcb_notas"):
             title = re.sub(r"^BC - ", "", title)
         r = _row(feed, title, href or first or text_of(e, "id"), text_of(e, "summary", "content"), text_of(e, "published", "updated"),
-                 authors_of(raw_auth, feed["publisher"]), doc="pdf" if pdf else None, media=pdf, now=now)
+                 authors_of(raw_auth, feed["publisher"]), doc="pdf" if pdf else None, media=pdf, now=now, image=image_of(e))
         if r:
             rows.append(r)
     return rows

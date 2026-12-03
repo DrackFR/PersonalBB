@@ -53,6 +53,14 @@ def _db():
       id TEXT PRIMARY KEY, enabled INTEGER NOT NULL DEFAULT 1, last_polled_at REAL, last_ok TEXT, last_error TEXT, last_count INTEGER,
       fails INTEGER NOT NULL DEFAULT 0, etag TEXT, modified TEXT);
     """)
+    # the picture the feed gives for an item (TOP's Spotlight): additive, older workers name their columns and ignore it
+    if "image_url" not in {r[1] for r in conn.execute("PRAGMA table_info(bi_item)")}:
+        try:
+            conn.execute("ALTER TABLE bi_item ADD COLUMN image_url TEXT")
+            conn.commit()
+        except Exception as e:  # noqa: BLE001 — another thread added it first
+            if "duplicate column" not in str(e).lower():
+                raise
     return conn
 
 
@@ -140,17 +148,17 @@ def save_rows(feed: dict, rows: list[dict], ticker_dict: dict | None, now: str |
             c = bi_rank.classify(feed, r, ticker_dict)
             cur = conn.execute(
                 "INSERT OR IGNORE INTO bi_item(key, feed, kind, title, url, summary, authors, published_at, collected_at, lang, nodes, regions, coverages, "
-                "themes, tickers, doc, media_url, duration_s, future, cluster_key) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                "themes, tickers, doc, media_url, duration_s, future, cluster_key, image_url) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (r["key"], feed["id"], r["kind"], r["title"], r["url"], r["summary"], json.dumps(r["authors"], ensure_ascii=False), r["published_at"], now,
                  r["lang"], json.dumps(c["nodes"]), json.dumps(c["regions"]), json.dumps(c["coverages"]), json.dumps(c["themes"]), json.dumps(c["tickers"]),
-                 r["doc"], r["media"], None, 1 if r["future"] else 0, r["key"]))
+                 r["doc"], r["media"], None, 1 if r["future"] else 0, r["key"], r.get("image")))
             if cur.rowcount:
                 new += 1
             else:  # the feed corrected its item, or a scheduled item came out
                 conn.execute("UPDATE bi_item SET kind=?, title=?, summary=coalesce(?, summary), published_at=coalesce(?, published_at), future=?, nodes=?, regions=?, "
-                             "coverages=?, themes=?, tickers=?, doc=coalesce(?, doc), media_url=coalesce(?, media_url) WHERE key=? AND feed=?",
+                             "coverages=?, themes=?, tickers=?, doc=coalesce(?, doc), media_url=coalesce(?, media_url), image_url=coalesce(?, image_url) WHERE key=? AND feed=?",
                              (r["kind"], r["title"], r["summary"], r["published_at"], 1 if r["future"] else 0, json.dumps(c["nodes"]), json.dumps(c["regions"]),
-                              json.dumps(c["coverages"]), json.dumps(c["themes"]), json.dumps(c["tickers"]), r["doc"], r["media"], r["key"], feed["id"]))
+                              json.dumps(c["coverages"]), json.dumps(c["themes"]), json.dumps(c["tickers"]), r["doc"], r["media"], r.get("image"), r["key"], feed["id"]))
         conn.commit()
     _touch()
     return new

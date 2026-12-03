@@ -11,12 +11,15 @@ import { check, docDialog, field, input, select } from "./docdialog";
 import { canView } from "./docview";
 import { openInDocv } from "./docstore";
 import {
-  DATE_RANGES, dropSearch, mailto, newSearchId, putSearch, sameSearch, searchName, SEARCHES_KEY, toggleFlag, whenOf,
+  DATE_RANGES, dropSearch, mailto, moveSel, newSearchId, putSearch, sameSearch, searchName, SEARCHES_KEY, toggleFlag, useClockLang, whenOf,
   type DateRange, type Feedback, type Flag, type NewsSearch, type Story,
 } from "./news-core";
 import { aiState, aiWanted, newsPrefs, ratedNow, saveNewsPrefs, type NewsPrefs } from "./newsai";
 import { addNote, notesOf, removeNote } from "./storynotes";
 import "./newskit.css";
+
+// The day of a story in the screen's language (DD/MM in Portuguese, MM/DD in English) on every news screen.
+useClockLang(() => (settings.lang === "en" ? "en" : "pt"));
 
 export const errText = (e: unknown) => {
   const s = String((e as Error)?.message ?? e);
@@ -291,3 +294,92 @@ export function metaText(m: any): string {
 }
 export const collecting = (m: any): boolean => m?.state === "collecting" || m?.bi?.state === "collecting" || m?.bi?.state === "empty";
 export const tz = () => settings.tz;
+
+// ------------------------------------------------------------------ row cursor (TOP, FIRS)
+
+export interface RowCursor {
+  /** Put the selection back on the row it was on (by data-key) after a redraw. */
+  restore(): void;
+  /** The key of the selected row, or null. */
+  key(): string | null;
+  /** Select a row (and focus it). */
+  select(row: HTMLElement | null, focus?: boolean): void;
+}
+
+/** A keyboard cursor over the rows of a list (`sel` inside `host`): ↑ ↓ PgUp PgDn Home End move a `.sel` row (scrolled into
+ *  view and focused), Enter or Space opens it (its click). The selection follows the row's data-key across redraws
+ *  (call restore() after each one) and a row focused with Tab or the mouse becomes the selected one. Keys typed in a
+ *  field are left alone. */
+export function rowCursor(v: View, host: HTMLElement, sel = "[data-row]"): RowCursor {
+  let selKey: string | null = null;
+  const rows = () => [...host.querySelectorAll<HTMLElement>(sel)];
+  const mark = (row: HTMLElement | null) => {
+    host.querySelectorAll<HTMLElement>(`${sel}.sel`).forEach((r) => { if (r !== row) { r.classList.remove("sel"); r.removeAttribute("aria-selected"); } });
+    if (row) { row.classList.add("sel"); row.setAttribute("aria-selected", "true"); }
+  };
+  const select = (row: HTMLElement | null, focus = true) => {
+    selKey = row?.dataset.key ?? null;
+    mark(row);
+    if (row && focus) {
+      row.focus({ preventScroll: true });
+      row.scrollIntoView({ block: "nearest" });
+    }
+  };
+  const pageRows = (list: HTMLElement[]) => {
+    const h = list.find((r) => r.offsetHeight > 0)?.offsetHeight ?? 18;
+    return Math.max(1, Math.floor((v.body.clientHeight || 360) / h) - 2);
+  };
+  v.body.addEventListener("keydown", (e) => {
+    if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
+    const target = e.target as HTMLElement;
+    if (target.closest?.("input, textarea, select, [contenteditable='true']")) return;
+    // a row or a button of another part of the screen (a side column) keeps its own keys
+    const at = target.closest?.<HTMLElement>(sel);
+    if (at ? !host.contains(at) : target !== v.body && (!host.contains(target) || !!target.closest?.("button, a"))) return;
+    const list = rows();
+    if (!list.length) return;
+    const current = list.findIndex((r) => r.classList.contains("sel"));
+    if (e.key === "Enter" || e.key === " ") {
+      const go = at ?? (current >= 0 ? list[current] : null);
+      if (!go) return;
+      e.preventDefault();
+      e.stopPropagation();
+      go.click();
+      return;
+    }
+    const from = at ? list.indexOf(at) : current;
+    const to = moveSel(list.length, from, e.key, pageRows(list));
+    if (to == null) return;
+    e.preventDefault();
+    e.stopPropagation();
+    select(list[to]);
+  }, { signal: v.signal });
+  // Nothing focused yet in the active panel: ↑ ↓ Home End start the cursor (PgUp / PgDn keep paging the screen).
+  const fromOutside = (e: KeyboardEvent) => {
+    if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || !["ArrowDown", "ArrowUp", "Home", "End"].includes(e.key)) return;
+    if (!v.body.isConnected || !v.body.closest(".panel.active") || v.body.contains(e.target as Node)) return;
+    const a = document.activeElement as HTMLElement | null;
+    const panel = v.body.closest(".panel");
+    if (a && a !== document.body && !(panel?.contains(a) && !a.closest("input, textarea, select, [contenteditable='true']"))) return;
+    const list = rows();
+    if (!list.length) return;
+    const to = moveSel(list.length, list.findIndex((r) => r.classList.contains("sel")), e.key);
+    if (to == null) return;
+    e.preventDefault();
+    select(list[to]);
+  };
+  document.addEventListener("keydown", fromOutside);
+  v.onDispose(() => document.removeEventListener("keydown", fromOutside));
+  host.addEventListener("focusin", (e) => {
+    const row = (e.target as HTMLElement).closest?.<HTMLElement>(sel);
+    if (row && host.contains(row)) { selKey = row.dataset.key ?? null; mark(row); }
+  }, { signal: v.signal });
+  return {
+    restore() {
+      if (!selKey) return;
+      mark(host.querySelector<HTMLElement>(`${sel}[data-key="${CSS.escape(selKey)}"]`));
+    },
+    key: () => selKey,
+    select,
+  };
+}

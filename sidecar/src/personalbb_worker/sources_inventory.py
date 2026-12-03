@@ -1626,9 +1626,11 @@ INVENTORY: dict[str, dict] = {
         delay=_d("realtime", "as the publisher posts; polled every 6 to 60 min per feed", "code"),
         revision="items keyed by canonical link; a refetch overwrites title and lead",
         fallback=[], fallback_note="a failing feed is named in the Sources dialog; the others keep working",
-        cache=[], cache_note="items kept with the BI research store (bi_feed.RETENTION_DAYS)",
+        cache=[_c("newspages.py:IMG_TTL", 86400)],
+        cache_note="items kept with the BI research store (bi_feed.RETENTION_DAYS); the picture a feed item names (media:content / thumbnail / image enclosure / first <img>) is fetched by key through /api/newsimg (https, at most 2 MB, images only) and kept 24 h in the raw cache",
         rate=_r(None),
-        policy=_p("sqlite_cache", "personal_use", PUBLIC, [r"^/api/top$", r"^/api/firs$"], "só título, link e lead; paywalled outlets are linked, never fetched"),
+        policy=_p("sqlite_cache", "personal_use", PUBLIC, [r"^/api/top$", r"^/api/firs$"],
+                  "só título, link, lead e a foto que o próprio feed indica; paywalled outlets are linked, never fetched (no article page is read)"),
         existing_tests=["test_newspages.py"], fixtures_gap="captured Yahoo RSS in tests/fixtures/newspages_yahoo_aapl.xml", canary="world_news",
         unverified=[]),
 
@@ -1680,6 +1682,37 @@ INVENTORY: dict[str, dict] = {
         policy=_p("sqlite_cache", "allowed", PUBLIC, [r"^/api/attn/([A-Za-z0-9._^=\-]+)$"],
                   "CC0 1.0; watch-list ranking (/api/attn/rank?tickers=) is personal"),
         existing_tests=["test_dg5_sources.py"], fixtures_gap="pure parsers covered by fixtures in test_dg5_sources.py", canary="wikimedia",
+        unverified=[]),
+
+    "stocktwits": dict(
+        name="StockTwits", kind="alt", registered=True,
+        modules=["sources/stocktwits.py", "socialfeed.py", "newstrends.py"],
+        endpoints=["https://api.stocktwits.com/api/2/streams/symbol/{SYMBOL}.json", "https://api.stocktwits.com/api/2/trending/symbols.json"],
+        auth="none", auth_note="public endpoints without a key; the worker's default User-Agent (a browser UA gets a Cloudflare challenge)",
+        coverage="Bullish/Bearish labels and message times for a public universe (trending + ApeWisdom top + US news tickers + B3 ADRs, cap 60); only id/time/label stored, never bodies or users",
+        delay=_d("realtime", "polled round-robin while an NTRD panel is open (stops 10 min after the last request)", "code"),
+        revision="messages can be deleted upstream; stored labels kept 30 days",
+        fallback=[], fallback_note="gaps in the polled spans show n/a, never 0",
+        cache=[_c("socialfeed.py:RETENTION_S", 2592000)],
+        rate=_r("undocumented; ~200/h observed — the poller spends at most 150 calls/h, 24 s apart", min_interval={"StockTwits": 2.0}),
+        policy=_p("sqlite_cache", "personal_use", PUBLIC, [r"^/api/ntrd/([A-Za-z0-9.\-^]+)$"],
+                  "uso pessoal; only labels/counts are shown; /api/ntrd?tickers= is personal"),
+        existing_tests=["test_socialfeed.py"], fixtures="stocktwits", canary="stocktwits",
+        unverified=["rate"]),
+
+    "apewisdom": dict(
+        name="ApeWisdom", kind="alt", registered=True,
+        modules=["sources/apewisdom.py", "socialfeed.py", "newstrends.py"],
+        endpoints=["https://apewisdom.io/api/v1.0/filter/all-stocks/page/{N}"],
+        auth="none", auth_note="open API, no key",
+        coverage="forum mention counts (24 h, with the previous 24 h), upvotes and rank for the top stocks (3 pages)",
+        delay=_d("delayed", "rolling 24 h counts, refreshed upstream every few minutes; snapshotted hourly", "docs"),
+        revision="rolling counts; hourly snapshots kept 30 days",
+        fallback=[], fallback_note="stale cache on failure; tickers outside the top pages show n/a",
+        cache=[_c("sources/apewisdom.py:TTL", 900)],
+        rate=_r("no documented limit; polite pacing", min_interval={"ApeWisdom": 1.0}),
+        policy=_p("sqlite_cache", "personal_use", PUBLIC, [r"^/api/ntrd/([A-Za-z0-9.\-^]+)$"], "uso pessoal; counts only"),
+        existing_tests=["test_socialfeed.py"], fixtures="apewisdom", canary="apewisdom",
         unverified=[]),
 
     "mt5": dict(
@@ -1939,7 +1972,7 @@ CANARY_TO_ENTRY = {
     "entsog": "entsog", "comtrade": "comtrade", "energycharts": "energycharts", "estatgas": "estatgas",
     "imfweo": "imfweo", "damodaran": "damodaran", "gscpi": "gscpi", "ofac": "ofac",
     "ishares_ca": "ishares_ca", "bidask": "bidask",
-    "gdelt": "gdelt", "deribit": "deribit", "wikimedia": "wikimedia",
+    "gdelt": "gdelt", "deribit": "deribit", "wikimedia": "wikimedia", "stocktwits": "stocktwits", "apewisdom": "apewisdom",
 }
 
 

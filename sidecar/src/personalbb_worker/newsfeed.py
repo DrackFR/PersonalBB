@@ -18,6 +18,7 @@ import re
 import threading
 import time
 import unicodedata
+import urllib.parse
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 
@@ -68,6 +69,7 @@ def _db():
       cluster_key TEXT, off_topic TEXT);
     CREATE INDEX IF NOT EXISTS ix_news_item_when ON news_item(coalesce(published_at, collected_at));
     CREATE INDEX IF NOT EXISTS ix_news_item_cluster ON news_item(cluster_key);
+    CREATE TABLE IF NOT EXISTS news_item_image (key TEXT PRIMARY KEY, image_url TEXT NOT NULL);
     """)
     return conn
 
@@ -165,6 +167,23 @@ IBGE_PHOTO_CREDIT = re.compile(r"\s*[-–]\s*Foto:\s*[^/]{2,60}/(?:Agência IBGE
                                r"Agência Câmara|Wikimedia [Cc]ommons|Brasil com S|\S+)(?:/Arquivo)?\s+")
 
 
+IBGE_SITE = "https://agenciadenoticias.ibge.gov.br/"
+
+
+def ibge_image(imagens) -> str | None:
+    """The picture of an IBGE news item: `imagens` is a JSON string whose image_intro (else image_fulltext) is a path on
+    the agency's site ("images/agenciadenoticias/…/capa.jpg"), served there over https."""
+    try:
+        j = json.loads(imagens) if isinstance(imagens, str) else imagens
+        path = str((j or {}).get("image_intro") or (j or {}).get("image_fulltext") or "").strip()
+    except (ValueError, TypeError, AttributeError):
+        return None
+    path = re.sub(r"^https?://agenciadenoticias\.ibge\.gov\.br/", "", path, flags=re.I).lstrip("/")
+    if not path or ".." in path or not re.fullmatch(r"""[^\r\n\t:?#\\<>"']+\.(jpe?g|png|webp|gif)""", path, re.I) or len(path) > 500:
+        return None
+    return IBGE_SITE + urllib.parse.quote(path, safe="/%-._~")
+
+
 def news_ibge(url: str, days: int) -> list[dict]:
     today = datetime.now(timezone(timedelta(hours=-3))).date()
     mdy = lambda d: d.strftime("%m-%d-%Y")
@@ -179,7 +198,8 @@ def news_ibge(url: str, days: int) -> list[dict]:
             published = _iso(datetime(int(p[3]), int(p[2]), int(p[1]), int(p[4]), int(p[5]), int(p[6]),
                                        tzinfo=timezone(timedelta(hours=-3)))) if p else None
             rows.append({"source": "ibge", "key": f"ibge:{n['id']}", "category": n.get("tipo"), "title": plain_text(n.get("titulo")),
-                         "url": re.sub(r"^http:", "https:", str(n.get("link"))), "summary": lead(intro), "published_at": published})
+                         "url": re.sub(r"^http:", "https:", str(n.get("link"))), "summary": lead(intro), "published_at": published,
+                         "image": ibge_image(n.get("imagens"))})
         if not j.get("nextPage") or page >= (j.get("totalPages") or 1):
             break
     return rows
@@ -235,6 +255,7 @@ def parse_press(source: str, xml: str) -> list[dict]:
         published = rss_date(plain_text(xml_tag(it, "pubDate") or xml_tag(it, "dc:date")))
         if published and datetime.fromisoformat(published.replace("Z", "+00:00")) < since:
             continue
+        image = _image_of(it.split("</item>")[0])
         # Images with an escaped caption inside an attribute (WordPress) break tag stripping: remove them first, honouring quotes.
         raw = re.sub(r"<!\[CDATA\[([\s\S]*?)\]\]>", r"\1", xml_tag(it, "atom:subtitle") or xml_tag(it, "description") or "")
         raw = re.sub(r"<(img|figure|figcaption|source|picture)\b(?:[^>\"']|\"[^\"]*\"|'[^']*')*>", " ", raw, flags=re.I)
@@ -244,8 +265,14 @@ def parse_press(source: str, xml: str) -> list[dict]:
         text = re.sub(r"\s*\[(…|\.\.\.)\]\s*$", "…", text)
         category = plain_text(xml_tag(it, "category"))[:40] or None
         rows.append({"source": source, "key": f"{source}:{guid or link}", "category": category, "title": title, "url": link,
-                     "summary": lead(text), "published_at": published})
+                     "summary": lead(text), "published_at": published, "image": image})
     return rows
+
+
+def _image_of(item: str) -> str | None:
+    """The picture the feed gives for an item (research_feeds.image_of: media tags, an image enclosure, the first <img>)."""
+    from .sources import research_feeds  # late: research_feeds imports this module
+    return research_feeds.image_of(item)
 
 
 def news_press(source: str, url: str, publisher: str) -> list[dict]:
@@ -506,12 +533,18 @@ def poll(force: bool = False) -> dict:
             conn.execute("INSERT OR IGNORE INTO news_item VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
                          (r["key"], r["source"], r["category"], r["title"], r["url"], r["summary"], r["published_at"], now,
                           json.dumps(r["topics"]), json.dumps(r["tickers"]), ref["cluster"], r["off_topic"]))
+        # The feed's picture of an item (TOP's Spotlight) lives beside news_item: its positional INSERT stays as older workers write it.
+        for r in uniq:
+            if r.get("image"):
+                conn.execute("INSERT INTO news_item_image(key, image_url) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET image_url=excluded.image_url",
+                             (r["key"], r["image"]))
         # Known items: refresh title/lead/tags if the source corrected them, keeping the cluster and collected_at.
         for r in old:
             conn.execute("UPDATE news_item SET category=?, title=?, url=?, summary=?, published_at=?, topics=?, tickers=?, off_topic=? WHERE key=?",
                          (r["category"], r["title"], r["url"], r["summary"], r["published_at"], json.dumps(r["topics"]),
                           json.dumps(r["tickers"]), r["off_topic"], r["key"]))
         conn.execute("DELETE FROM news_item WHERE collected_at < ?", ((datetime.now(timezone.utc) - timedelta(days=RETENTION_DAYS)).isoformat(),))
+        conn.execute("DELETE FROM news_item_image WHERE key NOT IN (SELECT key FROM news_item)")
         conn.commit()
         return {"polled": len(due), "sources": counts, "new": len(fresh), "clustered": sum(1 for r, f in zip(fresh, fresh_refs) if f["cluster"] != r["key"]),
                 "with_ticker": sum(1 for r in uniq if r["tickers"]), "off_topic": sum(1 for r in fresh if r["off_topic"]), "notes": notes[:5]}
@@ -582,7 +615,8 @@ def feed(kind: str | None = None, publisher: str | None = None, topic: str | Non
     enabled = [s for s in SOURCES if state.get(s[0], {}).get("enabled", 1)]
     allowed = {s[0] for s in enabled if not kind or s[4] == kind}
     since = (datetime.now(timezone.utc) - timedelta(hours=hours)).isoformat()
-    items = store.rows("SELECT * FROM news_item WHERE off_topic IS NULL AND coalesce(published_at, collected_at) >= ?", (since,))
+    items = store.rows("SELECT n.*, i.image_url IS NOT NULL AS img FROM news_item n LEFT JOIN news_item_image i ON i.key = n.key "
+                       "WHERE n.off_topic IS NULL AND coalesce(n.published_at, n.collected_at) >= ?", (since,))
     hidden = store.rows("SELECT off_topic AS reason, COUNT(*) AS n FROM news_item WHERE off_topic IS NOT NULL AND collected_at >= ? GROUP BY off_topic", (since,))
     out = []
     enabled_ids = {s[0] for s in enabled}
@@ -623,7 +657,8 @@ def feed(kind: str | None = None, publisher: str | None = None, topic: str | Non
         lead_ = g[0]
         result.append({**{k: lead_[k] for k in ("key", "source", "publisher", "kind", "category", "title", "url", "summary", "published_at",
                                                  "collected_at", "topics", "alert")},
-                       "tickers": sorted({t for x in g for t in x["tickers"]}), "others": others, "latest": g[-1]["when"]})
+                       "tickers": sorted({t for x in g for t in x["tickers"]}), "others": others, "latest": g[-1]["when"],
+                       "img": any(x["img"] for x in g)})
     result.sort(key=lambda x: x["latest"], reverse=True)
     present_topics = [t for t in TOPIC_LABEL if topic_stories.get(t)]
     sources = source_catalogue(state)

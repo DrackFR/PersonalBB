@@ -56,7 +56,7 @@ class HttpError(ValueError):
 # ai.Stream: the Excel add-in's text formats unless fmt=json, KRNS images).
 _DENY_HEAD = (("api", "factset"), ("api", "mcp"))
 _EXCLUDED = re.compile(r"^\^?/api/(?:factset|mcp|xl)(?:/|\$|\\|\(|$)|^\^?/api/(?:_routes|health|status|diag)(?:/|\$|\\|\(|$)"
-                       r"|^\^?/api/krns/img\$?$", re.I)
+                       r"|^\^?/api/krns/img\$?$|^\^?/api/newsimg\$?$", re.I)
 
 
 def excluded(pattern: str) -> bool:
@@ -127,6 +127,7 @@ _MODULE_CATEGORY = {
     "cotscreen": "derivatives", "optagg": "derivatives", "optionsus": "derivatives", "optstrat": "derivatives",
     "earnmove": "derivatives", "fscores": "fundamentals", "football": "fundamentals", "dcfmc": "fundamentals",
     "xbrlscreen": "fundamentals", "techscreen": "equities", "techind": "reference", "newssignals": "news",
+    "newspages": "news", "datawire": "news", "newstrends": "news", "briefing": "news", "aiod": "equities",
     "surprise": "macro", "auctions": "rates", "memorystats": "quant",
 }
 _PATH_CATEGORY = {

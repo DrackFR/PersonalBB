@@ -1009,9 +1009,34 @@ ROUTES: dict[str, dict[str, str]] = {
     "newspages": {
         r"^/api/top$": PUBLIC,
         r"^/api/top/themes$": PUBLIC,
+        r"^/api/newsimg$": NEVER,  # the feed's picture of a story (TOP Spotlight, BRIEF): image bytes the model cannot use, and a miss fetches and caches a file (a side effect), as /api/logo
         r"^/api/firs$": PUBLIC,
         r"^/api/newspages/nse$": PUBLIC,
         r"^/api/newspages/sources$": PERSONAL,  # the user's on/off switch of each feed
+    },
+    # FIRS Data Wire: stories written from public data; rows generated for a security the user opened (scope personal)
+    # are dropped by REDACT (and by datawire.items inside a model call without permission)
+    "datawire": {
+        r"^/api/datawire$": PUBLIC,
+    },
+    # BRIEF: editions are built from public news/quotes, but may carry the user's list earnings (include_watch) and follow
+    # user-chosen sections/regions
+    "briefing": {
+        r"^/api/brief$": PERSONAL,
+        r"^/api/brief/latest$": PERSONAL,
+        r"^/api/brief/archive$": PERSONAL,
+        r"^/api/brief/(\d+)$": PERSONAL,
+    },
+    # NTRD: news trends over the public feed; tickers= restricts it to a user list (PUBLIC_WHEN)
+    "newstrends": {
+        r"^/api/ntrd$": PERSONAL,
+        r"^/api/ntrd/([A-Za-z0-9.\-^]+)$": PUBLIC,
+    },
+    # AIOD: template summary built only from public data (prices, peer group, estimates, FINRA / B3 lending, headlines).
+    # In a history-free call the stored AI paragraphs (ai_note) and personal-scope Data Wire rows are left out (aiod.h_aiod
+    # and aiod._news enforce it, REDACT below too); a model call builds under its own kv key aiod:v1:{T}:free.
+    "aiod": {
+        r"^/api/aiod/([A-Za-z0-9.\-]+)$": PUBLIC,
     },
     # WEI breadth, WSL member lists and tiles, W sanctions column: public data for the ids / names in the query
     "wsboards": {
@@ -1264,6 +1289,7 @@ def _funds2_public(q) -> bool:
 
 
 PUBLIC_WHEN = {
+    r"^/api/ntrd$": lambda q, g: not str(q.get("tickers") or "").strip(),
     **{route: _public_market_scope for route in ROUTES["fii"] if route.startswith(r"^/api/v2/fii/")},
     r"^/api/tesouro/indicators$": _public_market_scope,
     r"^/api/tesouro/history$": _public_market_scope,
@@ -1314,6 +1340,8 @@ PUBLIC_WHEN = {
 
 # Refusal text for a PUBLIC_WHEN route whose predicate failed, when the default one does not fit.
 PUBLIC_WHEN_REASON = {
+    r"^/api/ntrd$": ("NTRD com 'tickers' restringe as tendências a uma lista do W do usuário (dados pessoais, desativado em "
+                     "ASK → Ajustes): use /api/ntrd sem tickers (feed inteiro) ou /api/ntrd/<TICKER>"),
     r"^/api/nsig$": ("NSIG com 'tickers' restringe o ranking a uma lista do W do usuário (dados pessoais, desativado em "
                      "ASK → Ajustes): use /api/nsig sem tickers (feed inteiro) ou /api/nsig/<TICKER>"),
     r"^/api/gdelt/signals$": ("GDELT signals com 'tickers' consulta uma lista de acompanhamento do usuário (dados pessoais, "
@@ -1332,6 +1360,10 @@ PUBLIC_WHEN_REASON = {
 
 # Queries that turn a readable route into a job with side effects (paid upstream calls, writes): refused always.
 SIDE_EFFECT_WHEN = {
+    # NTRD: poll=1 starts the StockTwits poller; refresh=1 forces upstream calls
+    r"^/api/ntrd$": lambda q, g: str(q.get("poll") or "").strip() not in ("", "0") or str(q.get("refresh") or "").strip() not in ("", "0"),
+    # AIOD: refresh=1 rebuilds the summary past its 5-minute cache
+    r"^/api/aiod/([A-Za-z0-9.\-]+)$": lambda q, g: str(q.get("refresh") or "").strip() not in ("", "0"),
     r"^/api/chart/hist/([A-Za-z0-9._^=:%\-]+)$": lambda q, g: _chart_side_effect(q, g),
     # SPLC: refresh=1 rebuilds every layer past its caches (EDGAR search, up to 24 filers' XBRL, 13D/G, FRE, TradingView)
     r"^/api/splc/([A-Za-z0-9.\-]+)$": lambda q, g: str(q.get("refresh") or "").strip() not in ("", "0"),
@@ -1581,7 +1613,24 @@ def _drop_news_source_state(out, g=()):
     return res
 
 
+def _drop_datawire_personal(out, g=()):
+    """FIRS / Data Wire: stories generated because the user opened a security outside the public universe (scope personal)."""
+    if isinstance(out, dict) and isinstance(out.get("items"), list):
+        out = {**out, "items": [i for i in out["items"] if not (isinstance(i, dict) and i.get("scope") == "personal")]}
+    return out
+
+
+def _drop_aiod_ai_notes(out, g=()):
+    """AIOD: the AI paragraphs the user ran on this security (text, model, cost, when) come from the personal 'aiod' kv."""
+    if isinstance(out, dict) and "ai_note" in out:
+        out = {**out, "ai_note": {"pt": None, "en": None}}
+    return out
+
+
 REDACT = {
+    r"^/api/datawire$": _drop_datawire_personal,
+    r"^/api/aiod/([A-Za-z0-9.\-]+)$": _drop_aiod_ai_notes,
+    r"^/api/firs$": _drop_datawire_personal,
     r"^/api/air/aircraft$": _drop_watched_flag,
     r"^/api/algo/strategy$": _drop_local_path,
     r"^/api/hivg/([A-Za-z0-9._^=\-]+)$": _drop_watch_list,
@@ -1765,6 +1814,7 @@ TABLES: dict[str, str] = {
     "paper_order": PERSONAL, "ivhist_watch": PERSONAL, "news_source_state": PERSONAL,
     "bi_feed_state": PERSONAL,  # bi_feed.py: the user's on/off switch of each research feed and its poll state
     "bi_item": PUBLIC,          # bi_feed.py: public research items (title, link, lead)
+    "news_item_image": PUBLIC,  # newsfeed.py: the picture URL the feed gave for a public news item
     "ivhist_b3": PERSONAL,  # B3 IV snapshots exist only for the watched underlyings: its tickers are the watch list
     # public data caches
     "algo_cvm_fact": PUBLIC, "algo_cvm_loaded": PUBLIC, "anbima_deb": PUBLIC, "bdi_raw": PUBLIC,
@@ -1791,6 +1841,10 @@ TABLES: dict[str, str] = {
     "nse_state": NEVER,  # index bookkeeping (one row per indexed source file): maintenance
     "pit_company": PUBLIC, "pit_fund": PUBLIC, "pit_listing": PUBLIC, "pit_loaded": PUBLIC, "pit_shares": PUBLIC,
     "tiingo_extra": PUBLIC, "us_security": PUBLIC, "vintage_capture": PUBLIC, "vintage_obs": PUBLIC,
+    "datawire_story": PERSONAL,  # FIRS Data Wire: public-data stories, but rows of securities the user opened are scope personal
+    "datawire_state": NEVER,  # Data Wire generators' run state (maintenance)
+    "brief_edition": PERSONAL,  # BRIEF: stored editions (user-chosen sections/regions, optional watch-list earnings)
+    "social_msg": PUBLIC, "social_mention": PUBLIC, "social_poll": PUBLIC,  # socialfeed: public-universe StockTwits labels (no bodies/users) + ApeWisdom counts
     "surprise_release": PUBLIC, "surprise_consensus": PUBLIC,  # SURP: public calendars' consensus captured over time
     "sentiment_item": PUBLIC, "sentiment_tag": PUBLIC,  # sentiment.py (PHEME): lexicon scores of public headlines and their ticker tags
     "krns_reading": PUBLIC,  # krnsx.py: lexicon scores of public central-bank texts (Fed, ECB, Copom) kept over time
@@ -1854,6 +1908,9 @@ KV: dict[str, str] = {
     "primer:ai": PERSONAL,   # GAIA's AI primers: the key says which sectors the user asked about (the inputs, "primer", are public)
     "screenparse": PERSONAL, # DELPHI caches the model's reading keyed by the sentence the user typed, like the hypo caches
     "hermes": NEVER,         # HERMES: delivery settings and job state
+    "brief": NEVER,          # BRIEF: delivery settings and job state (brief:settings, brief:state)
+    "apewisdom": PUBLIC, "stocktwits": PUBLIC,  # NTRD social sources' caches
+    "aiod": PERSONAL,  # AIOD: summaries / scans / AI paragraphs keyed by the securities the user opened
     "bi:prefs": PERSONAL, "bi:pin": PERSONAL,  # BI: pins, saved reports and preferences; series the user pinned outside the library
     "newspages:yrss": PERSONAL,  # Yahoo per-symbol RSS: the key names the securities the user opened in FIRS / CN
     "ernnote": PUBLIC, "mneme": PUBLIC, "primer": PUBLIC, "btcritic": PUBLIC,   # wave 2 caches of public data

@@ -650,6 +650,16 @@ def run_wikimedia() -> str:
     return _run_checked(wikimedia.SOURCE, wikimedia.test)
 
 
+def run_stocktwits() -> str:
+    from .sources import stocktwits
+    return _run_checked(stocktwits.SOURCE, stocktwits.test)
+
+
+def run_apewisdom() -> str:
+    from .sources import apewisdom
+    return _run_checked(apewisdom.SOURCE, apewisdom.test)
+
+
 # Extra checks registered in sidecar/canary.py (id, label, needs_env, fn) -> mapped in sources_inventory.CANARY_TO_ENTRY
 EXTRA_CHECKS = [
     ("yahoo_qs", "Yahoo quoteSummary (EE/ANR)", None, run_yahoo_qs),
@@ -698,4 +708,6 @@ EXTRA_CHECKS = [
     ("gdelt", "GDELT DOC 2.0", None, run_gdelt),
     ("deribit", "Deribit (DVOL/futuros)", None, run_deribit),
     ("wikimedia", "Wikimedia Pageviews", None, run_wikimedia),
+    ("stocktwits", "StockTwits", None, run_stocktwits),
+    ("apewisdom", "ApeWisdom", None, run_apewisdom),
 ]

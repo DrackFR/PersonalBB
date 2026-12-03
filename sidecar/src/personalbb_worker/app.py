@@ -903,6 +903,10 @@ ROUTE_MODULES = (
     # RMS research management (docs/rms.md): store + fields, search, Office capture, pipeline/tearsheet, ASK pack
     "rms", "rmssearch", "rmsoffice", "rmsviews", "rmsask",
     "allocation",  # ALOC model portfolios: target allocation, drift, read-only rebalance (docs/target-allocation.md)
+    "datawire",  # FIRS Data Wire: template stories from public data (GET /api/datawire, POST /api/datawire/run)
+    "briefing",  # BRIEF: the morning brief — editions, archive, settings, build (NT-2)
+    "newstrends",  # NTRD: news trends (news/social sentiment, volume, velocity, reader activity) + socialfeed poller
+    "aiod",  # AIOD: automated security summary — template text (pt/en) over prices, peer group, index, estimates, lending, headlines; AI paragraph only on a click
 )
 
 
@@ -1291,10 +1295,14 @@ def _start_pollers():
     aiwatch.start()  # AF-5.4: filing digests and scheduled AI runs (nothing in a test/dev profile)
     from . import hermes
     hermes.start()  # HERMES: the daily KRNS brief in the inbox (no-op in fixtures mode)
+    from . import briefing
+    briefing.start()  # BRIEF: the daily morning brief at the chosen hour (nothing in fixtures mode or a dev/test profile)
     from . import tsstore
     tsstore.start_poller()  # TSSTORE (PL-1): scheduled capture into the local store (nothing in a test/dev profile)
     from . import tsmirror
     tsmirror.start_poller()  # PL-2: store mirror (off until the user turns it on; nothing in a dev/test profile)
+    from . import datawire
+    datawire.start_poller()  # FIRS Data Wire: a round every 10 min (nothing in fixtures mode; Yahoo sweep, dividends and M&A only on demand in a dev/test profile)
 
 
 def main():

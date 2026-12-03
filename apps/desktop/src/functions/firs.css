@@ -1,4 +1,20 @@
-/* FIRS — First Word Live Wire (Bloomberg Images 5 & 8 1:1 styling, dark & light token-aligned) */
+/* FIRS — First Word live wire: terminal layout, dark & light through tokens. The reference's ticker/link blue and the
+   compact table's cell greys are local variables here (dark values from the reference, light ones readable on white). */
+
+.firs-head, .firs-feed, .firs-notes {
+  --firs-blue: #5a8fe0;
+  --firs-tbl-head: #232323;
+  --firs-tbl-cell: #181818;
+  --firs-chip-bg: #101010;
+  --firs-chip-line: #3a3a3a;
+}
+:root[data-theme="light"] :is(.firs-head, .firs-feed, .firs-notes) {
+  --firs-blue: #1f5fbf;
+  --firs-tbl-head: var(--hdr);
+  --firs-tbl-cell: var(--bg-hover);
+  --firs-chip-bg: var(--bg-panel);
+  --firs-chip-line: var(--border-strong);
+}
 
 .firs-head {
   display: flex;
@@ -10,24 +26,43 @@
 .firs-actbar {
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: 0;
   height: 22px;
-  padding: 0 6px;
+  padding: 0 4px 0 0;
   background: var(--bb-redbar);
   border-bottom: 1px solid var(--bb-redbar-border);
 }
 .firs-abtn {
-  height: 20px;
-  padding: 0 8px;
+  height: 21px;
+  padding: 0 16px;
   border: 0;
   border-right: 1px solid var(--bb-redbar-border);
   border-radius: 0;
   background: transparent;
-  color: var(--bb-on-redbar);
-  font: 500 11.5px/20px var(--sans);
+  color: color-mix(in srgb, var(--bb-on-redbar) 84%, transparent);
+  font: 400 12.5px/21px var(--font-prose);
+  white-space: nowrap;
   cursor: pointer;
 }
+.firs-abtn:first-child { padding-left: 12px; }
+.firs-caret { display: inline-block; margin-left: 6px; font-size: 8px; vertical-align: 2px; opacity: .75; }
 .firs-abtn:hover { background: var(--bb-redbar-hi); }
+.firs-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-left: auto;
+  height: 21px;
+  padding: 0 8px;
+  border: 0;
+  background: transparent;
+  color: color-mix(in srgb, var(--bb-on-redbar) 84%, transparent);
+  font: 400 12.5px/21px var(--font-prose);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.firs-title:hover { background: var(--bb-redbar-hi); }
+.firs-pop { display: block; width: 13px; height: 13px; }
 
 .firs-tabs {
   display: flex;
@@ -71,12 +106,12 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  height: 17px;
-  padding: 0 5px;
+  height: 18px;
+  padding: 0 6px;
   background: var(--bg-active);
   color: var(--text-primary);
   border: 1px solid var(--border-strong);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 500;
 }
 .firs-cx {
@@ -89,6 +124,16 @@
   padding: 0 1px;
 }
 .firs-cx:hover { color: var(--text-primary); }
+.firs-chipall {
+  max-width: 240px;
+  background: var(--firs-chip-bg);
+  color: var(--text-secondary);
+  border-color: var(--firs-chip-line);
+  cursor: pointer;
+  font-family: var(--sans);
+  font-weight: 400;
+}
+.firs-chiptx { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .firs-fin {
   flex: 1;
   min-width: 70px;
@@ -101,19 +146,29 @@
 }
 .firs-fin::placeholder { color: var(--field-ph); }
 .firs-clr {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin: 0 3px 0 auto;
+  padding: 0;
   border: 0;
-  background: transparent;
-  color: var(--field-ph);
-  font-size: 12px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--field-text) 42%, transparent);
+  color: var(--field-bg);
+  font: 700 11px/1 var(--sans);
   cursor: pointer;
 }
-.firs-clr:hover { color: var(--field-text); }
+.firs-clr:hover:not(:disabled) { background: color-mix(in srgb, var(--field-text) 70%, transparent); }
+.firs-clr:disabled { opacity: .55; cursor: default; }
+.firs-mck { accent-color: var(--bb-blue); margin: 0; }
 .firs-macro {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 5px;
   color: var(--bb-amber-text);
-  font-size: 11.5px;
+  font-size: var(--fs-md);
   white-space: nowrap;
   cursor: pointer;
 }
@@ -124,19 +179,35 @@
   padding: 4px 6px 12px;
 }
 
+/* rows: index (shown on the open / selected row) | time | headline, ticker line, body | envelope and flag; no rule lines,
+   the gap between items does the separation */
 .firs-row {
   display: grid;
-  grid-template-columns: 42px minmax(0, 1fr) 44px;
-  gap: 6px;
-  padding: 6px 4px;
-  border-bottom: 1px solid var(--border-faint);
+  grid-template-columns: 14px 44px minmax(0, 1fr) 44px;
+  column-gap: 4px;
+  padding: 5px 4px 7px 0;
+  border-left: 2px solid transparent;
+  outline: none;
 }
 .firs-row:hover { background: var(--bg-hover); }
-.firs-row.flagged { border-left: 2px solid var(--bb-amber); padding-left: 4px; }
+.firs-row.sel { background: var(--bg-hover); border-left-color: var(--firs-blue); }
+.firs-row.flagged { border-left-color: var(--bb-amber); }
+
+.firs-idx {
+  color: var(--text-primary);
+  font-size: var(--fs-xs);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  padding-top: 1px;
+  visibility: hidden;
+}
+.firs-row:is(.open, .sel, :hover) .firs-idx { visibility: visible; }
+.firs-row:hover:not(.open, .sel) .firs-idx { color: var(--text-faint); }
 
 .firs-time {
   color: var(--text-muted);
-  font-size: 11px;
+  font-family: var(--font-prose);
+  font-size: var(--fs);
   font-variant-numeric: tabular-nums;
   padding-top: 2px;
 }
@@ -144,46 +215,49 @@
 .firs-hl {
   color: var(--text-primary);
   font-family: var(--font-prose);
-  font-size: 13px;
-  font-weight: 700;
-  line-height: 1.3;
+  font-size: var(--fs-md);
+  font-weight: 400;
+  line-height: 1.32;
   cursor: pointer;
 }
 .firs-hl:hover { color: var(--bb-amber-text); text-decoration: underline; }
 
-.firs-tks { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
+.firs-tks { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 3px; }
 .firs-tk {
   padding: 0;
   border: 0;
   background: transparent;
-  color: var(--bb-cyan);
-  font: 600 11px/1.3 var(--sans);
+  color: var(--firs-blue);
+  font: 400 var(--fs-md)/1.3 var(--font-prose);
   cursor: pointer;
 }
 .firs-tk:hover { text-decoration: underline; }
 
 .firs-bullets {
-  margin: 3px 0 3px 18px;
+  margin: 3px 0 3px 56px;
   padding: 0;
   color: var(--bb-amber-text);
   font-family: var(--font-prose);
-  font-size: 11.5px;
-  line-height: 1.35;
+  font-size: var(--fs-md);
+  line-height: 1.45;
+  list-style: disc;
 }
-.firs-bullets li { margin: 1px 0; }
+.firs-bullets li { margin: 2px 0; }
+.firs-bullets li { padding-left: 2px; }
+.firs-bullets li::marker { color: var(--bb-amber-text); }
 
 .firs-body {
   margin-top: 3px;
   color: var(--bb-amber-text);
   font-family: var(--font-prose);
-  font-size: 11.5px;
-  line-height: 1.38;
+  font-size: var(--fs-md);
+  line-height: 1.45;
 }
 .firs-more {
   padding: 0 2px;
   border: 0;
   background: transparent;
-  color: var(--bb-cyan);
+  color: var(--firs-blue);
   font: inherit;
   cursor: pointer;
 }
@@ -197,13 +271,17 @@
   padding-top: 1px;
 }
 .firs-ic {
-  padding: 0 2px;
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 16px;
+  padding: 0;
   border: 0;
   background: transparent;
   color: var(--text-secondary);
-  font-size: 12px;
   cursor: pointer;
 }
+.firs-ic svg { width: 15px; height: 13px; display: block; fill: currentColor; }
 .firs-ic:hover { color: var(--text-primary); }
 .firs-ic.on { color: var(--bb-amber-text); }
 .firs-empty {
@@ -218,9 +296,10 @@
 .firs-empty-acts { display: flex; gap: 6px; }
 .firs-head { container-type: inline-size; }
 .firs-actbar, .firs-tabs, .firs-fbar { flex-wrap: wrap; height: auto; }
-.firs-n { display: block; color: var(--text-faint); font-size: var(--fs-xs); }
-.firs-src { color: var(--down); font-family: var(--sans); font-size: var(--fs-xs); font-weight: 600; white-space: nowrap; }
+.firs-src { color: var(--text-faint); font-family: var(--sans); font-size: var(--fs-xs); font-weight: 500; white-space: nowrap; }
+.firs-row:hover .firs-src { color: var(--text-muted); }
 .firs-hl.alert { color: var(--down); }
+.firs-row.dw .firs-hl.alert { color: var(--text-primary); } /* Data Wire alerts only steer the desks, the headline stays white */
 .firs-row.nws-low .firs-hl { opacity: .64; }
 .firs-hl:focus-visible { outline: 1px solid var(--focus); outline-offset: 1px; }
 .firs-doc { margin: 4px 0 4px 8px; padding-left: 8px; border-left: 2px solid var(--border-strong); color: var(--text-secondary); font-family: var(--font-prose); font-size: 11.5px; line-height: 1.45; }
@@ -231,6 +310,48 @@
 .firs-note.down { color: var(--down); }
 .firs-brief { padding: 4px 8px 6px; border-left: 2px solid var(--bb-amber); background: var(--bg-raised); }
 .firs-brief-h { color: var(--text-primary); font-size: var(--fs-sm); }
-.firs-feed[data-size="s"] :is(.firs-hl) { font-size: 12px; }
-.firs-feed[data-size="l"] .firs-hl { font-size: 15px; }
-.firs-feed[data-size="l"] :is(.firs-body, .firs-bullets, .firs-doc) { font-size: 13px; }
+.firs-feed[data-size="s"] :is(.firs-hl, .firs-body, .firs-bullets) { font-size: var(--fs); }
+.firs-feed[data-size="l"] .firs-hl { font-size: calc(15px * var(--fs-scale, 1)); }
+.firs-feed[data-size="l"] :is(.firs-body, .firs-bullets, .firs-doc) { font-size: calc(14px * var(--fs-scale, 1)); }
+
+/* Data Wire: link lines, inline links, the method tip, the compact table (dark header cells, dark body cells, gutters) */
+.firs-headlink { margin-top: 2px; line-height: 1.35; }
+.firs-link {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--firs-blue);
+  font: inherit;
+  font-size: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.firs-headlink .firs-link { font-family: var(--font-prose); font-size: var(--fs-md); }
+.firs-link:hover { text-decoration: underline; }
+.firs-tip { color: var(--text-muted); font-size: var(--fs-xs); cursor: help; }
+.firs-tbl {
+  margin: 13px 0 2px -3px;
+  border-collapse: separate;
+  border-spacing: 3px;
+  font-family: var(--font-prose);
+  font-size: var(--fs-md);
+  font-variant-numeric: tabular-nums;
+}
+.firs-tbl th {
+  background: var(--firs-tbl-head);
+  color: var(--text-primary);
+  font-weight: 400;
+  line-height: 17px;
+  padding: 0 5px;
+  text-align: left;
+  white-space: nowrap;
+}
+.firs-tbl td {
+  background: var(--firs-tbl-cell);
+  color: var(--bb-amber-text);
+  line-height: 17px;
+  padding: 1px 5px;
+  white-space: nowrap;
+}
+.firs-tbl :is(th, td).num { text-align: right; }
+.firs-row.dw .firs-body .firs-more { margin-left: 2px; }

@@ -209,8 +209,11 @@ def parse_pageviews(payload) -> list[dict]:
     return [{"date": d, "views": v} for d, v in sorted(by_day.items())]
 
 
-def compute_attention(rows: list[dict]) -> dict:
-    """Rolling 7d/30d averages, z-score of recent 7d against prior baseline, ratio and peak. Pure."""
+def compute_attention(rows: list[dict], *, daily: bool = False) -> dict:
+    """Rolling 7d/30d averages, z-score of recent 7d against prior baseline, ratio and peak. Pure.
+
+    daily=True (NTRD, newstrends.py) adds the last day against the DAILY_BASE days before it: avg_base_1d, z_1d =
+    (last − μ) / max(σ, √μ, 1) and ratio_1d = last / μ (null with fewer than 14 base days or a zero base)."""
     out_rows: list[dict] = []
     vals = [r["views"] for r in rows]
     for i, r in enumerate(rows):
@@ -239,7 +242,9 @@ def compute_attention(rows: list[dict]) -> dict:
         z_7d = round((avg_7d - avg_base) / denom, 2)
     ratio_7d = round(avg_7d / avg_base, 2) if avg_base and avg_base > 0 else None
     peak_row = max(rows, key=lambda r: r["views"])
+    extra = _daily_stats(vals) if daily else {}
     return {
+        **extra,
         "rows": out_rows,
         "n_days": len(out_rows),
         "last_views": last_views,
@@ -253,6 +258,23 @@ def compute_attention(rows: list[dict]) -> dict:
         "peak_views": peak_row["views"],
         "spike": bool(z_7d is not None and z_7d >= 2.0 and (ratio_7d or 0) >= 1.5),
     }
+
+
+DAILY_BASE = 28
+
+
+def _daily_stats(vals: list) -> dict:
+    """The last day's views against the DAILY_BASE days before it (compute_attention(daily=True))."""
+    base = vals[-1 - DAILY_BASE:-1]
+    out = {"avg_base_1d": None, "z_1d": None, "ratio_1d": None}
+    if len(base) < 14:
+        return out
+    mu = sum(base) / len(base)
+    sd = statistics.stdev(base)
+    out["avg_base_1d"] = round(mu, 1)
+    out["z_1d"] = round((vals[-1] - mu) / max(sd, math.sqrt(max(mu, 1.0)), 1.0), 2)
+    out["ratio_1d"] = round(vals[-1] / mu, 3) if mu > 0 else None
+    return out
 
 
 # ------------------------------------------------------------------ cached fetcher

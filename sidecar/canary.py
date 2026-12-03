@@ -285,6 +285,8 @@ CHECKS = [  # (id, label, environment variable that must be set, function)
     ("gdelt", "GDELT DOC 2.0", None, _lazy("run_gdelt")),
     ("deribit", "Deribit (DVOL/futuros)", None, _lazy("run_deribit")),
     ("wikimedia", "Wikimedia Pageviews", None, _lazy("run_wikimedia")),
+    ("stocktwits", "StockTwits", None, _lazy("run_stocktwits")),
+    ("apewisdom", "ApeWisdom", None, _lazy("run_apewisdom")),
 ]
 
 

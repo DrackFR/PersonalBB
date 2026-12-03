@@ -301,10 +301,17 @@ def covered(feed_times: list[float], wins: list[tuple[float, float]]) -> tuple[l
 
 
 def acceleration(article_times: list[float], feed_times: list[float], now: float, window_h: int = 24,
-                 base_days: int = BASE_DAYS) -> dict:
-    """Recent coverage of one ticker against its own baseline (formula in the module docstring). Pure."""
-    if window_h not in WINDOWS:
+                 base_days: int = BASE_DAYS, *, any_window: bool = False, min_base: int | None = None) -> dict:
+    """Recent coverage of one ticker against its own baseline (formula in the module docstring). Pure.
+
+    any_window (NTRD, newstrends.py): accept any window of 1 to 24 hours (same clock slot on each earlier day) or 168
+    hours (the previous weeks), instead of NSIG's WINDOWS; min_base overrides MIN_BASE (a weekly base has few windows)."""
+    if any_window:
+        if not (isinstance(window_h, int) and (1 <= window_h <= 24 or window_h == 168)):
+            raise ValueError(f"janela inválida: {window_h} h (use 1 a 24 ou 168) / invalid window (use 1 to 24 or 168)")
+    elif window_h not in WINDOWS:
         raise ValueError(f"janela inválida: {window_h} h (use {', '.join(map(str, WINDOWS))}) / invalid window")
+    need = MIN_BASE if min_base is None else min_base
     h = window_h * 3600
     recent = _count(article_times, now - h, now)
     wins = baseline_windows(now, window_h, base_days)
@@ -314,10 +321,10 @@ def acceleration(article_times: list[float], feed_times: list[float], now: float
     out = {"window_h": window_h, "recent": recent, "base_n": len(base), "base_windows": len(wins),
            "mean": None, "sd": None, "z": None, "ratio": None, "signal": None,
            "low_coverage_now": bool(recent_feed == 0 or (thr and recent_feed < thr))}
-    if len(base) < MIN_BASE:
+    if len(base) < need:
         return {**out, "status": "insufficient_history",
-                "reason": {"pt": f"histórico curto: {len(base)} janelas com cobertura (mínimo {MIN_BASE})",
-                           "en": f"short history: {len(base)} covered windows (minimum {MIN_BASE})"}}
+                "reason": {"pt": f"histórico curto: {len(base)} janelas com cobertura (mínimo {need})",
+                           "en": f"short history: {len(base)} covered windows (minimum {need})"}}
     mu = sum(base) / len(base)
     sd = statistics.stdev(base) if len(base) > 1 else 0.0
     z = (recent - mu) / max(sd, math.sqrt(mu), 1.0)

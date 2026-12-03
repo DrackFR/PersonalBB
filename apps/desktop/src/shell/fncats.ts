@@ -72,7 +72,7 @@ export const FN_CATS: Readonly<Record<string, readonly [Cat, Pic]>> = {
   SDRV: ["macro", "bars"], BNEF: ["macro", "bars"], ALT: ["macro", "line"], ATLAS: ["macro", "tree"], MAPS: ["macro", "map"],
   // Notícias e IA (and alternative data)
   NEWS: ["news", "news"], TOP: ["news", "news"], FIRS: ["news", "news"], CN: ["news", "news"], BI: ["news", "doc"], DS: ["news", "doc"],
-  DOCV: ["news", "doc"], NSE: ["news", "doc"], SEAR: ["news", "chat"], NSIG: ["news", "gauge"], ATTN: ["news", "area"], TV: ["news", "big"], ALRT: ["news", "news"],
+  DOCV: ["news", "doc"], NSE: ["news", "doc"], SEAR: ["news", "chat"], NSIG: ["news", "gauge"], NTRD: ["news", "gauge"], BRIEF: ["news", "doc"], AIOD: ["news", "doc"], ATTN: ["news", "area"], TV: ["news", "big"], ALRT: ["news", "news"],
   SALT: ["news", "gauge"], WATCH: ["news", "gauge"], IB: ["news", "chat"], ASK: ["news", "chat"], ASKV: ["news", "line"], AIP: ["news", "grid"],
   RPT: ["news", "doc"], HERMES: ["news", "doc"], CLIO: ["news", "doc"], GAIA: ["news", "doc"], PHEME: ["news", "gauge"], MNEME: ["news", "bands"],
   ATHENA: ["news", "chat"], DELPHI: ["news", "chat"], AIR: ["news", "map"], SHIP: ["news", "map"], KRNS: ["news", "map"],
@@ -99,7 +99,7 @@ export const FN_FAMILY: readonly (readonly string[])[] = [
   ["RMS", "RMSI", "RMST", "NOTE", "UDF", "TESE", "DS"],
   ["FXIP", "FXFC", "FXFM", "FRD", "ALLQ", "FXCA", "WCR", "DMMV", "OVML", "CRPR", "CROSS", "USD", "SDRV"],
   ["COMM", "CT", "CCRV", "CFVL", "LINE", "DSET", "GLCO", "CFTC", "COTR", "FUT", "BNEF", "FUTOPT"],
-  ["BI", "BNEF", "DS", "DOCV", "TOP", "FIRS", "NSE"], ["TOP", "FIRS", "NEWS", "BI", "NSIG", "ATTN", "DS", "TV"],
+  ["BI", "BNEF", "DS", "DOCV", "TOP", "FIRS", "NSE"], ["TOP", "FIRS", "BRIEF", "NEWS", "BI", "NSIG", "NTRD", "ATTN", "AIOD", "DS", "TV"],
   ["W", "WLIB", "WSL", "CGRID", "COT", "MOST"], ["WEI", "MOST", "IMAP", "MMAP", "GMM", "GICS", "MKT", "BRDTH"],
   ["SDRV", "SWAP", "CURVE", "AUCT", "CRED", "DEB"], ["CAL", "ECON", "FOCUS", "SURP", "NOWC", "INFL"],
   ["PORT", "ALOC", "PERF", "RISK", "TEV", "ATTR", "ATTD", "EXPO", "FRSK", "SCEN", "POPT", "LEDGER"], ["PERP", "DOM", "TAS", "MT5", "CRYPTO", "DEFI", "PRED", "DVOL"],

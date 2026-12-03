@@ -102,6 +102,9 @@ export const NEXT_STEPS: Readonly<Record<string, readonly string[]>> = {
   // news, research, documents
   TOP: ["FIRS", "NEWS", "DS"],
   FIRS: ["TOP", "BI", "DS"],
+  BRIEF: ["TOP", "FIRS", "CAL"],
+  NTRD: ["NSIG", "PHEME", "ATTN"],
+  AIOD: ["FIRS", "EE", "ANR"],
   BI: ["DS", "BNEF", "COMP"],
   BNEF: ["BI", "LINE", "DSET"],
   DS: ["DOCV", "BI", "NSE"],

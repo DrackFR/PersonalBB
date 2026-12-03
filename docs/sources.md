@@ -119,6 +119,8 @@ Fields marked *unverified* were written from provider documentation or memory, n
 | `gdelt` | GDELT DOC 2.0 | none | personal_use | public | sqlite_cache | tests: test_dg5_sources.py | gdelt |
 | `deribit` | Deribit (opções e vol cripto) | none | allowed | public | sqlite_cache | tests: test_dg5_sources.py | deribit |
 | `wikimedia` | Wikimedia Pageviews | none | allowed | public | sqlite_cache | tests: test_dg5_sources.py | wikimedia |
+| `stocktwits` | StockTwits | none | personal_use | public | sqlite_cache | stocktwits | stocktwits |
+| `apewisdom` | ApeWisdom | none | personal_use | public | sqlite_cache | apewisdom | apewisdom |
 | `mt5` | MetaTrader 5 da corretora (B3 tempo real) | none | personal_use | public | memory_only | tests: test_mt5feed.py | gap |
 | `susep_ses` | SUSEP SES (Estatísticas de Seguros) *(no panel row)* | none | allowed | public | sqlite_cache | tests: test_sectorkpi.py | gap |
 | `anac_air` | ANAC (Dados Estatísticos do Transporte Aéreo) *(no panel row)* | none | allowed | public | sqlite_cache | tests: test_sectorkpi.py | gap |
@@ -2084,9 +2086,9 @@ Fields marked *unverified* were written from provider documentation or memory, n
 - **Revisions**: items keyed by canonical link; a refetch overwrites title and lead
 - **Automatic fallback**: none — a failing feed is named in the Sources dialog; the others keep working
 - **Manual alternatives**: none
-- **Cache**: none declared; items kept with the BI research store (bi_feed.RETENTION_DAYS)
+- **Cache**: 1d `newspages.py:IMG_TTL` (ttl); items kept with the BI research store (bi_feed.RETENTION_DAYS); the picture a feed item names (media:content / thumbnail / image enclosure / first <img>) is fetched by key through /api/newsimg (https, at most 2 MB, images only) and kept 24 h in the raw cache
 - **Rate limits**: none documented
-- **Storage / export / ASK**: sqlite_cache / personal_use / public — só título, link e lead; paywalled outlets are linked, never fetched
+- **Storage / export / ASK**: sqlite_cache / personal_use / public — só título, link, lead e a foto que o próprio feed indica; paywalled outlets are linked, never fetched (no article page is read)
 - **Declared exceptions**: none
 - **Declared gaps**: none
 - **Routes checked against ai_exposure**: `^/api/top$`, `^/api/firs$`
@@ -2152,6 +2154,46 @@ Fields marked *unverified* were written from provider documentation or memory, n
 - **Routes checked against ai_exposure**: `^/api/attn/([A-Za-z0-9._^=\-]+)$`
 - **Fixtures**: none; older tests: test_dg5_sources.py; gap: pure parsers covered by fixtures in test_dg5_sources.py
 - **Canary**: `wikimedia`
+- **Unverified**: nothing flagged
+
+## StockTwits (`stocktwits`)
+
+- **Kind**: alt; SOURCES panel connector
+- **Endpoints**: `https://api.stocktwits.com/api/2/streams/symbol/{SYMBOL}.json`, `https://api.stocktwits.com/api/2/trending/symbols.json`
+- **Auth**: none — public endpoints without a key; the worker's default User-Agent (a browser UA gets a Cloudflare challenge)
+- **Coverage**: Bullish/Bearish labels and message times for a public universe (trending + ApeWisdom top + US news tickers + B3 ADRs, cap 60); only id/time/label stored, never bodies or users
+- **Delay**: realtime — polled round-robin while an NTRD panel is open (stops 10 min after the last request) (basis: code)
+- **Revisions**: messages can be deleted upstream; stored labels kept 30 days
+- **Automatic fallback**: none — gaps in the polled spans show n/a, never 0
+- **Manual alternatives**: none
+- **Cache**: 30d `socialfeed.py:RETENTION_S` (ttl)
+- **Rate limits**: undocumented; ~200/h observed — the poller spends at most 150 calls/h, 24 s apart; code gaps `StockTwits` 2.0s
+- **Storage / export / ASK**: sqlite_cache / personal_use / public — uso pessoal; only labels/counts are shown; /api/ntrd?tickers= is personal
+- **Declared exceptions**: none
+- **Declared gaps**: none
+- **Routes checked against ai_exposure**: `^/api/ntrd/([A-Za-z0-9.\-^]+)$`
+- **Fixtures**: `stocktwits` (success, empty, revision, error); older tests: test_socialfeed.py
+- **Canary**: `stocktwits`
+- **Unverified**: rate
+
+## ApeWisdom (`apewisdom`)
+
+- **Kind**: alt; SOURCES panel connector
+- **Endpoints**: `https://apewisdom.io/api/v1.0/filter/all-stocks/page/{N}`
+- **Auth**: none — open API, no key
+- **Coverage**: forum mention counts (24 h, with the previous 24 h), upvotes and rank for the top stocks (3 pages)
+- **Delay**: delayed — rolling 24 h counts, refreshed upstream every few minutes; snapshotted hourly (basis: docs)
+- **Revisions**: rolling counts; hourly snapshots kept 30 days
+- **Automatic fallback**: none — stale cache on failure; tickers outside the top pages show n/a
+- **Manual alternatives**: none
+- **Cache**: 15min `sources/apewisdom.py:TTL` (ttl)
+- **Rate limits**: no documented limit; polite pacing; code gaps `ApeWisdom` 1.0s
+- **Storage / export / ASK**: sqlite_cache / personal_use / public — uso pessoal; counts only
+- **Declared exceptions**: none
+- **Declared gaps**: none
+- **Routes checked against ai_exposure**: `^/api/ntrd/([A-Za-z0-9.\-^]+)$`
+- **Fixtures**: `apewisdom` (success, empty, revision, error); older tests: test_socialfeed.py
+- **Canary**: `apewisdom`
 - **Unverified**: nothing flagged
 
 ## MetaTrader 5 da corretora (B3 tempo real) (`mt5`)

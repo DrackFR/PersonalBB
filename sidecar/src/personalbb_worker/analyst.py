@@ -67,7 +67,8 @@ def actions(res: dict, limit: int = ACTIONS_MAX) -> list[dict]:
             continue
         out.append({"date": d, "firm": h.get("firm"), "from": h.get("fromGrade") or None, "to": h.get("toGrade") or None,
                     "action": h.get("action"), "target": _raw(h.get("currentPriceTarget")),
-                    "prior_target": _raw(h.get("priorPriceTarget")), "target_action": h.get("priceTargetAction") or None})
+                    "prior_target": _raw(h.get("priorPriceTarget")), "target_action": h.get("priceTargetAction") or None,
+                    "at": _raw(h.get("epochGradeDate"))})  # raw epoch: Data Wire's clock time when Yahoo has one
     out.sort(key=lambda a: a["date"], reverse=True)
     return out[:limit]
 

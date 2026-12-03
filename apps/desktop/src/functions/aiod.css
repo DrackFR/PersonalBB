@@ -1,0 +1,58 @@
+/* AIOD — automated security summary (functions/aiod.ts). One prose column on the panel canvas, no cards or borders:
+   amber body and headings, periwinkle links, a muted "Data generated" line. Measured from the reference (1285 px wide):
+   left margin ≈ 37 px from the bar, body 15/22, headline 18 bold, bullets dot at +25 px and text at +42 px, related
+   headlines one blank line apart, column ≈ 930 px. Type scales with Settings → Font size (--fs-scale). */
+.aiod {
+  --aiod-text: #eda82a;              /* the reference's amber (measured), a touch yellower than --bb-amber-text */
+  --aiod-link: #78b4fc;              /* the reference's link blue; --bb-cyan is the nearest token */
+  --aiod-muted: var(--text-secondary);
+  padding: calc(9px * var(--fs-scale)) calc(26px * var(--fs-scale)) calc(24px * var(--fs-scale));
+  max-width: calc(920px * var(--fs-scale));
+  font-family: var(--font-prose);
+  font-size: calc(14px * var(--fs-scale));
+  line-height: calc(18px * var(--fs-scale));
+  font-variant-numeric: normal;      /* proportional figures in prose (the app body uses tabular ones) */
+  font-variant-ligatures: normal;
+  color: var(--aiod-text);
+  background: var(--bg-panel);
+}
+:root[data-theme="light"] .aiod { --aiod-text: var(--bb-amber-text); --aiod-link: var(--bb-cyan); }
+
+/* Vertical rhythm, top of capitals to top of capitals, scaled from the reference (its body = its bar text):
+   generated line → headline 52, headline → lead 35, lead → bullets one blank line, bullets → headlines 32,
+   headlines one blank line apart, last headline → Market Insights 51, heading → first insight 38. */
+.aiod p { margin: 0; }
+.aiod-gen { color: var(--aiod-text); margin: 0 0 calc(33px * var(--fs-scale)) !important; }
+.aiod-h, .aiod-h3 { font-size: calc(17px * var(--fs-scale)); line-height: calc(22px * var(--fs-scale)); font-weight: 700; color: var(--aiod-text); letter-spacing: 0; }
+.aiod-h { margin: 0 0 calc(14px * var(--fs-scale)); }
+.aiod-p { margin: 0 !important; }
+.aiod-ul { margin: calc(18px * var(--fs-scale)) 0 0; padding-left: calc(30px * var(--fs-scale)); list-style: disc; }
+.aiod-ul li { padding-left: 0; }
+.aiod-ul li::marker { color: var(--aiod-text); font-size: 0.75em; }
+.aiod-ins { margin-top: calc(16px * var(--fs-scale)); }
+.aiod-ins li { line-height: calc(19px * var(--fs-scale)); }
+
+.aiod-l, .aiod-news { color: var(--aiod-link); cursor: pointer; text-decoration: none; }
+/* the peer-group name stays in the text colour (the reference links only the fact words) but still runs IMAP/MMAP */
+.aiod-l.aiod-lq { color: inherit; }
+.aiod-l:hover, .aiod-news:hover, .aiod-l:focus-visible, .aiod-news:focus-visible { text-decoration: underline; outline: none; }
+.aiod-rel { margin: calc(14px * var(--fs-scale)) 0 0; }
+.aiod-news { display: block; width: fit-content; margin: 0 0 calc(17px * var(--fs-scale)); }
+.aiod-news:last-child { margin-bottom: 0; }
+.aiod-news .nws-trl { color: var(--aiod-muted); }
+.aiod-h3 { margin: calc(32px * var(--fs-scale)) 0 0; }
+
+/* optional AI paragraph (a click, never automatic) */
+.aiod-ai { margin: calc(18px * var(--fs-scale)) 0 0; }
+.aiod-ai:has(> .aiod-mut:first-child) { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.aiod-aib { font-family: var(--sans); }
+.aiod-aip { margin: calc(8px * var(--fs-scale)) 0 0 !important; }
+.aiod-cite { color: var(--aiod-link); font-size: 0.7em; margin-left: 2px; cursor: help; }
+.aiod-uns { text-decoration: underline dotted var(--aiod-muted); }
+.aiod-mut, .aiod-aimeta { color: var(--aiod-muted); font-size: var(--fs-sm); line-height: 1.4; }
+
+/* sources, notes and failed parts: small and muted at the end */
+.aiod-src { margin-top: calc(28px * var(--fs-scale)); padding-top: calc(8px * var(--fs-scale)); border-top: 1px solid var(--border);
+  color: var(--text-muted); font-family: var(--sans); font-size: var(--fs-sm); line-height: 1.45; }
+.aiod-src > div + div { margin-top: 2px; }
+.aiod-err { color: var(--warn); }
