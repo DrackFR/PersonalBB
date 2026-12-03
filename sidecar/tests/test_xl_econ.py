@@ -141,6 +141,22 @@ class ReleaseFieldsTest(Seeded):
         xl_econ.add_revised(rows)
         self.assertEqual([r["revised"] for r in rows], [None, 2.5, None])  # a missed release is not a revision
 
+    def test_revised_prefers_the_revised_prior_of_the_next_release(self):
+        # SURP keeps the pre-release prior and a later revision apart; the calendar event carries `revised`
+        rows = [{"date": "2026-08-10", "actual": 1.0, "actual_unit": "%"},
+                {"date": "2026-09-10", "actual": 2.0, "actual_unit": "%", "prior": 1.0, "prior_unit": "%",
+                 "prior_revised": 1.2, "prior_revised_unit": "%"},
+                {"date": "2026-10-10", "actual": 3.0, "actual_unit": "%", "prior": 2.0, "prior_unit": "%",
+                 "prior_revised": 2100.0, "prior_revised_unit": "mil"},   # another unit: the prior answers
+                {"date": "2026-11-10", "actual": None, "actual_unit": None, "prior": 3.0, "prior_unit": "%",
+                 "prior_revised": None, "prior_revised_unit": None}]
+        xl_econ.add_revised(rows)
+        self.assertEqual([r["revised"] for r in rows], [1.2, 2.0, 3.0, None])
+        e = event("XLT", TODAY, prior={"value": 0.4, "unit": "% a.m."}, revised={"value": 0.42, "unit": "% a.m."})
+        row = xl_econ.event_row(e)
+        self.assertEqual((row["prior"], row["prior_revised"], row["prior_revised_unit"]), (0.4, 0.42, row["prior_unit"]))
+        self.assertIsNone(xl_econ.event_row(event("XLT", TODAY))["prior_revised"])
+
     def test_next_release_from_the_store_without_reading_cal(self):
         with mock.patch.object(xl_econ, "calendar", side_effect=AssertionError("CAL must not be read")):
             v = self.bdp("ECO_NEXT_DT,ECO_NEXT_TIME,ECO_NEXT_LOCAL,ECO_NEXT_SURVEY,ECO_NEXT_PERIOD")["values"]

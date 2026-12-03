@@ -13,8 +13,9 @@ Where the values come from (nothing here calls a provider; free sources only):
              or forecast; the free sources publish no contributor list).
   surprise   actual − survey, only when the units agree; z = surprise ÷ sample sd of the indicator's EARLIER
              surprises (surprise.MIN_N of them at least).
-  revised    the "prior" the calendar printed with the NEXT release of the same indicator (equal to the actual =
-             not revised); blank for the latest release and when the next release is more than 1.6 typical gaps away.
+  revised    what the NEXT release of the same indicator says this one was: its revised prior when SURP or the
+             calendar has one (`prior_revised`, the event's `revised`), else its prior (equal to the actual = not
+             revised); blank for the latest release and when the next release is more than 1.6 typical gaps away.
   metadata   the series payload of /api/series (label, unit, source, frequency), FRED's series record when the free
              FRED key is set (seasonal adjustment, last update, release dates), Ipeadata's catalogue (last update).
 """
@@ -132,7 +133,7 @@ def event_row(e: dict) -> dict:
     title = e.get("title") or ["", ""]
     if isinstance(title, str):
         title = [title, title]
-    a, p = e.get("actual") or {}, e.get("prior") or {}
+    a, p, rev = e.get("actual") or {}, e.get("prior") or {}, e.get("revised") or {}
     cons = None
     for v in (e.get("consensus"), e.get("xcheck")):
         if v and _num(v.get("value")) is not None:
@@ -143,7 +144,8 @@ def event_row(e: dict) -> dict:
            "title_pt": title[0], "title_en": title[1], "date": e["date"], "release_at": _utc(e.get("at")),
            "cutoff_at": surprise.cutoff_at(e), "ref": e.get("ref"), "importance": e.get("importance"),
            "actual": _num(a.get("value")), "actual_unit": surprise.unit_of(a), "actual_period": a.get("period"),
-           "prior": _num(p.get("value")), "prior_unit": surprise.unit_of(p), "consensus": cons, "kind": e.get("kind"),
+           "prior": _num(p.get("value")), "prior_unit": surprise.unit_of(p), "prior_revised": _num(rev.get("value")),
+           "prior_revised_unit": surprise.unit_of(rev), "consensus": cons, "kind": e.get("kind"),
            "source": e.get("source"), "origin": "cal", "s": None, "z": None}
     if row["actual"] is not None and cons and surprise.units_agree(row["actual_unit"], cons["unit"]):
         row["s"] = round(row["actual"] - cons["value"], 10)
@@ -151,7 +153,9 @@ def event_row(e: dict) -> dict:
 
 
 def add_revised(rows: list[dict]) -> None:
-    """rows oldest first: `revised` of a release = the prior printed with the next one (see the module docstring)."""
+    """rows oldest first: `revised` of a release = the next one's revised prior, else its prior (module docstring).
+    SURP keeps the two apart (`prior` = the one seen before the release, `prior_revised` = a later, different one);
+    rows of a store that has no `prior_revised` yet only have the first."""
     from . import surprise
     days = [date.fromisoformat(r["date"]) for r in rows]
     gaps = sorted((b - a).days for a, b in zip(days, days[1:]) if b > a)
@@ -159,9 +163,12 @@ def add_revised(rows: list[dict]) -> None:
     for i, r in enumerate(rows):
         r["revised"] = None
         nxt = rows[i + 1] if i + 1 < len(rows) else None
-        if (nxt and r.get("actual") is not None and nxt.get("prior") is not None and (days[i + 1] - days[i]).days <= limit
-                and surprise.units_agree(nxt.get("prior_unit"), r.get("actual_unit"))):
-            r["revised"] = nxt["prior"]
+        if not nxt or r.get("actual") is None or (days[i + 1] - days[i]).days > limit:
+            continue
+        for value, unit in ((nxt.get("prior_revised"), nxt.get("prior_revised_unit")), (nxt.get("prior"), nxt.get("prior_unit"))):
+            if value is not None and surprise.units_agree(unit, r.get("actual_unit")):
+                r["revised"] = value
+                break
 
 
 def releases(indicator: str, cc: str, future: bool = False, now: datetime | None = None) -> list[dict]:

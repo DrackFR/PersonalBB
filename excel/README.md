@@ -78,8 +78,8 @@ are accepted as aliases: `LAST` → `PX_LAST`, `PE_RATIO` → `COMP_PE`, `PX_TO_
   figure per release; there is no list of contributors.
 - **Surprise** = actual − survey, only when both are in the same unit. **Standardised surprise** = surprise ÷ the
   sample standard deviation of the indicator's earlier surprises (at least 8 of them); it never uses later data.
-- **Revised** is the prior value printed with the following release of the same indicator. Equal to the actual
-  means no revision; the latest release has none yet.
+- **Revised** is what the following release of the same indicator says this one was (its revised prior when the
+  calendar has one, else its prior). Equal to the actual means no revision; the latest release has none yet.
 - History starts when `SURP` started recording on this computer (plus what the **Backfill Focus** and **Backfill TradingView** buttons of `SURP` imported). An
   indicator `SURP` has not recorded is answered from the calendar window (about 60 days back, 120 ahead), without a
   standardised surprise.

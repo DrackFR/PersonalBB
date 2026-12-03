@@ -263,9 +263,10 @@ What the numbers are:
   release: there is no list of contributors, and no paid consensus feed is used.
 - **Surprise** = actual − survey, only when both are in the same unit. **Standardised surprise** = surprise ÷ the
   sample standard deviation of the indicator's earlier surprises (at least 8); later data are never used.
-- **Revised** is the prior value printed with the following release of the same indicator. Equal to the actual means
-  not revised. It is empty for the latest release, and when the next recorded release is more than 1.6 typical
-  intervals away (a release the worker did not see).
+- **Revised** is what the following release of the same indicator says this one was: its revised prior when the
+  calendar or SURP has one, else its prior. Equal to the actual means not revised. It is empty for the latest
+  release, and when the next recorded release is more than 1.6 typical intervals away (a release the worker did not
+  see).
 - **History** starts when SURP started recording on this computer, plus what the **Backfill Focus** and **Backfill
   TradingView** buttons of SURP imported. An indicator SURP has not recorded is answered from the calendar window
   (about 60 days back and 120 ahead), without a standardised surprise.
