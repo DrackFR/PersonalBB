@@ -866,3 +866,12 @@ User decisions 2026-12-02: engine = real JupyterLab; **new dependencies approved
 |---|---|---|---|
 | GD-1 | GD tiles: IV (HIVG, read without adding to the B3 watch list), peers (compfree, TradingView), FY1 EPS + research count/rating changes (ANR, Yahoo) | gd-tiles (Claude Opus 5.5) | landed (951c641, 2026-12-03); not checked in a running app |
 | GD-2 | Recreate the reference screen: GD Options (tile picker, `TILES:` tail) + Price 2D, borrow/short, ATS dark (FINRA weekly, `/api/ats`); CHART `HIST` style, `HILO` markers, `LAX` comparison axis; `equitylp` desk preset (`TPL EQUITY`) | gd-tiles (Claude Opus 5.5) | landed (951c641, 2026-12-03); not checked in a running app; no issuer CDS tile (no free source) |
+
+## PORT analytics suite: active risk (TEV), attribution with security selection, optimization tasks, scenario grid, attribution dashboard (user request 2026-12-02: replicate the five portfolio & risk analytics reference screens) — claimed 2026-12-02 (session "port-analytics", worktree `worktrees/port-analytics`, branch `wip/port-analytics`)
+
+| ID | Item | Owner | Status |
+|---|---|---|---|
+| PA-1 | Equity factor risk model (`riskmodel.py`: market, country, currency, industry, style factors; EWMA factor covariance, specific risk) + `TEV` ex-ante active risk (overview, factor risk, idiosyncratic, custom, historical, risk change) | port-analytics (Claude Opus 5.5) | landed (0e78c7a, 2026-12-03): unit tests + gate; checked live on a test worker against the reference screens (both themes) |
+| PA-2 | `ATTR` rebuilt: benchmark choice, security-level selection, currency effect, top/bottom contributors, top buckets; `ATTD` attribution dashboard | port-analytics | landed (0e78c7a, 2026-12-03): unit tests + gate; checked live on a test worker against the reference screens (both themes) |
+| PA-3 | `POPT` optimization tasks: goals, trade universes, constraints with trade-offs, security properties, frontier, backtest, trades, Analyze in TEV | port-analytics | landed (0e78c7a, 2026-12-03): unit tests + gate; checked live on a test worker against the reference screens (both themes) |
+| PA-4 | `SCEN` historical scenario grid by class (Port / Bmrk / Diff per scenario, column sets) + factor-shock scenarios through the risk model | port-analytics | landed (0e78c7a, 2026-12-03): unit tests + gate; checked live on a test worker against the reference screens (both themes) |
