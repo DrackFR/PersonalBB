@@ -24,6 +24,9 @@ class ResearchTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         conn = store.db()
+        # test_snapshot_manifest reads the newest ingested_at of the whole table: start from this module's rows only
+        # (other modules on the same worker leave theirs; docs/testing.md, "Order-dependent tests")
+        conn.execute("DELETE FROM price_bar")
         conn.executemany("INSERT OR REPLACE INTO price_bar VALUES (?,?,?,?,?,?,?,?,?,?,?)", [
             _bar("NBTS3", "2024-01-02", 10.0, "brapi"),
             _bar("NBTS3", "2024-01-03", 11.0, "brapi"),
