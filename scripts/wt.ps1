@@ -268,16 +268,21 @@ switch ($Cmd) {
     Set-TestEnv $here $false
     $extra = @('--ff')
     if ($Name) {
-      $mod = if ($Name -like 'test_*') { $Name } else { "test_$Name" }
-      if ($mod -notlike '*.py') { $mod = "$mod.py" }
-      $extra += "tests/$mod"
+      # 'ledger' -> tests/test_ledger.py, or every tests/test_ledger*.py when there is no exact match.
+      $stem = (($Name -replace '\.py$', '') -replace '^test_', '')
+      $tests = Join-Path $here 'sidecar\tests'
+      $files = @(Get-ChildItem -LiteralPath $tests -Filter "test_$stem.py" -File)
+      if (-not $files) { $files = @(Get-ChildItem -LiteralPath $tests -Filter "test_$stem*.py" -File) }
+      if (-not $files) { throw "test: no sidecar\tests\test_$stem*.py" }
+      $extra += @($files | ForEach-Object { "tests/$($_.Name)" })
+      if ($files.Count -eq 1) { $extra += @('-n', '0') }  # one module: no worker start-up
     } elseif (-not $All) {
       $extra += '--testmon'
     }
     if ($Py) { $extra += @($Py -split '\s+' | Where-Object { $_ }) }
     $code = Invoke-PythonTests $here $extra
-    # pytest exit 5 = nothing collected: testmon found no test affected by the edits.
-    if ($code -eq 5) { Write-Host 'test: no test is affected by your changes since the last run'; exit 0 }
+    # pytest exit 5 = nothing collected: with --testmon, no test is affected by the edits.
+    if ($code -eq 5 -and -not $Name -and -not $All) { Write-Host 'test: no test is affected by your changes since the last run'; exit 0 }
     exit $code
   }
 }
