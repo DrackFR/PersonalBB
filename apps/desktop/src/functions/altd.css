@@ -1,0 +1,134 @@
+/* ALTD (altd.ts): company alternative data in page tabs. Design tokens only (design/tokens.css): one rule set for both
+   themes and the colour-blind palette. Kit pieces reused: .toolbar, .card/.card-h, .kpis/.kpi, .tile, .kv, .badge, .pill,
+   .note, .empty, .err, table.grid, .seg, .field, .bb-opt. */
+.altd-tool { gap: 6px; }
+.altd-co { color: var(--text-primary); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 40ch; }
+.altd-banner { margin: 4px var(--pad) 0; }
+
+/* page roots fill the scrolling page host (.scr-pg); a page with its own toolbar keeps the bar at the top */
+.altd-page { display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: var(--pad); }
+.altd-page.altd-wb { gap: 0; padding: 0; }
+.altd-bar { position: sticky; top: 0; z-index: 4; gap: 6px; background: var(--bg-panel); }
+.altd-pbody { display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: var(--pad); }
+.altd-res { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.altd-sel { max-width: 280px; }
+.altd-date { width: 132px; }
+.altd-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; color: var(--text-secondary); font-size: var(--fs); }
+.altd-sub b { color: var(--bb-amber-text); font-weight: 600; }
+.altd-syn { margin: 0; }
+.altd-retry { margin-top: 8px; }
+.altd-card { display: flex; flex-direction: column; min-width: 0; }
+.altd-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); align-items: start; gap: 8px; }
+
+/* Overview: tiles, dataset cards, fiscal calendar and mapping */
+.altd-tiles { grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); padding: 0; gap: 6px; }
+.altd-tile .kpi-f { white-space: normal; line-height: 1.35; }
+.altd-tile .kpi-f .badge { margin-right: 2px; }
+.altd-link { padding: 0; border: 0; background: none; color: var(--accent); font: inherit; text-decoration: underline; cursor: pointer; }
+.altd-maph { display: inline-flex; align-items: center; gap: 6px; }
+.altd-dsgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 6px; }
+.altd-ds { display: flex; flex-direction: column; gap: 3px; }
+.altd-ds:focus-visible { outline: 1px solid var(--focus); outline-offset: 1px; }
+.altd-ds.off { cursor: default; opacity: .8; }
+.altd-ds.off:hover { border-color: var(--border); background: var(--bg-panel); }
+.altd-ds .t { align-items: center; }
+.altd-ds-n { min-width: 0; overflow: hidden; color: var(--text-primary); text-overflow: ellipsis; white-space: nowrap; }
+.altd-ds-p { overflow: hidden; color: var(--text-muted); font-size: var(--fs-xs); text-overflow: ellipsis; white-space: nowrap; }
+.altd-ds-v { display: flex; align-items: center; gap: 6px; }
+.altd-ds-v .v { font-variant-numeric: tabular-nums; }
+.altd-spark { margin-left: auto; flex: none; }
+.altd-zero { stroke: var(--border-strong); stroke-width: 1; stroke-dasharray: 2 2; }
+.altd-ds-note { display: -webkit-box; overflow: hidden; color: var(--text-muted); font-size: var(--fs-xs); line-height: 1.3; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.altd-kv { padding: 0; font-size: var(--fs-sm); }
+
+/* Quarter-To-Date: progress bar (elapsed share) with a mark where the data stops */
+.altd-progress { position: relative; height: 8px; margin: 2px 0; overflow: hidden; border-radius: var(--r-xs); background: var(--bg-sunken); }
+.altd-prog-el { position: absolute; top: 0; bottom: 0; left: 0; width: 0; background: var(--accent); }
+.altd-prog-th { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--warn); }
+
+/* charts: a box of fixed height holding the chart (absolute) and the legend over its top-left corner */
+.altd-chart { position: relative; flex: none; height: 380px; overflow: hidden; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--chart-bg); }
+.altd-chart-kpi { height: 420px; }
+.altd-chart-sm { height: 300px; }
+.altd-plot { position: absolute; inset: 0; }
+.altd-legend { position: absolute; top: 6px; left: 8px; right: 80px; z-index: 3; display: flex; flex-wrap: wrap; align-items: center; gap: 3px 6px;
+  font-family: var(--stack-num); font-size: var(--fs-sm); pointer-events: none; }
+.altd-li { display: inline-flex; align-items: center; gap: 5px; padding: 1px 6px; border: 0; border-radius: var(--r-xs);
+  background: color-mix(in srgb, var(--chart-bg) 82%, transparent); color: var(--text-secondary); font: inherit; white-space: nowrap; }
+.altd-li b { color: var(--text-primary); font-weight: 600; font-variant-numeric: tabular-nums; }
+.altd-li b.up { color: var(--up); }
+.altd-li b.down { color: var(--down); }
+button.altd-li { pointer-events: auto; cursor: pointer; }
+button.altd-li:hover { color: var(--text-primary); }
+.altd-li.off { opacity: .45; }
+.altd-li.off span { text-decoration: line-through; }
+.altd-lper { color: var(--bb-amber-text); font-weight: 600; }
+.altd-lp { color: var(--text-muted); font-size: var(--fs-xs); }
+.altd-sw { display: inline-block; flex: none; width: 12px; height: 3px; border-radius: 1px; }
+.altd-sw.thin { height: 1px; }
+.altd-sw.dash { height: 2px; -webkit-mask: repeating-linear-gradient(90deg, currentColor 0 3px, transparent 3px 5px);
+  mask: repeating-linear-gradient(90deg, currentColor 0 3px, transparent 3px 5px); }
+.altd-sw.hist { width: 7px; height: 9px; background: linear-gradient(var(--up) 50%, var(--down) 50%); opacity: .8; }
+.altd-panelbl { position: absolute; left: 8px; z-index: 3; color: var(--text-muted); font-size: var(--fs-xs); pointer-events: none; }
+
+/* KPI Correlation: transposed fiscal table (periods as columns), sticky row labels */
+.altd-tblwrap { overflow-x: auto; border: 1px solid var(--border); border-radius: var(--r-md); }
+table.altd-ft { width: auto; min-width: 100%; }
+table.altd-ft :is(th, td) { padding: 0 8px; }
+table.altd-ft .altd-rl { position: sticky; left: 0; z-index: 2; min-width: 130px; text-align: left; box-shadow: inset -1px 0 0 var(--border-strong); }
+table.altd-ft td.altd-rl { background: var(--bg-panel); color: var(--bb-amber-text); }
+table.altd-ft th.altd-rl { z-index: 3; background: var(--hdr); }
+table.altd-ft th.altd-fy { text-align: center; box-shadow: inset 0 -1px 0 var(--border-strong), inset -1px 0 0 var(--border-strong); }
+table.altd-ft th.altd-qh { cursor: default; }
+table.altd-ft :is(td, th).altd-open { background: var(--accent-soft); }
+table.altd-ft :is(td, th).altd-hl, table.altd-ft tr:hover > td.altd-hl { background: var(--bg-active); }
+table.altd-ft td.altd-man { font-style: italic; }
+table.altd-ft td.muted { color: var(--text-muted); }
+.altd-stats { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); padding: 0; gap: 6px; }
+.altd-stat .kpi-v.up { color: var(--up); }
+.altd-stat .kpi-v.down { color: var(--down); }
+.altd-q { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 15px; height: 15px; padding: 0;
+  border: 1px solid var(--border-strong); border-radius: 50%; background: transparent; color: var(--text-secondary); font: 600 var(--fs-xs)/1 var(--sans); cursor: help; }
+.altd-q:hover { border-color: var(--focus); color: var(--text-primary); }
+.altd-help { margin: 0; color: var(--text-primary); font-size: var(--fs); line-height: 1.5; }
+
+/* footers: notes, sources (links), as-of */
+.altd-foot { display: flex; flex-direction: column; gap: 4px; font-size: var(--fs-sm); }
+.altd-notes { margin: 0; padding-left: 16px; color: var(--text-muted); line-height: 1.4; }
+.altd-srcs { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 10px; color: var(--text-secondary); font-size: var(--fs-xs); }
+.altd-srcs .cap { margin: 0; }
+.altd-src { display: inline-flex; align-items: center; gap: 4px; }
+.altd-src a { color: var(--accent); }
+.altd-asof { font-size: var(--fs-xs); }
+
+/* Trend Analysis: provider → metric check-box tree beside the chart */
+.altd-split { display: grid; grid-template-columns: minmax(190px, 250px) minmax(0, 1fr); align-items: start; gap: 8px; }
+.altd-tree { position: sticky; top: calc(var(--h-ctl) + 12px); max-height: calc(100vh - 200px); overflow: auto; padding: 2px 0;
+  border: 1px solid var(--border); border-radius: var(--r-md); background: var(--bg-panel); }
+.altd-tree .skeleton { padding: 6px; }
+.altd-tgrp + .altd-tgrp { border-top: 1px solid var(--border-faint); }
+.altd-tg { display: flex; align-items: center; gap: 4px; min-height: calc(20px * var(--fs-scale)); padding: 0 6px; }
+.altd-tg .altd-tl { color: var(--text-primary); font-weight: 600; }
+.altd-ti { display: grid; grid-template-columns: 13px minmax(0, 1fr) auto; align-items: center; column-gap: 6px;
+  min-height: calc(18px * var(--fs-scale)); padding: 0 6px 0 24px; }
+.altd-tw { flex: none; width: 12px; padding: 0; border: 0; background: none; color: var(--text-muted); font-size: 9px; cursor: pointer; }
+.altd-tl { flex: 1; min-width: 0; padding: 0; overflow: hidden; border: 0; background: none; color: var(--text-secondary); font: inherit;
+  text-align: left; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.altd-ti.on .altd-tl, .altd-ti:not(.dis):hover .altd-tl { color: var(--bb-amber-text); }
+.altd-ti.dis .altd-tl { color: var(--text-faint); cursor: default; }
+.altd-th { color: var(--text-muted); font-size: var(--fs-xs); white-space: nowrap; }
+.altd-why { grid-column: 2 / -1; color: var(--text-muted); font-size: var(--fs-xs); line-height: 1.3; }
+/* the kit draws panel check boxes with appearance:none and no :indeterminate look: a bar for "some checked" */
+.altd-tg input[type="checkbox"]:indeterminate { border-color: var(--bb-blue); }
+.altd-tg input[type="checkbox"]:indeterminate::before { content: ""; position: absolute; top: 5px; left: 2px; right: 2px; height: 1px; background: var(--bb-blue); }
+
+/* dialogs: the mapping editor is wider and its JSON is fixed-width */
+.bb-modal.altd-modal { width: min(760px, 100%); }
+textarea.altd-json { width: 100%; min-height: 340px; box-sizing: border-box; font-family: var(--fixed); font-size: var(--fs-sm); line-height: 1.4;
+  white-space: pre; overflow: auto; tab-size: 2; }
+.altd-jmsg { max-height: 110px; overflow: auto; font-size: var(--fs-sm); line-height: 1.4; }
+
+@media (max-width: 720px) {
+  .altd-split { grid-template-columns: minmax(0, 1fr); }
+  .altd-tree { position: static; max-height: 240px; }
+}

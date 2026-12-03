@@ -42,7 +42,7 @@ export const FN_CATS: Readonly<Record<string, readonly [Cat, Pic]>> = {
   HDSI: ["company", "donut"], FHLD: ["company", "list"], FHLDU: ["company", "list"], WACC: ["company", "big"], DCF: ["company", "waterfall"], DCFMC: ["company", "hist"],
   FFLD: ["company", "bands"], SCORE: ["company", "gauge"], RELS: ["company", "tree"], SI: ["company", "area"], SCREEN: ["company", "table"],
   GEQS: ["company", "table"], XSCR: ["company", "table"], DVDCAL: ["company", "calendar"], RATG: ["company", "list"], MNA: ["company", "list"],
-  TEAR: ["company", "doc"], CACS: ["company", "calendar"], MGMT: ["company", "people"], FH: ["company", "table"], SETOR: ["company", "bars"], TRNS: ["company", "doc"], THEMIS: ["company", "gauge"], SKPI: ["company", "bars"],
+  TEAR: ["company", "doc"], CACS: ["company", "calendar"], MGMT: ["company", "people"], FH: ["company", "table"], SETOR: ["company", "bars"], TRNS: ["company", "doc"], THEMIS: ["company", "gauge"], SKPI: ["company", "bars"], ALTD: ["company", "line"],
   IDS: ["company", "tree"], CNPJ: ["company", "table"], GOVC: ["company", "list"], CO2: ["company", "bars"],  // DG-4
   SPLC: ["company", "tree"],  // supply chain map
   SEGM: ["company", "bars"], OWNN: ["company", "tree"], FDMT: ["company", "table"],  // brapi v2 company data (companyv2.ts)
@@ -71,7 +71,7 @@ export const FN_CATS: Readonly<Record<string, readonly [Cat, Pic]>> = {
   WMA: ["macro", "bars"], ECFC: ["macro", "table"], ECTR: ["macro", "lanes"], ECST: ["macro", "tree"], BECO: ["macro", "grid"],
   FEDS: ["macro", "bars"],
   ALLQ: ["macro", "quotes"], FXCA: ["macro", "big"], WCR: ["macro", "table"], DMMV: ["macro", "bars"], OVML: ["macro", "line"],
-  SDRV: ["macro", "bars"], BNEF: ["macro", "bars"], ALT: ["macro", "line"], ATLAS: ["macro", "tree"], MAPS: ["macro", "map"],
+  SDRV: ["macro", "bars"], BNEF: ["macro", "bars"], ALT: ["macro", "line"], SMF: ["macro", "heat"], ATLAS: ["macro", "tree"], MAPS: ["macro", "map"],
   // Notícias e IA (and alternative data)
   NEWS: ["news", "news"], TOP: ["news", "news"], FIRS: ["news", "news"], CN: ["news", "news"], BI: ["news", "doc"], DS: ["news", "doc"],
   DOCV: ["news", "doc"], NSE: ["news", "doc"], SEAR: ["news", "chat"], NSIG: ["news", "gauge"], NTRD: ["news", "gauge"], BRIEF: ["news", "doc"], AIOD: ["news", "doc"], ATTN: ["news", "area"], TV: ["news", "big"], ALRT: ["news", "news"],
@@ -113,6 +113,7 @@ export const FN_FAMILY: readonly (readonly string[])[] = [
   ["BT", "RBT", "BTST", "HYPO", "PORTOPT", "VTGT"],
   ["YASQ", "BOND", "SWPM", "SWAP", "CDSW", "CRED", "DEB"], ["OVMX", "OVML"], ["DDIS", "RATG", "DOCS", "TBLX"],
   ["REGS", "TOP", "BI", "CENB", "CAL", "DOCV", "ALRT"],
+  ["ALTD", "SMF", "ALT", "SKPI", "EE", "NOWC"],
 ];
 
 /** The functions closest to `fn`: its family, then its category (the ones drawn like it first). */

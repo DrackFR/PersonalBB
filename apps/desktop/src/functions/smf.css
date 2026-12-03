@@ -1,0 +1,173 @@
+/* SMF — PersonalBB Second Measure (smf.ts): the page frame, the category heatmap (diverging --heat-up / --heat-down
+   buckets, the Latest column emphasised), line charts with a crosshair legend, the product mix as 100 % columns (plans in
+   series colours, ambiguous and unclassified in neutral tones), the feed import form and the DEMO banner. Tokens and kit
+   classes only: the kit supplies cards, chips, segmented controls, fields, tables, badges, pills, KPI tiles and notes. */
+.smf-root { position: absolute; inset: 0; overflow: auto; padding: var(--pad); display: flex; flex-direction: column; gap: 8px;
+  color: var(--text-primary); background: var(--bg-base); }
+.smf-root > * { flex: none; }
+.smf-root table.grid { flex: none; }
+.smf-card { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.smf-card .card-h { flex-wrap: wrap; margin: 0; }
+.smf-ht { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
+.smf-tools { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; font-weight: 400; }
+.smf-bar :is(.smf-fsel, .smf-bsel) { max-width: 240px; }
+.smf-slot { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.smf-slot:empty { display: none; }
+.smf-wait { padding: 10px 2px; color: var(--text-muted); font-size: var(--fs-sm); }
+.smf-hint { color: var(--text-muted); font-size: var(--fs-sm); font-weight: 400; line-height: 1.4; }
+.smf-empty { padding: 14px 10px; border: 1px dashed var(--border-strong); border-radius: var(--r-md); color: var(--text-muted);
+  font-size: var(--fs-sm); text-align: center; }
+.smf-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.smf-line.note { margin: 0; }
+.smf-sub { color: var(--bb-amber-text); font-size: var(--fs-sm); font-weight: 600; }
+.smf-notes { margin: 0; padding-left: 16px; color: var(--text-muted); font-size: var(--fs-sm); line-height: 1.4; }
+.smf-src { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; padding-top: 4px; border-top: 1px solid var(--border);
+  color: var(--text-secondary); font-size: var(--fs-sm); }
+.smf-srci { display: inline-flex; align-items: center; gap: 4px; }
+.smf-src a, .smf-root td a { color: var(--accent); }
+.smf-scrollx { min-width: 0; overflow-x: auto; }
+
+/* DEMO (a synthetic feed): stays at the top of the page while it scrolls; opaque so nothing shows through */
+.smf-demo { position: sticky; top: 0; z-index: 5; margin: 0; font-size: var(--fs);
+  background: linear-gradient(var(--warn-soft), var(--warn-soft)), var(--bg-panel); }
+
+/* ---- category heatmap ---------------------------------------------------------------------------------------------
+   The cell rules outrank the kit's row hover and selection (table.grid tr:hover > td), so a colour always means the
+   value; the panel name column stays put while the months scroll sideways. */
+table.grid.smf-heat { width: auto; min-width: 100%; }
+table.grid.smf-heat tbody tr { cursor: pointer; }
+table.grid.smf-heat :is(th, td):first-child { position: sticky; left: 0; z-index: 2; background: var(--bg-panel); }
+table.grid.smf-heat th:first-child { z-index: 3; background: var(--hdr); }
+table.grid.smf-heat tbody tr:hover > td:first-child { background: var(--bg-hover); }
+table.grid.smf-heat tbody tr.smf-on > td.smf-lab { box-shadow: inset 3px 0 0 var(--accent); color: var(--text-primary);
+  background: color-mix(in srgb, var(--accent) 14%, var(--bg-panel)); }
+table.grid.smf-heat td.smf-hc { min-width: 46px; font-family: var(--stack-num); }
+table.grid.smf-heat :is(th, td).last { border-left: 2px solid var(--text-secondary); font-weight: 700; }
+table.grid.smf-heat th.last { color: var(--text-primary); }
+.smf-dot { display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 50%; vertical-align: middle;
+  box-shadow: inset 0 0 0 1px var(--border-strong); }
+tr.smf-on .smf-dot { box-shadow: none; }
+/* category group rows (the worker sends the rows grouped): the label stays in view while the months scroll sideways */
+table.grid.smf-heat tbody tr.smf-grp { cursor: default; }
+table.grid.smf-heat tbody tr.smf-grp > th { position: static; padding-top: 6px; background: var(--bg-sunken); color: var(--text-secondary);
+  font-size: var(--fs-xs); font-weight: 600; letter-spacing: var(--ls-caps); text-align: left; text-transform: uppercase; }
+table.grid.smf-heat tr.smf-grp > th > span { position: sticky; left: 8px; display: inline-block; }
+table.grid.smf-heat td.smf-lab.smf-err { color: var(--text-faint); }
+table.grid.smf-heat td.smf-lab .badge { margin-left: 6px; }
+table.grid.smf-heat td.smf-hc:is(.prov, .nowcast) { font-style: italic; }
+.smf-tag { margin-left: 6px; padding: 0 4px; border: 1px solid var(--border-strong); border-radius: var(--r-xs); color: var(--text-muted);
+  font-size: var(--fs-xs); font-weight: 400; }
+
+/* diverging buckets: p1..p4 up, n1..n4 down, z within the neutral band, na missing (also the legend's swatches) */
+.smf-hc.p1, table.grid.smf-heat tr > td.smf-hc.p1 { background: color-mix(in srgb, var(--heat-up) 22%, var(--bg-panel)); }
+.smf-hc.p2, table.grid.smf-heat tr > td.smf-hc.p2 { background: color-mix(in srgb, var(--heat-up) 45%, var(--bg-panel)); }
+.smf-hc.p3, table.grid.smf-heat tr > td.smf-hc.p3 { background: color-mix(in srgb, var(--heat-up) 72%, var(--bg-panel)); color: var(--on-heat); }
+.smf-hc.p4, table.grid.smf-heat tr > td.smf-hc.p4 { background: var(--heat-up); color: var(--on-heat); }
+.smf-hc.n1, table.grid.smf-heat tr > td.smf-hc.n1 { background: color-mix(in srgb, var(--heat-down) 22%, var(--bg-panel)); }
+.smf-hc.n2, table.grid.smf-heat tr > td.smf-hc.n2 { background: color-mix(in srgb, var(--heat-down) 45%, var(--bg-panel)); }
+.smf-hc.n3, table.grid.smf-heat tr > td.smf-hc.n3 { background: color-mix(in srgb, var(--heat-down) 72%, var(--bg-panel)); color: var(--on-heat); }
+.smf-hc.n4, table.grid.smf-heat tr > td.smf-hc.n4 { background: var(--heat-down); color: var(--on-heat); }
+.smf-hc.z, table.grid.smf-heat tr > td.smf-hc.z { background: var(--bg-panel); color: var(--text-muted); }
+table.grid.smf-heat tr > td.smf-hc.na { background: var(--bg-panel); color: var(--text-faint); }
+.smf-hl { display: inline-flex; align-items: center; gap: 1px; color: var(--text-muted); font-size: var(--fs-xs); font-weight: 400; }
+.smf-hl > span { padding: 0 4px; font-family: var(--stack-num); }
+.smf-hl > i { width: 18px; height: 11px; }
+.smf-hl > i.z { box-shadow: inset 0 0 0 1px var(--border-strong); }
+
+.smf-basis { height: 15px; padding: 0 6px; font-size: var(--fs-xs); }
+.smf-basis:is(.b-card, .b-card_nowcast) { border-color: color-mix(in srgb, var(--accent) 50%, transparent); color: var(--accent); }
+.smf-basis.b-card_nowcast { border-style: dashed; }
+.smf-basis.b-payments { border-color: color-mix(in srgb, var(--series-6) 50%, transparent); color: var(--series-6); }
+.smf-basis.b-receipts { border-color: color-mix(in srgb, var(--series-7) 50%, transparent); color: var(--series-7); }
+.smf-tk { display: inline-flex; align-items: center; height: 16px; margin-right: 3px; padding: 0 5px; border: 1px solid var(--border-strong);
+  border-radius: var(--r-xs); background: transparent; color: var(--mnemonic); font: inherit; font-size: var(--fs-xs); font-weight: 600;
+  cursor: pointer; vertical-align: middle; }
+.smf-tk:hover { background: var(--bg-hover); color: var(--text-primary); }
+.smf-tk:focus-visible { outline: 1px solid var(--focus); outline-offset: 1px; }
+.smf-more { color: var(--text-muted); font-size: var(--fs-xs); }
+
+/* ---- line charts (makeChart inside .chart-wrap, charts2.css) -------------------------------------------------------- */
+.smf-chart { position: relative; flex: none; min-width: 0; border: 1px solid var(--border); border-radius: var(--r-md); overflow: hidden; }
+.smf-legend { display: flex; flex-wrap: wrap; gap: 2px 12px; right: 70px; }
+.smf-li { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.smf-lv { font-family: var(--stack-num); font-weight: 600; }
+.smf-sw { display: inline-block; flex: none; width: 10px; height: 10px; border-radius: var(--r-xs); }
+.smf-legend .smf-sw { width: 14px; height: 3px; }
+.smf-legend .smf-sw.dash { mask: repeating-linear-gradient(90deg, currentColor 0 4px, transparent 4px 6px); }
+.smf-selrow { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.smf-selrow:empty { display: none; }
+.smf-selchip { display: inline-flex; align-items: center; gap: 5px; }
+.smf-x { color: var(--text-muted); }
+.smf-add { max-width: 240px; }
+.smf-chips { display: flex; flex-wrap: wrap; gap: 3px; }
+.smf-kpis { padding: 0; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); }
+.smf-kpis:empty { display: none; }
+.smf-kpis .kpi-v { font-size: var(--fs-lg); }
+.smf-kpis .kpi-v.up { color: var(--up); }
+.smf-kpis .kpi-v.down { color: var(--down); }
+
+/* ---- product mix: 100 % columns ------------------------------------------------------------------------------------ */
+.smf-stack { display: grid; grid-template-columns: 38px minmax(0, 1fr) minmax(110px, auto); grid-template-rows: auto 240px auto;
+  column-gap: 8px; row-gap: 3px; padding: 2px 0; }
+.smf-sn { grid-column: 2; grid-row: 1; display: flex; gap: 6px; }
+.smf-sy { position: relative; grid-column: 1; grid-row: 2; }
+.smf-sy > span { position: absolute; right: 0; transform: translateY(50%); color: var(--text-muted); font-family: var(--stack-num);
+  font-size: var(--fs-xs); line-height: 1; }
+.smf-plot { position: relative; grid-column: 2; grid-row: 2; display: flex; align-items: stretch; gap: 6px;
+  border-bottom: 1px solid var(--border-strong); background: var(--chart-bg); }
+.smf-gl { position: absolute; left: 0; right: 0; height: 0; border-top: 1px dotted var(--chart-dots); pointer-events: none; }
+.smf-col { position: relative; z-index: 1; display: flex; flex: 1 1 0; flex-direction: column-reverse; min-width: 4px; }
+.smf-col.none { box-shadow: inset 0 0 0 1px var(--border); }
+.smf-seg { display: flex; flex: none; align-items: center; justify-content: center; min-height: 0; overflow: hidden;
+  box-shadow: inset 0 1px 0 var(--bg-panel); color: var(--bg-panel); font-family: var(--stack-num); font-size: var(--fs-xs); line-height: 1; }
+.smf-seg.unc, .smf-sw.unc { background: var(--border-strong); color: var(--text-primary); }
+.smf-seg.amb, .smf-sw.amb { background: repeating-linear-gradient(135deg, var(--text-muted) 0 3px, var(--text-faint) 3px 6px); color: var(--text-primary); }
+.smf-sx { grid-column: 2; grid-row: 3; display: flex; gap: 6px; }
+.smf-sn > span, .smf-sx > span { flex: 1 1 0; min-width: 0; overflow: hidden; color: var(--text-muted); font-size: var(--fs-xs);
+  text-align: center; text-overflow: ellipsis; white-space: nowrap; }
+.smf-sx > span { color: var(--text-secondary); }
+.smf-keys { grid-column: 3; grid-row: 1 / span 3; align-self: center; display: flex; flex-direction: column; gap: 4px;
+  color: var(--text-secondary); font-size: var(--fs-sm); }
+.smf-keys > span { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+
+/* ---- feeds: list and import ---------------------------------------------------------------------------------------- */
+.smf-fname { display: inline-flex; align-items: center; gap: 6px; }
+.smf-acts { display: inline-flex; gap: 4px; }
+.smf-nofeed { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.smf-nofeed .smf-hint { max-width: 540px; }
+.smf-path { flex: 1 1 360px; min-width: 220px; font-family: var(--stack-num); }
+.smf-recent .chip { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.smf-pvbox { display: flex; flex-direction: column; gap: 8px; padding-top: 6px; border-top: 1px solid var(--border); }
+.smf-sample { max-height: 210px; overflow: auto; border: 1px solid var(--border); }
+.smf-sample table.grid td { max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
+.smf-form { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 6px 12px; }
+.smf-form > label { display: flex; flex-direction: column; gap: 3px; color: var(--text-muted); font-size: var(--fs-sm); }
+.smf-form > label.wide { grid-column: 1 / -1; }
+.smf-form .field { width: 100%; }
+.smf-form > label[hidden] { display: none; }
+.smf-bands { font-family: var(--stack-num); }
+.smf-root .field[aria-invalid="true"] { border-color: var(--down); }
+.smf-map { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 3px 14px; }
+.smf-mf { display: grid; grid-template-columns: 130px minmax(0, 1fr); align-items: center; gap: 6px; color: var(--text-secondary);
+  font-family: var(--stack-num); font-size: var(--fs-sm); }
+.smf-mf > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.smf-mf.req > span::after { content: " *"; color: var(--warn); }
+.smf-mf.alt > span::after { content: " °"; color: var(--warn); }
+.smf-mf.miss > span { color: var(--warn); }
+.smf-mf.miss select { border-color: var(--warn); }
+.smf-miss { font-size: var(--fs-sm); }
+/* the optional member file (panel_member) of a transaction feed: its own path, preview and column map */
+.smf-mpart { display: flex; flex-direction: column; gap: 6px; }
+.smf-mpart[hidden] { display: none; }
+.smf-mdate[hidden] { display: none; }
+.smf-mdate.note { margin: 0; }
+.smf-warn { color: var(--warn); }
+.smf-ok { color: var(--up); }
+
+/* ---- price table form ---------------------------------------------------------------------------------------------- */
+.smf-pform { display: flex; flex-direction: column; gap: 4px; padding-top: 6px; border-top: 1px solid var(--border); }
+.smf-num { width: 80px; }
+.smf-cur { width: 48px; text-transform: uppercase; }
+.smf-pnote { flex: 1 1 180px; min-width: 140px; }
+.smf-chk { display: inline-flex; align-items: center; gap: 4px; color: var(--text-secondary); font-size: var(--fs-sm); white-space: nowrap; }
+.smf-chk .field { width: 56px; }

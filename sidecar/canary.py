@@ -287,6 +287,12 @@ CHECKS = [  # (id, label, environment variable that must be set, function)
     ("wikimedia", "Wikimedia Pageviews", None, _lazy("run_wikimedia")),
     ("stocktwits", "StockTwits", None, _lazy("run_stocktwits")),
     ("apewisdom", "ApeWisdom", None, _lazy("run_apewisdom")),
+    ("carts", "Chicago Fed CARTS (arquivo do site)", None, _lazy("run_carts")),
+    ("stone_ivs", "Stone Índice do Varejo (CSV do site)", None, _lazy("run_stone_ivs")),
+    ("itunes_rss", "iTunes RSS (paradas de apps)", None, _lazy("run_itunes_rss")),
+    ("play_details", "Google Play (página do app)", None, _lazy("run_play_details")),
+    ("tranco", "Tranco (ranking de domínios)", None, _lazy("run_tranco")),
+    ("atp_latest", "All the Places (latest.json)", None, _lazy("run_atp_latest")),
 ]
 
 

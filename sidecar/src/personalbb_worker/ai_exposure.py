@@ -1279,6 +1279,36 @@ ROUTES: dict[str, dict[str, str]] = {
     "regs_brief": {
         r"^/api/regs/doc/([0-9a-f]{20})$": PUBLIC,
     },
+    # SMF panels (docs/altd.md section 5): public category spending panels (Census / FRED, CARTS, Visa, Stone, IBGE PMC,
+    # BCB Pix, NY Fed EHI); no user data
+    "spend": {
+        r"^/api/spend/catalog$": PUBLIC,
+        r"^/api/spend/series$": PUBLIC,
+        r"^/api/spend/heatmap$": PUBLIC,
+        r"^/api/spend/cohorts$": PUBLIC,
+    },
+    # SMF feeds (PersonalBB Second Measure): the user's imported licensed panel feeds and their own price rows (own
+    # SQLite state/smf/panel.sqlite)
+    "smfeeds": {
+        r"^/api/smf/feeds$": PERSONAL,
+        r"^/api/smf/brands$": PERSONAL,
+        r"^/api/smf/observed$": PERSONAL,
+        r"^/api/smf/mix$": PERSONAL,
+        r"^/api/smf/cohorts$": PERSONAL,
+        r"^/api/smf/prices$": PERSONAL,
+    },
+    # ALTD (docs/altd.md section 10): public signals per company; without the opt-in the handlers read only the
+    # curated mapping and public rows, and REDACT strips the user's manual KPI / consensus rows, own mapping and
+    # licensed-feed series as a backstop; the capture job state is never shown
+    "altd": {
+        r"^/api/altd/catalog$": PUBLIC,
+        r"^/api/altd/capture/status$": NEVER,
+        r"^/api/altd/([A-Za-z0-9._%\-]+)/kpi$": PUBLIC,
+        r"^/api/altd/([A-Za-z0-9._%\-]+)/qtd$": PUBLIC,
+        r"^/api/altd/([A-Za-z0-9._%\-]+)/trend$": PUBLIC,
+        r"^/api/altd/([A-Za-z0-9._%\-]+)/inflection$": PUBLIC,
+        r"^/api/altd/([A-Za-z0-9._%\-]+)$": PUBLIC,
+    },
 }
 
 # Personal routes that read no personal data when the query names it explicitly: {pattern: predicate(q, groups)}.
@@ -1722,6 +1752,15 @@ def _drop_regs_doc_history(out, g=()):
     return {**out, "fetched_at": None} if isinstance(out, dict) else out
 
 
+def _drop_altd_personal(out, g=()):
+    """ALTD: rows the user typed (manual KPIs / consensus, manual: true), the user's own mapping (custom_mapping) and
+    every value an imported feed gave (feed_* rows, a KPI table or headline on a feed metric, smf: sources). Inside a
+    history-free call the handlers already read only the curated mapping and public rows; this is the backstop.
+    Imported lazily (altd imports the whole ALTD stack)."""
+    from . import altd
+    return altd.redact_public(out, g)
+
+
 REDACT = {
     r"^/api/datawire$": _drop_datawire_personal,
     r"^/api/aiod/([A-Za-z0-9.\-]+)$": _drop_aiod_ai_notes,
@@ -1742,6 +1781,12 @@ REDACT = {
     r"^/api/em/([A-Za-z0-9._\-]+)$": _drop_user_estimates,
     r"^/api/ddis/([A-Za-z0-9.\-]+)$": _drop_ddis_parses,
     r"^/api/regs/doc/([0-9a-f]{20})$": _drop_regs_doc_history,
+    r"^/api/altd/catalog$": _drop_altd_personal,
+    r"^/api/altd/([A-Za-z0-9._%\-]+)$": _drop_altd_personal,
+    r"^/api/altd/([A-Za-z0-9._%\-]+)/kpi$": _drop_altd_personal,
+    r"^/api/altd/([A-Za-z0-9._%\-]+)/qtd$": _drop_altd_personal,
+    r"^/api/altd/([A-Za-z0-9._%\-]+)/trend$": _drop_altd_personal,
+    r"^/api/altd/([A-Za-z0-9._%\-]+)/inflection$": _drop_altd_personal,
 }
 
 # Query parameters with which a public route adds the user's own data to its answer: removed from the query before
@@ -1949,6 +1994,12 @@ TABLES: dict[str, str] = {
     "regs_item": PUBLIC,          # regs.py: public regulatory items (title, link, lead, dates, official abstracts)
     "regs_feed_state": PERSONAL,  # regs.py: the user's on/off switch of each regulatory feed and its poll state
     "regs_sub": PERSONAL,         # regs.py: the user's saved REGS subscriptions
+    # ALTD (docs/altd.md section 10): 8-K KPIs read for the tickers the user opened plus the user's manual entries
+    # (altd_truth.py), consensus snapshots of the followed tickers, and the daily captures whose universe includes
+    # the user's own mappings (altd_capture.py)
+    "altd_kpi": PERSONAL, "altd_consensus": PERSONAL,
+    "altd_app_rank": PERSONAL, "altd_app_stat": PERSONAL, "altd_web_rank": PERSONAL, "altd_store_count": PERSONAL,
+    "altd_atp_run": PERSONAL,
     # SQLite's own: the schema is public, counters and statistics are not needed
     "sqlite_master": PUBLIC, "sqlite_schema": PUBLIC, "sqlite_temp_master": PUBLIC, "sqlite_temp_schema": PUBLIC,
     "sqlite_sequence": NEVER, "sqlite_stat1": NEVER, "sqlite_stat2": NEVER, "sqlite_stat3": NEVER,
@@ -2025,6 +2076,14 @@ KV: dict[str, str] = {
     "secm": PERSONAL, "govc": PERSONAL, "co2": PERSONAL,
     # SPLC: chains, AI readings, name resolutions and XBRL readings keyed by the companies the user opened
     "splc": PERSONAL,
+    # ALTD: the user's mapping overrides (altd:map:<SEC>) and the 8-K read marks of the tickers opened (altd:kpi8k:);
+    # its signal caches are keyed by the articles, search terms, domains and apps of the companies opened or mapped
+    # (like secm / co2). The App Store charts too (appstores:chart:<cc>:<chart>:<genre>): the daily capture adds the
+    # storefronts and genres of the user's own mappings. Only the All the Places run list is keyed by nothing the
+    # user chose.
+    "altd": PERSONAL, "wikiviews": PERSONAL, "gtrends": PERSONAL, "tranco": PERSONAL, "appstores": PERSONAL,
+    "alltheplaces": PUBLIC,
+    "altdcap": NEVER,  # ALTD capture job state and All the Places backfill progress (altd_capture.py)
     # caches of the user's own designs: HYPO runs keep the hypothesis spec and its text, RBT keys carry the rule set,
     # BT keeps saved strategy definitions and cached strategy runs, MAPS keeps saved custom maps
     "hypo": PERSONAL, "rbt": PERSONAL, "bt_saved": PERSONAL, "bt_run": PERSONAL, "maps_saved": PERSONAL,
@@ -2052,7 +2111,9 @@ KV: dict[str, str] = {
         "bi:kd", "bi:peers", "bi:spot", "bi:pod", "bnef", "chart", "commcurve", "compfree", "dset", "line",
         "fxfc", "fxq", "fxr", "fxi", "etfopt", "optus", "fts", "newspages:8k", "skpi",
         # economics analyzers (WMA, ECFC, ECTR, ECST, FEDS, BECO): caches of public statistics, forecasts and Fed texts
-        "wma", "ecfc", "ectr", "wes", "fedsent", "beco")},
+        "wma", "ecfc", "ectr", "wes", "fedsent", "beco",
+        # SMF category spending panels (spend.py sources): CARTS, Stone, IBGE PMC, BCB Pix, NY Fed EHI
+        "spend:carts", "spend:stone", "spend:pmc", "spend:pix", "spend:ehi")},
     "wma:sm": PERSONAL,  # WMA US.SPEND panels built from the user's imported Second Measure panel feeds
 }
 

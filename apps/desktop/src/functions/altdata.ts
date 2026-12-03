@@ -277,7 +277,6 @@ async function cagedTab(v: View, years: number): Promise<TabOut> {
 
 register({
   name: "ALT",
-  aliases: ["ALTD"],
   title: ["Dados alternativos BR", "Brazil alternative data"],
   usage: "ALT [COMEX|ONS|ANP|CAGED] [produto|IMP|D|W|M|UF] [nY]",
   examples: ["ALT", "ALT COMEX MINERIO", "ALT COMEX PETROLEO IMP", "ALT ONS M", "ALT ANP SP", "ALT CAGED 10Y"],

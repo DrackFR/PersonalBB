@@ -682,5 +682,12 @@ def kv_get(k: str) -> str | None:
 
 
 def kv_set(k: str, v: str) -> None:
-    db().execute("INSERT OR REPLACE INTO kv(k, v) VALUES (?, ?)", (k, v))
-    db().commit()
+    conn = db()
+    try:
+        conn.execute("INSERT OR REPLACE INTO kv(k, v) VALUES (?, ?)", (k, v))
+        conn.commit()
+    except BaseException:
+        if conn.in_transaction:
+            with contextlib.suppress(sqlite3.Error):
+                conn.rollback()
+        raise

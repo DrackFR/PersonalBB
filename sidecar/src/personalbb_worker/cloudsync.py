@@ -105,6 +105,15 @@ LOCAL_TABLES = {
     "schema_capability": "metadados do esquema",
     "rms_fts": "índice de busca do RMS, refeito a partir de rms_doc (rms.ensure_index)",
     "rms_quant_snap": "notas quantitativas derivadas, registradas pelas montagens deste computador (variação 1M)",
+    # ALTD: 8-K KPIs (refeitos sob demanda) com as entradas manuais e o consenso capturado por este computador; as
+    # coletas diárias de apps, rankings e lojas também são deste computador
+    "altd_kpi": "KPIs lidos dos 8-K (refeitos sob demanda) e entradas manuais do ALTD neste computador",
+    "altd_consensus": "consenso capturado por este computador (ALTD) e entradas manuais",
+    "altd_app_rank": "paradas de apps capturadas por este computador (ALTD)",
+    "altd_app_stat": "contadores de apps capturados por este computador (ALTD)",
+    "altd_web_rank": "rankings Tranco capturados por este computador (ALTD)",
+    "altd_store_count": "contagens do All the Places capturadas por este computador (ALTD)",
+    "altd_atp_run": "execuções do All the Places lidas por este computador (ALTD)",
 }
 
 KV_KEYS = ("geqs:saved", "hermes:settings", "ai:watch")  # saved GEQS screens, HERMES and AI-watch settings

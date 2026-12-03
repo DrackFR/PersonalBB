@@ -1,0 +1,320 @@
+{
+  "version": 1,
+  "about": "Curated ALTD mappings (docs/altd.md section 7). Ids verified 2026-12-03: iOS ids by the iTunes lookup, Android packages on Google Play, Wikipedia titles by the MediaWiki API, All the Places spider names in the 2026-11-28 run. A key left out uses the default (spend: spend.for_ticker; kpis: altd_truth.kpis_for); an entity without a key of its own uses the union of its brands' values.",
+  "entities": {
+    "WING.US": {
+      "name": "Wingstop", "country": "US", "currency": "USD", "sector": "restaurants",
+      "fiscal": {"type": "last_weekday", "weekday": 5, "months": [3, 6, 9, 12]},
+      "kpis": ["sss_dom", "sws_growth", "revenue", "units"],
+      "spend": ["US.FRED.RSFSDP", "US.FRED.MRTSSM7225USN", "US.CARTS.M"],
+      "atp": [{"spider": "wingstop"}],
+      "domains": ["wingstop.com"],
+      "wiki": {"en": "Wingstop"},
+      "trends": [{"term": "wingstop", "geo": "US"}],
+      "apps": {"ios": ["454719277"], "android": ["com.mobilaurus.wingstopandroid"], "genre": "6023", "cc": ["us"]},
+      "notes": [{"pt": "Lojas = listagens do spider wingstop (rede dos EUA); o KPI principal é o same-store sales doméstico.",
+                 "en": "Stores = listings of the wingstop spider (US chain); the primary KPI is domestic same-store sales."}]
+    },
+    "SBUX.US": {
+      "name": "Starbucks", "country": "US", "currency": "USD", "sector": "restaurants",
+      "fiscal": {"type": "nearest_weekday", "weekday": 6, "months": [12, 3, 6, 9], "anchor_day": 30},
+      "kpis": ["comps_us", "comps_global", "comps_na", "comps_intl", "comps_china", "revenue"],
+      "spend": ["US.FRED.RSFSDP", "US.FRED.MRTSSM7225USN", "US.CARTS.M"],
+      "atp": [{"spider": "starbucks_us"}],
+      "domains": ["starbucks.com"],
+      "wiki": {"en": "Starbucks"},
+      "trends": [{"term": "starbucks", "geo": "US"}],
+      "apps": {"ios": ["331177714"], "android": ["com.starbucks.mobilecard"], "genre": "6023", "cc": ["us"]}
+    },
+    "CMG.US": {
+      "name": "Chipotle Mexican Grill", "country": "US", "currency": "USD", "sector": "restaurants",
+      "fiscal": {"type": "calendar"},
+      "kpis": ["comps", "revenue"],
+      "spend": ["US.FRED.RSFSDP", "US.FRED.MRTSSM7225USN", "US.CARTS.M"],
+      "atp": [{"spider": "chipotle", "country": "US"}],
+      "domains": ["chipotle.com"],
+      "wiki": {"en": "Chipotle Mexican Grill"},
+      "trends": [{"term": "chipotle", "geo": "US"}],
+      "apps": {"ios": ["327228455"], "android": ["com.chipotle.ordering"], "genre": "6023", "cc": ["us"]}
+    },
+    "MCD.US": {
+      "name": "McDonald's", "country": "US", "currency": "USD", "sector": "restaurants",
+      "fiscal": {"type": "calendar"},
+      "kpis": ["comps_us", "comps_global", "comps_iom", "comps_idl", "revenue"],
+      "spend": ["US.FRED.RSFSDP", "US.FRED.MRTSSM7225USN", "US.CARTS.M"],
+      "atp": [{"spider": "mcdonalds", "country": "US"}],
+      "domains": ["mcdonalds.com"],
+      "wiki": {"en": "McDonald's"},
+      "trends": [{"term": "mcdonalds", "geo": "US"}],
+      "apps": {"ios": ["922103212"], "android": ["com.mcdonalds.app"], "genre": "6023", "cc": ["us"]},
+      "notes": [{"pt": "O spider mcdonalds registra erros em execuções normais: com a regra de validade do All the Places (0 erros) a contagem pode ficar carregada do último valor válido (flag stale).",
+                 "en": "The mcdonalds spider logs errors on normal runs: under the All the Places validity rule (0 errors) the count may be carried from the last valid value (flag stale)."}]
+    },
+    "DPZ.US": {
+      "name": "Domino's Pizza", "country": "US", "currency": "USD", "sector": "restaurants",
+      "kpis": ["comps", "revenue"],
+      "spend": ["US.FRED.RSFSDP", "US.FRED.MRTSSM7225USN", "US.CARTS.M"],
+      "atp": [{"spider": "dominos_pizza_us"}],
+      "domains": ["dominos.com"],
+      "wiki": {"en": "Domino's"},
+      "trends": [{"term": "dominos", "geo": "US"}],
+      "apps": {"ios": ["436491861"], "android": ["com.dominospizza"], "genre": "6023", "cc": ["us"]}
+    },
+    "YUM.US": {
+      "name": "Yum! Brands", "country": "US", "currency": "USD", "sector": "restaurants",
+      "kpis": ["comps", "revenue"],
+      "spend": ["US.FRED.RSFSDP", "US.FRED.MRTSSM7225USN", "US.CARTS.M"],
+      "brands": [
+        {"id": "taco_bell", "label": "Taco Bell", "atp": [{"spider": "taco_bell_us"}], "domains": ["tacobell.com"],
+         "wiki": {"en": "Taco Bell"}, "trends": [{"term": "taco bell", "geo": "US"}],
+         "apps": {"ios": ["497387361"], "android": ["com.tacobell.ordering"], "genre": "6023", "cc": ["us"]}},
+        {"id": "kfc", "label": "KFC", "atp": [{"spider": "kfc_us"}], "domains": ["kfc.com"],
+         "wiki": {"en": "KFC"}, "trends": [{"term": "kfc", "geo": "US"}]},
+        {"id": "pizza_hut", "label": "Pizza Hut", "atp": [{"spider": "pizza_hut_us"}], "domains": ["pizzahut.com"],
+         "wiki": {"en": "Pizza Hut"}, "trends": [{"term": "pizza hut", "geo": "US"}],
+         "apps": {"ios": ["321560858"], "android": ["com.yum.pizzahut"], "genre": "6023", "cc": ["us"]}}
+      ],
+      "notes": [{"pt": "Sinais da empresa = soma das marcas (só as lojas dos EUA nos spiders); a maior parte das vendas de KFC e Pizza Hut é fora dos EUA.",
+                 "en": "Company signals = sum of the brands (US stores only in the spiders); most KFC and Pizza Hut sales are outside the US."}]
+    },
+    "QSR.US": {
+      "name": "Restaurant Brands International", "country": "US", "currency": "USD", "sector": "restaurants",
+      "fiscal": {"type": "calendar"},
+      "kpis": ["comps", "revenue"],
+      "spend": ["US.FRED.RSFSDP", "US.FRED.MRTSSM7225USN", "US.CARTS.M"],
+      "brands": [
+        {"id": "burger_king", "label": "Burger King", "atp": [{"spider": "burger_king"}], "domains": ["bk.com"],
+         "wiki": {"en": "Burger King"}, "trends": [{"term": "burger king", "geo": "US"}],
+         "apps": {"ios": ["638323895"], "android": ["com.emn8.mobilem8.nativeapp.bk"], "genre": "6023", "cc": ["us"]}},
+        {"id": "popeyes", "label": "Popeyes", "atp": [{"spider": "popeyes"}], "domains": ["popeyes.com"],
+         "wiki": {"en": "Popeyes"}, "trends": [{"term": "popeyes", "geo": "US"}]},
+        {"id": "tim_hortons", "label": "Tim Hortons", "atp": [{"spider": "tim_hortons"}], "domains": ["timhortons.ca"],
+         "wiki": {"en": "Tim Hortons"}, "trends": [{"term": "tim hortons", "geo": "CA"}]}
+      ]
+    },
+    "CAVA.US": {
+      "name": "CAVA Group", "country": "US", "currency": "USD", "sector": "restaurants",
+      "kpis": ["comps", "revenue"],
+      "spend": ["US.FRED.RSFSDP", "US.FRED.MRTSSM7225USN", "US.CARTS.M"],
+      "atp": [{"spider": "cava_us"}],
+      "domains": ["cava.com"],
+      "wiki": {"en": "Cava Group"},
+      "trends": [{"term": "cava restaurant", "geo": "US"}],
+      "notes": [{"pt": "O spider cava_us não devolveu lojas na execução de 2026-11-28: a contagem fica carregada até ele voltar.",
+                 "en": "The cava_us spider returned no stores in the 2026-11-28 run: the count is carried until it recovers."}]
+    },
+    "TXRH.US": {
+      "name": "Texas Roadhouse", "country": "US", "currency": "USD", "sector": "restaurants",
+      "kpis": ["comps", "revenue"],
+      "spend": ["US.FRED.RSFSDP", "US.FRED.MRTSSM7225USN", "US.CARTS.M"],
+      "atp": [{"spider": "texas_roadhouse"}],
+      "domains": ["texasroadhouse.com"],
+      "wiki": {"en": "Texas Roadhouse"},
+      "trends": [{"term": "texas roadhouse", "geo": "US"}]
+    },
+    "DRI.US": {
+      "name": "Darden Restaurants", "country": "US", "currency": "USD", "sector": "restaurants",
+      "kpis": ["comps", "revenue"],
+      "spend": ["US.FRED.RSFSDP", "US.FRED.MRTSSM7225USN", "US.CARTS.M"],
+      "brands": [
+        {"id": "olive_garden", "label": "Olive Garden", "atp": [{"spider": "olive_garden"}],
+         "domains": ["olivegarden.com"], "wiki": {"en": "Olive Garden"}, "trends": [{"term": "olive garden", "geo": "US"}]},
+        {"id": "longhorn", "label": "LongHorn Steakhouse", "atp": [{"spider": "longhorn_steakhouse"}],
+         "domains": ["longhornsteakhouse.com"], "wiki": {"en": "LongHorn Steakhouse"},
+         "trends": [{"term": "longhorn steakhouse", "geo": "US"}]}
+      ],
+      "notes": [{"pt": "Os spiders olive_garden e longhorn_steakhouse falharam na execução de 2026-11-28 (0 lojas): a contagem fica carregada.",
+                 "en": "The olive_garden and longhorn_steakhouse spiders failed in the 2026-11-28 run (0 stores): the count is carried."}]
+    },
+    "BROS.US": {
+      "name": "Dutch Bros", "country": "US", "currency": "USD", "sector": "restaurants",
+      "fiscal": {"type": "calendar"},
+      "kpis": ["comps", "revenue"],
+      "spend": ["US.FRED.RSFSDP", "US.FRED.MRTSSM7225USN", "US.CARTS.M"],
+      "atp": [{"spider": "dutch_bros"}],
+      "domains": ["dutchbros.com"],
+      "wiki": {"en": "Dutch Bros Coffee"},
+      "trends": [{"term": "dutch bros", "geo": "US"}]
+    },
+    "SG.US": {
+      "name": "Sweetgreen", "country": "US", "currency": "USD", "sector": "restaurants",
+      "kpis": ["comps", "revenue"],
+      "spend": ["US.FRED.RSFSDP", "US.FRED.MRTSSM7225USN", "US.CARTS.M"],
+      "atp": [{"spider": "sweetgreen_us"}],
+      "domains": ["sweetgreen.com"],
+      "wiki": {"en": "Sweetgreen"},
+      "trends": [{"term": "sweetgreen", "geo": "US"}],
+      "apps": {"ios": ["594329490"], "genre": "6023", "cc": ["us"]}
+    },
+    "WMT.US": {
+      "name": "Walmart", "country": "US", "currency": "USD", "sector": "warehouse",
+      "fiscal": {"type": "month_end", "months": [4, 7, 10, 1]},
+      "kpis": ["comps_us_exfuel", "revenue"],
+      "domains": ["walmart.com"],
+      "wiki": {"en": "Walmart"},
+      "trends": [{"term": "walmart", "geo": "US"}],
+      "apps": {"ios": ["338137227"], "android": ["com.walmart.android"], "genre": "6024", "cc": ["us"]},
+      "notes": [{"pt": "Sem contagem de lojas: o spider walmart_us do All the Places devolveu 0 lojas nas últimas execuções; o Walmart divulga o número de lojas nos relatórios.",
+                 "en": "No store count: the All the Places walmart_us spider returned 0 stores in recent runs; Walmart reports its unit count in its filings."}]
+    },
+    "COST.US": {
+      "name": "Costco", "country": "US", "currency": "USD", "sector": "warehouse",
+      "kpis": ["comps", "revenue"],
+      "atp": [{"spider": "costco_ca_gb_us", "country": "US"}],
+      "domains": ["costco.com"],
+      "wiki": {"en": "Costco"},
+      "trends": [{"term": "costco", "geo": "US"}],
+      "apps": {"ios": ["535509415"], "android": ["com.costco.app.android"], "genre": "6024", "cc": ["us"]}
+    },
+    "TGT.US": {
+      "name": "Target", "country": "US", "currency": "USD", "sector": "general",
+      "kpis": ["comps", "revenue"],
+      "atp": [{"spider": "target_us"}],
+      "domains": ["target.com"],
+      "wiki": {"en": "Target Corporation"},
+      "trends": [{"term": "target", "geo": "US"}],
+      "apps": {"ios": ["297430070"], "android": ["com.target.ui"], "genre": "6024", "cc": ["us"]}
+    },
+    "DG.US": {
+      "name": "Dollar General", "country": "US", "currency": "USD", "sector": "general",
+      "kpis": ["comps", "revenue"],
+      "atp": [{"spider": "dollar_general"}],
+      "domains": ["dollargeneral.com"],
+      "wiki": {"en": "Dollar General"},
+      "trends": [{"term": "dollar general", "geo": "US"}]
+    },
+    "DLTR.US": {
+      "name": "Dollar Tree", "country": "US", "currency": "USD", "sector": "general",
+      "kpis": ["comps", "revenue"],
+      "atp": [{"spider": "dollar_tree_us"}],
+      "domains": ["dollartree.com"],
+      "wiki": {"en": "Dollar Tree"},
+      "trends": [{"term": "dollar tree", "geo": "US"}],
+      "brands": [
+        {"id": "dollar_tree", "label": "Dollar Tree", "atp": [{"spider": "dollar_tree_us"}], "domains": ["dollartree.com"],
+         "wiki": {"en": "Dollar Tree"}, "trends": [{"term": "dollar tree", "geo": "US"}]},
+        {"id": "family_dollar", "label": "Family Dollar", "atp": [{"spider": "family_dollar_us"}],
+         "domains": ["familydollar.com"], "wiki": {"en": "Family Dollar"}, "trends": [{"term": "family dollar", "geo": "US"}]}
+      ],
+      "notes": [{"pt": "A Family Dollar foi vendida em 2025 e saiu dos números da Dollar Tree: os sinais da empresa usam só a Dollar Tree; a Family Dollar fica como marca para comparação.",
+                 "en": "Family Dollar was sold in 2025 and left Dollar Tree's figures: the company signals use Dollar Tree only; Family Dollar stays as a brand for comparison."}]
+    },
+    "FIVE.US": {
+      "name": "Five Below", "country": "US", "currency": "USD", "sector": "general",
+      "kpis": ["comps", "revenue"],
+      "atp": [{"spider": "five_below_us"}],
+      "domains": ["fivebelow.com"],
+      "wiki": {"en": "Five Below"},
+      "trends": [{"term": "five below", "geo": "US"}]
+    },
+    "NFLX.US": {
+      "name": "Netflix", "country": "US", "currency": "USD", "sector": "streaming",
+      "fiscal": {"type": "calendar"},
+      "kpis": ["revenue"],
+      "spend": [],
+      "domains": ["netflix.com"],
+      "wiki": {"en": "Netflix"},
+      "trends": [{"term": "netflix", "geo": "US"}],
+      "apps": {"ios": ["363590051"], "android": ["com.netflix.mediaclient"], "genre": "6016", "cc": ["us"]},
+      "notes": [{"pt": "Sem painel de categoria nem lojas: use os sinais digitais ou um feed licenciado (preços por plano em SMF).",
+                 "en": "No category panel and no stores: use the digital signals or a licensed feed (plan price points in SMF)."}]
+    },
+    "AMZN.US": {
+      "name": "Amazon", "country": "US", "currency": "USD", "sector": "ecommerce",
+      "fiscal": {"type": "calendar"},
+      "kpis": ["revenue"],
+      "domains": ["amazon.com"],
+      "wiki": {"en": "Amazon (company)"},
+      "trends": [{"term": "amazon", "geo": "US"}],
+      "apps": {"ios": ["297606951"], "android": ["com.amazon.mShop.android.shopping"], "genre": "6024", "cc": ["us"]},
+      "notes": [{"pt": "A receita inclui AWS, publicidade e assinaturas: o painel de e-commerce cobre só parte dela.",
+                 "en": "Revenue includes AWS, advertising and subscriptions: the e-commerce panel covers only part of it."}]
+    },
+    "ULTA.US": {
+      "name": "Ulta Beauty", "country": "US", "currency": "USD", "sector": "beauty",
+      "kpis": ["comps", "revenue"],
+      "spend": ["US.FRED.RSHPCS"],
+      "atp": [{"spider": "ulta_beauty_us"}],
+      "domains": ["ulta.com"],
+      "wiki": {"en": "Ulta Beauty"},
+      "trends": [{"term": "ulta", "geo": "US"}]
+    },
+    "MGLU3": {
+      "name": "Magazine Luiza", "country": "BR", "currency": "BRL", "sector": "moveis_eletro",
+      "fiscal": {"type": "calendar"},
+      "kpis": ["revenue"],
+      "domains": ["magazineluiza.com.br"],
+      "wiki": {"pt": "Magazine Luiza"},
+      "trends": [{"term": "magazine luiza", "geo": "BR"}, {"term": "magalu", "geo": "BR"}],
+      "apps": {"ios": ["891130066"], "android": ["com.luizalabs.mlapp"], "genre": "6024", "cc": ["br"]}
+    },
+    "LREN3": {
+      "name": "Lojas Renner", "country": "BR", "currency": "BRL", "sector": "vestuario",
+      "fiscal": {"type": "calendar"},
+      "kpis": ["revenue"],
+      "domains": ["lojasrenner.com.br"],
+      "wiki": {"pt": "Lojas Renner"},
+      "trends": [{"term": "renner", "geo": "BR"}]
+    },
+    "ASAI3": {
+      "name": "Assaí Atacadista", "country": "BR", "currency": "BRL", "sector": "atacarejo",
+      "fiscal": {"type": "calendar"},
+      "kpis": ["revenue"],
+      "domains": ["assai.com.br"],
+      "wiki": {"pt": "Assaí Atacadista"},
+      "trends": [{"term": "assaí", "geo": "BR"}]
+    },
+    "RADL3": {
+      "name": "Raia Drogasil", "country": "BR", "currency": "BRL", "sector": "farmacia",
+      "fiscal": {"type": "calendar"},
+      "kpis": ["revenue"],
+      "domains": ["drogasil.com.br", "drogaraia.com.br"],
+      "wiki": {"pt": "Drogasil"},
+      "trends": [{"term": "droga raia", "geo": "BR"}, {"term": "drogasil", "geo": "BR"}]
+    },
+    "PGMN3": {
+      "name": "Pague Menos", "country": "BR", "currency": "BRL", "sector": "farmacia",
+      "fiscal": {"type": "calendar"},
+      "kpis": ["revenue"],
+      "atp": [{"spider": "pague_menos_br"}],
+      "domains": ["paguemenos.com.br"],
+      "wiki": {"pt": "Pague Menos"},
+      "trends": [{"term": "pague menos", "geo": "BR"}]
+    },
+    "AZZA3": {
+      "name": "Azzas 2154", "country": "BR", "currency": "BRL", "sector": "vestuario",
+      "fiscal": {"type": "calendar"},
+      "kpis": ["revenue"],
+      "brands": [
+        {"id": "arezzo", "label": "Arezzo", "atp": [{"spider": "arezzo_br"}], "domains": ["arezzo.com.br"],
+         "wiki": {"pt": "Arezzo"}, "trends": [{"term": "arezzo", "geo": "BR"}]},
+        {"id": "hering", "label": "Hering", "atp": [{"spider": "hering_br"}], "domains": ["hering.com.br"],
+         "wiki": {"pt": "Cia. Hering"}, "trends": [{"term": "hering", "geo": "BR"}]}
+      ],
+      "notes": [{"pt": "Azzas 2154 = Arezzo&Co + Grupo Soma (fusão de 2024): os sinais cobrem só as marcas mapeadas.",
+                 "en": "Azzas 2154 = Arezzo&Co + Grupo Soma (2024 merger): the signals cover the mapped brands only."}]
+    },
+    "VBBR3": {
+      "name": "Vibra Energia", "country": "BR", "currency": "BRL", "sector": "combustiveis",
+      "fiscal": {"type": "calendar"},
+      "kpis": ["revenue"],
+      "atp": [{"spider": "petrobras_br"}],
+      "domains": ["vibraenergia.com.br"],
+      "wiki": {"pt": "Vibra Energia"},
+      "trends": [{"term": "posto petrobras", "geo": "BR"}],
+      "notes": [{"pt": "Lojas = postos com a bandeira Petrobras (operados pela Vibra).",
+                 "en": "Stores = Petrobras-branded fuel stations (run by Vibra)."}]
+    },
+    "UGPA3": {
+      "name": "Ultrapar", "country": "BR", "currency": "BRL", "sector": "combustiveis",
+      "fiscal": {"type": "calendar"},
+      "kpis": ["revenue"],
+      "atp": [{"spider": "ipiranga_br"}],
+      "domains": ["ipiranga.com.br"],
+      "wiki": {"pt": "Ipiranga (empresa)"},
+      "trends": [{"term": "posto ipiranga", "geo": "BR"}],
+      "notes": [{"pt": "Cobertura parcial: o spider ipiranga_br lista cerca de 560 postos, uma fração da rede Ipiranga.",
+                 "en": "Partial coverage: the ipiranga_br spider lists about 560 stations, a fraction of the Ipiranga network."}]
+    }
+  }
+}

@@ -660,6 +660,38 @@ def run_apewisdom() -> str:
     return _run_checked(apewisdom.SOURCE, apewisdom.test)
 
 
+# ALTD / SMF sources (docs/altd.md): undocumented site files and unofficial endpoints. Google Trends has none: Google
+# marks scripted sessions as automated (sources_inventory "gtrends" canary_gap).
+def run_carts() -> str:
+    from .sources import carts
+    return _run_checked(carts.SOURCE, carts.test)
+
+
+def run_stone_ivs() -> str:
+    from .sources import stone_ivs
+    return _run_checked(stone_ivs.SOURCE, stone_ivs.test)
+
+
+def run_itunes_rss() -> str:
+    from .sources import appstores
+    return _run_checked(appstores.SOURCE, appstores.test_rss)
+
+
+def run_play_details() -> str:
+    from .sources import appstores
+    return _run_checked(appstores.PLAY_SOURCE, appstores.test_play)
+
+
+def run_tranco() -> str:
+    from .sources import tranco
+    return _run_checked(tranco.SOURCE, tranco.test)
+
+
+def run_atp_latest() -> str:
+    from .sources import alltheplaces
+    return _run_checked(alltheplaces.SOURCE, alltheplaces.test)
+
+
 # Extra checks registered in sidecar/canary.py (id, label, needs_env, fn) -> mapped in sources_inventory.CANARY_TO_ENTRY
 EXTRA_CHECKS = [
     ("yahoo_qs", "Yahoo quoteSummary (EE/ANR)", None, run_yahoo_qs),
@@ -710,4 +742,10 @@ EXTRA_CHECKS = [
     ("wikimedia", "Wikimedia Pageviews", None, run_wikimedia),
     ("stocktwits", "StockTwits", None, run_stocktwits),
     ("apewisdom", "ApeWisdom", None, run_apewisdom),
+    ("carts", "Chicago Fed CARTS (arquivo do site)", None, run_carts),
+    ("stone_ivs", "Stone Índice do Varejo (CSV do site)", None, run_stone_ivs),
+    ("itunes_rss", "iTunes RSS (paradas de apps)", None, run_itunes_rss),
+    ("play_details", "Google Play (página do app)", None, run_play_details),
+    ("tranco", "Tranco (ranking de domínios)", None, run_tranco),
+    ("atp_latest", "All the Places (latest.json)", None, run_atp_latest),
 ]

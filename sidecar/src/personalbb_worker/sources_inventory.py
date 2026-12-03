@@ -90,6 +90,8 @@ FIN = r"^/api/fin/([A-Za-z0-9._^=\-]+)$"
 SERIES = r"^/api/series/([A-Za-z0-9:%_.\-]+)$"
 MACRO = r"^/api/macro/([A-Za-z]+)$"
 QUOTES = r"^/api/quotes$"
+ALTD_TREND = r"^/api/altd/([A-Za-z0-9._%\-]+)/trend$"  # ALTD signal series per company (altd.py)
+ALTD_KPI = r"^/api/altd/([A-Za-z0-9._%\-]+)/kpi$"  # ALTD reported KPIs vs signals (altd.py)
 
 # Behaviour shared by every request that goes through net.py (checked against the constants in net.py).
 COMMON = {
@@ -280,17 +282,19 @@ INVENTORY: dict[str, dict] = {
 
     "edgar": dict(
         name="SEC EDGAR", kind="filings", registered=True,
-        modules=["sources/edgar.py", "sources/edgar13f.py", "sources/edgar_form4.py", "sources/edgar_frames.py", "sources/edgar_fts.py"],
+        modules=["sources/edgar.py", "sources/edgar13f.py", "sources/edgar_form4.py", "sources/edgar_frames.py", "sources/edgar_fts.py",
+                 "sources/kpi8k.py"],
         endpoints=["https://data.sec.gov/api/xbrl/companyfacts/CIK{cik 010d}.json", "https://data.sec.gov/submissions/CIK{cik 010d}.json",
                    "https://data.sec.gov/api/xbrl/frames", "https://www.sec.gov/files/company_tickers.json", "https://www.sec.gov/Archives/edgar/data/",
                    "https://efts.sec.gov/LATEST/search-index", "https://www.sec.gov/search-filings/standard-industrial-classification-sic-code-list"],
         auth="key_required", auth_note="SEC_USER_AGENT (name + e-mail) as the User-Agent header, as the SEC requires",
-        coverage="US tickers, profiles, 10-K/10-Q XBRL company facts and frames (one concept across filers), filings index, Form 4 insiders, 13F data sets, fails-to-deliver",
+        coverage="US tickers, profiles, 10-K/10-Q XBRL company facts and frames (one concept across filers), filings index, Form 4 insiders, 13F data sets, fails-to-deliver, 8-K item 2.02 earnings releases (EX-99.1 operating KPIs for ALTD, sources/kpi8k.py)",
         delay=_d("scheduled", "XBRL facts appear after the filing is accepted; companyfacts is cached for a day here", "docs"),
         revision="companyfacts keeps every filing of a period: the latest filed value wins and restated=True when values differ (code)",
         fallback=[], fallback_note="none: SEC is the only filings source; stale file cache is served when a refresh fails",
         cache=[_c("sources/edgar_form4.py:DOC_TTL", 315360000), _c("sources/edgar_form4.py:PAGE_TTL", 2592000), _c("sources/edgar_frames.py:SHORT_TTL", 86400), _c("sources/edgar_frames.py:LONG_TTL", 2592000), _c("sources/edgar.py:DAY", 86400, "ttl (companyfacts 1 DAY, tickers 7 DAY, inline)"),
-               _c("sources/edgar_fts.py:TTL", 3600), _c("sources/edgar_fts.py:CLOSED_TTL", 604800), _c("sources/edgar_fts.py:SIC_TTL", 2592000)],
+               _c("sources/edgar_fts.py:TTL", 3600), _c("sources/edgar_fts.py:CLOSED_TTL", 604800), _c("sources/edgar_fts.py:SIC_TTL", 2592000),
+               _c("sources/kpi8k.py:INDEX_TTL", 315360000, "ttl (8-K filing index pages; the EX-99.1 exhibit is read transiently, never kept)")],
         rate=_r("10 requests/second (SEC fair access)", min_interval={"SEC EDGAR": 0.11}),
         policy=_p("raw_file_cache", "allowed", PUBLIC, [FIN], "domínio público"),
         fixtures="edgar", canary="sec",
@@ -1913,18 +1917,18 @@ INVENTORY: dict[str, dict] = {
 
     "wikimedia": dict(
         name="Wikimedia Pageviews", kind="alt", registered=True,
-        modules=["sources/wikimedia.py", "attention.py"],
+        modules=["sources/wikimedia.py", "attention.py", "sources/wikiviews.py"],
         endpoints=["https://wikimedia.org/api/rest_v1/metrics/pageviews/per-article"],
         auth="none", auth_note="open REST API; sends a descriptive User-Agent without personal data",
-        coverage="Daily human (agent=user) Wikipedia pageviews per explicitly mapped company article (curated B3/US/crypto table + S&P 500 wikitext links)",
+        coverage="Daily human (agent=user) Wikipedia pageviews per explicitly mapped company article (curated B3/US/crypto table + S&P 500 wikitext links); sources/wikiviews.py reads an article's whole daily history from 2015-07-01 in one call for ALTD (monthly = sum of complete months)",
         delay=_d("eod", "daily pageview counts published for completed UTC days", "docs"),
         revision="daily counts are stable once published; cached 12 h",
         fallback=[], fallback_note="stale cache on failure; unmapped tickers fail explicitly without guessing",
-        cache=[_c("sources/wikimedia.py:TTL", 43200), _c("sources/wikimedia.py:MAP_TTL", 604800)],
+        cache=[_c("sources/wikimedia.py:TTL", 43200), _c("sources/wikimedia.py:MAP_TTL", 604800), _c("sources/wikiviews.py:TTL", 86400)],
         rate=_r("polite pacing (0.2 s gap in code)", min_interval={"Wikimedia": 0.2}),
-        policy=_p("sqlite_cache", "allowed", PUBLIC, [r"^/api/attn/([A-Za-z0-9._^=\-]+)$"],
+        policy=_p("sqlite_cache", "allowed", PUBLIC, [r"^/api/attn/([A-Za-z0-9._^=\-]+)$", ALTD_TREND],
                   "CC0 1.0; watch-list ranking (/api/attn/rank?tickers=) is personal"),
-        existing_tests=["test_dg5_sources.py"], fixtures_gap="pure parsers covered by fixtures in test_dg5_sources.py", canary="wikimedia",
+        existing_tests=["test_dg5_sources.py", "test_altd_sources.py"], fixtures_gap="pure parsers covered by fixtures in test_dg5_sources.py and test_altd_sources.py", canary="wikimedia",
         unverified=[]),
 
     "stocktwits": dict(
@@ -2243,6 +2247,196 @@ INVENTORY: dict[str, dict] = {
         fixtures_gap="many dialects: real excerpts per feed in tests/fixtures/regs/, tested by the test_regfeeds_* modules, not the 4-case shape",
         canary_gap="about 98 feeds: REGS → Sources (/api/regs/feeds) shows each feed's last poll and error",
         unverified=["delay"]),
+
+    # ---------------- ALTD / SMF: category spending panels (spend.py, /api/spend/*; docs/altd.md section 5)
+    "carts": dict(
+        name="Chicago Fed CARTS (varejo semanal)", kind="alt", registered=False,
+        modules=["sources/carts.py"],
+        endpoints=["https://data.chicagofed.org/cfed-drm-chicago/CARTS",
+                   "https://api.data.chicagofed.org/CARTS/retail-and-food-services-sales-ex-auto-csv.csv"],
+        auth="none", auth_note="public files behind chicagofed.org's CARTS page (found through the site's JSON manifest), no credential",
+        coverage="US retail and food services ex autos (Chicago Fed Advance Retail Trade Summary): weekly index (weeks ending on "
+                 "the 7th/14th/21st/28th) and monthly values (Census MARTS/MRTS where published, the CARTS projection for the "
+                 "nowcast month); seasonally adjusted US$ millions at a monthly rate; no category split",
+        delay=_d("scheduled", "weekly releases after each CARTS week; the lag was not measured", "unverified"),
+        revision="every release re-estimates recent weeks and the projection; published Census months replace the projection "
+                 "(code: carts.monthly_from)",
+        fallback=[_fb("fred", "SPEND varejo semanal", "sources/carts.py", "out = _fred()")],
+        fallback_note="FRED series CARTS (the same weekly values, rounded) when the manifest and the CSV fail; the series then "
+                      "says origin fred and carries a note; only a fresh FRED answer is used: when FRED too serves just its own "
+                      "old copy, the previous CARTS record is served as stale",
+        cache=[_c("sources/carts.py:TTL", 43200)],
+        cache_note="kv spend:carts:v1 (kvcache: the stale copy is served when a refresh fails)",
+        rate=_r(None, min_interval={"Chicago Fed": 1.0}, code=[_c("sources/carts.py:MIN_GAP", 1.0, "pacing")]),
+        policy=_p("sqlite_cache", "personal_use", PUBLIC, [r"^/api/spend/series$", r"^/api/spend/heatmap$"],
+                  "© Chicago Fed (FRED marks CARTS as copyrighted): uso pessoal com citação, não distribuir"),
+        existing_tests=["test_spend_sources.py", "test_spend.py"],
+        fixtures_gap="synthetic CARTS-shaped data in fixtures mode; parsers tested offline with inline samples in test_spend_sources.py",
+        canary="carts", unverified=["delay"]),
+
+    "stone_ivs": dict(
+        name="Stone Índice do Varejo (IVS e Abrasel-Stone)", kind="alt", registered=False,
+        modules=["sources/stone_ivs.py"],
+        endpoints=["https://conteudo.stone.com.br/indice-do-varejo/", "https://conteudo.stone.com.br/wp-content/uploads"],
+        auth="none", auth_note="public page and CSV downloads, no credential",
+        coverage="Brazil retail in Stone's merchant base (card, voucher and Pix sales in physical stores): general index (narrow, "
+                 "broad, income- and credit-sensitive), 8 activities and restaurants (Abrasel-Stone); deflated volume index, not "
+                 "seasonally adjusted, with Stone's own y/y; monthly, Brasil rows only",
+        delay=_d("scheduled", "monthly, early in the next month; the lag was not measured", "unverified"),
+        revision="a release may restate history; the whole CSV is re-read on every refresh",
+        fallback=[], fallback_note="none: the CSV links are scraped from the page, else the usual upload paths of recent months "
+                                   "are tried (stone_ivs.guess_links); a failed refresh serves the cached copy; when only the "
+                                   "Abrasel-Stone file fails, the previous restaurants series is kept and served as stale with its "
+                                   "download time (record key 'kept')",
+        cache=[_c("sources/stone_ivs.py:TTL", 43200)],
+        cache_note="kv spend:stone:v1",
+        rate=_r(None, min_interval={"Stone": 1.0}, code=[_c("sources/stone_ivs.py:MIN_GAP", 1.0, "pacing")]),
+        policy=_p("sqlite_cache", "personal_use", PUBLIC, [r"^/api/spend/series$", r"^/api/spend/heatmap$"],
+                  "arquivos públicos da Stone sem licença declarada: uso pessoal com citação, não distribuir"),
+        existing_tests=["test_spend_sources.py", "test_spend.py"],
+        fixtures_gap="synthetic Stone-shaped data in fixtures mode; parsers tested offline with inline samples in test_spend_sources.py",
+        canary="stone_ivs", unverified=["delay"]),
+
+    "ibge_pmc": dict(
+        name="IBGE PMC por atividade (SIDRA)", kind="macro", registered=False,
+        modules=["sources/sidra_pmc.py"],
+        endpoints=["https://apisidra.ibge.gov.br/values/t/8882/n1/all/v/7169,11709/p/last%20132/c11046/56734/c85/all"],
+        auth="none", auth_note="open API",
+        coverage="PMC retail sales volume (2022 = 100, not seasonally adjusted) with IBGE's y/y: narrow and broad totals (tables "
+                 "8880 / 8881) and activities (8882, plus vehicles, construction materials and cash & carry from 8883); 132 months",
+        delay=_d("scheduled", "IBGE release calendar, about 5-6 weeks after the month", "docs"),
+        revision="recent months are revised at each release; the whole window is re-read on refresh",
+        fallback=[], fallback_note="none: a failed refresh serves the cached table (stale)",
+        cache=[_c("sources/sidra_pmc.py:TTL", 43200)],
+        cache_note="kv spend:pmc:<table>:v1",
+        rate=_r(None, min_interval={"IBGE SIDRA": 1.0},
+                code=[_c("sources/sidra_pmc.py:MIN_GAP", 1.0, "pacing of the net source IBGE SIDRA (shared with inflation.py, tesouro.py)")]),
+        policy=_p("sqlite_cache", "allowed", PUBLIC, [r"^/api/spend/series$", r"^/api/spend/heatmap$"], "dados públicos do IBGE, citar a fonte"),
+        existing_tests=["test_spend_sources.py", "test_spend.py"],
+        fixtures_gap="synthetic PMC-shaped data in fixtures mode; parser tested offline with inline SIDRA rows in test_spend_sources.py",
+        canary_gap="the ibge_sidra canary watches the SIDRA API; sidra_pmc.test() reads table 8880",
+        unverified=[]),
+
+    "bcb_pix": dict(
+        name="BCB Pix por CNAE do recebedor (Olinda)", kind="alt", registered=False,
+        modules=["sources/bcb_pix.py"],
+        endpoints=["https://olinda.bcb.gov.br/olinda/servico/Pix_DadosAbertos/versao/v1/odata/CnaePorteRecebedor"],
+        auth="none", auth_note="open data (Olinda OData), no credential",
+        coverage="Pix person-to-business payments (P2B) by the receiver's CNAE section A-U: R$ and transaction counts summed per "
+                 "month from 2020-11 (launch of Pix)",
+        delay=_d("scheduled", "a month appears a few days after it ends and keeps changing for a while (seen live 2026-12-03); "
+                              "the latest month is flagged provisional", "unverified"),
+        revision="recent months change: each refresh re-reads the last 3 months, and the whole history every 30 days (code)",
+        fallback=[], fallback_note="none: a failed refresh serves the cached monthly sums (stale)",
+        cache=[_c("sources/bcb_pix.py:TTL", 43200), _c("sources/bcb_pix.py:FULL_EVERY", 2592000, "full re-read")],
+        cache_note="kv spend:pix:v1 holds only the monthly sums per section",
+        rate=_r(None, min_interval={"BCB Pix": 1.0}, code=[_c("sources/bcb_pix.py:MIN_GAP", 1.0, "pacing")]),
+        policy=_p("sqlite_cache", "allowed", PUBLIC, [r"^/api/spend/series$", r"^/api/spend/heatmap$"],
+                  "ODbL (dadosabertos.bcb.gov.br): citar a fonte"),
+        existing_tests=["test_spend_sources.py", "test_spend.py"],
+        fixtures_gap="synthetic sums in fixtures mode; aggregation tested offline with inline Olinda rows in test_spend_sources.py",
+        canary_gap="no canary yet: bcb_pix.test() reads the last complete month", unverified=["delay"]),
+
+    "nyfed_ehi": dict(
+        name="NY Fed EHI (gasto por faixa de renda)", kind="alt", registered=False,
+        modules=["sources/nyfed_ehi.py"],
+        endpoints=["https://www.newyorkfed.org/medialibrary/research/interactives/data/economic-heterogeneity-indicators/downloads/ehi-national-data.xlsx"],
+        auth="none", auth_note="public spreadsheet",
+        coverage="Economic Heterogeneity Indicators: y/y spending by household income band (<$40k / $40-125k / $125k+) for "
+                 "retail, food & beverage and gasoline, nominal and real, monthly (Numerator receipt panel)",
+        delay=_d("scheduled", "monthly; the latest month was 3-4 months old on 2026-12-03", "unverified"),
+        revision="the workbook is re-read whole on refresh; history may be restated",
+        fallback=[], fallback_note="none: a failed refresh serves the cached parse (stale)",
+        cache=[_c("sources/nyfed_ehi.py:TTL", 86400)],
+        cache_note="kv spend:ehi:v1 (the parsed spending sheets only)",
+        rate=_r(None),
+        policy=_p("sqlite_cache", "allowed", PUBLIC, [r"^/api/spend/cohorts$", r"^/api/spend/series$"], "uso com citação (NY Fed)"),
+        existing_tests=["test_spend_sources.py", "test_spend.py"],
+        fixtures_gap="synthetic cohorts in fixtures mode; xlsx reader tested offline with an in-memory workbook in test_spend_sources.py",
+        canary_gap="no canary yet: nyfed_ehi.test() checks the six spending sheets", unverified=["delay"]),
+
+    # ---------------- ALTD: digital and store signals per company (altd_capture.py, /api/altd/*; docs/altd.md section 6)
+    "tranco": dict(
+        name="Tranco (domain popularity rank)", kind="alt", registered=False,
+        modules=["sources/tranco.py", "altd_capture.py"],
+        endpoints=["https://tranco-list.eu/api/ranks/domain/{domain}"],
+        auth="none", auth_note="keyless 'Alpha' API (an account is only needed to create custom lists)",
+        coverage="Daily Tranco rank of each mapped domain (top 1M, global, pay-level domains; a 30-day blend of CrUX, Cloudflare Radar, Umbrella, Majestic and Farsight). The API answers about the last 30-40 days: the longer history is what the daily ALTD capture keeps (altd_web_rank). A rank, never visits",
+        delay=_d("eod", "a new list every day; the newest rank is the previous day's", "code"),
+        revision="a published day's rank never changes; methodology breaks in 2020-04 and 2023-08-01",
+        fallback=[], fallback_note="stale cache on failure; the ranks already captured stay in altd_web_rank",
+        cache=[_c("sources/tranco.py:TTL", 43200)],
+        rate=_r("one query per second (HTTP 429 above); paced 1.1 s in code", min_interval={"Tranco": 1.1}),
+        policy=_p("sqlite_cache", "personal_use", PUBLIC, [ALTD_TREND],
+                  "the list includes CC BY-NC data (Cloudflare Radar): personal use; the capture table is PERSONAL (its universe includes user-added tickers)"),
+        existing_tests=["test_altd_sources.py", "test_altd_capture.py"],
+        fixtures_gap="parser, paced fetch and capture covered offline in test_altd_sources.py / test_altd_capture.py", canary="tranco",
+        unverified=[]),
+
+    "gtrends": dict(
+        name="Google Trends (unofficial web API)", kind="alt", registered=False,
+        modules=["sources/gtrends.py"],
+        endpoints=["https://trends.google.com/trends/", "https://trends.google.com/trends/api/explore",
+                   "https://trends.google.com/trends/api/widgetdata/multiline"],
+        auth="none", auth_note="no key: the session cookie (NID) of the public home page, kept in memory for an hour; nothing personal is sent",
+        coverage="Search interest 0-100 (relative to each request's peak, sampled) of up to 5 terms per request: weekly over 5 years / 12 months, daily over 3 / 1 months, per country or worldwide; the terms come from the ALTD entity mapping. Search interest, never traffic",
+        delay=_d("delayed", "the current week (or day) is included and marked partial (isPartial)", "code"),
+        revision="every request is re-sampled and rescaled to its own peak: a refetch can move the whole series by a few points",
+        fallback=[], fallback_note="stale cache on failure; an HTTP 429 starts a 60 s back-off and two in a row stop the calls until the next UTC day; a session Google marks as automated (USER_TYPE_SCRAPER, every try from the dev PC on 2026-12-03) gets no data call and stops the calls until the next UTC day too",
+        cache=[_c("sources/gtrends.py:TTL", 86400), _c("sources/gtrends.py:COOKIE_TTL", 3600.0, "ttl (memory)")],
+        rate=_r("undocumented (unofficial endpoint): one request sequence at a time, >= 8 s apart, at most 30 calls a UTC day",
+                min_interval={"Google Trends": 8.0},
+                code=[_c("sources/gtrends.py:BACKOFF", 60.0, "back-off after HTTP 429"),
+                      _c("sources/gtrends.py:MAX_CALLS_DAY", 30, "calls per UTC day")]),
+        policy=_p("sqlite_cache", "personal_use", PUBLIC, [ALTD_TREND],
+                  "unofficial Google endpoint (grey-zone terms): personal use, tiny volume, never redistributed"),
+        existing_tests=["test_altd_sources.py"],
+        fixtures_gap="explore / multiline parsers, cookie flow and 429 back-off covered offline in test_altd_sources.py",
+        canary_gap="none: Google marks scripted sessions as automated (USER_TYPE_SCRAPER on every try from the dev PC on "
+                   "2026-12-03), so a daily check would only repeat that; the official Google Trends API (alpha, by "
+                   "application) would replace this module behind the same interest() shape",
+        unverified=[]),
+
+    "appstores": dict(
+        name="App stores (iTunes RSS charts, iTunes lookup, Google Play page)", kind="alt", registered=False,
+        modules=["sources/appstores.py", "altd_capture.py"],
+        endpoints=["https://itunes.apple.com/{cc}/rss/topfreeapplications/limit=100/json",
+                   "https://itunes.apple.com/lookup", "https://play.google.com/store/apps/details"],
+        auth="none", auth_note="keyless public endpoints; nothing personal is sent",
+        coverage="iOS top free / top grossing charts (100 apps, overall and per genre) per storefront; iOS rating count, average rating and version per app and storefront (lookup, up to 200 ids a call); Google Play installs counter (global), ratings, score and reviews of an app page. Rating counts are not downloads; no Google Play chart ranks",
+        delay=_d("delayed", "as the stores serve them at capture time; the iTunes lookup sits behind a 24 h CDN cache that its d=<date> parameter defeats", "code"),
+        revision="none: counters only grow (a reset is flagged by altd_capture.counter_flows); each daily capture is a new dated row",
+        fallback=[], fallback_note="stale cache on failure, never stored as a new capture; a failed app is retried at the next pass",
+        cache=[_c("sources/appstores.py:CHART_TTL", 21600), _c("sources/appstores.py:LOOKUP_TTL", 21600),
+               _c("sources/appstores.py:PLAY_TTL", 21600)],
+        rate=_r("Apple documents about 20 lookup calls a minute; RSS and Play undocumented (1 s / 2 s in code)",
+                min_interval={"Apple App Store RSS": 1.0, "Apple iTunes Lookup": 4.0, "Google Play": 2.0}),
+        policy=_p("sqlite_cache", "personal_use", PUBLIC, [ALTD_TREND],
+                  "unofficial Apple / Google endpoints: personal use, low volume; the capture tables are PERSONAL (user-added tickers)"),
+        existing_tests=["test_altd_sources.py", "test_altd_capture.py"],
+        fixtures_gap="RSS / lookup / Play parsers covered offline in test_altd_sources.py", canary="itunes_rss",
+        unverified=[]),
+
+    "alltheplaces": dict(
+        name="All the Places (store-locator listings)", kind="alt", registered=False,
+        modules=["sources/alltheplaces.py", "altd_capture.py"],
+        endpoints=["https://data.alltheplaces.xyz/runs/latest.json", "https://data.alltheplaces.xyz/runs/history.json",
+                   "https://alltheplaces-data.openaddresses.io/runs/{run_id}/stats/_results.json",
+                   "https://alltheplaces-data.openaddresses.io/runs/{run_id}/stats/{spider}.json"],
+        auth="none", auth_note="open files (S3 / CDN), no key",
+        coverage="Weekly runs of thousands of store-locator spiders: listing count per spider since the 2021-11-13 run (_results.json); per-country counts, errors, finish reason and finish time from the 2025-03-22 run (per-spider stats). Store counts (listings), never visits; spiders break and get renamed",
+        delay=_d("scheduled", "a run starts every Saturday; each spider finishes 0-8 days later and its finish_time is the as-of date", "code"),
+        revision="a finished run never changes; altd_capture keeps one row per run, spider and country (altd_store_count)",
+        fallback=[], fallback_note="stale cache on failure; an invalid run (no features, too many errors, not finished) carries the spider's last valid count, flagged",
+        cache=[_c("sources/alltheplaces.py:LATEST_TTL", 21600), _c("sources/alltheplaces.py:HISTORY_TTL", 86400)],
+        cache_note="run results are not cached: altd_capture stores the mapped spiders' rows once per run (altd_store_count, altd_atp_run)",
+        rate=_r("undocumented; paced 1 s in code (the one-off history backfill reads the ~175 runs before 2025-03-22 once for the whole capture universe (_results.json), then the ~90 later runs per spider set (per-spider stats))",
+                min_interval={"All the Places": 1.0}),
+        policy=_p("sqlite_cache", "personal_use", PUBLIC, [ALTD_TREND],
+                  "scraped store-locator data: personal use, never redistributed (docs/altd-plan.md section 6); the capture tables are PERSONAL"),
+        existing_tests=["test_altd_sources.py", "test_altd_capture.py"],
+        fixtures_gap="run / results / stats parsers and the backfill covered offline in test_altd_sources.py / test_altd_capture.py", canary="atp_latest",
+        unverified=[]),
 }
 
 # Hosts the worker talks to that are not data sources and so have no entry: the account backend (license.py,
@@ -2270,6 +2464,9 @@ CANARY_TO_ENTRY = {
     "imfweo": "imfweo", "damodaran": "damodaran", "gscpi": "gscpi", "ofac": "ofac",
     "ishares_ca": "ishares_ca", "bidask": "bidask",
     "gdelt": "gdelt", "deribit": "deribit", "wikimedia": "wikimedia", "stocktwits": "stocktwits", "apewisdom": "apewisdom",
+    # ALTD / SMF (docs/altd.md): undocumented static files and unofficial endpoints
+    "carts": "carts", "stone_ivs": "stone_ivs",
+    "itunes_rss": "appstores", "play_details": "appstores", "tranco": "tranco", "atp_latest": "alltheplaces",
 }
 
 

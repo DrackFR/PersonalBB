@@ -910,6 +910,9 @@ ROUTE_MODULES = (
     "regs",  # REGS: regulatory feeds, BI mirrors, press, subscriptions (docs/regs.md)
     "regs_brief",  # REGS: AI briefing note (POST /api/ai/regs/brief) and official document text (GET /api/regs/doc/<key>)
     "wma", "ecfc", "ectr", "wes", "ecocal", "fedsent",  # WMA, ECFC, ECTR, ECST, ECO extras, FEDS (econ analyzers)
+    "spend",  # SMF panels: category spending panels (Census/FRED, CARTS, Visa, Stone, PMC, Pix, NY Fed EHI) (/api/spend/*)
+    "smfeeds",  # SMF: PersonalBB Second Measure, licensed panel feeds (own SQLite state/smf/panel.sqlite) (/api/smf/*)
+    "altd",  # ALTD: alternative data per company: datasets, QTD, KPI correlation, trend, inflection (docs/altd.md)
 )
 
 
@@ -1166,6 +1169,13 @@ class Handler(BaseHTTPRequestHandler):
         except Exception as e:
             traceback.print_exc()
             self._send(500, {"error": f"{type(e).__name__}: {e}"})
+        finally:
+            conn = getattr(store._local, "conn", None)
+            if conn is not None and conn.in_transaction:
+                try:
+                    conn.rollback()
+                except Exception:
+                    pass
 
     def _refused(self) -> bool:
         reason = refusal(self.headers)
@@ -1308,6 +1318,8 @@ def _start_pollers():
     tsmirror.start_poller()  # PL-2: store mirror (off until the user turns it on; nothing in a dev/test profile)
     from . import datawire
     datawire.start_poller()  # FIRS Data Wire: a round every 10 min (nothing in fixtures mode; Yahoo sweep, dividends and M&A only on demand in a dev/test profile)
+    from . import altd_capture
+    altd_capture.start_poller()  # ALTD: daily app / web / store / consensus capture (nothing in fixtures mode or a test/dev profile)
 
 
 def main():

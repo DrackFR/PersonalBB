@@ -10,7 +10,7 @@ Quotes, fundamentals, rates, macro, quant tools and an AI analyst, all in one de
 ![Tauri](https://img.shields.io/badge/Tauri-2-24C8DB?logo=tauri&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-UI-3178C6?logo=typescript&logoColor=white)
 ![Python](https://img.shields.io/badge/Python-3.11%2B%20·%20stdlib%20core%20%2B%20optional%20packs-3776AB?logo=python&logoColor=white)
-![Functions](https://img.shields.io/badge/functions-285-ff9800)
+![Functions](https://img.shields.io/badge/functions-287-ff9800)
 ![Tests](https://img.shields.io/badge/tests-3500%2B-2ea44f)
 ![Supabase](https://img.shields.io/badge/accounts-Supabase-3ECF8E?logo=supabase&logoColor=white)
 
@@ -68,7 +68,7 @@ Also: **Terminal** (amber on black, modern shapes), **Marinho** (navy) and **Esc
 
 ## 🧭 Functions
 
-285 functions, each opened by a mnemonic. Every one has `HELP <FN>`. Click a group to expand it.
+287 functions, each opened by a mnemonic. Every one has `HELP <FN>`. Click a group to expand it.
 
 <details open>
 <summary><b>📈 Markets and monitors</b></summary>
@@ -110,6 +110,7 @@ Also: **Terminal** (amber on black, modern shapes), **Marinho** (navy) and **Esc
 | `SEGM` · `OWNN` · `FDMT` | brapi v2: revenue by segment and activity (per company, compare an activity, the portfolio's economic exposure); ownership network graph and the portfolio's control summary; fundamentals table of tickers or the portfolio |
 | `IDS` · `CNPJ` · `GOVC` · `CO2` | Identifier map (ticker ↔ ISIN ↔ FIGI ↔ LEI ↔ CNPJ ↔ CIK, source and confidence per link) and GLEIF LEI tree; Receita Federal CNPJ registry, partners and legal-entity group (monthly load, `bigdata` pack); government contracts and payments (PNCP, Portal da Transparência); Climate TRACE emitting assets |
 | `SPLC` | Supply chain map: customers, suppliers, partners, competitors, investors and investees with the disclosed value of each link (SEC XBRL customer concentration of the company and of the filers naming it, 13F / 13D-G, CVM FRE, TradingView peers, AI reading of the filings with quotes checked word for word) as Sankey, table, 3D network, chord, tree, world map and sectors |
+| `ALTD` | Alternative data per company: a KPI nowcast from spending panels (estimate vs. consensus and reported, with the panel's past error), quarter to date, KPI correlation, trend and inflections of app ratings and ranks, web rank, store counts (All the Places), search interest and Wikipedia views; reported KPIs read from 8-K press releases, consensus captured point in time. Model estimates, never company data |
 | `DS` · `DOCV` | Document search (EDGAR full text, CVM, local corpus) with trends, topics and excerpts; document viewer with bookmarks and annotations |
 | `DOCS` · `CN` · `ALRT` · `RATG` · `TRNS` | CVM filings with an as-filed viewer, company news, material-fact alerts, credit ratings, earnings-call transcripts |
 | `DDIS` · `TBLX` | PDF pack: debt maturity schedule from statement notes, tables of any filing PDF (CSV) |
@@ -128,6 +129,7 @@ Also: **Terminal** (amber on black, modern shapes), **Marinho** (navy) and **Esc
 | `WMA` (`ECAN`) | World Macroeconomic Analyzer: contributions of each component to CPI / HICP / IPCA, GDP, payrolls and US consumer spend, with the published headline line, drill-down tree, heat map, weights and transforms (MoM, YoY, QoQ, SAAR, 3M/3M, T3M) |
 | `ECTR` (`TRADE`, `WTRD`) | Trade flows: latest monthly goods trade with KPIs and top partners (OECD IMTS, US Census), bilateral history and partner rankings (IMF IMTS), concentration (HHI, top-N shares by partner or HS2, OECD BIMTS) and value added embedded in imports (OECD TiVA Sankey of value-added origin, exporter, exporting industry and importer; labelled MODEL) |
 | `ECST` (`WES`) | World Economic Statistics: per-country concept tree, tables by source (University of Michigan Surveys of Consumers, FRED, BCB SGS, Ipeadata, OECD, IMF, World Bank) with breakdown tabs (age, region, income, gender, education), transformations, frequency and range, docked chart of the selected rows, saved views |
+| `SMF` | PersonalBB Second Measure: consumer spending panels by category and region (US Census, Chicago Fed CARTS, Visa Spending Momentum; BR Stone, IBGE PMC, Pix by sector), spending by income band (NY Fed), and licensed transaction-panel files you import: observed sales by brand, product mix (e.g. sign-ups by plan) and custom cohorts |
 | `FCST` | Forecast any series or security: ETS / Holt-Winters, auto-ARIMA, Theta, ensemble, 80/95 % bands, rolling-origin back-test (`FCST SGS:433 12`, `FCST PETR4 20`) |
 | `CURVE` · `YIELDS` · `WIRP` · `SWAP` · `TERMP` | Yield curves (DI1, Tesouro, UST, ECB…), sovereign yields, implied Copom/FOMC path, swaps, term premium and Taylor rule |
 | `CYCL` · `INFL` · `LIQ` · `FLOW` · `CRED` | Business-cycle quadrant by country, inflation breakdown and breakevens, liquidity, investor and FX flow, credit spreads |

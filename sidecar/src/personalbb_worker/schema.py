@@ -223,6 +223,15 @@ CATALOGUE: dict[str, Obj] = {
     **_tables("sources.tiingo", "tiingo_extra", also=("markets",)),
     **_tables("sources.brapi", "brapi_bar_raw"),  # brapi v2 includeRaw: as-traded daily prices (Pro)
     **_tables("brapitickers", "brapi_ticker_cache"),  # brapi v2 tickers / resolve / renames / coverage / dictionary
+    # altd_truth.py (ALTD) — 8-K KPIs read on demand plus the user's manual entries, and point-in-time consensus
+    # snapshots captured over time (NOT re-downloadable: kept in backups)
+    **_tables("altd_truth", "altd_kpi", "altd_consensus"),
+    # altd_capture.py (ALTD) — daily captures of app charts / counters, Tranco ranks and All the Places counts: history
+    # that starts with the capture (kept in backups)
+    **_tables("altd_capture", "altd_app_rank", "altd_app_stat", "altd_web_rank", "altd_store_count", "altd_atp_run"),
+    **_on("index", "altd_capture", "altd_app_rank", "ix_altd_app_rank_app"),
+    **_on("index", "altd_capture", "altd_app_stat", "ix_altd_app_stat_app"),
+    **_on("index", "altd_capture", "altd_store_count", "ix_altd_store_count_spider"),
     # ql.py: a TEMP table of its own read-only connection, never stored in the file
     "kv_public": Obj("temp", "ql", "kv_public", also=("aidocs",)),
 }
