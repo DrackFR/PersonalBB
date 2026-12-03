@@ -859,3 +859,10 @@ User decisions 2026-12-02: engine = real JupyterLab; **new dependencies approved
 | PBQ-4 | Setup window option "install PBQuant Desktop too" | sub-agent | landed (fe6863f, 2026-12-02) |
 | PBQ-5 | Example notebooks | sub-agent | landed (fe6863f, 2026-12-02) |
 | PBQ-6 | Terminal: `BQNT`, `BQAP` hub, Launchpad pin | sub-agent | landed (fe6863f, 2026-12-02) |
+
+## GD: four more tiles — 1M implied vol, 1D %chg vs peer average, EPS estimate (FY1), research / rating changes (user request 2026-12-02) — claimed 2026-12-02 (session "gd-tiles", worktree `worktrees/gd-tiles`, branch `wip/gd-tiles`)
+
+| ID | Item | Owner | Status |
+|---|---|---|---|
+| GD-1 | GD tiles: IV (HIVG, read without adding to the B3 watch list), peers (compfree, TradingView), FY1 EPS + research count/rating changes (ANR, Yahoo) | gd-tiles (Claude Opus 5.5) | landed (951c641, 2026-12-03); not checked in a running app |
+| GD-2 | Recreate the reference screen: GD Options (tile picker, `TILES:` tail) + Price 2D, borrow/short, ATS dark (FINRA weekly, `/api/ats`); CHART `HIST` style, `HILO` markers, `LAX` comparison axis; `equitylp` desk preset (`TPL EQUITY`) | gd-tiles (Claude Opus 5.5) | landed (951c641, 2026-12-03); not checked in a running app; no issuer CDS tile (no free source) |
