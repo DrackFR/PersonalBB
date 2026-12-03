@@ -859,6 +859,10 @@ User decisions 2026-12-02: engine = real JupyterLab; **new dependencies approved
 | PBQ-4 | Setup window option "install PBQuant Desktop too" | sub-agent | landed (fe6863f, 2026-12-02) |
 | PBQ-5 | Example notebooks | sub-agent | landed (fe6863f, 2026-12-02) |
 | PBQ-6 | Terminal: `BQNT`, `BQAP` hub, Launchpad pin | sub-agent | landed (fe6863f, 2026-12-02) |
+| PBQ-8 | Console errors (plotly renderer in apps, duplicated menu warning), interaction checks | sub-agent | landed (806b286, 2026-12-03) |
+| PBQ-9 | PBQuant Assistant: AI panel beside the notebook (reads/writes cells only after approval), route `/api/ai/pbq` | lead (Claude Fable 5.2) | landed (806b286, 2026-12-03) |
+| PBQ-10 | Font option (family and size) for shell, JupyterLab, apps and charts; wordmark; notebook toolbar per public references | lead (Claude Fable 5.2) | landed (806b286, 2026-12-03) |
+| PBQ-11 | Economics programmatic access (handed over by the "econ" session): releases/surprises (`ECO:<country>:<indicator>`) and series metadata as `pql` items and universes, `ECO_*` / `SERIES_*` fields in `/api/xl/*`, Excel formulas `PBECO`, `PBECOCAL`, `PBSERIES`; catalogue room for the `/api/econ/…` datasets of EC-0..EC-6 | lead (Claude Fable 5.2) | landed (806b286, 2026-12-03) |
 
 ## GD: four more tiles — 1M implied vol, 1D %chg vs peer average, EPS estimate (FY1), research / rating changes (user request 2026-12-02) — claimed 2026-12-02 (session "gd-tiles", worktree `worktrees/gd-tiles`, branch `wip/gd-tiles`)
 
