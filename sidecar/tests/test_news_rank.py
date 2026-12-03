@@ -201,6 +201,15 @@ class NewsBriefSearchTest(unittest.TestCase):
 
 
 class SearchTermsTest(unittest.TestCase):
+    def setUp(self):
+        # Same starting point as NewsRankTest: this class may run in a process where that one never ran.
+        _isolation.ai_consent()
+        aidocs._rank_db().execute("DELETE FROM news_ai")
+        aidocs._rank_db().commit()
+        ai.aibudget._db().execute("DELETE FROM ai_reservation")
+        ai.aibudget._db().commit()
+        store.kv_set("ai:settings", json.dumps({}))
+
     def test_and_of_ors_ignoring_accents(self):
         terms = newsfeed.search_terms("DÓLAR|CAMBIO;copom")
         self.assertEqual(terms, [["dolar", "cambio"], ["copom"]])

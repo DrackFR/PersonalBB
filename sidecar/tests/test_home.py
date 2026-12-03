@@ -432,7 +432,7 @@ class AttentionTest(Base):
     def test_stale_and_uncovered_markers(self):
         demo_ledger.seed(TODAY)
         old = (TODAY - timedelta(days=20)).isoformat()
-        store.db().execute("DELETE FROM price_bar WHERE ticker='VALE3'")
+        store.db().execute("DELETE FROM price_bar WHERE ticker IN ('VALE3', 'ZZZZ3')")  # other modules add ZZZZ3 bars
         store.db().execute("INSERT INTO price_bar(ticker, date, close, source, ingested_at) VALUES ('VALE3', ?, 57, 'demo-seed', 't')", (old,))
         store.db().commit()
         a = self.att({"tickers": "PETR4,VALE3,ZZZZ3"}, errors={"PETR4": "sem calendário"})

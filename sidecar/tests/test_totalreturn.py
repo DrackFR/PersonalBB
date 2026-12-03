@@ -1,5 +1,7 @@
 """Total-return indices: dividends reinvested on the ex date, splits, raw COTAHIST restated, periods (offline)."""
 
+import _isolation  # noqa: F401  (must stay the first import: pins state/data dirs and PROFILE=test)
+
 import unittest
 from datetime import date
 

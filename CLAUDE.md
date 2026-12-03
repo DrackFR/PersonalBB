@@ -20,8 +20,10 @@ again:
    refuses to run if they resolve into the real folder, and deletes the dir afterwards (`--keep NAME` to reuse one).
    If you can't use it, set both variables to a `PersonalBB-Dev` path **before the import** and assert
    `"PersonalBB-Dev" in str(config.STATE_DIR)` right after it.
-2. Unit tests are already safe: `python -m unittest discover -s sidecar/tests -t sidecar/tests` (PYTHONPATH=sidecar/src)
-   — every test module imports `_isolation` first, which pins temp dirs. Keep that first import in new test files.
+2. Unit tests are already safe: `scripts/wt.ps1 test` / `verify` (pytest + xdist, `docs/testing.md`) or
+   `python -m unittest discover -s sidecar/tests -t sidecar/tests` (PYTHONPATH=sidecar/src) — every test module imports
+   `_isolation` before anything that is not stdlib, which pins temp dirs (`test_isolation_env` enforces it), and
+   `sidecar/tests/conftest.py` gives each parallel worker its own. Keep that first import in new test files.
 3. Dev servers only through `scripts/dev.ps1` or the `*-test-*` entries of `.claude/launch.json`. A test worker sets
    **both** `PERSONALBB_STATE_DIR` and `PERSONALBB_DATA_DIR` to `PersonalBB-Dev` dirs, plus `PERSONALBB_PROFILE=test`
    (or `dev`). With a profile set, the worker refuses to start if either dir is inside the real
@@ -81,8 +83,9 @@ folder elsewhere and inspect the copy with `mode=ro`. The worker rebuilds cached
 - `BACKLOG.md` is the shared plan: claim an item (owner + date) before starting. Claims and status are edited **only in
   the primary checkout's `BACKLOG.md`** (that is the copy every session reads), never on a `wip/` branch — `land`
   refuses a branch that changes it.
-- **Gate before `main` and before a push:** `wt.ps1 verify` runs the full Python unit suite, `tsc --noEmit` and the UI
-  unit tests. `land` runs it on the rebased branch; the `pre-push` hook (`.githooks/`, enabled with
+- **Gate before `main` and before a push:** `wt.ps1 verify` runs the full Python unit suite (in parallel on pytest-xdist,
+  about 1.5 min; one-time setup and the `wt.ps1 test` edit loop in `docs/testing.md`), `tsc --noEmit` and the UI unit
+  tests (alongside it). Tests must not depend on what other modules ran before them (`docs/testing.md`). `land` runs it on the rebased branch; the `pre-push` hook (`.githooks/`, enabled with
   `git config core.hooksPath .githooks`) runs it on each pushed commit in a throwaway worktree. Never bypass it
   (`--no-verify`) unless the user says so. This replaces cloud CI, which commits skip with `[skip ci]`.
 - Sub-agents work inside their lead's worktree: they create only new files (own module, tests, `functions/*.ts`), do

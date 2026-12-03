@@ -6,6 +6,8 @@ over a hard-coded holiday list, and bond PVs are recomputed from the formulas by
 All pricing uses an explicit ``settle`` (never date.today()).
 """
 
+import _isolation  # noqa: F401  (must stay the first import: pins state/data dirs and PROFILE=test)
+
 import unittest
 from datetime import date, timedelta
 from decimal import ROUND_DOWN, Decimal

@@ -46,3 +46,6 @@ apps/desktop/src-tauri/wheelhouse-pip/
 sidecar/src/personalbb_worker/BUILD.json
 # Stray Windows cache folder that some tools create at the repo root (a literal %SystemDrive%)
 %SystemDrive%/
+# pytest (scripts/requirements-dev.txt): last-failed cache and testmon's dependency database
+.pytest_cache/
+.testmondata*

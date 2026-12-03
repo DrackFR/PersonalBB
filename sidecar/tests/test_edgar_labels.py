@@ -1,5 +1,7 @@
 """SEC statements: fiscal-period labels, derived fourth quarters and split restatement of per-share rows."""
 
+import _isolation  # noqa: F401  (must stay the first import: pins state/data dirs and PROFILE=test)
+
 import unittest
 
 from personalbb_worker.sources.edgar import _period_label, derive_q4, split_factor

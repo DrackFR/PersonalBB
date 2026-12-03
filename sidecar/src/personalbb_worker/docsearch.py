@@ -437,6 +437,7 @@ def p_news(x: Query) -> dict:
     secs = [*x.secs.get("br", []), *x.secs.get("us", [])]
     if _has_secs(x) and not secs:
         return _skip("ativos sem notícias marcadas / securities with no tagged news")
+    from . import ai  # noqa: F401  (ai first: importing aidocs before ai fails on their circular import)
     from .aidocs import detect_lang
     d = nse.search(_local_q(x), ["news"], since=x.since, until=x.until, tickers=secs, sort=x.sort, limit=LOCAL_MAX, offset=x.page * LOCAL_MAX)
     items = []

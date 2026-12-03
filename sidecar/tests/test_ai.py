@@ -3,6 +3,7 @@
 from _isolation import TMP as _TMP  # noqa: F401
 import _isolation  # noqa: E402  (ai_consent)
 
+import hashlib
 import json
 import unittest
 from unittest import mock
@@ -236,8 +237,8 @@ class AiDocsTest(unittest.TestCase):
     def test_doc_guards(self):
         with self.assertRaises(ValueError):
             aidocs._doc("../x", "pdf", None)
-        with self.assertRaises(LookupError):
-            aidocs._doc("0" * 64, "pdf", None)
+        with self.assertRaises(LookupError):  # a hash no test stores (test_cachegc writes 000…0.pdf in the shared dir)
+            aidocs._doc(hashlib.sha256(b"test_doc_guards: never stored").hexdigest(), "pdf", None)
 
     def test_nl_sql_flags_invalid(self):
         fake = {"content": [{"type": "text", "text": json.dumps({"sql": "DELETE FROM price_bar", "explanation": "x"})}], "_cost": 0.001,

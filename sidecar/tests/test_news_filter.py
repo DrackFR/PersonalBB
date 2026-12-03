@@ -1,6 +1,8 @@
 """Topic filter cases with real October 2026 headlines — the same cases as Soar-Terminal's
 supabase/tests/news_filter.test.ts, so both implementations stay in lockstep."""
 
+import _isolation  # noqa: F401  (must stay the first import: pins state/data dirs and PROFILE=test)
+
 import unittest
 
 from personalbb_worker.news_filter import off_topic

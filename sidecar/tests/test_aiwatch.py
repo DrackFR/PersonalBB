@@ -686,6 +686,9 @@ class WorkspaceChecks(Base):
         self.assertNotIn("workspace_id", r)
 
     def test_diff_since_last_is_deterministic(self):
+        conn = store.db()  # no closes for these tickers yet, whatever other modules stored in this process
+        conn.execute("DELETE FROM price_bar WHERE ticker IN ('PETR4', 'PRIO3', 'VALE3')")
+        conn.commit()
         spec = aw.clean_workspace(WS)
         now = aw._now()
         first = aw.diff_since_last(spec, None, now)

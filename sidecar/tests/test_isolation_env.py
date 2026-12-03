@@ -51,6 +51,31 @@ class IsolationEnvTest(unittest.TestCase):
             names.update(n for n in [c.get("secret"), *(x.get("secret") for x in c.get("extra", []))] if n)
         self.assertEqual(names - set(_isolation.SECRET_ENV), set())
 
+    def test_every_test_module_imports_isolation_first(self):
+        # A module that imports personalbb_worker before _isolation opens the real %LOCALAPPDATA%\PersonalBB when it
+        # is the first one a process loads (a single module run, a parallel worker, a test runner's own order).
+        # Standard-library imports may come first; nothing else (the worker, test helpers, third-party) may.
+        import ast
+        import sys
+        from pathlib import Path
+        missing = []
+        for path in sorted(Path(__file__).parent.glob("test_*.py")):
+            for node in ast.parse(path.read_text(encoding="utf-8")).body:
+                if isinstance(node, ast.Import):
+                    names = [a.name.split(".")[0] for a in node.names]
+                elif isinstance(node, ast.ImportFrom) and node.level == 0:
+                    names = [(node.module or "").split(".")[0]]
+                else:
+                    continue
+                if "_isolation" in names:
+                    break
+                if any(n not in sys.stdlib_module_names for n in names):
+                    missing.append(path.name)
+                    break
+            else:
+                missing.append(path.name)
+        self.assertEqual(missing, [], "these test modules must import _isolation before anything that is not stdlib")
+
 
 if __name__ == "__main__":
     unittest.main()

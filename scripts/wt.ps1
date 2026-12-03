@@ -7,7 +7,14 @@
   list                     every worktree, its branch and how far it is ahead of / behind main
   verify [-Rev <commit>]   the pre-merge gate: Python unit tests, TypeScript type-check, UI unit tests.
                            Without -Rev it checks this checkout as it is on disk; with -Rev it checks exactly that
-                           commit in a throwaway detached worktree (used by the pre-push hook)
+                           commit in a throwaway detached worktree (used by the pre-push hook). Python runs on pytest
+                           with one process per core (pytest-xdist; scripts
+equirements-dev.txt), tsc and the UI tests
+                           at the same time; without the dev tools it falls back to the serial unittest run
+  test [<module>] [-All] [-Py '<pytest args>']
+                           developer loop, not a gate: only the tests affected by your edits (pytest-testmon), earlier
+                           failures first, in parallel; <module> (e.g. ledger) runs tests/test_<module>.py; -All the
+                           whole Python suite
   land                     run from inside a worktree, with everything committed: rebase wip/<name> on main, verify,
                            then fast-forward main in the primary checkout. Pushing stays a separate, explicit step
   remove <name> [-Force]   unlink node_modules (the links only, never the primary's packages), remove the worktree
@@ -24,10 +31,12 @@
   powershell -File scripts\wt.ps1 remove krns-ui
 #>
 param(
-  [Parameter(Mandatory = $true, Position = 0)][ValidateSet('new', 'list', 'verify', 'land', 'remove')][string]$Cmd,
+  [Parameter(Mandatory = $true, Position = 0)][ValidateSet('new', 'list', 'verify', 'land', 'remove', 'test')][string]$Cmd,
   [Parameter(Position = 1)][string]$Name = '',
   [string]$Base = 'main',
   [string]$Rev = '',
+  [string]$Py = '',
+  [switch]$All,
   [switch]$Force
 )
 $ErrorActionPreference = 'Stop'
@@ -78,27 +87,88 @@ function Get-WorktreeId([string]$dir) {
   ((Split-Path -Leaf $full) -replace '[^A-Za-z0-9_-]', '_') + '-' + $hash.Substring(0, 8)
 }
 
-function Invoke-Checks([string]$root) {
-  # Same checks the user would otherwise get from CI. Unit tests isolate their own state (sidecar/tests/_isolation.py).
+function Test-Pytest([string]$root) {
+  # The parallel runner needs the checkout's own pytest config (older commits/branches have none) and the dev tools
+  # from scripts\requirements-dev.txt in the Python on PATH.
+  if (-not (Test-Path (Join-Path $root 'sidecar\pytest.ini'))) { return $false }
+  & python -c "import pytest, xdist" 2>$null
+  return (-not $LASTEXITCODE)
+}
+
+function Set-TestEnv([string]$root, [bool]$throwaway) {
   $env:PYTHONPATH = Join-Path $root 'sidecar\src'
-  $env:PYTHONDONTWRITEBYTECODE = '1'
-  Write-Host "verify: Python unit tests ($root)"
-  & python -m unittest discover -s (Join-Path $root 'sidecar\tests') -t (Join-Path $root 'sidecar\tests')
-  if ($LASTEXITCODE) { throw 'verify: Python unit tests failed' }
+  # Bytecode caches only pay off in a checkout that is used again; a throwaway -Rev worktree skips writing them.
+  if ($throwaway) { $env:PYTHONDONTWRITEBYTECODE = '1' } else { Remove-Item Env:PYTHONDONTWRITEBYTECODE -ErrorAction SilentlyContinue }
+  # One math thread per test process: the parallel workers already use every core (numpy/BLAS would oversubscribe).
+  foreach ($v in 'OMP_NUM_THREADS', 'OPENBLAS_NUM_THREADS', 'MKL_NUM_THREADS', 'NUMEXPR_NUM_THREADS') { Set-Item "Env:$v" '1' }
+}
+
+function Invoke-PythonTests([string]$root, [string[]]$extra, [bool]$orderCheck = $false) {
+  # Returns the exit code. Parallel (pytest-xdist, one process per core, each with its own _isolation temp dir) when
+  # available; otherwise the serial stdlib run, with the install hint.
+  # $orderCheck (verify): tests that fail in the parallel run are run again alone, in one fresh serial process. A test
+  # that passes there depends on what other modules left in (or took out of) the shared test database: the gate
+  # passes with a warning naming it, and the test must be fixed (docs/testing.md). A test that fails again fails.
+  if (Test-Pytest $root) {
+    Push-Location (Join-Path $root 'sidecar')
+    try {
+      & python -m pytest -n auto --dist worksteal @extra | Out-Host
+      $code = $LASTEXITCODE
+      if ($code -eq 1 -and $orderCheck) {
+        Write-Host 'verify: running the failed tests again, alone, in one serial process (order check)' -ForegroundColor Yellow
+        & python -m pytest --last-failed --last-failed-no-failures none -rA | Out-Host
+        if ($LASTEXITCODE -eq 0) {
+          Write-Host 'verify: WARNING: the tests listed above failed in the parallel run but pass alone: they depend on the' -ForegroundColor Yellow
+          Write-Host '  order or on state left by other modules. The gate passes; fix them (docs/testing.md, "Order-dependent tests").' -ForegroundColor Yellow
+          $code = 0
+        } else { $code = $LASTEXITCODE }
+      }
+      return $code
+    } finally { Pop-Location }
+  }
+  if (Test-Path (Join-Path $root 'sidecar\pytest.ini')) {
+    Write-Host 'verify: pytest/pytest-xdist missing: running the slow serial suite. Install the dev tools once with:' -ForegroundColor Yellow
+    Write-Host '  python -m pip install --user --require-hashes --only-binary=:all: -r scripts\requirements-dev.txt' -ForegroundColor Yellow
+  }
+  & python -m unittest discover -s (Join-Path $root 'sidecar\tests') -t (Join-Path $root 'sidecar\tests') 2>&1 | Out-Host
+  return $LASTEXITCODE
+}
+
+function Invoke-Checks([string]$root, [bool]$throwaway = $false) {
+  # Same checks the user would otherwise get from CI. Unit tests isolate their own state (sidecar/tests/_isolation.py).
+  # tsc and the UI tests run in a background job while the Python suite runs; their output is printed after it.
   $desktop = Join-Path $root 'apps\desktop'
   if (-not (Test-Path (Join-Path $desktop 'node_modules\typescript\bin\tsc'))) {
     throw "verify: $desktop\node_modules is missing (run 'pnpm install' in the primary checkout, or wt.ps1 new links it)"
   }
-  Push-Location $desktop
+  $t0 = Get-Date
+  $ui = Start-Job -ArgumentList $desktop, $root -ScriptBlock {
+    param($desktop, $root)
+    Set-Location $desktop
+    $t = Get-Date
+    $tsc = (& node node_modules/typescript/bin/tsc --noEmit 2>&1 | Out-String); $tscCode = $LASTEXITCODE
+    $tscS = ((Get-Date) - $t).TotalSeconds; $t = Get-Date
+    $runner = Join-Path $root 'scripts\ui-tests-parallel.mjs'
+    if (Test-Path $runner) { $out = (& node $runner 2>&1 | Out-String) } else { $out = (& node --run test 2>&1 | Out-String) }
+    [pscustomobject]@{ Tsc = $tsc; TscCode = $tscCode; TscS = $tscS; Ui = $out; UiCode = $LASTEXITCODE; UiS = ((Get-Date) - $t).TotalSeconds }
+  }
   try {
-    Write-Host 'verify: TypeScript type-check'
-    & node node_modules/typescript/bin/tsc --noEmit
-    if ($LASTEXITCODE) { throw 'verify: tsc failed' }
-    Write-Host 'verify: UI unit tests'
-    & node --run test
-    if ($LASTEXITCODE) { throw 'verify: UI unit tests failed' }
-  } finally { Pop-Location }
-  Write-Host 'verify: all checks passed'
+    Set-TestEnv $root $throwaway
+    Write-Host "verify: Python unit tests ($root)"
+    $py = Invoke-PythonTests $root @() $true
+    $pyS = ((Get-Date) - $t0).TotalSeconds
+    $r = Receive-Job $ui -Wait
+  } finally { Remove-Job $ui -Force -ErrorAction SilentlyContinue }
+  Write-Host ("verify: TypeScript type-check ({0:N0} s, ran alongside)" -f $r.TscS)
+  if ($r.Tsc.Trim()) { Write-Host $r.Tsc.TrimEnd() }
+  Write-Host ("verify: UI unit tests ({0:N0} s, ran alongside)" -f $r.UiS)
+  if ($r.Ui.Trim()) { Write-Host $r.Ui.TrimEnd() }
+  $failed = @()
+  if ($py) { $failed += 'Python unit tests' }
+  if ($r.TscCode) { $failed += 'tsc' }
+  if ($r.UiCode) { $failed += 'UI unit tests' }
+  if ($failed) { throw "verify: failed: $($failed -join ', ')" }
+  Write-Host ("verify: all checks passed in {0:N0} s (Python {1:N0} s)" -f ((Get-Date) - $t0).TotalSeconds, $pyS)
 }
 
 function Assert-Name {
@@ -142,7 +212,7 @@ switch ($Cmd) {
     Invoke-Git -C $primary worktree add --detach $tmp $sha | Out-Null
     try {
       Add-Links $tmp
-      Invoke-Checks $tmp
+      Invoke-Checks $tmp $true
     } finally {
       Remove-Links $tmp
       & git -C $primary worktree remove --force $tmp
@@ -163,7 +233,9 @@ switch ($Cmd) {
     Write-Host "land: rebasing $branch on $Base"
     & git -C $here rebase $Base
     if ($LASTEXITCODE) { throw "Rebase stopped on a conflict. Resolve it in $here (git status), 'git rebase --continue', then run land again; or 'git rebase --abort'" }
-    Invoke-Checks $here
+    # Verify with the script as it is after the rebase, so a change to the gate on main reaches every branch at once.
+    & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $here 'scripts\wt.ps1') verify
+    if ($LASTEXITCODE) { throw 'land: verify failed on the rebased branch; nothing was moved' }
     Write-Host "land: fast-forwarding $Base in $primary"
     & git -C $primary merge --ff-only $branch
     if ($LASTEXITCODE) {
@@ -185,5 +257,27 @@ switch ($Cmd) {
     & git -C $primary branch -d "wip/$Name"
     if ($LASTEXITCODE) { Write-Host "Kept branch wip/${Name}: it is not merged into the current branch (delete it yourself only if the work is no longer wanted)" }
     Write-Host "Removed worktree $dir"
+  }
+  'test' {
+    # Developer loop (never the gate): only the tests affected by your edits since the last run (pytest-testmon),
+    # earlier failures first, in parallel. -All runs the whole Python suite; -Py passes pytest arguments; a bare
+    # name runs that module (wt.ps1 test ledger -> tests/test_ledger.py).
+    if (-not (Test-Pytest $here)) {
+      throw 'test: needs the dev tools: python -m pip install --user --require-hashes --only-binary=:all: -r scripts\requirements-dev.txt'
+    }
+    Set-TestEnv $here $false
+    $extra = @('--ff')
+    if ($Name) {
+      $mod = if ($Name -like 'test_*') { $Name } else { "test_$Name" }
+      if ($mod -notlike '*.py') { $mod = "$mod.py" }
+      $extra += "tests/$mod"
+    } elseif (-not $All) {
+      $extra += '--testmon'
+    }
+    if ($Py) { $extra += @($Py -split '\s+' | Where-Object { $_ }) }
+    $code = Invoke-PythonTests $here $extra
+    # pytest exit 5 = nothing collected: testmon found no test affected by the edits.
+    if ($code -eq 5) { Write-Host 'test: no test is affected by your changes since the last run'; exit 0 }
+    exit $code
   }
 }

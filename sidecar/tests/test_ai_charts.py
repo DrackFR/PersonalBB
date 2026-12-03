@@ -127,6 +127,8 @@ class StreamTest(unittest.TestCase):
         ai_consent()
         ai._db().execute("DELETE FROM ai_usage")
         ai._db().commit()
+        ai.aibudget._db().execute("DELETE FROM ai_reservation")  # no hold left by an earlier module (any run order)
+        ai.aibudget._db().commit()
         store.kv_set("ai:settings", json.dumps({}))
         self.key = mock.patch.object(ai.secrets, "get", side_effect=lambda n: "test-key" if n == ai.KEY_NAME else None)
         self.key.start()

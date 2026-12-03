@@ -66,12 +66,9 @@ class _Live(unittest.TestCase):
                    mock.patch("personalbb_worker.analyst.snapshot", side_effect=LookupError("sem rede"))]
         for p in self._p:
             p.start()
+            self.addCleanup(p.stop)  # stopped even when the rest of setUp fails (a leaked patch breaks later modules)
         brapi_pro._db()
         clear()
-
-    def tearDown(self):
-        for p in self._p:
-            p.stop()
 
 
 class ParamsTest(unittest.TestCase):

@@ -1,5 +1,7 @@
 """Beta regression, correlation matrix and resampling (offline, synthetic series)."""
 
+import _isolation  # noqa: F401  (must stay the first import: pins state/data dirs and PROFILE=test)
+
 import math
 import random
 import unittest

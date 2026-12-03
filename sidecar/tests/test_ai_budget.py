@@ -89,6 +89,15 @@ class Base(unittest.TestCase):
         self.key = mock.patch.object(ai.secrets, "get", side_effect=lambda n: "test-key" if n == ai.KEY_NAME else None)
         self.key.start()
         self.addCleanup(self.key.stop)
+        self.addCleanup(self._clear)  # leave no open hold or spend behind for the next module (any run order)
+
+    @staticmethod
+    def _clear():
+        conn = aibudget._db()
+        conn.execute("DELETE FROM ai_usage")
+        conn.execute("DELETE FROM ai_reservation")
+        conn.commit()
+        store.kv_set("ai:settings", json.dumps({}))
 
     def settings(self, **kw):
         store.kv_set("ai:settings", json.dumps({**json.loads(store.kv_get("ai:settings") or "{}"), **kw}))
@@ -414,7 +423,10 @@ class Streams(Base):
         self._open(FakeResp(sse(START, *TEXT, *END)))
         with mock.patch.object(ai, "_catalogue", return_value=""):
             st = ai.ask({"text": "Qual a Selic?"})
+            conv_id = None
             for ev in st.events:
+                if ev["type"] == "conv":
+                    conv_id = ev["id"]
                 if ev["type"] == "text":
                     break
             st.cancel()
@@ -423,8 +435,8 @@ class Streams(Base):
         self.assertEqual((r["state"], r["feature"]), ("estimated", "ask"))
         self.assertEqual(aibudget.held(), 0.0)
         self.assertAlmostEqual(ai.spent(), r["cost"])
-        conv = ai.conversations()["items"][0]                                # the partial answer was still saved
-        self.assertEqual(ai.conversation({}, conv["id"])["transcript"][-1]["text"], "Resposta ")
+        # The partial answer was still saved (looked up by id: other modules' conversations share the database).
+        self.assertEqual(ai.conversation({}, conv_id)["transcript"][-1]["text"], "Resposta ")
 
 
 class Limits(Base):

@@ -1,6 +1,6 @@
 """ASK citations ([Tn] numbers on tool calls), attachments in the context line and the Optimize rewrite (no network)."""
 
-from _isolation import TMP as _TMP  # noqa: F401
+from _isolation import TMP as _TMP, ai_consent  # noqa: F401
 
 import json
 import unittest
@@ -43,7 +43,13 @@ def tool_turn(calls: list[tuple[str, str, dict]]) -> FakeResp:
 
 class CiteTest(unittest.TestCase):
     def setUp(self):
+        # Own consent and an empty day: the module passes alone and in any order (no state from earlier modules).
+        consent = store.kv_get(ai.CONSENT_KEY)
+        self.addCleanup(store.kv_set, ai.CONSENT_KEY, consent if consent is not None else "null")
+        ai_consent()
         ai._db().execute("DELETE FROM ai_usage")
+        ai.aibudget._db().execute("DELETE FROM ai_reservation")
+        ai.aibudget._db().commit()
         ai._db().commit()
         store.kv_set("ai:settings", json.dumps({}))
         self.key = mock.patch.object(ai.secrets, "get", side_effect=lambda n: "test-key" if n == ai.KEY_NAME else None)

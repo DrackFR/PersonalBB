@@ -389,3 +389,22 @@ apps/desktop exec playwright install chromium`, ≈ 123 MB).
 | Package | Version | License | Why it is there |
 |---|---|---|---|
 | playwright (+ playwright-core) | 1.65.0 | Apache-2.0 | `tests/smoke.mjs`: opens every registered function on an isolated test instance |
+
+Approved by the user on **2026-12-03** ("I approve pytest and anything necessary"): the Python test runner. Installed
+per developer into the Python that runs the tests, from `scripts/requirements-dev.txt` (pinned, `--require-hashes`,
+wheels only, PyPI only); never imported by the worker, never in the installer or a pack. Use: `docs/testing.md`.
+**Why not stdlib:** `unittest` runs on one core (≈ 11 min for the suite); xdist runs it on every core (≈ 1.5 min), and
+testmon re-runs only the tests an edit affects.
+
+| Package | Version | License | Why it is there |
+|---|---|---|---|
+| pytest | 9.2.0 | MIT | runs the unittest suite (`sidecar/pytest.ini`, `sidecar/tests/conftest.py`) |
+| pytest-xdist | 3.8.0 | MIT | one test process per core (`wt.ps1 verify` / `test`) |
+| pytest-testmon | 2.4.1 | MIT | `wt.ps1 test`: only the tests affected by the edits since the last run |
+| coverage | 7.18.0 | Apache-2.0 | pytest-testmon's line tracing |
+| execnet | 2.1.2 | MIT | pytest-xdist's process channel |
+| pluggy | 1.7.0 | MIT | pytest |
+| iniconfig | 2.3.1 | MIT | pytest |
+| packaging | 26.4 | Apache-2.0 OR BSD-2-Clause | pytest |
+| pygments | 2.21.0 | BSD-2-Clause | pytest |
+| colorama | 0.4.6 | BSD-3-Clause | pytest (Windows console colours) |

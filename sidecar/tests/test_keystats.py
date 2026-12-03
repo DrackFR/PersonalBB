@@ -1,5 +1,7 @@
 """FIN "KEY" (Destaques): key stats built from the as-filed statements."""
 
+import _isolation  # noqa: F401  (must stay the first import: pins state/data dirs and PROFILE=test)
+
 import unittest
 
 from personalbb_worker import ratios

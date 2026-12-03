@@ -112,9 +112,11 @@ def _route_modules_on_disk() -> set[str]:
     return found
 
 
-def _linear(routes, path):
-    for pattern, fn in routes:
-        if m := re.match(pattern, path):
+def _linear(routes, path, compiled=None):
+    # `compiled`: the same patterns already compiled. With thousands of routes, re.match(pattern) overflows re's
+    # 512-entry cache and recompiles every pattern on every call (this test took ~45 s that way).
+    for (pattern, fn), rx in zip(routes, compiled or [None] * len(routes)):
+        if m := (rx.match(path) if rx is not None else re.match(pattern, path)):
             return fn, m.groups()
     return None
 
@@ -174,13 +176,14 @@ class DispatchTest(unittest.TestCase):
     def test_table_agrees_with_a_linear_scan(self):
         for routes in (app.ROUTES_GET, app.ROUTES_POST):
             table = app.RouteTable(routes)
+            compiled = [re.compile(p) for p, _ in routes]
             paths = {"/", "/api", "/api/", "/api/nope", "/api/health\n", "/api/health/", "/api/fin/PETR4\n",
                      "/api/series/SGS:432", "/api/snapshots/1.csv", "/api/cenb/copom/ata/250", "/api/vcon/^BVSP"}
             for pattern, fn in routes:
                 example = apidoc.template(pattern, [])[1]
                 paths |= {example, example + "x", example + "/x", example.upper()}
             for path in sorted(paths):
-                self.assertEqual(table.match(path), _linear(routes, path), path)
+                self.assertEqual(table.match(path), _linear(routes, path, compiled), path)
 
     def test_unpinned_patterns_keep_their_precedence(self):
         def first(q):
