@@ -112,7 +112,7 @@ function Invoke-PythonTests([string]$root, [string[]]$extra, [bool]$orderCheck =
   if (Test-Pytest $root) {
     Push-Location (Join-Path $root 'sidecar')
     try {
-      & python -m pytest -n auto --dist worksteal @extra | Out-Host
+      & python -m pytest -n auto --dist loadfile @extra | Out-Host
       $code = $LASTEXITCODE
       if ($code -eq 1 -and $orderCheck) {
         Write-Host 'verify: running the failed tests again, alone, in one serial process (order check)' -ForegroundColor Yellow

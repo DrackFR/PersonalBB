@@ -46,7 +46,7 @@ started in `setUpModule` is stopped as it is under `python -m unittest`.
 
 ## Order-dependent tests
 
-A worker runs a share of the suite, not all of it in alphabetical order. A test that only passed because an earlier
+A worker runs whole test modules (`--dist loadfile`), but only a share of them, not all of them in alphabetical order. A test that only passed because an earlier
 module left something in the shared test database (consent, a cache row, a price bar), or that breaks because one did,
 now fails some of the time. When a test fails in the parallel run, `verify` runs the failed tests again alone in one
 serial process:
