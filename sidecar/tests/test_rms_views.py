@@ -54,13 +54,18 @@ def put(t, as_of, **values):
     return rms.field_set(t, {names[k]: v for k, v in values.items()}, as_of=as_of, author="ana")
 
 
+def _clear():
+    conn = rms.db()
+    for tbl in ("rms_field_value", "rms_doc", "rms_doc_ticker", "rms_kpi", "ledger_txn", "price_bar"):
+        conn.execute(f"DELETE FROM {tbl}")
+    conn.execute("DELETE FROM kv WHERE k LIKE 'qrank:%' OR k LIKE 'usquant:%'")
+    conn.commit()
+
+
 class Base(unittest.TestCase):
     def setUp(self):
-        conn = rms.db()
-        for tbl in ("rms_field_value", "rms_doc", "rms_doc_ticker", "rms_kpi", "ledger_txn", "price_bar"):
-            conn.execute(f"DELETE FROM {tbl}")
-        conn.execute("DELETE FROM kv WHERE k LIKE 'qrank:%' OR k LIKE 'usquant:%'")
-        conn.commit()
+        _clear()
+        self.addCleanup(_clear)  # leave no ledger / price rows for the next module on this worker (test_home reads them)
         usquant.snap_db().execute("DELETE FROM rms_quant_snap")
         usquant.snap_db().commit()
         usquant._jobs.clear()

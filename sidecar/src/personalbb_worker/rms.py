@@ -340,9 +340,13 @@ def close_on(bars, day: str):
 
 def field_defs() -> list[dict]:
     """Every field definition, built-in first, in display order."""
-    _db()
+    conn = _db()
+    rows = store.rows("SELECT * FROM rms_field_def ORDER BY builtin DESC, ordinal, field")
+    if not BUILTIN <= {r["field"] for r in rows}:  # table replaced since _db() seeded it: seed again
+        _seed_fields(conn)
+        rows = store.rows("SELECT * FROM rms_field_def ORDER BY builtin DESC, ordinal, field")
     out = []
-    for r in store.rows("SELECT * FROM rms_field_def ORDER BY builtin DESC, ordinal, field"):
+    for r in rows:
         r["options"] = _j(r["options"], None)
         r["builtin"] = bool(r["builtin"])
         out.append(r)
@@ -350,8 +354,13 @@ def field_defs() -> list[dict]:
 
 
 def field_def(field: str) -> dict | None:
-    _db()
+    conn = _db()
     r = store.one("SELECT * FROM rms_field_def WHERE field=?", (field,))
+    if not r and field in BUILTIN:
+        # rms_field_def was replaced after _db() seeded this connection (a cloud-sync version or a restore swaps whole
+        # tables): the built-in definitions always exist, so put them back rather than call the field unknown
+        _seed_fields(conn)
+        r = store.one("SELECT * FROM rms_field_def WHERE field=?", (field,))
     if r:
         r["options"] = _j(r["options"], None)
         r["builtin"] = bool(r["builtin"])

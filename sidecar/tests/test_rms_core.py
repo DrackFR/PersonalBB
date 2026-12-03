@@ -244,6 +244,21 @@ class DocumentTest(Base):
 
 
 class FieldsTest(Base):
+    def test_builtin_defs_come_back_after_the_table_is_replaced(self):
+        # a cloud-sync version or a restore swaps rms_field_def after _db() seeded this connection
+        conn = rms.db()
+        with conn:
+            conn.execute("DELETE FROM rms_field_def")
+        self.assertEqual(rms.field_def(rms.F_TARGET)["field"], rms.F_TARGET)
+        self.assertIsNone(rms.field_def("UD_NOT_A_FIELD"))
+        with conn:
+            conn.execute("DELETE FROM rms_field_def")
+        self.assertLessEqual(rms.BUILTIN, {d["field"] for d in rms.field_defs()})
+        with conn:
+            conn.execute("DELETE FROM rms_field_def")
+        rms.field_set("PETR4", {rms.F_TARGET: 40})
+        self.assertEqual(rms.field_current("PETR4")[rms.F_TARGET]["value"], 40.0)
+
     def test_published_doc_sets_fields(self):
         d = self.mk(doc_date="2026-01-15", owner="Ana",
                     fields={"PETR4": {rms.F_REC: "buy", rms.F_TARGET: "45,5"}, "VALE3": {rms.F_STAGE: "idea"}})

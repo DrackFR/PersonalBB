@@ -41,6 +41,7 @@ def _no_network(*_a, **_k):
 class Base(unittest.TestCase):
     def setUp(self):
         _clear()
+        self.addCleanup(_clear)  # leave no ledger / price rows for the next module on this worker
         patches = [mock.patch.object(al, "today", lambda: TODAY),
                    mock.patch.object(ledger, "_ptax", lambda curs, since: {c: PTAX[c] for c in curs if c in PTAX}),
                    mock.patch.object(al, "_price_lookup", _no_network)]
