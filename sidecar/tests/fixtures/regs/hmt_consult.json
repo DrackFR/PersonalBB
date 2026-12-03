@@ -1,0 +1,60 @@
+{
+ "results": [
+  {
+   "title": "IFRS 18 Exposure Draft",
+   "link": "/government/consultations/ifrs-18-presentation-and-disclosure-in-financial-statements-exposure-draft",
+   "public_timestamp": "2026-11-27T16:15:05Z",
+   "description": "Public consultation on HM Treasury proposals for the application of IFRS 18 Presentation and Disclosure in Financial Statements across Central Government",
+   "content_store_document_type": "consultation_outcome",
+   "end_date": "2026-09-11T23:59:00.000+01:00",
+   "index": "govuk",
+   "es_score": null,
+   "_id": "/government/consultations/ifrs-18-presentation-and-disclosure-in-financial-statements-exposure-draft",
+   "elasticsearch_type": "edition",
+   "document_type": "edition"
+  },
+  {
+   "title": "Meeting minutes - August 2026",
+   "link": "/government/publications/meeting-minutes-august-2026",
+   "public_timestamp": "2026-11-25T15:00:02Z",
+   "description": "Minutes from Chancellor of the Exchequer John Healey’s meeting with the Governor of the Bank of England discussing the Bank’s latest Financial Stability Report.",
+   "content_store_document_type": "policy_paper",
+   "index": "govuk",
+   "es_score": null,
+   "_id": "/government/publications/meeting-minutes-august-2026",
+   "elasticsearch_type": "edition",
+   "document_type": "edition"
+  },
+  {
+   "title": "Modernising taxation of foreign sovereign investments",
+   "link": "/government/consultations/modernising-taxation-of-foreign-sovereign-investments",
+   "public_timestamp": "2026-10-28T13:32:00Z",
+   "description": "A consultation on the modernisation of the current sovereign immunity from direct tax regime by introducing “sovereign tax status”.",
+   "content_store_document_type": "open_consultation",
+   "end_date": "2027-01-20T23:59:00.000+00:00",
+   "index": "govuk",
+   "es_score": null,
+   "_id": "/government/consultations/modernising-taxation-of-foreign-sovereign-investments",
+   "elasticsearch_type": "edition",
+   "document_type": "edition"
+  },
+  {
+   "title": "Clarifying limitation periods in the Consumer Credit Act 1974",
+   "link": "/government/publications/clarifying-limitation-periods-in-the-consumer-credit-act-1974",
+   "public_timestamp": "2026-11-17T18:00:02Z",
+   "description": "The Government will be introducing an amendment to the Financial Services and Markets Bill which clarifies limitation periods in the Consumer Credit Act 1974.",
+   "content_store_document_type": "policy_paper",
+   "index": "govuk",
+   "es_score": null,
+   "_id": "/government/publications/clarifying-limitation-periods-in-the-consumer-credit-act-1974",
+   "elasticsearch_type": "edition",
+   "document_type": "edition"
+  }
+ ],
+ "total": 4,
+ "start": 0,
+ "aggregates": {},
+ "suggested_queries": [],
+ "suggested_autocomplete": [],
+ "es_cluster": "A"
+}

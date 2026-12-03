@@ -1,0 +1,178 @@
+{
+ "description": "Documents matching '\"Self-Regulatory Organizations\"', from Securities and Exchange Commission, and of type Notice",
+ "count": 10000,
+ "total_pages": 250,
+ "next_page_url": "https://www.federalregister.gov/api/v1/documents?conditions%5Bagencies%5D%5B%5D=securities-and-exchange-commission&conditions%5Bterm%5D=%22Self-Regulatory+Organizations%22&conditions%5Btype%5D%5B%5D=NOTICE&fields%5B%5D=title&fields%5B%5D=type&fields%5B%5D=action&fields%5B%5D=abstract&fields%5B%5D=dates&fields%5B%5D=publication_date&fields%5B%5D=comments_close_on&fields%5B%5D=effective_on&fields%5B%5D=docket_ids&fields%5B%5D=regulation_id_numbers&fields%5B%5D=significant&fields%5B%5D=agencies&fields%5B%5D=topics&fields%5B%5D=cfr_references&fields%5B%5D=document_number&fields%5B%5D=html_url&fields%5B%5D=pdf_url&fields%5B%5D=citation&fields%5B%5D=comment_url&format=json&order=newest&page=2&per_page=40",
+ "results": [
+  {
+   "title": "Self-Regulatory Organizations; NYSE Texas, Inc.; Notice of Filing and Immediate Effectiveness of Proposed Rule Change To Amend Rule 7.11 Limit Up-Limit Down and Trading Pauses in Individual Securities Due to Extraordinary Market Volatility",
+   "type": "Notice",
+   "action": "(i) the official closing price reported by the listing market for the NMS Stock (\"Closing Price\"); and (ii) the consolidated last round lot sale as of 7:30 p.m. ET \\9\\ (\"Consolidated Price\"). The Overnight Lower Price Band is 20 percent below the lower of the two reference prices, and the Overnight Upper Price Band is 20 percent above the higher of the two reference prices. For a leveraged ETP, the Overnight Percentage Parameter is 20 percent multiplied by the leverage ratio of such product.",
+   "abstract": null,
+   "dates": null,
+   "publication_date": "2026-12-01",
+   "comments_close_on": null,
+   "effective_on": null,
+   "docket_ids": [
+    "Release No. 34-106991",
+    "File No. SR-NYSETEX-2026-42"
+   ],
+   "regulation_id_numbers": [],
+   "significant": null,
+   "agencies": [
+    {
+     "raw_name": "SECURITIES AND EXCHANGE COMMISSION",
+     "name": "Securities and Exchange Commission",
+     "id": 466,
+     "url": "https://www.federalregister.gov/agencies/securities-and-exchange-commission",
+     "json_url": "https://www.federalregister.gov/api/v1/agencies/466",
+     "parent_id": null,
+     "slug": "securities-and-exchange-commission"
+    }
+   ],
+   "topics": [],
+   "cfr_references": [],
+   "document_number": "2026-24356",
+   "html_url": "https://www.federalregister.gov/documents/2026/12/01/2026-24356/self-regulatory-organizations-nyse-texas-inc-notice-of-filing-and-immediate-effectiveness-of",
+   "pdf_url": "https://www.govinfo.gov/content/pkg/FR-2026-12-01/pdf/2026-24356.pdf",
+   "citation": "91 FR 77495",
+   "comment_url": null
+  },
+  {
+   "title": "Self-Regulatory Organizations; Financial Industry Regulatory Authority, Inc.; Notice of Filing and Immediate Effectiveness of Proposed Rule Change To Amend FINRA Rule 6190 To Incorporate Overnight Price Bands Established Under the Regulation NMS Plan To Address Extraordinary Market Volatility",
+   "type": "Notice",
+   "action": null,
+   "abstract": null,
+   "dates": null,
+   "publication_date": "2026-11-27",
+   "comments_close_on": null,
+   "effective_on": null,
+   "docket_ids": [
+    "Release No. 34-106973",
+    "File No. SR-FINRA-2026-028"
+   ],
+   "regulation_id_numbers": [],
+   "significant": null,
+   "agencies": [
+    {
+     "raw_name": "SECURITIES AND EXCHANGE COMMISSION",
+     "name": "Securities and Exchange Commission",
+     "id": 466,
+     "url": "https://www.federalregister.gov/agencies/securities-and-exchange-commission",
+     "json_url": "https://www.federalregister.gov/api/v1/agencies/466",
+     "parent_id": null,
+     "slug": "securities-and-exchange-commission"
+    }
+   ],
+   "topics": [],
+   "cfr_references": [],
+   "document_number": "2026-24068",
+   "html_url": "https://www.federalregister.gov/documents/2026/11/27/2026-24068/self-regulatory-organizations-financial-industry-regulatory-authority-inc-notice-of-filing-and",
+   "pdf_url": "https://www.govinfo.gov/content/pkg/FR-2026-11-27/pdf/2026-24068.pdf",
+   "citation": "91 FR 76859",
+   "comment_url": null
+  },
+  {
+   "title": "Self-Regulatory Organizations; Financial Industry Regulatory Authority, Inc.; Order Approving a Proposed Rule Change To Amend FINRA Rule 4522 (Periodic Security Counts, Verifications and Comparisons) To Modify Position Statement and Reconciliation Requirements for Members Holding Certain Alternative Investments",
+   "type": "Notice",
+   "action": null,
+   "abstract": null,
+   "dates": null,
+   "publication_date": "2026-11-27",
+   "comments_close_on": null,
+   "effective_on": null,
+   "docket_ids": [
+    "Release No. 34-106963",
+    "File No. SR-FINRA-2026-019"
+   ],
+   "regulation_id_numbers": [],
+   "significant": null,
+   "agencies": [
+    {
+     "raw_name": "SECURITIES AND EXCHANGE COMMISSION",
+     "name": "Securities and Exchange Commission",
+     "id": 466,
+     "url": "https://www.federalregister.gov/agencies/securities-and-exchange-commission",
+     "json_url": "https://www.federalregister.gov/api/v1/agencies/466",
+     "parent_id": null,
+     "slug": "securities-and-exchange-commission"
+    }
+   ],
+   "topics": [],
+   "cfr_references": [],
+   "document_number": "2026-24061",
+   "html_url": "https://www.federalregister.gov/documents/2026/11/27/2026-24061/self-regulatory-organizations-financial-industry-regulatory-authority-inc-order-approving-a-proposed",
+   "pdf_url": "https://www.govinfo.gov/content/pkg/FR-2026-11-27/pdf/2026-24061.pdf",
+   "citation": "91 FR 76844",
+   "comment_url": null
+  },
+  {
+   "title": "Order Granting Exemptive Relief, Pursuant to Section 36(a)(1) of the Securities Exchange Act of 1934 and Rule 608(e) of Regulation NMS Under the Exchange Act, From Certain Requirements of the National Market System Plan Governing the Consolidated Audit Trail Related to the Recovery of Costs Incurred During Period 4 of the Financial Accountability Milestones",
+   "type": "Notice",
+   "action": null,
+   "abstract": null,
+   "dates": null,
+   "publication_date": "2026-11-25",
+   "comments_close_on": null,
+   "effective_on": null,
+   "docket_ids": [
+    "Release No. 34-106949",
+    "File No. 4-698"
+   ],
+   "regulation_id_numbers": [],
+   "significant": null,
+   "agencies": [
+    {
+     "raw_name": "SECURITIES AND EXCHANGE COMMISSION",
+     "name": "Securities and Exchange Commission",
+     "id": 466,
+     "url": "https://www.federalregister.gov/agencies/securities-and-exchange-commission",
+     "json_url": "https://www.federalregister.gov/api/v1/agencies/466",
+     "parent_id": null,
+     "slug": "securities-and-exchange-commission"
+    }
+   ],
+   "topics": [],
+   "cfr_references": [],
+   "document_number": "2026-23950",
+   "html_url": "https://www.federalregister.gov/documents/2026/11/25/2026-23950/order-granting-exemptive-relief-pursuant-to-section-36a1-of-the-securities-exchange-act-of-1934-and",
+   "pdf_url": "https://www.govinfo.gov/content/pkg/FR-2026-11-25/pdf/2026-23950.pdf",
+   "citation": "91 FR 76284",
+   "comment_url": null
+  },
+  {
+   "title": "Self-Regulatory Organizations; MX2 LLC; Notice of Filing and Immediate Effectiveness of a Proposed Rule Change To Amend the Exchange's Fee Schedule",
+   "type": "Notice",
+   "action": null,
+   "abstract": null,
+   "dates": null,
+   "publication_date": "2026-11-24",
+   "comments_close_on": null,
+   "effective_on": null,
+   "docket_ids": [
+    "Release No. 34-106937",
+    "File No. SR-MX2-2026-13"
+   ],
+   "regulation_id_numbers": [],
+   "significant": null,
+   "agencies": [
+    {
+     "raw_name": "SECURITIES AND EXCHANGE COMMISSION",
+     "name": "Securities and Exchange Commission",
+     "id": 466,
+     "url": "https://www.federalregister.gov/agencies/securities-and-exchange-commission",
+     "json_url": "https://www.federalregister.gov/api/v1/agencies/466",
+     "parent_id": null,
+     "slug": "securities-and-exchange-commission"
+    }
+   ],
+   "topics": [],
+   "cfr_references": [],
+   "document_number": "2026-23854",
+   "html_url": "https://www.federalregister.gov/documents/2026/11/24/2026-23854/self-regulatory-organizations-mx2-llc-notice-of-filing-and-immediate-effectiveness-of-a-proposed",
+   "pdf_url": "https://www.govinfo.gov/content/pkg/FR-2026-11-24/pdf/2026-23854.pdf",
+   "citation": "91 FR 75921",
+   "comment_url": null
+  }
+ ]
+}

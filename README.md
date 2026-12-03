@@ -10,7 +10,7 @@ Quotes, fundamentals, rates, macro, quant tools and an AI analyst, all in one de
 ![Tauri](https://img.shields.io/badge/Tauri-2-24C8DB?logo=tauri&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-UI-3178C6?logo=typescript&logoColor=white)
 ![Python](https://img.shields.io/badge/Python-3.11%2B%20·%20stdlib%20core%20%2B%20optional%20packs-3776AB?logo=python&logoColor=white)
-![Functions](https://img.shields.io/badge/functions-278-ff9800)
+![Functions](https://img.shields.io/badge/functions-279-ff9800)
 ![Tests](https://img.shields.io/badge/tests-3500%2B-2ea44f)
 ![Supabase](https://img.shields.io/badge/accounts-Supabase-3ECF8E?logo=supabase&logoColor=white)
 
@@ -68,7 +68,7 @@ Also: **Terminal** (amber on black, modern shapes), **Marinho** (navy) and **Esc
 
 ## 🧭 Functions
 
-278 functions, each opened by a mnemonic. Every one has `HELP <FN>`. Click a group to expand it.
+279 functions, each opened by a mnemonic. Every one has `HELP <FN>`. Click a group to expand it.
 
 <details open>
 <summary><b>📈 Markets and monitors</b></summary>
@@ -173,6 +173,7 @@ Also: **Terminal** (amber on black, modern shapes), **Marinho** (navy) and **Esc
 |---|---|
 | `FII` · `FIIS` · `FIIM` · `FUND` · `FUNDS` · `FHLD` · `FFLOW` | Real-estate and listed funds, CVM monthly reports, funds holding a stock, fund net flows |
 | `LOOK` · `FCOMP` · `CROWD` · `ICOMP` · `FSCR` | Portfolio look-through (funds and ETFs opened to the final assets, overlap, concentration), fund/ETF holdings with drill-down, fund money by company, index composition from the tracking ETF, fund screener (brapi v2) |
+| `REGS` | Regulatory intelligence: rules, proposals, consultations, guidance and enforcement from regulators, central banks, legislatures and standard setters (Brazil, Americas, EU, UK, APAC, global), top regulation news, policy spotlight, comment-deadline calendar, jurisdiction × policy-area tracker, searchable archive with facets, subscriptions, reader with ✦ AI briefing from the official text ([docs/regs.md](docs/regs.md)) |
 | `TOP` · `FIRS` · `SEAR` | Top stories ranked by coverage across 29 international feeds and the Brazil feed, First Word desks (wires, SEC 8-K, per-symbol headlines), unified search |
 | `BRIEF` (DAYB, MORN) | Morning brief: a daily edition in sections (Need to Know … Nice to Know) built without AI from the news stores, today's calendar, KRNS signals and quotes; hero, dual-axis charts, listen with the system voice, archive, optional AI rewrite |
 | `NTRD` (NT) | News Trends: tickers ranked by news reader activity, news sentiment, social sentiment (StockTwits), news volume, social volume and social velocity (ApeWisdom) over 1H–1W, with Δ Price, Δ AVAT, the most relevant headline and a 7-day chart; `@W` / tickers restrict it to a list |

@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<?xml-stylesheet title="XSL_formatting" type="text/xsl" href="https://www.sfc.hk/web_assets/css/rssxsl.data.xml"?>
+<rss xmlns:atom="http://www.w3.org/2005/Atom" version="2.0">
+  <channel>
+    <title>SFC: Consultations &amp; Conclusions</title>
+    <link>https://www.sfc.hk/en/RSS-Feeds/Consultations-and-Conclusions</link>
+    <description>SFC RSS page</description>
+    <language>en</language>
+    <copyright>Copyright 2020 Securities and Futures Commission. All rights reserved.</copyright>
+    <image>
+      <url>https://www.sfc.hk/-/media/SFC/RSS/logo.png?h=95&amp;w=304&amp;rev=0b59c0321da14678b11506a31cb16aa5</url>
+      <title>SFC: Consultations &amp; Conclusions</title>
+      <link>https://www.sfc.hk/en/RSS-Feeds/Consultations-and-Conclusions</link>
+    </image>
+    <atom:link rel="self" type="application/rss+xml" href="https://www.sfc.hk/en/RSS-Feeds/Consultations-and-Conclusions" />
+    <item>
+      <guid isPermaLink="false">26PR187</guid>
+      <link>https://apps.sfc.hk/edistributionWeb/gateway/EN/news-and-announcements/news/doc?refNo=26PR187</link>
+      <title>SFC concludes consultation on further restricting use of misleading names by unregulated entities to protect investors</title>
+      <description />
+      <pubDate>Fri, 06 Nov 2026 17:01:47 +0800</pubDate>
+    </item>
+    <item>
+      <guid isPermaLink="false">26PR165</guid>
+      <link>https://apps.sfc.hk/edistributionWeb/gateway/EN/news-and-announcements/news/doc?refNo=26PR165</link>
+      <title>SFC proceeds to strengthen targeted tools to tackle IPO-related and other corporate misconduct</title>
+      <description />
+      <pubDate>Mon, 12 Oct 2026 17:29:28 +0800</pubDate>
+    </item>
+    <item>
+      <guid isPermaLink="false">26PR161</guid>
+      <link>https://apps.sfc.hk/edistributionWeb/gateway/EN/news-and-announcements/news/doc?refNo=26PR161</link>
+      <title>SFC to proceed with enhancements to Hong Kong’s retail fund regime code</title>
+      <description />
+      <pubDate>Wed, 07 Oct 2026 17:30:26 +0800</pubDate>
+    </item>
+  </channel>
+</rss>

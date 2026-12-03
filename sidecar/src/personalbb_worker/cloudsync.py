@@ -78,12 +78,14 @@ SYNC_TABLES = (
     "rms_field_def", "rms_field_value", "rms_kpi", "rms_search",
     # ALOC model portfolios (allocation.py): models, sleeves, members, the user's position tags, target history
     "alloc_model", "alloc_sleeve", "alloc_member", "alloc_tag", "alloc_target_log",
+    "regs_sub",                                      # REGS saved subscriptions
 )
 
 # Personal or private tables that stay on this computer, and why. PUBLIC tables (ai_exposure) always stay.
 LOCAL_TABLES = {
     "air_track": "posições gravadas por este computador (refeitas pelo AIR)",
     "bi_feed_state": "estado de coleta dos feeds do BI neste computador (ETag, última leitura; o liga/desliga de cada feed fica local)",
+    "regs_feed_state": "estado de coleta dos feeds do REGS neste computador (ETag, última leitura, marca d'água dos espelhos do BI; o liga/desliga de cada feed fica local)",
     "ivhist_b3": "dados de mercado capturados por este computador",
     "brapi_ticker_cache": "cache de respostas públicas da brapi (tickers/resolve, cobertura, dicionário), refeito sob demanda",
     "nse_pdoc": "índice de busca, refeito a partir do log do ALRT",

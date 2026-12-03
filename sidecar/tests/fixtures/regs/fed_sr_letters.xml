@@ -1,0 +1,32 @@
+﻿<?xml version="1.0" encoding="utf-8" ?>
+<rss version="2.0">
+    <channel>
+        <title>FRB: SR and CA letters, manuals</title>
+        <link><![CDATA[https://www.federalreserve.gov/feeds/feeds.htm]]></link>
+        <description>You are viewing a feed that contains frequently updated content. When you subscribe to a feed, it is added to the Common Feed List. Updated information from the feed is automatically downloaded to your computer and can be viewed in Internet Explorer and other programs. Learn more about feeds.</description>
+        <language>en</language>
+        
+        <item>
+            <title>CA 23-5 / SR 23-8</title>
+            <link><![CDATA[https://www.federalreserve.gov/supervisionreg/srletters/SR2308.htm]]></link>
+            <guid><![CDATA[https://www.federalreserve.gov/supervisionreg/srletters/SR2308.htm]]></guid>
+            <description><![CDATA[Supervisory Nonobjection Process for State Member Banks Seeking to Engage in Certain Activities Involving Dollar Tokens]]></description>
+            <category>CA Letters</category>
+            <pubDate><![CDATA[Tue, 8 Aug 2023 20:00:00 GMT]]></pubDate></item>
+<item>
+            <title>SR 26-10</title>
+            <link><![CDATA[https://www.federalreserve.gov/supervisionreg/srletters/SR2610.htm]]></link>
+            <guid><![CDATA[https://www.federalreserve.gov/supervisionreg/srletters/SR2610.htm]]></guid>
+            <description><![CDATA[Joint Statement of Supervisory Policy for Bank Secrecy Act Reporting in Response to a Service Disruption]]></description>
+            <category>SR Letters</category>
+            <pubDate><![CDATA[Wed, 25 Nov 2026 21:00:00 GMT]]></pubDate></item>
+<item>
+            <title>SR 26-8</title>
+            <link><![CDATA[https://www.federalreserve.gov/supervisionreg/srletters/SR2608.htm]]></link>
+            <guid><![CDATA[https://www.federalreserve.gov/supervisionreg/srletters/SR2608.htm]]></guid>
+            <description><![CDATA[Updates to the Expanded Examination Cycle for Certain State Member Banks and U.S. Branches and Agencies of Foreign Banking Organizations]]></description>
+            <category>SR Letters</category>
+            <pubDate><![CDATA[Wed, 14 Oct 2026 21:00:00 GMT]]></pubDate></item>
+        
+    </channel>
+</rss>

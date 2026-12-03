@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<rss xmlns:dc="http://purl.org/dc/elements/1.1/" version="2.0" xml:base="https://www.eba.europa.eu/">
+  <channel>
+    <title>European Banking Authority</title>
+    <link>https://www.eba.europa.eu/</link>
+    <description>Stay abreast of our work</description>
+    <language>en</language>
+    
+    <item>
+  <title>​Latest EBA MREL dashboard shows stable requirements and continued preference for bail-in as resolution strategy </title>
+  <link>https://www.eba.europa.eu/publications-and-media/press-releases/latest-eba-mrel-dashboard-shows-stable-requirements-and-continued-preference-bail-resolution</link>
+  <description>​The European Banking Authority (EBA) today published its latest semi-annual dashboard on the minimum requirement for own funds and eligible liabilities (MREL), providing an update on resolution planning and on the resources banks use to meet their requirements. As of June 2026, MREL requirements remained broadly stable across bank categories, while bail-in continued to be the preferred resolution strategy in terms of risk-weighted assets (RWAs). </description>
+  <pubDate>Wed, 02 Dec 2026 10:20:28 +0100</pubDate>
+    <dc:creator>Jana Jaklic</dc:creator>
+    <guid isPermaLink="true">https://www.eba.europa.eu/publications-and-media/press-releases/latest-eba-mrel-dashboard-shows-stable-requirements-and-continued-preference-bail-resolution</guid>
+    </item>
+<item>
+  <title>​The EBA report highlights rapid stablecoin market growth, market concentration and need for enhanced scrutiny </title>
+  <link>https://www.eba.europa.eu/publications-and-media/press-releases/eba-report-highlights-rapid-stablecoin-market-growth-market-concentration-and-need-enhanced-scrutiny</link>
+  <description>​The European Banking Authority (EBA) today published a Report on stablecoin market developments in the European Union, highlighting the rapid growth in stablecoin market capitalisation, the high concentration of market activity in US dollar-denominated electronic money tokens (EMTs), and the increasing links between stablecoin markets and traditional finance. The Report calls for enhanced monitoring and supervisory attention in several areas, notably the availability and comparability of market data, reserve asset arrangements, dependencies on key market infrastructures, and the potential cross-border transmission of liquidity risks, particularly in multi-issuance arrangements. </description>
+  <pubDate>Tue, 01 Dec 2026 15:58:38 +0100</pubDate>
+    <dc:creator>Jana Jaklic</dc:creator>
+    <guid isPermaLink="true">https://www.eba.europa.eu/publications-and-media/press-releases/eba-report-highlights-rapid-stablecoin-market-growth-market-concentration-and-need-enhanced-scrutiny</guid>
+    </item>
+<item>
+  <title>The EBA follow-up review confirms high level of supervisory convergence in applying default rules across the EU/EEA </title>
+  <link>https://www.eba.europa.eu/publications-and-media/press-releases/eba-follow-review-confirms-high-level-supervisory-convergence-applying-default-rules-across-eueea</link>
+  <description>The European Banking Authority (EBA) today published a follow-up report on the application of its Guidelines on the definition of default (DoD), confirming strong implementation across all reviewed EU/EEA jurisdictions and a high degree of supervisory convergence in the application of the framework. </description>
+  <pubDate>Thu, 26 Nov 2026 09:09:01 +0100</pubDate>
+    <dc:creator>Jana Jaklic</dc:creator>
+    <guid isPermaLink="true">https://www.eba.europa.eu/publications-and-media/press-releases/eba-follow-review-confirms-high-level-supervisory-convergence-applying-default-rules-across-eueea</guid>
+    </item>
+
+  </channel>
+</rss>

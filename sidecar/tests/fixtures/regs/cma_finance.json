@@ -1,0 +1,66 @@
+{
+ "results": [
+  {
+   "title": "The Brink’s Company / NCR Atleos Corporation merger inquiry",
+   "link": "/cma-cases/the-brinks-company-slash-ncr-atleos-corporation-merger-inquiry",
+   "public_timestamp": "2026-11-26T14:00:42Z",
+   "description": "The Competition and Markets Authority (CMA) is investigating the anticipated acquisition by The Brink’s Company of NCR Atleos Corporation.",
+   "case_state": [
+    "open"
+   ],
+   "case_type": [
+    "mergers"
+   ],
+   "opened_date": "2026-05-20",
+   "index": "govuk",
+   "es_score": null,
+   "_id": "/cma-cases/the-brinks-company-slash-ncr-atleos-corporation-merger-inquiry",
+   "elasticsearch_type": "cma_case",
+   "document_type": "cma_case"
+  },
+  {
+   "title": "Retail banking market investigation",
+   "link": "/cma-cases/review-of-banking-for-small-and-medium-sized-businesses-smes-in-the-uk",
+   "public_timestamp": "2026-01-20T11:16:01Z",
+   "description": "The CMA investigated the supply of personal current accounts (PCAs) and of banking services to small and medium-sized enterprises (SMEs).",
+   "case_state": [
+    "closed"
+   ],
+   "case_type": [
+    "markets"
+   ],
+   "opened_date": "2013-06-19",
+   "closed_date": "2017-02-02",
+   "index": "govuk",
+   "es_score": null,
+   "_id": "/cma-cases/review-of-banking-for-small-and-medium-sized-businesses-smes-in-the-uk",
+   "elasticsearch_type": "cma_case",
+   "document_type": "cma_case"
+  },
+  {
+   "title": "Referral of the proposed subsidy to British Business Bank by the Department for Business and Trade",
+   "link": "/cma-cases/referral-of-the-proposed-subsidy-to-british-business-bank-by-the-department-for-business-and-trade",
+   "public_timestamp": "2026-03-20T13:01:15Z",
+   "description": "The Subsidy Advice Unit (SAU) has published a report providing advice to the Department of Business and Trade (DBT) concerning its proposed subsidy to British Business Bank.",
+   "case_state": [
+    "closed"
+   ],
+   "case_type": [
+    "sau-referral"
+   ],
+   "opened_date": "2026-02-06",
+   "closed_date": "2026-03-20",
+   "index": "govuk",
+   "es_score": null,
+   "_id": "/cma-cases/referral-of-the-proposed-subsidy-to-british-business-bank-by-the-department-for-business-and-trade",
+   "elasticsearch_type": "cma_case",
+   "document_type": "cma_case"
+  }
+ ],
+ "total": 3,
+ "start": 0,
+ "aggregates": {},
+ "suggested_queries": [],
+ "suggested_autocomplete": [],
+ "es_cluster": "A"
+}

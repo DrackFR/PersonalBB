@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <title type="text">RSS - Feeds do BC</title>
+  <subtitle type="text"></subtitle>
+  <id>sitefeeds</id>
+  <updated>2026-12-03T03:25:58-03:00</updated>
+  <category term="RSS - Feeds do BC" />
+  <category term="Itens Fora do Menu" />
+  <link rel="alternate" href="https://www.bcb.gov.br/" />
+  <entry>
+    <id>sitefeeds_167</id>
+    <title type="text">BC - COPAS - 49ª Sessão - 09.11.2026 - Ata</title>
+    <updated>2026-11-12T00:00:00-03:00</updated>
+    <link rel="alternate" href="https://www.bcb.gov.br//conteudo/decap/PautasAtasCopat/49%C2%AA%20Sess%C3%A3o%20-%2009.11.2026%20-%20Ata.pdf" />
+    <content type="html">Pautas e Atas do Comitê de Decisão de Processo Administrativo Sancionador e Termo de Compromisso (Copat) e do Comitê de Decisão de Processo Administrativo Sancionador (Copas)</content>
+  </entry>
+<entry>
+    <id>sitefeeds_166</id>
+    <title type="text">BC - COPAS - 49ª Sessão - 09.11.2026 - Pauta</title>
+    <updated>2026-10-28T00:00:00-03:00</updated>
+    <link rel="alternate" href="https://www.bcb.gov.br//conteudo/decap/PautasAtasCopat/49%C2%AA%20Sess%C3%A3o%20-%2009.11.2026%20-%20Pauta.pdf" />
+    <content type="html">Pautas e Atas do Comitê de Decisão de Processo Administrativo Sancionador e Termo de Compromisso (Copat) e do Comitê de Decisão de Processo Administrativo Sancionador (Copas)</content>
+  </entry>
+</feed>

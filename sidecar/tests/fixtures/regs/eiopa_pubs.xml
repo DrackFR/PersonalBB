@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="utf-8"?>
+<rss xmlns:atom="http://www.w3.org/2005/Atom" version="2.0">
+  <channel>
+    <title>European Insurance and Occupational Pensions Authority | Publications</title>
+    <link>https://www.eiopa.europa.eu/publications_en</link>
+    <atom:link href="https://www.eiopa.europa.eu/node/3/rss_en" rel="self" type="application/rss+xml"/>
+    <description>European Insurance and Occupational Pensions Authority | Publications</description>
+    <language>en</language>
+    <copyright>© European Union, 1995-2026</copyright>
+          <image>
+        <url>https://www.eiopa.europa.eu/themes/contrib/oe_theme/dist/eu/images/logo/standard-version/positive/logo-eu--en.svg</url>
+        <title>European Union logo</title>
+        <link>https://www.eiopa.europa.eu/publications_en</link>
+      </image>
+        
+    <item>
+  <title>Report on the prudential treatment of adaptation measures under Solvency II</title>
+  <atom:id>https://www.eiopa.europa.eu/node/7604</atom:id>
+  <link>https://www.eiopa.europa.eu/publications/report-prudential-treatment-adaptation-measures-under-solvency-ii_en</link>
+  <guid>https://www.eiopa.europa.eu/publications/report-prudential-treatment-adaptation-measures-under-solvency-ii_en</guid>
+  <description>&lt;p&gt;Report on the prudential treatment of adaptation measures under Solvency II&lt;/p&gt;
+</description>
+  <pubDate>Tue, 01 Dec 2026 12:01:22 +0100</pubDate>
+<category domain="http://publications.europa.eu/resource/authority/corporate-body">European Insurance and Occupational Pensions Authority</category>
+<category domain="Type (of content document)">Report</category>
+<category domain="Related body">EIOPA</category>
+<category domain="Topics">Sustainability</category>
+<category domain="Topics">Risk assessment</category>
+<category domain="http://publications.europa.eu/resource/authority/resource-type">General publications</category>
+<category domain="http://data.europa.eu/uxp/det">insurance</category>
+<category domain="http://data.europa.eu/uxp/det">climate change policy</category>
+<category domain="http://data.europa.eu/uxp/det">adaptation to climate change</category>
+<category domain="http://data.europa.eu/uxp/det">financial supervision</category>
+
+</item>
+<item>
+  <title>Revised Guidelines on classification of own funds - Solvency II review</title>
+  <atom:id>https://www.eiopa.europa.eu/node/7581</atom:id>
+  <link>https://www.eiopa.europa.eu/publications/revised-guidelines-classification-own-funds-solvency-ii-review_en</link>
+  <guid>https://www.eiopa.europa.eu/publications/revised-guidelines-classification-own-funds-solvency-ii-review_en</guid>
+  <description>&lt;p&gt;The purpose of these Guidelines is to provide guidance on how the lists of own fund items and the features determining classification for each tier should be applied.&lt;/p&gt;
+</description>
+  <pubDate>Wed, 25 Nov 2026 10:24:52 +0100</pubDate>
+<category domain="http://publications.europa.eu/resource/authority/corporate-body">European Insurance and Occupational Pensions Authority</category>
+<category domain="Type (of content document)">Guidelines</category>
+<category domain="Topics">Solvency II</category>
+<category domain="http://publications.europa.eu/resource/authority/resource-type">General publications</category>
+<category domain="http://data.europa.eu/uxp/det">insurance</category>
+
+</item>
+<item>
+  <title>Guidelines on ancillary own funds</title>
+  <atom:id>https://www.eiopa.europa.eu/node/484</atom:id>
+  <link>https://www.eiopa.europa.eu/publications/guidelines-ancillary-own-funds_en</link>
+  <guid>https://www.eiopa.europa.eu/publications/guidelines-ancillary-own-funds_en</guid>
+  <description>&lt;p&gt;According to Art 73 of the EIOPA Regulation referring to language arrangements, EIOPA issues its Guidelines in all EU official languages (with the exception of Irish, according to Council Regulation (EU) No 1257/2010).  In case of divergence between different versions, please inform EIOPA info{at...&lt;/p&gt;
+</description>
+  <pubDate>Wed, 25 Nov 2026 10:13:51 +0100</pubDate>
+<category domain="http://publications.europa.eu/resource/authority/corporate-body">European Insurance and Occupational Pensions Authority</category>
+<category domain="Type (of content document)">Guidelines</category>
+<category domain="Related body">None</category>
+<category domain="Related body">EIOPA</category>
+<category domain="Topics">Solvency II</category>
+<category domain="http://publications.europa.eu/resource/authority/resource-type">General publications</category>
+<category domain="http://data.europa.eu/uxp/det">pension scheme</category>
+<category domain="http://data.europa.eu/uxp/det">insurance</category>
+<category domain="http://data.europa.eu/uxp/det">financial supervision</category>
+
+</item>
+<item>
+  <title>Minutes of the BoS meeting on 29-30 September 2026</title>
+  <atom:id>https://www.eiopa.europa.eu/node/7578</atom:id>
+  <link>https://www.eiopa.europa.eu/publications/minutes-bos-meeting-29-30-september-2026_en</link>
+  <guid>https://www.eiopa.europa.eu/publications/minutes-bos-meeting-29-30-september-2026_en</guid>
+  <description>&lt;p&gt;Minutes of the BoS meeting on 29-30 September 2026&lt;/p&gt;
+</description>
+  <pubDate>Mon, 23 Nov 2026 17:02:42 +0100</pubDate>
+<category domain="http://publications.europa.eu/resource/authority/corporate-body">European Insurance and Occupational Pensions Authority</category>
+<category domain="Type (of content document)">Minutes</category>
+<category domain="Related body">Board of Supervisors</category>
+<category domain="http://publications.europa.eu/resource/authority/resource-type">Minutes of proceeding</category>
+<category domain="http://data.europa.eu/uxp/det">insurance</category>
+
+</item>
+
+  </channel>
+</rss>

@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>Press releases - RSS</title>
+    <link>https://ec.europa.eu/commission/presscorner/api/rss?language=EN&amp;pagesize=50&amp;pagenumber=0&amp;documenttype=1&amp;documenttype=852&amp;documenttype=851&amp;documenttype=853&amp;policyarea=205</link>
+    <description>Search={policy=[FINSTAB]document=[IP, INF, QANDA, FS],format=RSS,size=50}</description>
+    <language>EN</language>
+    <copyright>Copyright European Commission DG COMM</copyright>
+    <item>
+      <title>Commission sets up new EU Sanctions Office and appoints new EU Sanctions Envoy</title>
+      <link>https://ec.europa.eu/commission/presscorner/detail/en/ip_26_2499</link>
+      <description>European Commission Press release Brussels, 18 Nov 2026 Today, the Commission has created the EU Sanctions Office to bring together the Commission's expertise on the entire sanctions lifecycle, from policy design to implementation, enforcement, and anti-circumvention, including outreach to and engagement with third countries.</description>
+      <category>POLICY_AREA=FINSTAB</category>
+      <pubDate>Wed, 18 Nov 2026 11:36:36 GMT</pubDate>
+      <guid>https://ec.europa.eu/commission/presscorner/detail/en/ip_26_2499</guid>
+    </item>
+<item>
+      <title>Questions and answers on the 21st package of sanctions against Russia</title>
+      <link>https://ec.europa.eu/commission/presscorner/detail/en/qanda_26_1686</link>
+      <description>European Commission Questions and answers Brussels, 24 Jul 2026 ENERGY MEASURES
+What energy measures are included in the package?
+Curbing Russia's energy export revenues is the most effective way to inflict significant costs...</description>
+      <category>POLICY_AREA=FINSTAB,HREXTRELS,UKRAINE</category>
+      <pubDate>Fri, 24 Jul 2026 09:27:38 GMT</pubDate>
+      <guid>https://ec.europa.eu/commission/presscorner/detail/en/qanda_26_1686</guid>
+    </item>
+<item>
+      <title>Commission outlines measures to strengthen Europe's banking sector and support growth*</title>
+      <link>https://ec.europa.eu/commission/presscorner/detail/en/ip_26_1637</link>
+      <description>European Commission Press release Brussels, 17 Jul 2026 The European Commission today adopted a Communication on the competitiveness of the EU banking sector, setting out measures to strengthen the Single Market for banking.</description>
+      <category>POLICY_AREA=COMPETITIVE,FINSTAB</category>
+      <pubDate>Thu, 16 Jul 2026 22:00:00 GMT</pubDate>
+      <guid>https://ec.europa.eu/commission/presscorner/detail/en/ip_26_1637</guid>
+    </item>
+<item>
+      <title>Factsheet - A stronger Europe through a more competitive banking sector</title>
+      <link>https://ec.europa.eu/commission/presscorner/detail/en/fs_26_1672</link>
+      <description>European Commission Factsheet Brussels, 17 Jul 2026   Factsheet - A stronger Europe through a more competitive banking sector Factsheet - A stronger Europe through a more competitive banking sector</description>
+      <category>POLICY_AREA=COMPETITIVE,FINSTAB</category>
+      <pubDate>Thu, 16 Jul 2026 22:00:00 GMT</pubDate>
+      <guid>https://ec.europa.eu/commission/presscorner/detail/en/fs_26_1672</guid>
+    </item>
+  </channel>
+</rss>

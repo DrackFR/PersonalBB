@@ -1,0 +1,427 @@
+{
+ "description": "Documents from Securities and Exchange Commission and of type Rule or Proposed Rule",
+ "count": 1818,
+ "total_pages": 46,
+ "next_page_url": "https://www.federalregister.gov/api/v1/documents?conditions%5Bagencies%5D%5B%5D=securities-and-exchange-commission&conditions%5Btype%5D%5B%5D=RULE&conditions%5Btype%5D%5B%5D=PRORULE&fields%5B%5D=title&fields%5B%5D=type&fields%5B%5D=action&fields%5B%5D=abstract&fields%5B%5D=dates&fields%5B%5D=publication_date&fields%5B%5D=comments_close_on&fields%5B%5D=effective_on&fields%5B%5D=docket_ids&fields%5B%5D=regulation_id_numbers&fields%5B%5D=significant&fields%5B%5D=agencies&fields%5B%5D=topics&fields%5B%5D=cfr_references&fields%5B%5D=document_number&fields%5B%5D=html_url&fields%5B%5D=pdf_url&fields%5B%5D=citation&fields%5B%5D=comment_url&format=json&order=newest&page=2&per_page=40&search_after_cursor=WzE3NzM4Nzg0MDAwMDAsIjIwMjYtMDU0MDEiXQ",
+ "results": [
+  {
+   "title": "Restructuring the Governance and Funding Model of the Consolidated Audit Trail",
+   "type": "Proposed Rule",
+   "action": "Proposed rule.",
+   "abstract": "Although the consolidated audit trail (the \"CAT\") continues to be a necessary regulatory tool, its decentralized governance has presented certain challenges to administering the CAT. To address those shortcomings, the Securities and Exchange Commission (the \"Commission\" or the \"SEC\") proposes to assume direct control of the CAT. Specifically, the Commission is proposing amendments to Regulation NMS under the Securities Exchange Act of 1934 (\"Exchange Act\") that would rescind Rule 613, which obligates the national securities exchanges and national securities associations (collectively, the \"SROs\") to act jointly to develop a national market system plan to develop, implement, and maintain the CAT (the \"CAT NMS Plan\"). The Commission is simultaneously proposing new Rule 17a-26, which would require the SROs and broker-dealers to record and electronically report to a central repository substantially the same information that was previously required to be recorded and reported pursuant to Rule 613, the CAT NMS Plan, related SRO compliance rules, and related exemptive relief previously issued by the Commission.",
+   "dates": "This release was published in the Federal Register on November 24, 2026. Comments should be received on or before January 25, 2027.",
+   "publication_date": "2026-11-24",
+   "comments_close_on": "2027-01-25",
+   "effective_on": "2026-11-24",
+   "docket_ids": [
+    "Release No. 34-106950",
+    "File No. S7-2026-40"
+   ],
+   "regulation_id_numbers": [
+    "3235-AN54"
+   ],
+   "significant": true,
+   "agencies": [
+    {
+     "raw_name": "SECURITIES AND EXCHANGE COMMISSION",
+     "name": "Securities and Exchange Commission",
+     "id": 466,
+     "url": "https://www.federalregister.gov/agencies/securities-and-exchange-commission",
+     "json_url": "https://www.federalregister.gov/api/v1/agencies/466",
+     "parent_id": null,
+     "slug": "securities-and-exchange-commission"
+    }
+   ],
+   "topics": [
+    "Brokers",
+    "Reporting and recordkeeping requirements",
+    "Securities"
+   ],
+   "cfr_references": [
+    {
+     "chapter": null,
+     "citation_url": null,
+     "part": "240",
+     "title": 17
+    },
+    {
+     "chapter": null,
+     "citation_url": null,
+     "part": "242",
+     "title": 17
+    }
+   ],
+   "document_number": "2026-23951",
+   "html_url": "https://www.federalregister.gov/documents/2026/11/24/2026-23951/restructuring-the-governance-and-funding-model-of-the-consolidated-audit-trail",
+   "pdf_url": "https://www.govinfo.gov/content/pkg/FR-2026-11-24/pdf/2026-23951.pdf",
+   "citation": "91 FR 76034",
+   "comment_url": null
+  },
+  {
+   "title": "Interval Fund Modernization; Expansion of Multiple Share Class to Registered Closed-End Management Investment Companies and Business Development Companies",
+   "type": "Proposed Rule",
+   "action": null,
+   "abstract": null,
+   "dates": "This release was published in the Federal Register on October 5, 2026. Comments should be received on or before December 4, 2026.",
+   "publication_date": "2026-10-20",
+   "comments_close_on": "2026-12-04",
+   "effective_on": "2026-10-05",
+   "docket_ids": [
+    "Release No. 33-11444",
+    "34-106534",
+    "IC-36351",
+    "File No. S7-2026-34"
+   ],
+   "regulation_id_numbers": [
+    "3235-AN83"
+   ],
+   "significant": null,
+   "agencies": [
+    {
+     "raw_name": "SECURITIES AND EXCHANGE COMMISSION",
+     "name": "Securities and Exchange Commission",
+     "id": 466,
+     "url": "https://www.federalregister.gov/agencies/securities-and-exchange-commission",
+     "json_url": "https://www.federalregister.gov/api/v1/agencies/466",
+     "parent_id": null,
+     "slug": "securities-and-exchange-commission"
+    }
+   ],
+   "topics": [],
+   "cfr_references": [
+    {
+     "chapter": null,
+     "citation_url": null,
+     "part": "239",
+     "title": 17
+    },
+    {
+     "chapter": null,
+     "citation_url": null,
+     "part": "249",
+     "title": 17
+    },
+    {
+     "chapter": null,
+     "citation_url": null,
+     "part": "270",
+     "title": 17
+    },
+    {
+     "chapter": null,
+     "citation_url": null,
+     "part": "274",
+     "title": 17
+    }
+   ],
+   "document_number": "C1-2026-20360",
+   "html_url": "https://www.federalregister.gov/documents/2026/10/20/C1-2026-20360/interval-fund-modernization-expansion-of-multiple-share-class-to-registered-closed-end-management",
+   "pdf_url": "https://www.govinfo.gov/content/pkg/FR-2026-10-20/pdf/C1-2026-20360.pdf",
+   "citation": "91 FR 66293",
+   "comment_url": null
+  },
+  {
+   "title": "Form PF; Reporting Requirements for All Filers and Large Hedge Fund Advisers; Further Extension of Compliance Date",
+   "type": "Rule",
+   "action": "Joint final rule; further extension of compliance date.",
+   "abstract": "The Commodity Futures Trading Commission (the \"CFTC\") and the Securities and Exchange Commission (the \"SEC\") (collectively, \"we\" or the \"Commissions\") are further extending the compliance date for the amendments to Form PF that were adopted on February 8, 2024, from October 1, 2026, to July 1, 2027. Form PF is the confidential reporting form for certain SEC-registered investment advisers to private funds, including those that also are registered with the CFTC as a commodity pool operator (a \"CPO\") or a commodity trading adviser (a \"CTA\").",
+   "dates": "Effective date: The effective date for this release is September 3, 2026.",
+   "publication_date": "2026-09-03",
+   "comments_close_on": null,
+   "effective_on": "2026-09-03",
+   "docket_ids": [
+    "Release No. IA-6992",
+    "File No. S7-22-22"
+   ],
+   "regulation_id_numbers": [
+    "3038-AF31",
+    "3235-AN13"
+   ],
+   "significant": false,
+   "agencies": [
+    {
+     "raw_name": "COMMODITY FUTURES TRADING COMMISSION",
+     "name": "Commodity Futures Trading Commission",
+     "id": 77,
+     "url": "https://www.federalregister.gov/agencies/commodity-futures-trading-commission",
+     "json_url": "https://www.federalregister.gov/api/v1/agencies/77",
+     "parent_id": null,
+     "slug": "commodity-futures-trading-commission"
+    },
+    {
+     "raw_name": "SECURITIES AND EXCHANGE COMMISSION",
+     "name": "Securities and Exchange Commission",
+     "id": 466,
+     "url": "https://www.federalregister.gov/agencies/securities-and-exchange-commission",
+     "json_url": "https://www.federalregister.gov/api/v1/agencies/466",
+     "parent_id": null,
+     "slug": "securities-and-exchange-commission"
+    }
+   ],
+   "topics": [],
+   "cfr_references": [
+    {
+     "chapter": "I",
+     "citation_url": null,
+     "part": null,
+     "title": 17
+    },
+    {
+     "chapter": null,
+     "citation_url": null,
+     "part": "279",
+     "title": 17
+    }
+   ],
+   "document_number": "2026-18104",
+   "html_url": "https://www.federalregister.gov/documents/2026/09/03/2026-18104/form-pf-reporting-requirements-for-all-filers-and-large-hedge-fund-advisers-further-extension-of",
+   "pdf_url": "https://www.govinfo.gov/content/pkg/FR-2026-09-03/pdf/2026-18104.pdf",
+   "citation": "91 FR 56593",
+   "comment_url": null
+  },
+  {
+   "title": "Modernization of Delegations of Authority to Commission Staff",
+   "type": "Rule",
+   "action": "Final rule.",
+   "abstract": "The Securities and Exchange Commission (the \"Commission\") is amending its rules delegating authority to the Commission's staff to further modernize these rules, to better reflect the way the Commission conducts its business, and to more efficiently use the Commission's resources.",
+   "dates": "This release was published in the Federal Register on July 20, 2026. This rule is effective July 26, 2026.",
+   "publication_date": "2026-07-20",
+   "comments_close_on": null,
+   "effective_on": "2026-07-26",
+   "docket_ids": [
+    "Release Nos. 33-11431",
+    "34-105923",
+    "IC-36254",
+    "IA-6981"
+   ],
+   "regulation_id_numbers": [],
+   "significant": null,
+   "agencies": [
+    {
+     "raw_name": "SECURITIES AND EXCHANGE COMMISSION",
+     "name": "Securities and Exchange Commission",
+     "id": 466,
+     "url": "https://www.federalregister.gov/agencies/securities-and-exchange-commission",
+     "json_url": "https://www.federalregister.gov/api/v1/agencies/466",
+     "parent_id": null,
+     "slug": "securities-and-exchange-commission"
+    }
+   ],
+   "topics": [
+    "Administrative practice and procedure",
+    "Authority delegations (Government agencies)",
+    "Investigations"
+   ],
+   "cfr_references": [
+    {
+     "chapter": null,
+     "citation_url": null,
+     "part": "200",
+     "title": 17
+    },
+    {
+     "chapter": null,
+     "citation_url": null,
+     "part": "201",
+     "title": 17
+    },
+    {
+     "chapter": null,
+     "citation_url": null,
+     "part": "203",
+     "title": 17
+    }
+   ],
+   "document_number": "2026-14540",
+   "html_url": "https://www.federalregister.gov/documents/2026/07/20/2026-14540/modernization-of-delegations-of-authority-to-commission-staff",
+   "pdf_url": "https://www.govinfo.gov/content/pkg/FR-2026-07-20/pdf/2026-14540.pdf",
+   "citation": "91 FR 45187",
+   "comment_url": null
+  },
+  {
+   "title": "Financial Data Transparency Act Joint Data Standards",
+   "type": "Rule",
+   "action": "Final rule.",
+   "abstract": "The OCC, Board, FDIC, NCUA, CFPB, FHFA, CFTC, SEC, and Treasury are publishing a final joint rule to establish data standards to promote interoperability of financial regulatory data across these agencies. The standards established pursuant to this joint rule will later be considered for potential incorporation (to the extent feasible) into data standards to be adopted for certain collections of information in separate rulemakings by the agencies or through other actions taken by the agencies. At the effective date, the joint rule will not change any reporting requirements without further action by the agencies. The agencies are publishing this joint rule as required by the Financial Data Transparency Act of 2022.",
+   "dates": "Effective date: The joint rule is effective on October 1, 2026. At the effective date, the joint rule will not change any reporting requirements without further action by the agencies.",
+   "publication_date": "2026-06-25",
+   "comments_close_on": null,
+   "effective_on": "2026-10-01",
+   "docket_ids": [
+    "Docket ID OCC-2024-0012",
+    "Docket No. R-1837",
+    "Docket No. CFPB-2024-0034",
+    "Release No. 33-11420",
+    "34-105536",
+    "IA-6967",
+    "IC-36163",
+    "File No. S7-2024-05",
+    "Docket No. TREAS-DO-2024-0008"
+   ],
+   "regulation_id_numbers": [
+    "1505-AC86",
+    "1557-AF22",
+    "2590-AB38",
+    "3038-AF43",
+    "3064-AF96",
+    "3133-AF70",
+    "3170-AB20",
+    "3235-AN32",
+    "7100 AG79"
+   ],
+   "significant": true,
+   "agencies": [
+    {
+     "raw_name": "DEPARTMENT OF THE TREASURY",
+     "name": "Treasury Department",
+     "id": 497,
+     "url": "https://www.federalregister.gov/agencies/treasury-department",
+     "json_url": "https://www.federalregister.gov/api/v1/agencies/497",
+     "parent_id": null,
+     "slug": "treasury-department"
+    },
+    {
+     "raw_name": "Office of the Comptroller of the Currency",
+     "name": "Comptroller of the Currency",
+     "id": 80,
+     "url": "https://www.federalregister.gov/agencies/comptroller-of-the-currency",
+     "json_url": "https://www.federalregister.gov/api/v1/agencies/80",
+     "parent_id": 497,
+     "slug": "comptroller-of-the-currency"
+    },
+    {
+     "raw_name": "FEDERAL RESERVE SYSTEM",
+     "name": "Federal Reserve System",
+     "id": 188,
+     "url": "https://www.federalregister.gov/agencies/federal-reserve-system",
+     "json_url": "https://www.federalregister.gov/api/v1/agencies/188",
+     "parent_id": null,
+     "slug": "federal-reserve-system"
+    },
+    {
+     "raw_name": "FEDERAL DEPOSIT INSURANCE CORPORATION",
+     "name": "Federal Deposit Insurance Corporation",
+     "id": 164,
+     "url": "https://www.federalregister.gov/agencies/federal-deposit-insurance-corporation",
+     "json_url": "https://www.federalregister.gov/api/v1/agencies/164",
+     "parent_id": null,
+     "slug": "federal-deposit-insurance-corporation"
+    },
+    {
+     "raw_name": "NATIONAL CREDIT UNION ADMINISTRATION",
+     "name": "National Credit Union Administration",
+     "id": 335,
+     "url": "https://www.federalregister.gov/agencies/national-credit-union-administration",
+     "json_url": "https://www.federalregister.gov/api/v1/agencies/335",
+     "parent_id": null,
+     "slug": "national-credit-union-administration"
+    },
+    {
+     "raw_name": "Consumer Financial Protection Bureau",
+     "name": "Consumer Financial Protection Bureau",
+     "id": 573,
+     "url": "https://www.federalregister.gov/agencies/consumer-financial-protection-bureau",
+     "json_url": "https://www.federalregister.gov/api/v1/agencies/573",
+     "parent_id": null,
+     "slug": "consumer-financial-protection-bureau"
+    },
+    {
+     "raw_name": "FEDERAL HOUSING FINANCE AGENCY",
+     "name": "Federal Housing Finance Agency",
+     "id": 174,
+     "url": "https://www.federalregister.gov/agencies/federal-housing-finance-agency",
+     "json_url": "https://www.federalregister.gov/api/v1/agencies/174",
+     "parent_id": null,
+     "slug": "federal-housing-finance-agency"
+    },
+    {
+     "raw_name": "COMMODITY FUTURES TRADING COMMISION",
+     "name": "Commodity Futures Trading Commission",
+     "id": 77,
+     "url": "https://www.federalregister.gov/agencies/commodity-futures-trading-commission",
+     "json_url": "https://www.federalregister.gov/api/v1/agencies/77",
+     "parent_id": null,
+     "slug": "commodity-futures-trading-commission"
+    },
+    {
+     "raw_name": "SECURITIES AND EXCHANGE COMMISSION",
+     "name": "Securities and Exchange Commission",
+     "id": 466,
+     "url": "https://www.federalregister.gov/agencies/securities-and-exchange-commission",
+     "json_url": "https://www.federalregister.gov/api/v1/agencies/466",
+     "parent_id": null,
+     "slug": "securities-and-exchange-commission"
+    }
+   ],
+   "topics": [
+    "Administrative practice and procedure",
+    "Electronic filing",
+    "Information",
+    "Organization and functions (Government agencies)",
+    "Reporting and recordkeeping requirements",
+    "Securities"
+   ],
+   "cfr_references": [
+    {
+     "chapter": null,
+     "citation_url": null,
+     "part": "15",
+     "title": 12
+    },
+    {
+     "chapter": null,
+     "citation_url": null,
+     "part": "262",
+     "title": 12
+    },
+    {
+     "chapter": null,
+     "citation_url": null,
+     "part": "304",
+     "title": 12
+    },
+    {
+     "chapter": null,
+     "citation_url": null,
+     "part": "753",
+     "title": 12
+    },
+    {
+     "chapter": null,
+     "citation_url": null,
+     "part": "1077",
+     "title": 12
+    },
+    {
+     "chapter": null,
+     "citation_url": null,
+     "part": "1226",
+     "title": 12
+    },
+    {
+     "chapter": null,
+     "citation_url": null,
+     "part": "140",
+     "title": 17
+    },
+    {
+     "chapter": null,
+     "citation_url": null,
+     "part": "256",
+     "title": 17
+    },
+    {
+     "chapter": null,
+     "citation_url": null,
+     "part": "151",
+     "title": 31
+    }
+   ],
+   "document_number": "2026-12787",
+   "html_url": "https://www.federalregister.gov/documents/2026/06/25/2026-12787/financial-data-transparency-act-joint-data-standards",
+   "pdf_url": "https://www.govinfo.gov/content/pkg/FR-2026-06-25/pdf/2026-12787.pdf",
+   "citation": "91 FR 38246",
+   "comment_url": null
+  }
+ ]
+}

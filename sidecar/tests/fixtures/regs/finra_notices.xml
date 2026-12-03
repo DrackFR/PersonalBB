@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<rss xmlns:dc="http://purl.org/dc/elements/1.1/" version="2.0" xml:base="https://www.finra.org/">
+  <channel>
+    <title>Notices</title>
+    <link>https://www.finra.org/</link>
+    <description>FINRA Notices RSS Feed</description>
+    <language>en</language>
+    
+    <item>
+  <title>Regulatory Notice 26-25</title>
+  <link>https://www.finra.org/rules-guidance/notices/26-25</link>
+  <description>Starting on December 6, 2026, FINRA’s Trade Reporting Facilities will expand their operating hours to 23 hours a day, five days a week&amp;nbsp;in alignment with the expanded operating hours of the Securities Information Processors (SIPs). The new TRF operating hours will be 9:00 p.m. Eastern Time (ET) on Sundays to 8:00 p.m. ET on Fridays, excluding holidays, with a one-hour pause from 8:00 p.m. to 9:00 p.m. ET on Monday through Thursday. In connection with these expanded operating hours, FINRA has also extended the limited, temporary exception from reporting specified overnight transactions prior to 8:00 a.m. ET until December 31, 2027. FINRA is publishing this Notice to remind members of these upcoming changes and associated updates to FINRA’s Trade Reporting Frequently Asked Questions.</description>
+  <pubDate>Nov 30, 2026</pubDate>
+    <dc:creator>Regulatory Notice 26-25</dc:creator>
+    <guid isPermaLink="true">https://www.finra.org/rules-guidance/notices/26-25</guid>
+    </item>
+<item>
+  <title>Election Notice – 11/30/26</title>
+  <link>https://www.finra.org/rules-guidance/notices/election-notice-regional-20261130</link>
+  <description>&lt;h2&gt;Executive Summary&lt;/h2&gt;&lt;p&gt;The purpose of this &lt;em&gt;Election Notice&lt;/em&gt;&amp;nbsp;is to notify firms of the start of the annual Regional Committee elections and the mailing of ballots to eligible firms to vote for their representatives on the following Regional Committees:&lt;/p&gt;</description>
+  <pubDate>Nov 30, 2026</pubDate>
+    <dc:creator>Election Notice – 11/30/26</dc:creator>
+    <guid isPermaLink="true">https://www.finra.org/rules-guidance/notices/election-notice-regional-20261130</guid>
+    </item>
+<item>
+  <title>Information Notice 11/25/26</title>
+  <link>https://www.finra.org/rules-guidance/notices/information-notice-20261125</link>
+  <description>&lt;h2&gt;Summary&lt;/h2&gt;&lt;p&gt;FINRA is making available on the FINRA website the &lt;a href="https://www.finra.org/rules-guidance/key-topics/margin-accounts/margin-extension-holiday-schedule"&gt;Filing Schedule&lt;/a&gt; relating to requests for Federal Reserve Board Regulation T, SEA Rule 15c3-3 and FINRA Rule 4210 extensions of time throughout 2027, including holidays. This information will assist firms with making accurate submissions in connection with filing requests for extensions of time throughout the year, including prior to and after a holiday when the exchanges or banks are closed in 2027.&lt;/p&gt;</description>
+  <pubDate>Nov 25, 2026</pubDate>
+    <dc:creator>Information Notice 11/25/26</dc:creator>
+    <guid isPermaLink="true">https://www.finra.org/rules-guidance/notices/information-notice-20261125</guid>
+    </item>
+<item>
+  <title>Regulatory Notice 26-24</title>
+  <link>https://www.finra.org/rules-guidance/notices/26-24</link>
+  <description>&lt;h2&gt;Summary&amp;nbsp;&lt;/h2&gt;&lt;p&gt;FINRA has adopted amendments to FINRA Rule 2210 (Communications with the Public) to allow a member’s communications to project the performance or present a targeted return with respect to a security, a securities portfolio, or an asset allocation or other investment strategy, subject to specified conditions to ensure these projections of performance and targeted returns are relevant to the likely financial situation and investment objectives of the intended audience.&lt;/p&gt;</description>
+  <pubDate>Nov 18, 2026</pubDate>
+    <dc:creator>Regulatory Notice 26-24</dc:creator>
+    <guid isPermaLink="true">https://www.finra.org/rules-guidance/notices/26-24</guid>
+    </item>
+
+  </channel>
+</rss>

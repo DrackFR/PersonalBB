@@ -12,7 +12,7 @@ export const TBLX_KEY = "pbb.tblx.doc";
 
 export interface DocItem { link: string; delivered?: string; reference?: string; category?: string; subject?: string; type?: string; version?: string }
 
-const VIEWABLE = /^https:\/\/((www\.)?(rad\.cvm\.gov\.br|sec\.gov)|www\.bcb\.gov\.br|www\.federalreserve\.gov|www\.ecb\.europa\.eu|www\.bankofengland\.co\.uk|www\.boj\.or\.jp)\//;
+const VIEWABLE = /^https:\/\/((www\.)?(rad\.cvm\.gov\.br|sec\.gov)|www\.bcb\.gov\.br|www\.federalreserve\.gov|www\.ecb\.europa\.eu|www\.bankofengland\.co\.uk|www\.boj\.or\.jp|conteudo\.cvm\.gov\.br|www\.govinfo\.gov|www2\.susep\.gov\.br|previc\.bnweb\.org|www\.(esma|eba|eiopa|bankingsupervision)\.europa\.eu|finance\.ec\.europa\.eu|www\.fca\.org\.uk|www\.(bis|fsb|iosco|ifrs)\.org|www\.(cftc|occ|fdic|fincen)\.gov|brdr\.hkma\.gov\.hk|(www\.|download\.)?asic\.gov\.au|www\.apra\.gov\.au|www\.fsa\.go\.jp)\//; // + REGS regulators (docviewer.HOSTS)
 export const canView = (url?: string | null) => !!url && VIEWABLE.test(url);
 
 const when = (iso?: string) => (iso ? new Date(iso).toLocaleString() : "—");

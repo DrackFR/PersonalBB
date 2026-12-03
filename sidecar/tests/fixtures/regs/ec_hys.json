@@ -1,0 +1,209 @@
+{
+ "exactMatch": true,
+ "initiativeResultDtoPage": {
+  "content": [
+   {
+    "id": 19393.0,
+    "initiativeStatus": "ACTIVE",
+    "reference": "Ares(2026)9141299",
+    "foreseenActType": "REG_DEL",
+    "shortTitle": "Limited assurance standards for sustainability reporting ",
+    "currentStatuses": [
+     {
+      "frontEndStage": "PLANNING_WORKFLOW",
+      "receivingFeedbackStatus": "OPEN",
+      "feedbackStartDate": "2026/11/12 11:34:00",
+      "feedbackEndDate": "2027/01/18 23:59:59",
+      "isCurrent": true
+     }
+    ],
+    "initiativeTranslations": [
+     {
+      "value": "Corporate sustainability reporting – limited assurance standards",
+      "language": "EN",
+      "field": "SHORT_TITLE"
+     },
+     {
+      "value": "Publication d’informations en matière de durabilité par les entreprises – normes d’assurance limitée",
+      "language": "FR",
+      "field": "SHORT_TITLE"
+     }
+    ],
+    "topics": [
+     {
+      "code": "FINANCE",
+      "label": "Banking and financial services"
+     }
+    ]
+   },
+   {
+    "id": 19680.0,
+    "initiativeStatus": "ACTIVE",
+    "reference": "Ares(2026)10142916",
+    "foreseenActType": "REG_DEL",
+    "shortTitle": "Amending Regulatory technical standards on certain margin requirements applicable to non-centrally cleared transactions",
+    "currentStatuses": [
+     {
+      "frontEndStage": "ISC_WORKFLOW",
+      "receivingFeedbackStatus": "CLOSED",
+      "feedbackStartDate": "2026/10/29 10:53:38",
+      "feedbackEndDate": "2026/11/26 23:59:59",
+      "isCurrent": true
+     }
+    ],
+    "initiativeTranslations": [
+     {
+      "value": "Regulatory technical standards on margin requirements for non-centrally cleared transactions (amendment)",
+      "language": "EN",
+      "field": "SHORT_TITLE"
+     },
+     {
+      "value": "Normes techniques de réglementation concernant les exigences de marge pour les transactions ne faisant pas l’objet d’une compensation centrale (modification)",
+      "language": "FR",
+      "field": "SHORT_TITLE"
+     }
+    ],
+    "topics": [
+     {
+      "code": "FINANCE",
+      "label": "Banking and financial services"
+     }
+    ]
+   },
+   {
+    "id": 19718.0,
+    "initiativeStatus": "ACTIVE",
+    "reference": "Ares(2026)10393069",
+    "foreseenActType": "COMMUNIC",
+    "shortTitle": "Savings and investments Union - mid-term review",
+    "currentStatuses": [
+     {
+      "frontEndStage": "INIT_PLANNED",
+      "receivingFeedbackStatus": "DISABLED",
+      "feedbackStartDate": "2026/11/11 22:17:00",
+      "feedbackEndDate": null,
+      "isCurrent": true
+     }
+    ],
+    "initiativeTranslations": [
+     {
+      "value": "Savings and Investments Union - Mid-Term Review",
+      "language": "EN",
+      "field": "SHORT_TITLE"
+     },
+     {
+      "value": "Union de l’épargne et des investissements - Examen à mi-parcours",
+      "language": "FR",
+      "field": "SHORT_TITLE"
+     }
+    ],
+    "topics": [
+     {
+      "code": "FINANCE",
+      "label": "Banking and financial services"
+     }
+    ]
+   },
+   {
+    "id": 16212.0,
+    "initiativeStatus": "ACTIVE",
+    "reference": "COM(2025)941",
+    "foreseenActType": "PROP_REG",
+    "shortTitle": "Eu rules on settlement finality",
+    "currentStatuses": [
+     {
+      "frontEndStage": "ADOPTION_WORKFLOW",
+      "receivingFeedbackStatus": "CLOSED",
+      "feedbackStartDate": "2025/12/18 15:19:41",
+      "feedbackEndDate": "2026/04/06 23:59:59",
+      "isCurrent": true
+     }
+    ],
+    "initiativeTranslations": [
+     {
+      "value": "EU financial system – rules on settlement finality (update)",
+      "language": "EN",
+      "field": "SHORT_TITLE"
+     },
+     {
+      "value": "Système financier de l’UE — règles relatives au caractère définitif du règlement (mise à jour)",
+      "language": "FR",
+      "field": "SHORT_TITLE"
+     }
+    ],
+    "topics": [
+     {
+      "code": "FINANCE",
+      "label": "Banking and financial services"
+     }
+    ]
+   },
+   {
+    "id": 12738.0,
+    "initiativeStatus": "ACTIVE",
+    "reference": "Ares(2020)6638494",
+    "foreseenActType": "COMMUNIC_POSIT",
+    "shortTitle": "Banking Union: Review of the bank crisis management and deposit insurance framework (SRMR review)",
+    "currentStatuses": [
+     {
+      "frontEndStage": "OPC_LAUNCHED",
+      "receivingFeedbackStatus": "CLOSED",
+      "feedbackStartDate": "2021/02/25 12:10:40",
+      "feedbackEndDate": "2021/05/20 23:59:59",
+      "isCurrent": true
+     },
+     {
+      "frontEndStage": "ADOPTION_WORKFLOW",
+      "receivingFeedbackStatus": "DISABLED",
+      "feedbackStartDate": "2026/03/06 10:24:10",
+      "feedbackEndDate": null,
+      "isCurrent": true
+     }
+    ],
+    "initiativeTranslations": [
+     {
+      "value": "Banking Union – review of the bank crisis management & deposit insurance framework (SRMR review)",
+      "language": "EN",
+      "field": "SHORT_TITLE"
+     },
+     {
+      "value": "Union bancaire — réexamen du cadre pour la gestion des crises bancaires et la garantie des dépôts (réexamen du règlement MRU)",
+      "language": "FR",
+      "field": "SHORT_TITLE"
+     }
+    ],
+    "topics": [
+     {
+      "code": "FINANCE",
+      "label": "Banking and financial services"
+     }
+    ]
+   }
+  ],
+  "pageable": {
+   "pageNumber": 0,
+   "pageSize": 50,
+   "sort": {
+    "sorted": false,
+    "unsorted": true,
+    "empty": true
+   },
+   "offset": 0,
+   "paged": true,
+   "unpaged": false
+  },
+  "last": false,
+  "totalPages": 6,
+  "totalElements": 262,
+  "sort": {
+   "sorted": false,
+   "unsorted": true,
+   "empty": true
+  },
+  "numberOfElements": 5,
+  "size": 5,
+  "number": 0,
+  "first": true,
+  "empty": false
+ }
+}

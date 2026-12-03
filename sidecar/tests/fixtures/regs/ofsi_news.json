@@ -1,0 +1,34 @@
+{
+ "results": [
+  {
+   "title": "Imposition of Monetary Penalty – Citibank, N.A., London Branch",
+   "link": "/government/publications/imposition-of-monetary-penalty-citibank-na-london-branch",
+   "public_timestamp": "2026-09-02T09:22:20Z",
+   "description": "OFSI reports a breach of financial sanctions",
+   "content_store_document_type": "notice",
+   "index": "govuk",
+   "es_score": null,
+   "_id": "/government/publications/imposition-of-monetary-penalty-citibank-na-london-branch",
+   "elasticsearch_type": "edition",
+   "document_type": "edition"
+  },
+  {
+   "title": "Extreme Right Wing group sanctioned by HM Treasury under Domestic Counter-Terrorism Regulations",
+   "link": "/government/news/extreme-right-wing-group-sanctioned-by-hm-treasury-under-domestic-counter-terrorism-regulations",
+   "public_timestamp": "2025-01-08T14:00:04Z",
+   "description": "The UK Government has announced a full asset freeze against Blood and Honour.",
+   "content_store_document_type": "news_story",
+   "index": "govuk",
+   "es_score": null,
+   "_id": "/government/news/extreme-right-wing-group-sanctioned-by-hm-treasury-under-domestic-counter-terrorism-regulations",
+   "elasticsearch_type": "edition",
+   "document_type": "edition"
+  }
+ ],
+ "total": 2,
+ "start": 0,
+ "aggregates": {},
+ "suggested_queries": [],
+ "suggested_autocomplete": [],
+ "es_cluster": "A"
+}

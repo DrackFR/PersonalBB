@@ -207,6 +207,13 @@ CONNECTORS = [
      "kinds": "menções de ações em fóruns (Reddit e outros) por 24 h e ranking — NTRD Velocidade social",
      "source": "ApeWisdom", "secret": None, "licence": "API pública sem chave; uso pessoal",
      "url": "https://apewisdom.io/api/"},
+    {"id": "regs", "module": "regulatory_feeds", "name": "Reguladores e governos (REGS)", "region": "GLOBAL",
+     "kinds": "normas, consultas públicas, orientações e sanções de reguladores, bancos centrais, legislativos e organismos "
+              "internacionais (CVM, BCB/CMN, SUSEP, SEC, CFTC, Federal Register, ESMA, EBA, FCA, PRA, HKMA, ASIC, BIS, FSB…) "
+              "por RSS e APIs públicas — REGS",
+     "source": "Regulatory feeds", "secret": None,
+     "licence": "publicações oficiais: título, link e resumo, uso pessoal; texto oficial só onde a licença permite (domínio público, OGL, reuso UE, CC BY, atos oficiais)",
+     "url": "https://www.federalregister.gov/developers/documentation/api/v1"},
 ]
 
 

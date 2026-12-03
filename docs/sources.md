@@ -135,6 +135,7 @@ Fields marked *unverified* were written from provider documentation or memory, n
 | `pncp` | PNCP - Portal Nacional de Contratacoes Publicas (busca) *(no panel row)* | none | allowed | public | sqlite_cache | tests: test_dg4_govc.py | gap |
 | `climatetrace` | Climate TRACE API (beta) *(no panel row)* | none | allowed | public | sqlite_cache | tests: test_dg4_co2.py | gap |
 | `tsstore_collector` | TSSTORE (coletor local de séries / local time-series collector) *(no panel row)* | none | personal_use | personal | timeseries_store | tests: test_tsstore.py | gap |
+| `regs` | Regulatory feeds (REGS) | none | personal_use | public | sqlite_cache | tests: test_regs.py, test_regs_brief.py, test_regs_classify.py, test_regfeeds_br.py, test_regfeeds_amer.py, test_regfeeds_eu.py, test_regfeeds_apac.py | gap |
 
 ## CVM Dados Abertos (`cvm`)
 
@@ -2475,6 +2476,26 @@ Fields marked *unverified* were written from provider documentation or memory, n
 - **Fixtures**: none; older tests: test_tsstore.py; gap: fake sources and a fake clock inside test_tsstore.py (no network)
 - **Canary**: none — no source of its own: the sources it calls have theirs
 - **Unverified**: nothing flagged
+
+## Regulatory feeds (REGS) (`regs`)
+
+- **Kind**: news; SOURCES panel connector
+- **Endpoints**: `https://conteudo.cvm.gov.br/feed/legislacao.xml`, `https://www.gov.br/cvm/pt-br`, `https://www.bcb.gov.br/api/feed/app/normativos/normativos`, `https://www.bcb.gov.br/api/search/app/normativos/buscanormativos`, `https://www.bcb.gov.br/api/conteudo/app/normativos/exibenormativo`, `https://www.bcb.gov.br/api/conteudo/app/normativos/exibeoutrasnormas`, `https://www2.susep.gov.br/safe/scripts/bnweb/bnmapi.exe`, `https://previc.bnweb.org/scripts/bnweb/bnmapi.exe`, `https://normas.receita.fazenda.gov.br/api/indexacao/ato/pesquisar`, `https://dadosabertos.camara.leg.br/api/v2/proposicoes`, `https://legis.senado.leg.br/dadosabertos/processo`, `https://www.b3.com.br/pt_br/regulacao/oficios-e-comunicados/oficios-e-comunicados/`, `https://www.federalregister.gov/api/v1/documents.json`, `https://www.sec.gov/rules-regulations/rulemaking-activity`, `https://www.federalreserve.gov/feeds/bankinginfo-rss.xml`, `https://www.federalreserve.gov/feeds/press_enforcement.xml`, `https://www.occ.gov/rss/occ_bulletins.xml`, `https://public.govdelivery.com/topics/USFDIC_19/feed.rss`, `https://public.govdelivery.com/topics/USTREAS_49/feed.rss`, `https://public.govdelivery.com/topics/USTREAS_61/feed.rss`, `https://www.fincen.gov/news/index.xml`, `https://www.cftc.gov/RSS/RSSENF/rssenf.xml`, `https://www.cftc.gov/RSS/RSSST/rssst.xml`, `https://www.finra.org/rules-guidance/notices/rss`, `https://www.finra.org/media-center/newsreleases/rss`, `https://www.osfi-bsif.gc.ca/en/rss.xml`, `https://api.io.canada.ca/io-server/gc/news/en/v2`, `https://gazette.gc.ca/rss/p1-eng.xml`, `https://gazette.gc.ca/rss/p2-eng.xml`, `https://sidof.segob.gob.mx/dof/sidof/buscarNotas/titulo/`, `https://ec.europa.eu/commission/presscorner/api/rss`, `https://ec.europa.eu/info/law/better-regulation/brpapi/searchInitiatives`, `https://ec.europa.eu/commission/presscorner/api/documents`, `https://finance.ec.europa.eu/node/1408/rss_en`, `https://eur-lex.europa.eu/EN/display-feed.rss`, `https://www.eba.europa.eu/news-press/news/rss.xml`, `https://www.esma.europa.eu/press-news/consultations`, `https://www.eiopa.europa.eu/node/3/rss_en`, `https://www.bankingsupervision.europa.eu/rss/pub.html`, `https://www.srb.europa.eu/en/rss`, `https://www.europarl.europa.eu/rss/committee/econ/en.xml`, `https://www.consilium.europa.eu/en/rss/pressreleases.ashx`, `https://www.fca.org.uk/publications/rss.xml`, `https://www.bankofengland.co.uk/rss/prudential-regulation-publications`, `https://www.gov.uk/api/search.json`, `https://www.gov.uk/api/content`, `https://www.finma.ch/en/rss/news/`, `https://www.hkma.gov.hk/eng/other-information/rss/`, `https://www.sfc.hk/en/RSS-Feeds/`, `https://apps.sfc.hk/edistributionWeb/api/circular/content`, `https://download.asic.gov.au/asic-nga/data/`, `https://www.apra.gov.au/news-and-publications`, `https://www.rba.gov.au/rss/rss-cb-media-releases.xml`, `https://www.fsa.go.jp/fsaEnNewsList_rss2.xml`, `https://www.rbi.org.in/notifications_rss.xml`, `https://www.rbnz.govt.nz/feeds/news`, `https://www.bis.org/committees/`, `https://www.fsb.org/feed/`, `https://www.iosco.org/rss/rss.xml`, `https://www.ifrs.org/`, `https://news.google.com/rss/search`
+- **Auth**: none — public RSS / Atom / JSON APIs of regulators, gazettes and legislatures, no key (sec.gov requests carry the user's SEC_USER_AGENT when it is set)
+- **Coverage**: about 98 official feeds by region (Brazil, Americas, EU/UK/CH, APAC, global standard setters) plus 22 BI regulator feeds copied from bi_item (MIRRORS): rules, proposals, consultations with comment deadlines, guidance, enforcement, legislation; title, link, lead <= 300 characters, references, deadlines and effective dates; official abstracts <= 2000 characters only where the licence allows reuse
+- **Delay**: realtime — as each regulator publishes; polled on each feed's interval (60 min to 12 h); the Federal Register lags the agencies' own releases by days (basis: code)
+- **Revisions**: items keyed by canonical link; a feed that re-surfaces an edited item updates title, lead and dates (updated_at) and keeps first_seen
+- **Automatic fallback**: none — a feed that fails shows its error in REGS → Sources and its interval doubles (at most 6 h); the others keep working
+- **Manual alternatives**: none
+- **Cache**: 50000min `sources/regulatory_feeds.py:MAX_BYTES` (cap); 30d `regs_brief.py:DOC_TTL` (official text of API sources); regs_item is the archive (no age pruning; regs.MAX_ITEMS cap); conditional GET with ETag / Last-Modified; AI briefs cached in kv ai:regs:
+- **Rate limits**: none documented
+- **Storage / export / ASK**: sqlite_cache / personal_use / public — official publications: title, link and lead; each feed's licence remark is in the registry; official text shown only for public-domain / OGL / EU reuse / CC BY / official acts
+- **Declared exceptions**: none
+- **Declared gaps**: none
+- **Routes checked against ai_exposure**: `^/api/regs/items$`, `^/api/regs/home$`, `^/api/regs/item/([0-9a-f]{20})$`
+- **Fixtures**: none; older tests: test_regs.py, test_regs_brief.py, test_regs_classify.py, test_regfeeds_br.py, test_regfeeds_amer.py, test_regfeeds_eu.py, test_regfeeds_apac.py; gap: many dialects: real excerpts per feed in tests/fixtures/regs/, tested by the test_regfeeds_* modules, not the 4-case shape
+- **Canary**: none — about 98 feeds: REGS → Sources (/api/regs/feeds) shows each feed's last poll and error
+- **Unverified**: delay
 
 ## Not data sources
 

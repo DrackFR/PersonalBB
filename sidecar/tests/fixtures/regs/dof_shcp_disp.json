@@ -1,0 +1,37 @@
+{
+ "messageCode": 200,
+ "response": "OK",
+ "totalRegistros": 1378,
+ "Notas": [
+  {
+   "codNota": 5806331,
+   "titulo": "Disposiciones de carácter general aplicables a las redes de medios de disposición.",
+   "fecha": "02-12-2026",
+   "codDiario": 331256,
+   "estado": 0,
+   "paginaHasta": 0,
+   "codOrgaUno": "PODER EJECUTIVO",
+   "codOrgaDos": "SECRETARIA DE HACIENDA Y CREDITO PUBLICO"
+  },
+  {
+   "codNota": 5803163,
+   "titulo": "Resolución que modifica las Disposiciones de carácter general aplicables a las instituciones de crédito.",
+   "fecha": "06-11-2026",
+   "codDiario": 330665,
+   "estado": 0,
+   "paginaHasta": 0,
+   "codOrgaUno": "PODER EJECUTIVO",
+   "codOrgaDos": "SECRETARIA DE HACIENDA Y CREDITO PUBLICO"
+  },
+  {
+   "codNota": 5799715,
+   "titulo": "Disposiciones de carácter general para determinar el precio máximo de venta de las viviendas objeto de enajenación por el Instituto del Fondo Nacional de la Vivienda para los Trabajadores al amparo del Programa de Vivienda para el Bienestar.",
+   "fecha": "28-09-2026",
+   "codDiario": 329885,
+   "estado": 0,
+   "paginaHasta": 0,
+   "codOrgaUno": "ORGANISMOS DESCONCENTRADOS O DESCENTRALIZADOS",
+   "codOrgaDos": "INSTITUTO DEL FONDO NACIONAL DE LA VIVIENDA PARA LOS TRABAJADORES"
+  }
+ ]
+}

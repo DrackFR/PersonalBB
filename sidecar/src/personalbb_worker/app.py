@@ -907,6 +907,8 @@ ROUTE_MODULES = (
     "briefing",  # BRIEF: the morning brief — editions, archive, settings, build (NT-2)
     "newstrends",  # NTRD: news trends (news/social sentiment, volume, velocity, reader activity) + socialfeed poller
     "aiod",  # AIOD: automated security summary — template text (pt/en) over prices, peer group, index, estimates, lending, headlines; AI paragraph only on a click
+    "regs",  # REGS: regulatory feeds, BI mirrors, press, subscriptions (docs/regs.md)
+    "regs_brief",  # REGS: AI briefing note (POST /api/ai/regs/brief) and official document text (GET /api/regs/doc/<key>)
 )
 
 
@@ -1280,6 +1282,8 @@ def _start_pollers():
     bi_feed.start_poller()  # BI: public research feeds, first poll 90 s after boot (no-op in fixtures mode)
     from . import newspages
     newspages.start_poller(90.0)  # TOP / FIRS international RSS feeds (world-poller; no-op in fixtures mode)
+    from . import regs
+    regs.start_poller()  # REGS: regulatory feeds + BI mirrors, first pass 120 s after boot (no-op in fixtures mode)
     alerts.start_poller()
     aircraft.start_poller()
     ivhist.start_poller()  # daily ATM-IV snapshot for watched B3 underlyings

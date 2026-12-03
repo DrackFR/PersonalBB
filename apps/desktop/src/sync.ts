@@ -43,6 +43,7 @@ export const SYNC_KEYS: readonly string[] = [
   "pbb.news.searches", "pbb.news.notes", "pbb.firs.flags", "pbb.firs.prefs", "pbb.top.sections.v3", "pbb.top.sources", "pbb.top.spot", "pbb.nse.fb",  // TOP / FIRS / NSE: saved searches, notes, flags, layout, relevance marks
   "pbb.watch.versions", "pbb.wlib.meta", "pbb.wlib.favs", "pbb.wlib.trash", "pbb.wlib.templates",  // W versions and the WLIB library (numbers, dates, trash, templates)
   "pbb.gmm.opts", "pbb.gics.index", "pbb.mmap.weights", "pbb.comp.hidden",  // display preferences (GMM, GICS, MMAP, COMP columns)
+  "pbb.regs.marks", "pbb.regs.reader",                 // REGS reader: highlight colours/anchors of the notes (which sync), display preferences
 ];
 
 const SYNC_META = "pbb.sync";

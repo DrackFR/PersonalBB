@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<rss xmlns:atom="http://www.w3.org/2005/Atom" version="2.0">
+  <channel>
+    <title>Finance | Finance news</title>
+    <link>https://finance.ec.europa.eu/finance-news_en</link>
+    <atom:link href="https://finance.ec.europa.eu/node/1408/rss_en" rel="self" type="application/rss+xml"/>
+    <description>Finance | News</description>
+    <language>en</language>
+    <copyright>© European Union, 1995-2026</copyright>
+          <image>
+        <url>https://finance.ec.europa.eu/themes/contrib/oe_theme/dist/ec/images/logo/positive/logo-ec--en.svg</url>
+        <title>European Commission logo</title>
+        <link>https://finance.ec.europa.eu/finance-news_en</link>
+      </image>
+        
+    <item>
+  <title>Commission adopts amended criteria to simplify the EU taxonomy</title>
+  <atom:id>https://finance.ec.europa.eu/node/1949</atom:id>
+  <link>https://finance.ec.europa.eu/news/commission-adopts-amended-criteria-simplify-eu-taxonomy-2026-11-26_en</link>
+  <guid>https://finance.ec.europa.eu/news/commission-adopts-amended-criteria-simplify-eu-taxonomy-2026-11-26_en</guid>
+  <description>&lt;p&gt;The consultation invites feedback on&amp;nbsp;the&amp;nbsp;Committee of European Auditing Oversight Bodies’&amp;nbsp;(CEAOB) technical advice, as well as on their proposed adjustments to&amp;nbsp;the&amp;nbsp;international&amp;nbsp;standard.&lt;/p&gt;
+</description>
+  <pubDate>Thu, 26 Nov 2026 00:00:00 +0100</pubDate>
+<category domain="http://publications.europa.eu/resource/authority/corporate-body">Directorate-General for Financial Stability, Financial Services and Capital Markets Union</category>
+<category domain="http://publications.europa.eu/resource/authority/resource-type">News article</category>
+<category domain="http://data.europa.eu/uxp/det">financial services</category>
+<category domain="http://data.europa.eu/uxp/det">sustainable finance</category>
+<category domain="http://data.europa.eu/uxp/det">corporate social responsibility</category>
+
+</item>
+<item>
+  <title>Speech by John Berrigan at the Financing Europe 2026 conference</title>
+  <atom:id>https://finance.ec.europa.eu/node/1862</atom:id>
+  <link>https://finance.ec.europa.eu/news/speech-john-berrigan-financing-europe-2026-conference-2026-05-13_en</link>
+  <guid>https://finance.ec.europa.eu/news/speech-john-berrigan-financing-europe-2026-conference-2026-05-13_en</guid>
+  <description>&lt;p&gt;John Berrigan is the Director General for Financial Stability, Financial Services and&amp;nbsp;Capital Markets&amp;nbsp;Union.&lt;/p&gt;
+</description>
+  <pubDate>Wed, 13 May 2026 00:00:00 +0200</pubDate>
+<category domain="http://publications.europa.eu/resource/authority/corporate-body">Directorate-General for Financial Stability, Financial Services and Capital Markets Union</category>
+<category domain="http://publications.europa.eu/resource/authority/resource-type">Speech</category>
+<category domain="http://data.europa.eu/uxp/det">financial services</category>
+<category domain="http://data.europa.eu/uxp/det">EU banking union</category>
+
+</item>
+<item>
+  <title>Commission outlines measures to strengthen Europe's banking sector and support growth</title>
+  <atom:id>https://finance.ec.europa.eu/node/1890</atom:id>
+  <link>https://ec.europa.eu/commission/presscorner/detail/en/IP_26_1637</link>
+  <guid>https://ec.europa.eu/commission/presscorner/detail/en/IP_26_1637</guid>
+  <description>&lt;p&gt;The European Commission today adopted a Communication on the competitiveness of the EU&amp;nbsp;banking sector, setting out measures to strengthen the single market for&amp;nbsp;banking.&lt;/p&gt;
+</description>
+  <pubDate>Fri, 17 Jul 2026 00:00:00 +0200</pubDate>
+<category domain="http://publications.europa.eu/resource/authority/corporate-body">Directorate-General for Financial Stability, Financial Services and Capital Markets Union</category>
+<category domain="http://publications.europa.eu/resource/authority/resource-type">News article</category>
+<category domain="http://data.europa.eu/uxp/det">banking policy</category>
+<category domain="http://data.europa.eu/uxp/det">financial services</category>
+<category domain="http://data.europa.eu/uxp/det">banking</category>
+
+</item>
+
+  </channel>
+</rss>

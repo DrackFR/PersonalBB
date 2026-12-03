@@ -101,6 +101,7 @@ export const NEXT_STEPS: Readonly<Record<string, readonly string[]>> = {
   GLCO: ["COMM", "CCRV", "CFTC"],
   // news, research, documents
   TOP: ["FIRS", "NEWS", "DS"],
+  REGS: ["TOP", "CENB", "BI"],
   FIRS: ["TOP", "BI", "DS"],
   BRIEF: ["TOP", "FIRS", "CAL"],
   NTRD: ["NSIG", "PHEME", "ATTN"],

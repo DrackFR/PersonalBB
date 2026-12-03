@@ -22,7 +22,7 @@ EXAMPLE = {"ticker": "PETR4", "sid": "SGS:432", "region": "BR", "cid": "brapi", 
            "conv_id": "0123456789abcdef", "panel_id": "0123456789abcdef", "draft_id": "89abcdef01234567",
            "note_id": "0123456789abcdef", "report_id": "0123456789abcdef",
            "column_id": "0123456789abcdef", "schedule_id": "0123456789abcdef", "debate_id": "0123456789abcdef",
-           "pair": "USDBRL", "ccy": "BRL", "nid": "banks", "fid": "fed_press"}
+           "pair": "USDBRL", "ccy": "BRL", "nid": "banks", "fid": "fed_press", "key": "0123456789abcdef0123"}
 
 
 def _split_groups(pattern: str) -> list[tuple[int, int, str]]:

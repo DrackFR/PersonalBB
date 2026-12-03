@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:syn="http://purl.org/rss/1.0/modules/syndication/" xmlns="http://purl.org/rss/1.0/">
+<channel rdf:about="https://www.gov.br/receitafederal/pt-br/@@search_rss">
+  <title>Português</title>
+  <link>https://www.gov.br/receitafederal</link>
+  <image rdf:resource="https://www.gov.br/receitafederal/logo.png" />
+</channel>
+    <item rdf:about="https://www.gov.br/receitafederal/pt-br/assuntos/noticias/2026/dezembro/mf-e-cgibs-aperfeicoam-regulamento-da-cbs-e-do-ibs-para-ampliar-seguranca-juridica-e-facilitar-implementacao-da-reforma-tributaria">
+    <title>MF e CGIBS aperfeiçoam regulamento da CBS e do IBS para ampliar segurança jurídica e facilitar implementação da reforma tributária</title>
+    <link>https://www.gov.br/receitafederal/pt-br/assuntos/noticias/2026/dezembro/mf-e-cgibs-aperfeicoam-regulamento-da-cbs-e-do-ibs-para-ampliar-seguranca-juridica-e-facilitar-implementacao-da-reforma-tributaria</link>
+    <description>Alterações trazem mais segurança jurídica, esclarecem regras operacionais e preparam sistemas para a implementação do novo modelo tributário.</description>
+    
+    
+      <dc:publisher>No publisher</dc:publisher>
+      <dc:creator></dc:creator>
+    
+    <dc:rights></dc:rights>
+    
+      <dc:subject>RTC</dc:subject>
+    
+    <dc:date>2026/12/02 17:32:29 GMT-3</dc:date>
+    <dc:type>Notícia</dc:type>
+  </item>
+  <item rdf:about="https://www.gov.br/receitafederal/pt-br/centrais-de-conteudo/publicacoes/cartilhas-e-folhetos/combate-as-fraudes-fiscais-e-tributarias/cartilha-de-combate-as-fraldes-fiscais-e-tributarias.pdf/view">
+    <title>Cartilha de Combate às Fraudes Fiscais e Tributárias</title>
+    <link>https://www.gov.br/receitafederal/pt-br/centrais-de-conteudo/publicacoes/cartilhas-e-folhetos/combate-as-fraudes-fiscais-e-tributarias/cartilha-de-combate-as-fraldes-fiscais-e-tributarias.pdf/view</link>
+    <description>Guia de prevenção às fraudes com títulos públicos e outros supostos direitos creditórios</description>
+    
+    
+      <dc:publisher>No publisher</dc:publisher>
+      <dc:creator></dc:creator>
+    
+    <dc:rights></dc:rights>
+    
+    <dc:date>2026/12/02 15:53:00 GMT-3</dc:date>
+    <dc:type>Arquivo</dc:type>
+  </item>
+  <item rdf:about="https://www.gov.br/receitafederal/pt-br/assuntos/noticias/carrossel/receita-federal-coloca-inteligencia-artificial-generativa-no-ar-para-orientar-cidadaos-sobre-compras-internacionais-em-linguagem-simples">
+    <title>Receita Federal coloca Inteligência Artificial Generativa no ar para orientar cidadãos sobre compras internacionais em linguagem simples</title>
+    <link>https://www.gov.br/receitafederal/pt-br/assuntos/noticias/carrossel/receita-federal-coloca-inteligencia-artificial-generativa-no-ar-para-orientar-cidadaos-sobre-compras-internacionais-em-linguagem-simples</link>
+    <description>Pioneira no atendimento público aduaneiro, a nova IA Compras Internacionais responde livremente a dúvidas, explica cenários e orienta passo a passo com base direta nas normas e manuais oficiais do órgão.</description>
+    
+    
+      <dc:publisher>No publisher</dc:publisher>
+      <dc:creator></dc:creator>
+    
+    <dc:rights></dc:rights>
+    
+    <dc:date>2026/12/02 10:24:44 GMT-3</dc:date>
+    <dc:type>Conteúdo externo</dc:type>
+  </item>
+  <item rdf:about="https://www.gov.br/receitafederal/pt-br/assuntos/noticias/2026/dezembro/receita-federal-coloca-inteligencia-artificial-generativa-no-ar-para-orientar-cidadaos-sobre-compras-internacionais-em-linguagem-simples">
+    <title>Receita Federal coloca Inteligência Artificial Generativa no ar para orientar cidadãos sobre compras internacionais em linguagem simples</title>
+    <link>https://www.gov.br/receitafederal/pt-br/assuntos/noticias/2026/dezembro/receita-federal-coloca-inteligencia-artificial-generativa-no-ar-para-orientar-cidadaos-sobre-compras-internacionais-em-linguagem-simples</link>
+    <description>Pioneira no atendimento público aduaneiro, a nova IA Compras Internacionais responde livremente a dúvidas, explica cenários e orienta passo a passo com base direta nas normas e manuais oficiais do órgão.</description>
+    
+    
+      <dc:publisher>No publisher</dc:publisher>
+      <dc:creator></dc:creator>
+    
+    <dc:rights></dc:rights>
+    
+    <dc:date>2026/12/02 10:05:00 GMT-3</dc:date>
+    <dc:type>Notícia</dc:type>
+  </item>
+</rdf:RDF>

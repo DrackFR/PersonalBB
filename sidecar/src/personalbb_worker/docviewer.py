@@ -18,7 +18,16 @@ from .net import get_bytes, now_iso
 
 HOSTS = {"www.rad.cvm.gov.br": "CVM", "rad.cvm.gov.br": "CVM", "www.sec.gov": "SEC EDGAR", "sec.gov": "SEC EDGAR",
          "www.bcb.gov.br": "Banco Central do Brasil", "www.federalreserve.gov": "Federal Reserve",
-         "www.ecb.europa.eu": "ECB", "www.bankofengland.co.uk": "Bank of England", "www.boj.or.jp": "Bank of Japan"}
+         "www.ecb.europa.eu": "ECB", "www.bankofengland.co.uk": "Bank of England", "www.boj.or.jp": "Bank of Japan",
+         # REGS: official documents of the regulators it follows (net source "Regulatory feeds": the REGS switch in
+         # SOURCES covers them; CVM's legislation site keeps the CVM source)
+         "conteudo.cvm.gov.br": "CVM", **{h: "Regulatory feeds" for h in (
+             "www.govinfo.gov", "www2.susep.gov.br", "previc.bnweb.org", "www.esma.europa.eu", "www.eba.europa.eu",
+             "www.eiopa.europa.eu", "finance.ec.europa.eu", "www.bankingsupervision.europa.eu", "www.fca.org.uk",
+             "www.bis.org", "www.fsb.org", "www.iosco.org", "www.cftc.gov", "www.occ.gov", "www.fdic.gov",
+             "www.fincen.gov", "brdr.hkma.gov.hk", "asic.gov.au", "www.asic.gov.au", "download.asic.gov.au",
+             "www.apra.gov.au", "www.fsa.go.jp",
+             "www.ifrs.org")}}
 MAX_BYTES = 40 * 1024 * 1024
 KINDS = {"pdf": "application/pdf", "html": "text/html; charset=utf-8", "zip": "application/zip",
          "xml": "application/xml", "txt": "text/plain; charset=utf-8", "bin": "application/octet-stream"}
@@ -35,7 +44,8 @@ class Raw:
 def source_of(url: str) -> str:
     u = urllib.parse.urlsplit(url)
     if u.scheme != "https" or u.hostname not in HOSTS:
-        raise ValueError("só documentos da CVM, SEC, Banco Central, Fed, BCE, BoE ou BoJ abrem no visualizador / only CVM, SEC, Banco Central, Fed, ECB, BoE or BoJ documents open in the viewer")
+        raise ValueError("só documentos da CVM, SEC, Banco Central, Fed, BCE, BoE, BoJ e dos reguladores do REGS abrem no visualizador / "
+                         "only CVM, SEC, Banco Central, Fed, ECB, BoE, BoJ and REGS regulator documents open in the viewer")
     return HOSTS[u.hostname]
 
 

@@ -1216,6 +1216,24 @@ ROUTES: dict[str, dict[str, str]] = {
         r"^/api/maps/news$": PUBLIC,
         r"^/api/maps/saved$": PERSONAL,
     },
+    # REGS: public regulatory feeds and BI mirrors. Feed switches and press-outlet switches are ignored inside a model
+    # call without permission (regs.enabled_feeds/_hidden/press check history_free); subscriptions are dropped there
+    "regs": {
+        r"^/api/regs/meta$": PUBLIC,
+        r"^/api/regs/home$": PUBLIC,
+        r"^/api/regs/items$": PUBLIC,
+        r"^/api/regs/news$": PUBLIC,
+        r"^/api/regs/item/([0-9a-f]{20})$": PUBLIC,
+        r"^/api/regs/calendar$": PUBLIC,
+        r"^/api/regs/matrix$": PUBLIC,
+        r"^/api/regs/subs$": PERSONAL,   # the user's saved subscriptions and their new counts
+        r"^/api/regs/feeds$": PERSONAL,  # the user's on/off switch of each regulatory feed and its poll state
+    },
+    # REGS document text: the official text of a public notice; history-free without permission (docsearch transient
+    # read; the regs:doc: cache is neither read nor written)
+    "regs_brief": {
+        r"^/api/regs/doc/([0-9a-f]{20})$": PUBLIC,
+    },
 }
 
 # Personal routes that read no personal data when the query names it explicitly: {pattern: predicate(q, groups)}.
@@ -1406,6 +1424,8 @@ SIDE_EFFECT_WHEN = {
     r"^/api/dcfmc/([A-Za-z0-9.\-]+)$": lambda q, g: str(q.get("refresh") or "").strip() not in ("", "0"),
     # XSCR (W5-2): refresh=1 re-downloads every SEC frame of the query (1–5 MB each)
     r"^/api/xscr$": lambda q, g: str(q.get("refresh") or "").strip() not in ("", "0"),
+    # REGS: refresh=1 starts a background poll of every enabled regulatory feed not polled in the last 15 minutes
+    r"^/api/regs/items$": lambda q, g: str(q.get("refresh") or "").strip() not in ("", "0"),
     # BRDTH: refresh=1 rebuilds the breadth panel past its caches (upstream price requests for the whole universe)
     r"^/api/breadth$": lambda q, g: str(q.get("refresh") or "").strip() not in ("", "0"),
     # NSE: refresh=1 forces a reindex (reads every cached source, writes the index)
@@ -1627,6 +1647,11 @@ def _drop_aiod_ai_notes(out, g=()):
     return out
 
 
+def _drop_regs_doc_history(out, g=()):
+    """REGS doc: when the user's copy of the official text was fetched is reading history."""
+    return {**out, "fetched_at": None} if isinstance(out, dict) else out
+
+
 REDACT = {
     r"^/api/datawire$": _drop_datawire_personal,
     r"^/api/aiod/([A-Za-z0-9.\-]+)$": _drop_aiod_ai_notes,
@@ -1646,6 +1671,7 @@ REDACT = {
     r"^/api/trns/([A-Za-z0-9.\-]+)$": _drop_ipe_ai_readings,
     r"^/api/em/([A-Za-z0-9._\-]+)$": _drop_user_estimates,
     r"^/api/ddis/([A-Za-z0-9.\-]+)$": _drop_ddis_parses,
+    r"^/api/regs/doc/([0-9a-f]{20})$": _drop_regs_doc_history,
 }
 
 # Query parameters with which a public route adds the user's own data to its answer: removed from the query before
@@ -1657,6 +1683,8 @@ STRIP_UNLESS_PERSONAL = {
     r"^/api/nse$": ("personal",),
     r"^/api/nse/stats$": ("personal",),
     r"^/api/docsearch$": ("personal",),
+    # REGS: sub=<id> filters the archive by one of the user's saved subscriptions
+    r"^/api/regs/items$": ("sub",),
 }
 
 
@@ -1848,6 +1876,9 @@ TABLES: dict[str, str] = {
     "surprise_release": PUBLIC, "surprise_consensus": PUBLIC,  # SURP: public calendars' consensus captured over time
     "sentiment_item": PUBLIC, "sentiment_tag": PUBLIC,  # sentiment.py (PHEME): lexicon scores of public headlines and their ticker tags
     "krns_reading": PUBLIC,  # krnsx.py: lexicon scores of public central-bank texts (Fed, ECB, Copom) kept over time
+    "regs_item": PUBLIC,          # regs.py: public regulatory items (title, link, lead, dates, official abstracts)
+    "regs_feed_state": PERSONAL,  # regs.py: the user's on/off switch of each regulatory feed and its poll state
+    "regs_sub": PERSONAL,         # regs.py: the user's saved REGS subscriptions
     # SQLite's own: the schema is public, counters and statistics are not needed
     "sqlite_master": PUBLIC, "sqlite_schema": PUBLIC, "sqlite_temp_master": PUBLIC, "sqlite_temp_schema": PUBLIC,
     "sqlite_sequence": NEVER, "sqlite_stat1": NEVER, "sqlite_stat2": NEVER, "sqlite_stat3": NEVER,
@@ -1930,6 +1961,7 @@ KV: dict[str, str] = {
     # reading history: the document viewer's stamps (doc:<url>, with when each was fetched — ERN fetches every W-list
     # company's calendar), ERN's parse / AI caches of those documents (by SHA-256) and the AI readings of IPE filings
     # the user ran in RATG / TRNS (by link)
+    "regs:doc": PERSONAL,  # regs_brief: official texts the user opened in REGS (keys name the acts read)
     "doc": PERSONAL, "ern:cal": PERSONAL, "ern:calai": PERSONAL, "ipe:ai": PERSONAL,
     # DG-7: pdfplumber parses of the documents the user opened (tables / rating / ddis, by SHA-256)
     "pdfx": PERSONAL,

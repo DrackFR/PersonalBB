@@ -1,0 +1,71 @@
+[
+ {
+  "id": 62080,
+  "name": "26-307MR ASIC permanently bans Queensland-based former adviser Colin Kruger from providing financial services",
+  "publishedDate": "2026-12-03T16:35:00Z",
+  "dateCreated": "2026-12-03T16:35:00Z",
+  "createDate": "2026-12-03T05:25:43Z",
+  "updateDate": "2026-12-03T05:37:43Z",
+  "url": "/about-asic/news-centre/find-a-media-release/2026-releases/26-307mr-asic-permanently-bans-queensland-based-former-adviser-colin-kruger-from-providing-financial-services",
+  "documentNumber": "26-307MR",
+  "metaAudience": [],
+  "metaDateModified": "2026-12-03T16:30:00Z",
+  "metaDescription": "ASIC has permanently banned Queensland-based former financial adviser Colin Kruger (Mr Kruger) from providing financial services.",
+  "metaSubject": [
+   "bannings and alerts"
+  ],
+  "metaType": "media release",
+  "metaFunction": [
+   "enforcement"
+  ],
+  "robotsNofollowNoindex": false
+ },
+ {
+  "id": 61994,
+  "name": "26-306MR ASIC welcomes appointment of new Deputy Chair",
+  "publishedDate": "2026-12-03T14:53:00Z",
+  "dateCreated": "2026-12-03T14:53:00Z",
+  "createDate": "2026-11-25T22:14:09Z",
+  "updateDate": "2026-12-03T03:55:21Z",
+  "url": "/about-asic/news-centre/find-a-media-release/2026-releases/26-306mr-asic-welcomes-appointment-of-new-deputy-chair",
+  "documentNumber": "26-306MR",
+  "metaAudience": [],
+  "metaDateModified": "0001-01-01T00:00:00",
+  "metaDescription": "ASIC welcomes the Treasurer’s announcement of the appointment of Brendan Thomas as Deputy Chair for a five-year term, commencing on 27 January 2027.",
+  "metaSubject": [
+   "dealing with asic"
+  ],
+  "metaType": "media release",
+  "metaFunction": [
+   "enforcement",
+   "regulation"
+  ],
+  "robotsNofollowNoindex": false,
+  "nrBanner": "https://download.asic.gov.au/asic-nextgen/img/newsroom/default/media_release.jpg"
+ },
+ {
+  "id": 62059,
+  "name": "26-305MR ASIC disqualifies Victorian company director Dan Baxter for two years",
+  "publishedDate": "2026-12-03T13:00:00Z",
+  "dateCreated": "2026-12-03T13:00:00Z",
+  "createDate": "2026-12-03T01:04:19Z",
+  "updateDate": "2026-12-03T02:04:46Z",
+  "url": "/about-asic/news-centre/find-a-media-release/2026-releases/26-305mr-asic-disqualifies-victorian-company-director-dan-baxter-for-two-years",
+  "documentNumber": "26-305MR",
+  "metaAudience": [
+   "Company director",
+   "Media"
+  ],
+  "metaDateModified": "0001-01-01T00:00:00",
+  "metaDescription": "ASIC has disqualified Dan Baxter of Melbourne, Victoria, from managing corporations for two years after finding that he failed to meet the standards expected of a company director in connection with 17 companies that owed more than $101 million to unsecured creditors.",
+  "metaSubject": [
+   "bannings and alerts",
+   "companies"
+  ],
+  "metaType": "media release",
+  "metaFunction": [
+   "enforcement"
+  ],
+  "robotsNofollowNoindex": false
+ }
+]

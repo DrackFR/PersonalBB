@@ -1,0 +1,83 @@
+{
+ "resultList": [
+  {
+   "title": "Amendment",
+   "date": "30 November 2026",
+   "description": "IASB extends consolidation exception for eligible SMEs",
+   "uri": "/content/ifrs/home/news-and-events/news/2026/11/iasb-extends-consolidation-exception-for-eligible-smes",
+   "focusFilters": {
+    "accountingFilter": true,
+    "sustainabilityFilter": false,
+    "foundationAndGovernanceFilter": true,
+    "integratedReportingFilter": false
+   },
+   "asset": false
+  },
+  {
+   "title": "Meeting",
+   "date": "27 November 2026",
+   "description": "December 2026 International Accounting Standards Board agenda and meeting papers now available",
+   "uri": "/content/ifrs/home/news-and-events/calendar/2026/december/international-accounting-standards-board",
+   "focusFilters": {
+    "accountingFilter": true,
+    "sustainabilityFilter": false,
+    "foundationAndGovernanceFilter": true,
+    "integratedReportingFilter": false
+   },
+   "asset": false
+  },
+  {
+   "title": "Update",
+   "date": "25 November 2026",
+   "description": "November 2026 IASB Update and podcast",
+   "uri": "/content/ifrs/home/news-and-events/news/2026/11/november-2026-iasb-update-podcast",
+   "focusFilters": {
+    "accountingFilter": true,
+    "sustainabilityFilter": false,
+    "foundationAndGovernanceFilter": true,
+    "integratedReportingFilter": false
+   },
+   "asset": false
+  },
+  {
+   "title": "Consultation",
+   "date": "22 October 2026",
+   "description": "ISSB consults on its proposals for nature-related disclosures",
+   "uri": "/content/ifrs/home/news-and-events/news/2026/10/issb-consults-on-proposals-nature-related-disclosures",
+   "focusFilters": {
+    "accountingFilter": false,
+    "sustainabilityFilter": true,
+    "foundationAndGovernanceFilter": true,
+    "integratedReportingFilter": false
+   },
+   "asset": false
+  },
+  {
+   "title": "Project summary",
+   "date": "23 November 2026",
+   "description": "Post-implementation Review concludes IFRS 16 is working as intended but identifies areas for targeted improvements",
+   "uri": "/content/ifrs/home/news-and-events/news/2026/11/pir-ifrs-16-concludes-identifies-targeted-improvements",
+   "focusFilters": {
+    "accountingFilter": true,
+    "sustainabilityFilter": false,
+    "foundationAndGovernanceFilter": true,
+    "integratedReportingFilter": false
+   },
+   "asset": false
+  }
+ ],
+ "filterOptions": [
+  "2026",
+  "2025"
+ ],
+ "filterTypeOptions": [
+  "Agenda Consultation",
+  "Agenda Decision",
+  "Amendment",
+  "Announcement",
+  "Appointment",
+  "Call for papers"
+ ],
+ "login": true,
+ ":type": "ifrs/components/content/mynewstile"
+}

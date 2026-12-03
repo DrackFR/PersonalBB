@@ -115,6 +115,9 @@ CATALOGUE: dict[str, Obj] = {
     **_tables("bi_feed", "bi_item", "bi_feed_state"),
     **_on("index", "bi_feed", "bi_item", "ix_bi_item_when", "ix_bi_item_feed"),
     "bi_item.image_url": Obj("column", "bi_feed", "bi_item", since=2),  # TOP Spotlight: the picture URL the feed gave for an item
+    **_tables("regs", "regs_item", "regs_feed_state", "regs_sub"),
+    **_on("index", "regs", "regs_item", "ix_regs_item_when", "ix_regs_item_regulator", "ix_regs_item_region_when",
+          "ix_regs_item_close", "ix_regs_item_effective", "ix_regs_item_feed", "ix_regs_item_ref", "ix_regs_item_seen"),
     # caches and public data
     **_tables("kvcache", "kv_access"),
     **_tables("cvmfunds", "cvmf_loaded", "cvmf_cda_pos", "cvmf_cda_fund", "cvmf_cda_agg", "cvmf_flow", "cvmf_reg",

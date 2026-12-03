@@ -35,7 +35,8 @@ inside one run each), `watch_digest` (AF-5.4 filing digests), `watch_workspace` 
 report and of other filers' passages naming it, cheapest model, started by the screen on the first open of a company and
 cached per set of filings), `brief_edition` (BRIEF's AI rewrite of a morning-brief edition: on a click, or the scheduled
 build when Customize → Text = AI; never on opening, never in a test/dev profile unless PERSONALBB_TEST_AI=1), `aiod_note`
-(AIOD's AI paragraph over the summary's numbered sentences, on click only, cached per facts and language) and
+(AIOD's AI paragraph over the summary's numbered sentences, on click only, cached per facts and language),
+`regs_brief` (REGS briefing note of one regulatory item, on click, cached per item, language and basis text) and
 `doc_translate` (DOCV's translation of a document's paragraphs, on click;
 `test_callers_of_the_model_are_the_known_features` fails
 when a new one appears). `count_tokens` and the SOURCES key test spend no tokens and reserve nothing. The MCP bridge makes no

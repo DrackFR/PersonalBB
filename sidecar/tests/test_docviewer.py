@@ -18,6 +18,16 @@ class DocViewerTest(unittest.TestCase):
         self.assertEqual(docviewer.source_of(SEC), "SEC EDGAR")
         self.assertEqual(docviewer.source_of("https://www.bcb.gov.br/content/copom/atascopom/Copom281-not20260917281.pdf"), "Banco Central do Brasil")
         self.assertEqual(docviewer.source_of("https://www.federalreserve.gov/monetarypolicy/files/monetary20260917a1.pdf"), "Federal Reserve")
+        # REGS regulators: CVM's legislation site keeps the CVM source, the others are under the REGS connector
+        self.assertEqual(docviewer.source_of("https://conteudo.cvm.gov.br/legislacao/resolucoes/resol175.html"), "CVM")
+        self.assertEqual(docviewer.source_of("https://www.govinfo.gov/content/pkg/FR-2026-12-02/html/2026-24209.htm"), "Regulatory feeds")
+        # ASIC items link to asic.gov.au pages; their PDFs are on download.asic.gov.au
+        for ok in ("https://asic.gov.au/about-asic/news-centre/find-a-media-release/2026-releases/26-307mr-x/",
+                   "https://www.asic.gov.au/regulatory-resources/x/", "https://download.asic.gov.au/media/abc/cp-392.pdf"):
+            self.assertEqual(docviewer.source_of(ok), "Regulatory feeds", ok)
+        for bad in ("https://govinfo.gov.evil.com/x", "https://www.fca.org.uk.evil.com/x", "http://www.esma.europa.eu/x"):
+            with self.assertRaises(ValueError):
+                docviewer.source_of(bad)
         for bad in ("https://example.com/a.pdf", "http://www.sec.gov/x", "https://sec.gov.evil.com/x", "file:///c:/x", "https://bcb.gov.br.evil.com/x"):
             with self.assertRaises(ValueError):
                 docviewer.source_of(bad)

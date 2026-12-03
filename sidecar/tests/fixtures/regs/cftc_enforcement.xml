@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<rss xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:foaf="http://xmlns.com/foaf/0.1/" xmlns:og="http://ogp.me/ns#" xmlns:rdfs="http://www.w3.org/2000/01/rdf-schema#" xmlns:schema="http://schema.org/" xmlns:sioc="http://rdfs.org/sioc/ns#" xmlns:sioct="http://rdfs.org/sioc/types#" xmlns:skos="http://www.w3.org/2004/02/skos/core#" xmlns:xsd="http://www.w3.org/2001/XMLSchema#" version="2.0" xml:base="https://www.cftc.gov/">
+  <channel>
+    <title>Press Releases</title>
+    <link>https://www.cftc.gov/</link>
+    <description/>
+    <language>en</language>
+    
+    <item>
+  <title>CFTC Grants over $11M in Whistleblower Awards</title>
+  <link>https://www.cftc.gov/PressRoom/PressReleases/9329-26</link>
+  <description/>
+  <pubDate>Mon, 23 Nov 2026 19:14:42 +0000</pubDate>
+    <dc:creator>CCollins</dc:creator>
+    <guid isPermaLink="true">https://www.cftc.gov/PressRoom/PressReleases/9329-26</guid>
+    </item>
+<item>
+  <title>CFTC Charges 11 Companies and Two Indiana Executives in $550 Million Fraud Scheme</title>
+  <link>https://www.cftc.gov/PressRoom/PressReleases/9328-26</link>
+  <description/>
+  <pubDate>Fri, 20 Nov 2026 16:00:00 +0000</pubDate>
+    <dc:creator>dfaulk-white</dc:creator>
+    <guid isPermaLink="true">https://www.cftc.gov/PressRoom/PressReleases/9328-26</guid>
+    </item>
+<item>
+  <title>CFTC Sanctions Eight Individuals for Acting as Unregistered Associated Persons of Foreign Introducing Brokers</title>
+  <link>https://www.cftc.gov/PressRoom/PressReleases/9324-26</link>
+  <description/>
+  <pubDate>Mon, 09 Nov 2026 20:16:49 +0000</pubDate>
+    <dc:creator>CCollins</dc:creator>
+    <guid isPermaLink="true">https://www.cftc.gov/PressRoom/PressReleases/9324-26</guid>
+    </item>
+
+  </channel>
+</rss>

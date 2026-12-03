@@ -1,0 +1,37 @@
+{
+ "messageCode": 200,
+ "response": "OK",
+ "totalRegistros": 109078,
+ "Notas": [
+  {
+   "codNota": 5805846,
+   "titulo": "Resolución final de la investigación antidumping sobre las importaciones de vajillas y piezas sueltas de vajillas de cerámica, incluidas las de porcelana, originarias de la República Popular China, independientemente del país de procedencia, que se emite en cumplimiento a las sentencias del 27 de octubre de 2015; 30 de noviembre de 2017 y su aclaración del 29 de mayo de 2018; y 22 de noviembre de 2022, que emitió la Primera Sección de la Sala Superior del Tribunal Federal de Justicia Administrativa, en los juicios contenciosos administrativos 13462/14-17-10-8/818/15-S1- 03-01, 26032/14-17-14-4/AC1/2663/17-S1-04-01 y su acumulado 26031/14-17-07-7, y 989/17- EC1-01-7/1295/22-S1-04-01, así como a la sentencia del 8 de junio de 2017, en la instancia de queja 13462/14-17-10-8/818/15-S1-03-01-QC, dictada por la Primera Sección de la Sala Superior del Tribunal Federal de Justicia Administrativa.",
+   "fecha": "30-11-2026",
+   "codDiario": 331225,
+   "estado": 0,
+   "paginaHasta": 0,
+   "codOrgaUno": "PODER EJECUTIVO",
+   "codOrgaDos": "SECRETARIA DE ECONOMIA"
+  },
+  {
+   "codNota": 5802597,
+   "titulo": "Cuarta Resolución de Modificaciones a la Resolución Miscelánea Fiscal para 2026.",
+   "fecha": "30-10-2026",
+   "codDiario": 330525,
+   "estado": 0,
+   "paginaHasta": 0,
+   "codOrgaUno": "PODER EJECUTIVO",
+   "codOrgaDos": "SECRETARIA DE HACIENDA Y CREDITO PUBLICO"
+  },
+  {
+   "codNota": 5801998,
+   "titulo": "Oficio 500-05-00-00-00-2026-24396 mediante el cual se comunica listado de contribuyentes que promovieron algún medio de defensa en contra del oficio de presunción a que se refiere el artículo 69-B primer párrafo del Código Fiscal de la Federación o en contra de la resolución a que se refiere el cuarto párrafo del artículo en comento, y una vez resuelto el mismo, el órgano jurisdiccional o administrativo dejó sin efectos el referido acto.",
+   "fecha": "23-10-2026",
+   "codDiario": 330405,
+   "estado": 0,
+   "paginaHasta": 0,
+   "codOrgaUno": "PODER EJECUTIVO",
+   "codOrgaDos": "SECRETARIA DE HACIENDA Y CREDITO PUBLICO"
+  }
+ ]
+}

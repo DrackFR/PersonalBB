@@ -1,0 +1,47 @@
+{
+ "messageCode": 200,
+ "response": "OK",
+ "totalRegistros": 26616,
+ "Notas": [
+  {
+   "codNota": 5806355,
+   "titulo": "Circular 15/2026 dirigida a las cámaras de compensación para pagos con tarjetas relativa a las Reglas para la Organización, Funcionamiento y Operación de Cámaras de Compensación para Pagos con Tarjetas.",
+   "fecha": "02-12-2026",
+   "codDiario": 331256,
+   "estado": 0,
+   "paginaHasta": 0,
+   "codOrgaUno": "ORGANISMOS AUTONOMOS",
+   "codOrgaDos": "BANCO DE MEXICO"
+  },
+  {
+   "codNota": 5806335,
+   "titulo": "Circular por la que se comunica a las dependencias y entidades de la Administración Pública Federal, a las entidades federativas y sus municipios, a los entes públicos de unas y otros, así como a las demarcaciones territoriales de la Ciudad de México, que deberán abstenerse de aceptar propuestas o celebrar contratos con la empresa Sega Segata, S.A. de C.V.",
+   "fecha": "02-12-2026",
+   "codDiario": 331256,
+   "estado": 0,
+   "paginaHasta": 0,
+   "codOrgaUno": "PODER EJECUTIVO",
+   "codOrgaDos": "SECRETARIA ANTICORRUPCION Y BUEN GOBIERNO"
+  },
+  {
+   "codNota": 5803779,
+   "titulo": "Circular 14/2026 dirigida a las instituciones de crédito, sociedades financieras de objeto múltiple reguladas y no reguladas, sociedades financieras populares, sociedades financieras comunitarias, sociedades cooperativas de ahorro y préstamo, uniones de crédito, entidades financieras que actúen como fiduciarias en fideicomisos que otorguen crédito al público, instituciones de financiamiento colectivo de deuda, así como sociedades que, de manera habitual, otorguen créditos, préstamos o financiamientos al público, relativa a las Modificaciones a la Circular 21/2009 (Costo Anual Total -CAT-).",
+   "fecha": "13-11-2026",
+   "codDiario": 330805,
+   "estado": 0,
+   "paginaHasta": 0,
+   "codOrgaUno": "ORGANISMOS AUTONOMOS",
+   "codOrgaDos": "BANCO DE MEXICO"
+  },
+  {
+   "codNota": 5802097,
+   "titulo": "Circular Modificatoria 5/26 de la Única de Seguros y Fianzas.",
+   "fecha": "26-10-2026",
+   "codDiario": 330445,
+   "estado": 0,
+   "paginaHasta": 0,
+   "codOrgaUno": "PODER EJECUTIVO",
+   "codOrgaDos": "SECRETARIA DE HACIENDA Y CREDITO PUBLICO"
+  }
+ ]
+}

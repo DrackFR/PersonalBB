@@ -845,7 +845,8 @@ class NoBypass(Base):
                                  "bi_brief", "doc_translate",  # BI's on-click AI brief; DOCV's on-click translation
                                  "splc_extract",  # SPLC: the reading of the filings on a company's first open
                                  "brief_edition",  # BRIEF: the optional AI rewrite of an edition (click, or scheduled with content=ai)
-                                 "aiod_note"})  # AIOD: the on-click AI paragraph over the summary's numbered sentences
+                                 "aiod_note",  # AIOD: the on-click AI paragraph over the summary's numbered sentences
+                                 "regs_brief"})  # REGS: the on-click briefing note of one regulatory item
 
 
 class AskBetweenSteps(Base):

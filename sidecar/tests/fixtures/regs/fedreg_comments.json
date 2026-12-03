@@ -1,0 +1,307 @@
+{
+ "description": "Documents with a comment closing date on or after 12/03/2026, from Securities and Exchange Commission, Commodity Futures Trading Commission, Federal Reserve System, Comptroller of the Currency, Federal Deposit Insurance Corporation, Consumer Financial Protection Bureau, Financial Crimes Enforcement Network, Internal Revenue Service, Foreign Assets Control Office, National Credit Union Administration, Federal Housing Finance Agency, Financial Stability Oversight Council, and Treasury Department, and of type Rule, Proposed Rule, and Notice",
+ "count": 97,
+ "total_pages": 1,
+ "results": [
+  {
+   "title": "Request for Information Regarding Information Technology Exams",
+   "type": "Notice",
+   "action": "Request for information and comment.",
+   "abstract": "The FDIC recognizes and continues to take actions to respond to the rapidly evolving cyber and operational risk landscape for financial institutions. As part of the agency's ongoing work, this request for information and comment seeks public input on how IT examinations could more appropriately focus on significant technology- related risks, more effectively consider financial institutions' management of risks associated with emerging technologies, and support the ability of institutions to experiment with emerging technologies and tools to identify and mitigate new and emerging threats.",
+   "dates": "Comments must be received by January 15, 2027.",
+   "publication_date": "2026-12-01",
+   "comments_close_on": "2027-01-15",
+   "effective_on": null,
+   "docket_ids": [],
+   "regulation_id_numbers": [
+    "3064-ZA56"
+   ],
+   "significant": null,
+   "agencies": [
+    {
+     "raw_name": "FEDERAL DEPOSIT INSURANCE CORPORATION",
+     "name": "Federal Deposit Insurance Corporation",
+     "id": 164,
+     "url": "https://www.federalregister.gov/agencies/federal-deposit-insurance-corporation",
+     "json_url": "https://www.federalregister.gov/api/v1/agencies/164",
+     "parent_id": null,
+     "slug": "federal-deposit-insurance-corporation"
+    }
+   ],
+   "topics": [],
+   "cfr_references": [],
+   "document_number": "2026-24372",
+   "html_url": "https://www.federalregister.gov/documents/2026/12/01/2026-24372/request-for-information-regarding-information-technology-exams",
+   "pdf_url": "https://www.govinfo.gov/content/pkg/FR-2026-12-01/pdf/2026-24372.pdf",
+   "citation": "91 FR 77464",
+   "comment_url": null
+  },
+  {
+   "title": "Agency Information Collection Activities; Submission for OMB Review; Comment Request; Uses of Award Report Form",
+   "type": "Notice",
+   "action": "Notice of Information Collection; request for comment.",
+   "abstract": "The Department of the Treasury will submit the following information collection request to the Office of Management and Budget (OMB) for review and clearance in accordance with the Paperwork Reduction Act of 1995, on or after the date of publication of this notice. The public is invited to submit comments on this request.",
+   "dates": "Comments should be received on or before December 30, 2026 to be assured of consideration.",
+   "publication_date": "2026-11-30",
+   "comments_close_on": "2026-12-30",
+   "effective_on": null,
+   "docket_ids": [],
+   "regulation_id_numbers": [],
+   "significant": null,
+   "agencies": [
+    {
+     "raw_name": "DEPARTMENT OF THE TREASURY",
+     "name": "Treasury Department",
+     "id": 497,
+     "url": "https://www.federalregister.gov/agencies/treasury-department",
+     "json_url": "https://www.federalregister.gov/api/v1/agencies/497",
+     "parent_id": null,
+     "slug": "treasury-department"
+    }
+   ],
+   "topics": [],
+   "cfr_references": [],
+   "document_number": "2026-24271",
+   "html_url": "https://www.federalregister.gov/documents/2026/11/30/2026-24271/agency-information-collection-activities-submission-for-omb-review-comment-request-uses-of-award",
+   "pdf_url": "https://www.govinfo.gov/content/pkg/FR-2026-11-30/pdf/2026-24271.pdf",
+   "citation": "91 FR 77287",
+   "comment_url": null
+  },
+  {
+   "title": "Customer Due Diligence Requirements for Covered Financial Institutions",
+   "type": "Proposed Rule",
+   "action": "Proposed rule.",
+   "abstract": "FinCEN is issuing this proposed rule to strengthen customer due diligence requirements under the Customer Due Diligence Rule consistent with the policy goals of, and as directed by, Executive Order 14406, Restoring Integrity to America's Financial System. Specifically, the proposal ensures financial institutions covered by the Customer Due Diligence Rule collect sufficient information to verify the identities of beneficial owners of legal entity customers and maintain the authority, where warranted, to obtain additional information, including information relevant to whether the beneficial owners of legal entity customers possess lawful immigration status and employment authorization in the United States when such information is relevant to assessing risks.",
+   "dates": "Comments must be received by January 19, 2027.",
+   "publication_date": "2026-11-19",
+   "comments_close_on": "2027-01-19",
+   "effective_on": null,
+   "docket_ids": [],
+   "regulation_id_numbers": [
+    "1506-AB78"
+   ],
+   "significant": null,
+   "agencies": [
+    {
+     "raw_name": "DEPARTMENT OF THE TREASURY",
+     "name": "Treasury Department",
+     "id": 497,
+     "url": "https://www.federalregister.gov/agencies/treasury-department",
+     "json_url": "https://www.federalregister.gov/api/v1/agencies/497",
+     "parent_id": null,
+     "slug": "treasury-department"
+    },
+    {
+     "raw_name": "Financial Crimes Enforcement Network",
+     "name": "Financial Crimes Enforcement Network",
+     "id": 194,
+     "url": "https://www.federalregister.gov/agencies/financial-crimes-enforcement-network",
+     "json_url": "https://www.federalregister.gov/api/v1/agencies/194",
+     "parent_id": 497,
+     "slug": "financial-crimes-enforcement-network"
+    }
+   ],
+   "topics": [
+    "Administrative practice and procedure",
+    "Aliens",
+    "Authority delegations (Government agencies)",
+    "Banks, banking",
+    "Brokers",
+    "Business and industry",
+    "Citizenship and naturalization",
+    "Commodity futures",
+    "Crime",
+    "Currency",
+    "Electronic filing",
+    "Fiduciaries",
+    "Foreign banking",
+    "Foreign currencies",
+    "Gambling",
+    "Holding companies",
+    "Indians",
+    "Indians-law",
+    "Indians-tribal government",
+    "Insurance companies",
+    "Investigations",
+    "Investment companies",
+    "Law enforcement",
+    "Penalties",
+    "Reporting and recordkeeping requirements",
+    "Savings associations",
+    "Securities",
+    "Small businesses",
+    "Terrorism",
+    "Time"
+   ],
+   "cfr_references": [
+    {
+     "chapter": null,
+     "citation_url": null,
+     "part": "1010",
+     "title": 31
+    }
+   ],
+   "document_number": "2026-23614",
+   "html_url": "https://www.federalregister.gov/documents/2026/11/19/2026-23614/customer-due-diligence-requirements-for-covered-financial-institutions",
+   "pdf_url": "https://www.govinfo.gov/content/pkg/FR-2026-11-19/pdf/2026-23614.pdf",
+   "citation": "91 FR 74514",
+   "comment_url": "http://www.regulations.gov/commenton/FINCEN-2026-0298-0001"
+  },
+  {
+   "title": "Proposed Third-Party Risk Management Guidance; Extension of Comment Period",
+   "type": "Notice",
+   "action": "Proposed interagency guidance and request for comment; extension of comment period.",
+   "abstract": "On September 15, 2026, the OCC, Board, FDIC, and NCUA (collectively, the agencies) published in the Federal Register a proposed interagency guidance and request for comment on third-party risk management. The proposed guidance would reflect the agencies' supervisory experience and lessons learned through examining banking organizations' third-party risk management practices and would discuss the potential benefits that may accrue when a banking organization aligns its third-party risk management practices in relation to the reasonably assessed risk levels specific to each of its third-party relationships, among other things. Public comments were requested by November 16, 2026. The agencies have determined that an extension of the comment period until December 16, 2026, is appropriate.",
+   "dates": "The comment period for the notice published on September 15, 2026 (91 FR 58536) is extended. Comments must be received on or before December 16, 2026.",
+   "publication_date": "2026-11-18",
+   "comments_close_on": "2026-12-16",
+   "effective_on": null,
+   "docket_ids": [
+    "Docket ID OCC-2026-0793",
+    "Docket No. OP-1881",
+    "Docket No. NCUA-2026-1684"
+   ],
+   "regulation_id_numbers": [
+    "1557-ZA18",
+    "3064-ZA58",
+    "3133-ZA54"
+   ],
+   "significant": null,
+   "agencies": [
+    {
+     "raw_name": "DEPARTMENT OF THE TREASURY",
+     "name": "Treasury Department",
+     "id": 497,
+     "url": "https://www.federalregister.gov/agencies/treasury-department",
+     "json_url": "https://www.federalregister.gov/api/v1/agencies/497",
+     "parent_id": null,
+     "slug": "treasury-department"
+    },
+    {
+     "raw_name": "Office of the Comptroller of the Currency",
+     "name": "Comptroller of the Currency",
+     "id": 80,
+     "url": "https://www.federalregister.gov/agencies/comptroller-of-the-currency",
+     "json_url": "https://www.federalregister.gov/api/v1/agencies/80",
+     "parent_id": 497,
+     "slug": "comptroller-of-the-currency"
+    },
+    {
+     "raw_name": "FEDERAL RESERVE SYSTEM",
+     "name": "Federal Reserve System",
+     "id": 188,
+     "url": "https://www.federalregister.gov/agencies/federal-reserve-system",
+     "json_url": "https://www.federalregister.gov/api/v1/agencies/188",
+     "parent_id": null,
+     "slug": "federal-reserve-system"
+    },
+    {
+     "raw_name": "FEDERAL DEPOSIT INSURANCE CORPORATION",
+     "name": "Federal Deposit Insurance Corporation",
+     "id": 164,
+     "url": "https://www.federalregister.gov/agencies/federal-deposit-insurance-corporation",
+     "json_url": "https://www.federalregister.gov/api/v1/agencies/164",
+     "parent_id": null,
+     "slug": "federal-deposit-insurance-corporation"
+    },
+    {
+     "raw_name": "NATIONAL CREDIT UNION ADMINISTRATION",
+     "name": "National Credit Union Administration",
+     "id": 335,
+     "url": "https://www.federalregister.gov/agencies/national-credit-union-administration",
+     "json_url": "https://www.federalregister.gov/api/v1/agencies/335",
+     "parent_id": null,
+     "slug": "national-credit-union-administration"
+    }
+   ],
+   "topics": [],
+   "cfr_references": [],
+   "document_number": "2026-23416",
+   "html_url": "https://www.federalregister.gov/documents/2026/11/18/2026-23416/proposed-third-party-risk-management-guidance-extension-of-comment-period",
+   "pdf_url": "https://www.govinfo.gov/content/pkg/FR-2026-11-18/pdf/2026-23416.pdf",
+   "citation": "91 FR 74279",
+   "comment_url": "http://www.regulations.gov/commenton/NCUA_FRDOC_0001-0555"
+  },
+  {
+   "title": "Outbound Investment Security Program Regulations",
+   "type": "Proposed Rule",
+   "action": "Proposed rule.",
+   "abstract": "This proposed rule sets forth regulations that would implement Subtitle C of the Comprehensive Outbound Investment National Security Act, which is codified at Title VIII of the Defense Production Act. The proposed rule would require United States persons to provide notification to the U.S. Department of the Treasury regarding certain transactions involving foreign persons that are engaged in notifiable technologies; and prohibit United States persons from engaging in certain other transactions involving foreign persons that are engaged in prohibited technologies. Where consistent with Title VIII, the proposed rule incorporates certain definitions and concepts from the current regulations governing the Outbound Investment Security Program. The proposed rule also would add applicability dates to the regulations, such that those regulations would continue to apply to activities that occurred within the relevant timeframe.",
+   "dates": "Written comments must be received by December 7, 2026.",
+   "publication_date": "2026-10-26",
+   "comments_close_on": "2026-12-07",
+   "effective_on": null,
+   "docket_ids": [
+    "Docket No. TREAS-DO-2026-0595"
+   ],
+   "regulation_id_numbers": [
+    "1505-AC94"
+   ],
+   "significant": null,
+   "agencies": [
+    {
+     "raw_name": "DEPARTMENT OF THE TREASURY",
+     "name": "Treasury Department",
+     "id": 497,
+     "url": "https://www.federalregister.gov/agencies/treasury-department",
+     "json_url": "https://www.federalregister.gov/api/v1/agencies/497",
+     "parent_id": null,
+     "slug": "treasury-department"
+    },
+    {
+     "raw_name": "Office of Investment Security",
+     "name": "Investment Security Office",
+     "id": 603,
+     "url": "https://www.federalregister.gov/agencies/investment-security-office",
+     "json_url": "https://www.federalregister.gov/api/v1/agencies/603",
+     "parent_id": 497,
+     "slug": "investment-security-office"
+    }
+   ],
+   "topics": [
+    "Administrative practice and procedure",
+    "Biobased products",
+    "Biologics",
+    "Business and industry",
+    "Computer technology",
+    "Confidential business information",
+    "Electronic filing",
+    "Executive orders",
+    "Holding companies",
+    "Hong Kong",
+    "Investigations",
+    "Investment companies",
+    "Investments",
+    "National defense",
+    "Penalties",
+    "People's Republic of China",
+    "Reporting and recordkeeping requirements",
+    "Russian Federation",
+    "Science and technology",
+    "Scientific equipment",
+    "Securities",
+    "U.S. investments abroad",
+    "Venezuela"
+   ],
+   "cfr_references": [
+    {
+     "chapter": null,
+     "citation_url": null,
+     "part": "850",
+     "title": 31
+    },
+    {
+     "chapter": null,
+     "citation_url": null,
+     "part": "851",
+     "title": 31
+    }
+   ],
+   "document_number": "2026-21786",
+   "html_url": "https://www.federalregister.gov/documents/2026/10/26/2026-21786/outbound-investment-security-program-regulations",
+   "pdf_url": "https://www.govinfo.gov/content/pkg/FR-2026-10-26/pdf/2026-21786.pdf",
+   "citation": "91 FR 67396",
+   "comment_url": "http://www.regulations.gov/commenton/TREAS-DO-2026-0595-0001"
+  }
+ ]
+}

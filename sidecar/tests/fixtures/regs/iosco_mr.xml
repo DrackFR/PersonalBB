@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+<channel>
+<title>IOSCO Media Releases</title>
+<link>https://www.iosco.org/media_room/?subsection=media_releases</link>
+<atom:link href="https://www.iosco.org/rss/rss.xml" rel="self" type="application/rss+xml" />
+<description>The latest media releases from the International Organization of Securities Commissions (IOSCO).</description>
+<language>en</language>
+<copyright>Copyright 2026, International Organization of Securities Commissions</copyright>
+<lastBuildDate>Thu, 19 Nov 2026 07:00:00 GMT</lastBuildDate>
+<item>
+<title>IOSCO calls on firms preparedness for quantum</title>
+<link>https://www.iosco.org/news/pdf/IOSCONEWS810.pdf</link>
+<guid isPermaLink="false">iosco-news-810</guid>
+<pubDate>Thu, 19 Nov 2026 07:00:00 GMT</pubDate>
+</item>
+    <item>
+<title>IOSCO publishes 2026 Monitoring Report on the Tokenization of Financial Assets</title>
+<link>https://www.iosco.org/news/pdf/IOSCONEWS809.pdf</link>
+<guid isPermaLink="false">iosco-news-809</guid>
+<pubDate>Wed, 18 Nov 2026 07:00:00 GMT</pubDate>
+</item>
+    <item>
+<title>IOSCO warns retail investors and market intermediaries about the growth and rising sophistication of fraudulent schemes</title>
+<link>https://www.iosco.org/news/pdf/IOSCONEWS808.pdf</link>
+<guid isPermaLink="false">iosco-news-808</guid>
+<pubDate>Mon, 16 Nov 2026 11:00:00 GMT</pubDate>
+</item>
+  </channel>
+</rss>

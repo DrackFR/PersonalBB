@@ -76,6 +76,7 @@ export const FN_CATS: Readonly<Record<string, readonly [Cat, Pic]>> = {
   SALT: ["news", "gauge"], WATCH: ["news", "gauge"], IB: ["news", "chat"], ASK: ["news", "chat"], ASKV: ["news", "line"], AIP: ["news", "grid"],
   RPT: ["news", "doc"], HERMES: ["news", "doc"], CLIO: ["news", "doc"], GAIA: ["news", "doc"], PHEME: ["news", "gauge"], MNEME: ["news", "bands"],
   ATHENA: ["news", "chat"], DELPHI: ["news", "chat"], AIR: ["news", "map"], SHIP: ["news", "map"], KRNS: ["news", "map"],
+  REGS: ["news", "news"],
   // Ferramentas / Sistema
   HELP: ["tools", "doc"], LAST: ["tools", "list"], FAV: ["tools", "list"], RTN: ["tools", "list"], LP: ["tools", "grid"],
   IMPORT: ["tools", "code"], FONTS: ["tools", "doc"], STATUS: ["tools", "gauge"], PTIM: ["tools", "gauge"], SOURCES: ["tools", "list"], USERS: ["tools", "people"], TSDB: ["tools", "gauge"],
@@ -108,6 +109,7 @@ export const FN_FAMILY: readonly (readonly string[])[] = [
   ["IDS", "CNPJ", "RELS", "MGMT", "HDS", "GOVC", "CO2", "SPLC", "MAPS"],
   ["BT", "RBT", "BTST", "HYPO", "PORTOPT", "VTGT"],
   ["YASQ", "BOND", "SWPM", "SWAP", "CDSW", "CRED", "DEB"], ["OVMX", "OVML"], ["DDIS", "RATG", "DOCS", "TBLX"],
+  ["REGS", "TOP", "BI", "CENB", "CAL", "DOCV", "ALRT"],
 ];
 
 /** The functions closest to `fn`: its family, then its category (the ones drawn like it first). */

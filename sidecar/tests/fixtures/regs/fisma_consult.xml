@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<rss xmlns:atom="http://www.w3.org/2005/Atom" version="2.0">
+  <channel>
+    <title>Finance | consultation</title>
+    <link>https://finance.ec.europa.eu/regulation-and-supervision/consultation_en</link>
+    <atom:link href="https://finance.ec.europa.eu/node/1066/rss_en" rel="self" type="application/rss+xml"/>
+    <description>Finance | Consultations</description>
+    <language>en</language>
+    <copyright>© European Union, 1995-2026</copyright>
+          <image>
+        <url>https://finance.ec.europa.eu/themes/contrib/oe_theme/dist/ec/images/logo/positive/logo-ec--en.svg</url>
+        <title>European Commission logo</title>
+        <link>https://finance.ec.europa.eu/regulation-and-supervision/consultation_en</link>
+      </image>
+        
+    <item>
+  <title>Targeted consultation on limited assurance standard</title>
+  <atom:id>https://finance.ec.europa.eu/node/1916</atom:id>
+  <link>https://finance.ec.europa.eu/regulation-and-supervision/consultations-0/targeted-consultation-limited-assurance-standard_en</link>
+  <guid>https://finance.ec.europa.eu/regulation-and-supervision/consultations-0/targeted-consultation-limited-assurance-standard_en</guid>
+  <description>&lt;p&gt;This consultation gathers evidence and stakeholders’ views to inform the Commission's preparation of the delegated act setting out limited assurance&amp;nbsp;standards.&lt;/p&gt;
+</description>
+  <pubDate>Thu, 12 Nov 2026 11:45:14 +0100</pubDate>
+<category domain="http://publications.europa.eu/resource/authority/corporate-body">Directorate-General for Financial Stability, Financial Services and Capital Markets Union</category>
+<category domain="http://data.europa.eu/uxp/det">financial services</category>
+<category domain="http://data.europa.eu/uxp/det">corporate social responsibility</category>
+<category domain="http://data.europa.eu/uxp/det">sustainable finance</category>
+
+</item>
+<item>
+  <title>Targeted consultation on the review of MiCA Regulation</title>
+  <atom:id>https://finance.ec.europa.eu/node/1849</atom:id>
+  <link>https://finance.ec.europa.eu/regulation-and-supervision/consultations-0/targeted-consultation-review-mica-regulation_en</link>
+  <guid>https://finance.ec.europa.eu/regulation-and-supervision/consultations-0/targeted-consultation-review-mica-regulation_en</guid>
+  <description>&lt;p&gt;This consultation will help the European Commission assess whether MiCA remains appropriate in light of first implementation experiences and market and policy developments since its entry into&amp;nbsp;application.&lt;/p&gt;
+</description>
+  <pubDate>Mon, 05 Oct 2026 14:17:40 +0200</pubDate>
+<category domain="http://publications.europa.eu/resource/authority/corporate-body">Directorate-General for Financial Stability, Financial Services and Capital Markets Union</category>
+<category domain="http://publications.europa.eu/resource/authority/corporate-body">Directorate-General for Energy</category>
+<category domain="http://data.europa.eu/uxp/det">financial services</category>
+<category domain="http://data.europa.eu/uxp/det">digital finance strategy</category>
+
+</item>
+
+  </channel>
+</rss>

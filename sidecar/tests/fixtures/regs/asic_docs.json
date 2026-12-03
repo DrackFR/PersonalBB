@@ -1,0 +1,121 @@
+[
+ {
+  "id": 61992,
+  "name": "CS 76 Proposed remake of charities licensing exemption instrument",
+  "publishedDate": "2027-01-22T12:00:00Z",
+  "createDate": "2026-11-25T03:16:33Z",
+  "updateDate": "2026-11-26T00:57:00Z",
+  "url": "/regulatory-resources/find-a-document/consultations/cs-76-proposed-remake-of-charities-licensing-exemption-instrument",
+  "documentNumber": "CS-076",
+  "metaAudience": [
+   "Credit intermediary"
+  ],
+  "metaDateModified": "2027-01-22T12:00:00Z",
+  "metaDescription": "ASIC proposes to remake ASIC Credit (Charities) Instrument 2017/64, which is scheduled sunset on 1 April 2027.",
+  "metaSubject": [
+   "credit",
+   "managed investment schemes"
+  ],
+  "metaType": "consultation paper",
+  "metaFunction": [
+   "regulation"
+  ],
+  "robotsNofollowNoindex": false
+ },
+ {
+  "id": 62011,
+  "name": "REP 849 Separately managed accounts and vertically integrated models",
+  "publishedDate": "2026-12-02T09:00:00Z",
+  "createDate": "2026-11-30T21:21:07Z",
+  "updateDate": "2026-12-01T22:32:57Z",
+  "url": "/regulatory-resources/find-a-document/reports/rep-849-separately-managed-accounts-and-vertically-integrated-models",
+  "documentNumber": "REP-849",
+  "metaAudience": [
+   "AFS licensee",
+   "Financial adviser",
+   "Responsible entity"
+  ],
+  "metaDateModified": "2026-12-02T09:00:00Z",
+  "metaDescription": "REP 849 provides insights from ASIC’s review of separately managed accounts (SMAs), including an analysis of the sector, products and financial advice.",
+  "metaSubject": [
+   "financial advice",
+   "financial services",
+   "managed investment schemes",
+   "reports and publications"
+  ],
+  "metaType": "report",
+  "metaFunction": [
+   "regulation"
+  ],
+  "robotsNofollowNoindex": false
+ },
+ {
+  "id": 61506,
+  "name": "CP 392 Digital asset law reform implementation: Proposed standards and guidance",
+  "publishedDate": "2026-11-27T17:00:00Z",
+  "createDate": "2026-10-11T22:59:19Z",
+  "updateDate": "2026-10-27T22:04:55Z",
+  "url": "/regulatory-resources/find-a-document/consultations/cp-392-digital-asset-law-reform-implementation-proposed-standards-and-guidance",
+  "documentNumber": "CP-392",
+  "metaAudience": [],
+  "metaDateModified": "2026-11-27T17:00:00Z",
+  "metaDescription": "CP 392 seeks feedback on our implementation of the Corporations Amendment (Digital Assets Framework) Act 2026 (DAF Act).",
+  "metaSubject": [
+   "financial markets",
+   "financial services"
+  ],
+  "metaType": "consultation paper",
+  "metaFunction": [
+   "regulation"
+  ],
+  "robotsNofollowNoindex": false
+ },
+ {
+  "createDate": "0001-01-01T00:00:00Z",
+  "dateCreated": "2026-09-17T00:00:00Z",
+  "documentNumber": "",
+  "id": null,
+  "metaAudience": [],
+  "metaDateModified": "0001-01-01T00:00:00Z",
+  "metaDescription": null,
+  "metaFunction": [],
+  "metaSubject": [
+   "financial reporting",
+   "financial services",
+   "financial markets",
+   "auditors"
+  ],
+  "metaType": "instrument",
+  "name": "ASIC Corporations (Annual and Half-year Reporting) Instrument 2026/468 (PDF 505 KB)",
+  "publishedDate": "0001-01-01T00:00:00Z",
+  "summary": null,
+  "updateDate": "0001-01-01T00:00:00Z",
+  "url": "https://download.asic.gov.au/media/1fbfes2x/asic-corporations-annual-and-half-year-reporting-instrument-2026-468.pdf",
+  "commencementDate": null,
+  "supersededDate": null,
+  "instrumentType": [
+   "legislative instruments"
+  ]
+ },
+ {
+  "id": 12100,
+  "name": "519 Notification of court action relating to winding up",
+  "publishedDate": "2026-12-01T23:52:07Z",
+  "createDate": "2014-09-02T15:12:06Z",
+  "updateDate": "2026-12-01T23:52:07Z",
+  "url": "/regulatory-resources/forms/forms-folder/519-notification-of-court-action-relating-to-winding-up",
+  "documentNumber": "Form 519",
+  "metaAudience": [],
+  "metaDateModified": "0001-01-01T00:00:00",
+  "metaDescription": "Use Form 519 to notify ASIC of an application to the court to have a company wound up.",
+  "metaSubject": [
+   "companies",
+   "insolvency"
+  ],
+  "metaType": "form",
+  "metaFunction": [
+   "regulation"
+  ],
+  "robotsNofollowNoindex": false
+ }
+]

@@ -64,7 +64,7 @@ const GROUPS: { label: [pt: string, en: string]; codes: string[] }[] = [
   { label: ["Gráficos", "Charts"], codes: ["GP", "G", "CCRV", "SEAG"] },
   { label: ["Câmbio e juros", "FX and rates"], codes: ["FXIP", "FXFC", "FXFM", "FRD", "ALLQ", "FXCA", "OVML", "WCR", "CRPR", "SDRV"] },
   { label: ["Commodities e documentos", "Commodities and documents"], codes: ["COMM", "CT", "CFVL", "LINE", "DSET", "BNEF", "DS", "DOCV"] },
-  { label: ["Notícias e mensagens", "News and messages"], codes: ["FIRS", "TOP", "NSE", "BI", "IB"] },
+  { label: ["Notícias e mensagens", "News and messages"], codes: ["FIRS", "TOP", "REGS", "NSE", "BI", "IB"] },
 ];
 
 interface Hit { code: string; title: string; cmd: string }
