@@ -1,5 +1,6 @@
 // Router and the page chrome shared by every page (top bar, settings menu).
-import { h, icon, t, SHELL, url, clear, menuButton, prefItems, applyPrefs } from "./core.js";
+import { h, icon, t, SHELL, url, clear, menuButton, prefItems, applyPrefs, brand } from "./core.js";
+import { fontDlg } from "./fonts.js";
 
 const PAGES = {
   mgmt: () => import("./mgmt.js"),
@@ -59,16 +60,16 @@ export function navLink(path, text, cls = "link") {
 /** Top bar: "PBQuant Desktop - <page>" at the left, controls at the right. */
 export function topBar(pageName, ...right) {
   return h("header.topbar", { "data-tour": "topbar" },
-    h("div.tb-title", h("span.brand", h("b", "PBQuant"), " Desktop"), h("span.tb-dash", " - "), h("span.tb-page", pageName)),
+    h("div.tb-title", brand(), h("span.tb-dash", " - "), h("span.tb-page", pageName)),
     h("div.tb-right", right));
 }
 /** The gear menu with theme and language. onChange("theme"|"lang"); a language change re-renders the page. */
 export function settingsButton(onTheme) {
   const b = h("button.tb-btn.tb-icon", { type: "button", title: t("pref.title"), "aria-label": t("pref.title") }, icon("gear"));
-  menuButton(b, () => prefItems((what) => {
+  menuButton(b, () => [...prefItems((what) => {
     if (what === "lang") route();
     else { applyPrefs(); if (onTheme) onTheme(); }
-  }));
+  }), { sep: true }, { label: t("pref.font"), run: () => { fontDlg(); } }]);
   return b;
 }
 export const tbSep = () => h("span.tb-sep", { "aria-hidden": "true" });

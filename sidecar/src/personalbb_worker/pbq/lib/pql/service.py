@@ -74,7 +74,7 @@ class FuncNamespace:
 
 
 class UnivNamespace:
-    """Universes: members, list, series, tesouro, debentures, curve, funds, portfolio."""
+    """Universes: members, list, series, eco, tesouro, debentures, curve, funds, portfolio."""
 
     def __init__(self, svc):
         self._svc = svc
@@ -86,6 +86,23 @@ class UnivNamespace:
     def series(self, ids) -> ListUniverse:
         """Macro series ids as the worker names them: SGS:432, FRED:DGS10, IPEA:…, PTAX:USD, ECB:USD, FOCUS:IPCA."""
         return ListUniverse(ids, "series")
+
+    def eco(self, where="ALL", relevance: int | None = None):
+        """Economic indicators (ids ECO:BR:IPCA, ECO:US:CPI…). where = a country ('BR', 'US', 'JP'…), a region
+        ('ALL' = Brazil + US, 'GLOBAL', 'EU', 'UK') or indicator ids (['BR:IPCA', 'US:CPI']); relevance = minimum
+        relevance, 1 to 3."""
+        if not isinstance(where, str) or ":" in where:
+            ids = where.replace(";", ",").split(",") if isinstance(where, str) else list(where)
+            ids = [str(i).strip().upper() for i in ids if str(i).strip()]
+            if any(":" not in i for i in ids):
+                raise QueryError("eco(): indicator ids look like 'BR:IPCA' or 'ECO:US:CPI' (pq.univ.eco('BR') lists them)")
+            return ListUniverse([i if i.startswith("ECO:") else f"ECO:{i}" for i in ids], "eco")
+        code = where.strip().upper() or "ALL"
+        if relevance is not None and relevance not in (1, 2, 3):
+            raise QueryError("eco(): relevance is 1, 2 or 3 (the minimum relevance)")
+        args = (code, *((("relevance", relevance),) if relevance else ()))
+        return RouteUniverse("eco", args, "/api/xl/bds", {"sec": f"ECO:{code}", "fld": "ECO_INDICATORS", "fmt": "json",
+                                                          "relevance": relevance}, None, "indicator", columns=True)
 
     def funds(self, cnpjs) -> ListUniverse:
         """Funds by CNPJ (14 digits, punctuation allowed: it is removed)."""
@@ -124,7 +141,7 @@ class UnivNamespace:
         return RouteUniverse("portfolio", (), "/api/ledger", {}, "positions", "ticker")
 
     def __dir__(self):
-        return ["curve", "debentures", "funds", "list", "members", "portfolio", "series", "tesouro"]
+        return ["curve", "debentures", "eco", "funds", "list", "members", "portfolio", "series", "tesouro"]
 
 
 class Service:

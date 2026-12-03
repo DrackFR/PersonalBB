@@ -15,6 +15,7 @@ Stdlib only at import; plotly is imported inside setup() (about 0.1 s) and its a
 personalbb_worker.
 """
 
+import json
 import os
 import re
 from pathlib import Path
@@ -47,6 +48,7 @@ SKINS = {
 BASE = {"dark": "plotly_dark", "light": "plotly_white"}
 # The page draws the text, so this is a CSS stack: the first family that is installed on the computer wins.
 FONT = '"Avenir Next M for BBG", "Segoe UI", Arial, sans-serif'
+FONT_SIZE = 12  # px at 100 %
 _THEME_SETTING = ("lab", "user-settings", "@jupyterlab", "apputils-extension", "themes.jupyterlab-settings")
 
 
@@ -77,15 +79,43 @@ def theme(environ=None) -> str:
     return "dark"
 
 
-def layout(which: str) -> dict:
+def font(environ=None) -> tuple[str, float]:
+    """(CSS font stack, size factor) chosen in PBQuant Desktop (settings menu → Font), else the defaults.
+
+    The shell writes the choice into the `overrides` of JupyterLab's theme settings (ui-font-family, ui-font-size1 =
+    12 px × the factor): the one settings file a kernel can read, for a notebook and for a published app alike. A value
+    that is not a plain list of family names, or a size outside 8–24 px, is ignored."""
+    env = os.environ if environ is None else environ
+    cfg = env.get("JUPYTER_CONFIG_DIR")
+    family, factor = FONT, 1.0
+    if not cfg:
+        return family, factor
+    try:
+        raw = Path(cfg).joinpath(*_THEME_SETTING).read_text(encoding="utf-8")
+    except OSError:
+        return family, factor
+    try:
+        ov = json.loads(raw).get("overrides") or {}
+    except (ValueError, AttributeError):
+        ov = {}  # a settings file with comments (edited by hand in JupyterLab): keep the defaults
+    fam = ov.get("ui-font-family") if isinstance(ov, dict) else None
+    if isinstance(fam, str) and 0 < len(fam) <= 400 and re.fullmatch(r"""[\w \-.,"']+""", fam):
+        family = fam
+    m = re.fullmatch(r"\s*(\d+(?:\.\d+)?)px\s*", str(ov.get("ui-font-size1") or "")) if isinstance(ov, dict) else None
+    if m and 8 <= float(m.group(1)) <= 24:
+        factor = float(m.group(1)) / FONT_SIZE
+    return family, factor
+
+
+def layout(which: str, family: str = FONT, factor: float = 1.0) -> dict:
     """The plotly layout overlay of a skin ('dark' or 'light')."""
     s = SKINS[which]
     axis = {"gridcolor": s["grid"], "linecolor": s["line"], "zerolinecolor": s["line"], "tickcolor": s["line"],
             "automargin": True, "title": {"standoff": 8}}
     return {
         "paper_bgcolor": "rgba(0,0,0,0)", "plot_bgcolor": "rgba(0,0,0,0)",
-        "font": {"family": FONT, "color": s["text"], "size": 12},
-        "title": {"x": 0.5, "xanchor": "center", "font": {"size": 15, "color": s["title"]}},
+        "font": {"family": family, "color": s["text"], "size": round(FONT_SIZE * factor, 1)},
+        "title": {"x": 0.5, "xanchor": "center", "font": {"size": round(15 * factor, 1), "color": s["title"]}},
         "colorway": s["colorway"],
         "xaxis": axis, "yaxis": axis,
         "legend": {"bgcolor": "rgba(0,0,0,0)"},
@@ -116,8 +146,9 @@ def setup_plotly(which: str | None = None) -> str | None:
     except ImportError:
         return None
     which = which if which in SKINS else theme()
+    family, factor = font()
     for name in SKINS:
-        pio.templates[f"pbquant_{name}"] = go.layout.Template(layout=layout(name), data=traces())
+        pio.templates[f"pbquant_{name}"] = go.layout.Template(layout=layout(name, family, factor), data=traces())
     pio.templates["pbquant"] = pio.templates[f"pbquant_{which}"]
     pio.templates.default = f"{BASE[which]}+pbquant"
     return pio.templates.default

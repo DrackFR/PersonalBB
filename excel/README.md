@@ -34,7 +34,8 @@ Common parameters:
 | US | `AAPL.US`, or `AAPL US` / `AAPL US Equity` |
 | Crypto | `BTC-USD.CRYPTO` or `BTC-USD` |
 | brapi indices | `^BVSP` |
-| Macro series (the ids `SERIES` takes) | `SGS:432`, `SGS:433`, `FRED:DGS10`, `IPEA:…`, `IMF:…`, `PTAX:USD`, `ECB:USD` |
+| Macro series (the ids `SERIES` takes) | `SGS:432`, `SGS:433`, `FRED:DGS10`, `IPEA:…`, `IMF:…`, `PTAX:USD`, `ECB:USD`, `DBN:…`, `WB:…` and the other `SERIES` providers |
+| Economic indicators (CAL / SURP) | `ECO:BR:IPCA`, `ECO:US:CPI`, `ECO:US:PAYROLL`, `ECO:BR:COPOM`, `ECO:US:TV:<TITLE>`; for the calendar tables a country or region: `ECO:BR`, `ECO:US`, `ECO:ALL`, `ECO:GLOBAL`, `ECO:EU`, `ECO:JP` |
 | Focus expectations | `FOCUS:IPCA`, `FOCUS:SELIC`, `FOCUS:CAMBIO`… with `ref=<year>` |
 | Index for `INDX_MEMBERS` | `IBOV`, `IBXX`, `SMLL`, `IDIV`, `IFIX`… |
 
@@ -48,7 +49,10 @@ are accepted as aliases: `LAST` → `PX_LAST`, `PE_RATIO` → `COMP_PE`, `PX_TO_
 - **BDP and BDH.**
   - Prices: `PX_LAST` (also the last value of a macro series and the Focus median), `PX_OPEN`, `PX_HIGH`, `PX_LOW`, `PX_VOLUME`, `PX_ADJ`.
   - Focus: `FOCUS_MEAN`, `FOCUS_SD`, `FOCUS_MIN`, `FOCUS_MAX`, `FOCUS_RESP`.
+  - Economic releases (`ECO:` ids; BDH gives one row per release): `ECO_SURVEY`, `ECO_ACTUAL`, `ECO_PRIOR`, `ECO_REVISED`, `ECO_SURPRISE`, `ECO_SURPRISE_Z`.
 - **BDP only.**
+  - Economic releases (`ECO:` ids, the latest release with a value; `asof=` caps its date): `ECO_NAME` (`lang=en` for English), `ECO_COUNTRY`, `ECO_RELEASE_DT`, `ECO_RELEASE_TIME` (UTC), `ECO_RELEASE_LOCAL` (this computer's time zone), `ECO_PERIOD`, `ECO_SURVEY_SOURCE`, `ECO_RELEVANCE` (1 to 3), `ECO_UNIT`; the next scheduled release: `ECO_NEXT_DT`, `ECO_NEXT_TIME`, `ECO_NEXT_LOCAL`, `ECO_NEXT_PERIOD`, `ECO_NEXT_SURVEY`.
+  - Series metadata (macro series ids): `NAME` (alias `SERIES_TITLE`), `SERIES_SOURCE`, `UNIT`, `SERIES_FREQ` (D W M Q S A), `SERIES_SA` (SA / NSA / SAAR), `PX_DATE` (alias `SERIES_LAST_DT`), `SERIES_LAST_UPDATE`, `SERIES_FETCHED_AT`, `SERIES_NEXT_RELEASE`.
   - Snapshot: `PX_DATE`, `CHG_NET_1D`, `CHG_PCT_1D` (percentage points), `HIGH_52WEEK`, `LOW_52WEEK`, `NAME`, `CRNCY`, `UNIT`.
   - Returns, as fractions over `period`: `TOT_RETURN`, `PX_RETURN`, `DVD_CONTRIB`, `TOT_RETURN_ANN`, `VOLATILITY`, `MAX_DRAWDOWN`, and `DY_12M`.
   - Multiples: 18 `COMP_*` fields (`COMP_PE`, `COMP_PVP`, `COMP_EV_EBITDA`, `COMP_DY`, `COMP_ROE`, `COMP_ROIC`, margins, `COMP_NET_DEBT_EBITDA`, third-party targets…). These are B3 stocks only and need brapi Pro.
@@ -62,6 +66,37 @@ are accepted as aliases: `LAST` → `PX_LAST`, `PE_RATIO` → `COMP_PE`, `PX_TO_
   - `DI1_CURVE`: rate % p.a., Δ bp, forward.
   - `TD_CURVE`: Tesouro Direto rates, DI, breakeven.
   - `RAT_TABLE`: ratios × periods.
+  - `ECO_RELEASES` (sec = an indicator): one row per release, oldest first: date, UTC time, local time, period, survey, actual, prior, revised, surprise, standardised surprise, unit, survey source, relevance. `start` / `end` cut the window.
+  - `ECO_CALENDAR` (sec = a country or region): the economic calendar from 3 days back to 21 days ahead (`start`, `end`, which also takes `+30D`; at most 200 days): date, times, country, indicator id, event, period, relevance, survey, actual, prior, surprise, standardised surprise, unit, kind, source. `relevance=2` keeps relevance 2 and 3; `all=1` adds minutes, surveys and holidays.
+  - `ECO_INDICATORS` (sec = a country or region): the indicator ids with name, relevance, the series behind them and how many releases are recorded.
+
+#### Economic releases and surprises: what the numbers are
+
+- **Survey** is the consensus the terminal's `SURP` compares each release with: the Focus median for Brazilian
+  indicators it covers, otherwise the forecast of the market calendars (TradingView, then ForexFactory). `SURP`
+  photographs it before the release time, so the value does not move afterwards. These free sources publish one
+  figure per release; there is no list of contributors.
+- **Surprise** = actual − survey, only when both are in the same unit. **Standardised surprise** = surprise ÷ the
+  sample standard deviation of the indicator's earlier surprises (at least 8 of them); it never uses later data.
+- **Revised** is the prior value printed with the following release of the same indicator. Equal to the actual
+  means no revision; the latest release has none yet.
+- History starts when `SURP` started recording on this computer (plus what the **Backfill Focus** and **Backfill TradingView** buttons of `SURP` imported). An
+  indicator `SURP` has not recorded is answered from the calendar window (about 60 days back, 120 ahead), without a
+  standardised surprise.
+- Local time is the time zone of this computer. Sources that publish no release time leave the time cells empty.
+- The official US schedule (`ECO:US:CPI`, `ECO:US:PAYROLL`…) comes from FRED and needs the free FRED key in
+  `SOURCES`. Without it use the market-calendar ids (`ECO:US:TV:…`), which `=PBECOLIST("US")` lists.
+
+#### Series metadata: where each field comes from
+
+| Field | Source |
+|---|---|
+| `NAME`, `UNIT`, `SERIES_SOURCE` | The series as `SERIES` shows it. |
+| `SERIES_FREQ` | The source's own frequency; when it gives none, inferred from the gap between the last observations. |
+| `SERIES_SA` | FRED's series record (needs the free FRED key in `SOURCES`); for the other sources, what the series name says. Empty when the source does not say. |
+| `PX_DATE` | Date of the last observation. |
+| `SERIES_LAST_UPDATE` | FRED (with the key), Ipeadata and DBnomics state it. BCB SGS, PTAX and the IMF do not: the cell is empty, and `SERIES_FETCHED_AT` tells when PersonalBB last read the source. |
+| `SERIES_NEXT_RELEASE` | Series tied to a calendar event (`SGS:433` → IPCA, `SGS:432` → Copom, `FRED:PAYEMS` → payrolls…) and any FRED series with the key (FRED's release dates). Empty for the others. |
 
 Units follow the terminal. Returns, yields, margins and weights are fractions (`0.05` = 5%; format the cell as
 %). Rates on curves and Selic are in % p.a., as published.
@@ -95,7 +130,7 @@ locale, `IFERROR(--t,t)` does the same job. The date column comes back as date s
 32,767 characters, which is about 1,500 daily rows of one field (use `per=W`/`M`, `points=` or Way 2/3 for more).
 It recalculates on Ctrl+Alt+F9. It does not work in Excel for Mac or Excel for the web.
 
-## Way 2: the VBA add-in (`PBDP`, `PBDH`, `PBDS`)
+## Way 2: the VBA add-in (`PBDP`, `PBDH`, `PBDS`, `PBECO`, `PBSERIES`)
 
 1. Get `PersonalBB.bas`: this folder, or download it from the worker
    (`http://127.0.0.1:18100/api/xl/addin.bas`, or the link in `XL`). The download already carries the worker's
@@ -116,6 +151,15 @@ It recalculates on Ctrl+Alt+F9. It does not work in Excel for Mac or Excel for t
 =PBDS("PETR4","DVD_HIST")
 =PBDS("IBOV","INDX_MEMBERS")
 =PBFLDS("dividend")                                      field list
+=PBECO("BR:IPCA")                                        last IPCA print
+=PBECO("US:CPI","SURVEY,ACTUAL,SURPRISE,SURPRISE_Z")     one row, spills right
+=PBECO("BR:IPCA","NEXT_DT,NEXT_LOCAL,NEXT_SURVEY")       the next release
+=PBECO("US:PAYROLL","SURPRISE",DATE(2026,6,30))          the latest release up to a date
+=PBECOH("BR:IPCA","-2Y")                                 release history table
+=PBECOCAL("US",,"+30D",3)                                US calendar, next 30 days, high relevance
+=PBECOLIST("BR")                                         indicator ids of a country
+=PBSERIES("SGS:433")                                     title, source, unit, frequency… with a header row
+=PBSERIES("FRED:CPIAUCSL","SEASONAL_ADJ")                one field
 ```
 
 Use `;` instead of `,` in pt-BR Excel. In Excel 365 the arrays spill. In Excel 2010–2019 select the output range

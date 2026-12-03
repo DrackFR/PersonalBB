@@ -73,6 +73,7 @@ pql.Request(universe, items, with_params=None)
 | `pq.univ.list(["PETR4", "VALE3"])` | The ids as given. Any id the worker reads: B3 tickers (`PETR4`), US (`AAPL.US`), crypto (`BTC-USD.CRYPTO`), indices (`^BVSP`), macro series (`SGS:432`, `FRED:DGS10`, `IPEA:…`, `PTAX:USD`, `ECB:USD`), Focus (`FOCUS:IPCA`), Tesouro symbols, debenture codes, fund CNPJs. |
 | `pq.univ.members("IBOV")` | Members of a B3 index today (B3's portfolio of the day): IBOV, IBXX, IBXL, IBRA, SMLL, MLCX, IDIV, IVBX, IGCX, IGCT, IGNM, ITAG, ICO2, ISEE, IFNC, IMAT, INDX, ICON, IEEX, UTIL, IMOB, IFIX, AGFS, BDRX. |
 | `pq.univ.series(["SGS:432", "PTAX:USD"])` | Same as `list`, for macro series. |
+| `pq.univ.eco("BR", relevance=None)` | Economic indicators (`ECO:BR:IPCA`…) of a country (`"BR"`, `"US"`, `"JP"`…) or region (`"ALL"` = Brazil + US, `"GLOBAL"`, `"EU"`, `"UK"`): the official releases of CAL, what SURP has recorded and, outside Brazil and the US, the market-calendar rows of the 30 days around today. `relevance=2` keeps relevance 2 and 3. `pq.univ.eco(["BR:IPCA", "US:CPI"])` takes chosen indicators. |
 | `pq.univ.tesouro(kind=None, indexer=None)` | Tesouro Direto symbols from `/api/tesouro`; filter by `kind` (`LTN`, `NTN-F`, `LFT`, `NTN-B`, `NTN-B-P`, …) or `indexer` (`prefixado`, `ipca`, `selic`). |
 | `pq.univ.debentures(q="", index=None, all=False)` | Debenture codes found by the DEB search (issuer name, code, share ticker or CNPJ); `index="IPCA"` / `"DI"`; `all=True` includes matured issues. At most 300 codes. |
 | `pq.univ.curve("DI1")` | Today's DI1 contracts (`DI1F27`…); `curve("TD")` gives the Tesouro symbols on the CURVE BR table. |
@@ -213,6 +214,105 @@ Parameters shared by many items:
 | `focus_min` | point + history | `ref`, `base`, `dates`, `fill`, `per` | unit of the indicator | Focus: minimum of the forecasts for the indicator (id FOCUS:IPCA, FOCUS:SELIC…); the median is px_last. With dates, the weekly history. |
 | `focus_max` | point + history | `ref`, `base`, `dates`, `fill`, `per` | unit of the indicator | Focus: maximum of the forecasts for the indicator (id FOCUS:IPCA, FOCUS:SELIC…); the median is px_last. With dates, the weekly history. |
 | `focus_respondents` | point + history | `ref`, `base`, `dates`, `fill`, `per` | unit of the indicator | Focus: respondents of the forecasts for the indicator (id FOCUS:IPCA, FOCUS:SELIC…); the median is px_last. With dates, the weekly history. |
+
+### Economics: releases and surprises
+
+The ids are economic indicators: `ECO:BR:IPCA`, `ECO:US:CPI`, `ECO:US:PAYROLL`, `ECO:BR:COPOM`, or
+`ECO:<country>:TV:<TITLE>` for a row of the market calendar. `pq.univ.eco('BR')` lists a country's.
+
+```python
+eco = pq.data
+res = pq.execute(pql.Request(pq.univ.eco("ALL", relevance=3), {
+    "date": eco.eco_release_date(), "period": eco.eco_period(), "survey": eco.eco_survey(),
+    "actual": eco.eco_actual(), "surprise": eco.eco_surprise(), "z": eco.eco_surprise_z(),
+    "next": eco.eco_next_date(), "next_survey": eco.eco_next_survey()}))
+pql.combined_df(res)
+
+# surprise history of two indicators
+pq.execute("get(eco_surprise_z(dates=range(-3y, 0d))) for(eco(['BR:IPCA', 'US:CPI']))")[0].df()
+```
+
+| Item | Kind | Parameters | Unit | What |
+|---|---|---|---|---|
+| `eco_name` | point | `lang` | text | Name of the economic indicator. |
+| `eco_country` | point | — | text | Country of the indicator (ISO-2). |
+| `eco_release_date` | point | `asof` | ISO date | Date of the latest release that already has a value. |
+| `eco_release_time` | point | `asof` | UTC date-time (YYYY-MM-DDTHH:MM:SSZ) | Release time in UTC (empty when the source publishes no time). |
+| `eco_release_local` | point | `asof` | local date-time (YYYY-MM-DD HH:MM) | Release time in this computer's time zone. |
+| `eco_period` | point | `asof` | text | Reference period of the release (month, quarter, meeting). |
+| `eco_survey` | point + history | `asof`, `dates`, `fill` | unit of the indicator | Consensus before the release: Focus, else TradingView, else ForexFactory (the source's median or forecast; snapshot taken before the release time). With dates, per release. |
+| `eco_survey_source` | point | `asof` | text | Source of the consensus used. |
+| `eco_actual` | point + history | `asof`, `dates`, `fill` | unit of the indicator | Released value (first print). With dates, per release. |
+| `eco_prior` | point + history | `asof`, `dates`, `fill` | unit of the indicator | Prior value, as the calendar showed it at the release. With dates, per release. |
+| `eco_revised` | point + history | `asof`, `dates`, `fill` | unit of the indicator | Revised value: the prior shown with the next release of the same indicator (equal to the actual = not revised; empty for the latest release). |
+| `eco_surprise` | point + history | `asof`, `dates`, `fill` | unit of the indicator | Surprise: actual − survey (only when the units agree). With dates, per release. |
+| `eco_surprise_z` | point + history | `asof`, `dates`, `fill` | standard deviations | Standardised surprise: surprise ÷ sample standard deviation of the indicator's EARLIER surprises (at least 8; no look-ahead). |
+| `eco_relevance` | point | — | 1 to 3 | Relevance of the indicator in the calendar: 1 low, 2 medium, 3 high. |
+| `eco_unit` | point | — | text | Unit of the indicator's values. |
+| `eco_next_date` | point | — | ISO date | Date of the next scheduled release. |
+| `eco_next_time` | point | — | UTC date-time (YYYY-MM-DDTHH:MM:SSZ) | UTC time of the next release. |
+| `eco_next_local` | point | — | local date-time (YYYY-MM-DD HH:MM) | Time of the next release in this computer's time zone. |
+| `eco_next_period` | point | — | text | Reference period of the next release. |
+| `eco_next_survey` | point | — | unit of the indicator | Current consensus for the next release. |
+
+What the numbers are:
+
+- **Survey** is the consensus the terminal's SURP compares each release with: the Focus median for the Brazilian
+  indicators Focus covers, otherwise the forecast of the market calendars (TradingView, then ForexFactory). SURP
+  stores it before the release time, so it does not change afterwards. These free sources publish one figure per
+  release: there is no list of contributors, and no paid consensus feed is used.
+- **Surprise** = actual − survey, only when both are in the same unit. **Standardised surprise** = surprise ÷ the
+  sample standard deviation of the indicator's earlier surprises (at least 8); later data are never used.
+- **Revised** is the prior value printed with the following release of the same indicator. Equal to the actual means
+  not revised. It is empty for the latest release, and when the next recorded release is more than 1.6 typical
+  intervals away (a release the worker did not see).
+- **History** starts when SURP started recording on this computer, plus what the **Backfill Focus** and **Backfill
+  TradingView** buttons of SURP imported. An indicator SURP has not recorded is answered from the calendar window
+  (about 60 days back and 120 ahead), without a standardised surprise.
+- **Times**: `eco_release_time` is UTC; `eco_release_local` uses the time zone of this computer. A source that
+  publishes no release time leaves both empty.
+- `asof` picks the latest release on or before a date: `pq.data.eco_surprise(asof='2026-06-30')`.
+- **United States**: the official schedule (`ECO:US:CPI`, `ECO:US:PAYROLL`, `ECO:US:GDP`…) comes from FRED and needs the
+  free FRED key in SOURCES. Without it those ids answer with that reason; the market-calendar ids
+  (`ECO:US:TV:…`, listed by `pq.univ.eco('US')`) work without a key.
+- Each indicator is one call to the worker. With many indicators, ask for a relevance (`eco('US', relevance=3)`).
+
+The whole calendar of a country or region as one table is the worker's `ECO_CALENDAR` (see `excel/README.md`):
+`pbb.get("/api/xl/bds", sec="ECO:US", fld="ECO_CALENDAR", fmt="json", end="+30D")`.
+
+### Series metadata
+
+For macro series ids (`pq.univ.series([...])`): `SGS:`, `FRED:`, `IPEA:`, `IMF:`, `PTAX:`, `ECB:`, and the other
+providers SERIES reads (`DBN:`, `WB:`, `ESTAT:`, `OECD:`, `BIS:`, `BLS:`…). The values are `px_last`.
+
+```python
+m = pq.data
+pql.combined_df(pq.execute(pql.Request(pq.univ.series(["SGS:433", "FRED:CPIAUCSL", "IPEA:BM12_TJOVER12"]), [
+    m.series_title(), m.series_source(), m.series_unit(), m.series_frequency(), m.series_seasonal_adj(),
+    m.series_last_date(), m.series_last_update(), m.series_next_release()])))
+```
+
+| Item | Kind | Parameters | Unit | What |
+|---|---|---|---|---|
+| `series_title` | point | — | text | Title of the series. |
+| `series_source` | point | — | text | Source of the series. |
+| `series_unit` | point | — | text | Unit of the series. |
+| `series_frequency` | point | — | D, W, M, Q, S or A | Frequency: D daily, W weekly, M monthly, Q quarterly, S semiannual, A annual. The source's own; when it gives none, inferred from the gap between the last observations. |
+| `series_seasonal_adj` | point | — | SA, NSA, SAAR | Seasonal adjustment: SA, NSA or SAAR. FRED series: from FRED's record (needs the free key). Others: what the series name says; empty when the source does not say. |
+| `series_last_date` | point | — | ISO date | Date of the last observation. |
+| `series_last_update` | point | — | ISO date | Last update stated by the source: FRED (with the free key), Ipeadata and DBnomics. Empty for sources that do not publish it (BCB SGS, PTAX, IMF). |
+| `series_fetched_at` | point | — | UTC date-time | When PersonalBB last read the series from its source (UTC). |
+| `series_next_release` | point | — | ISO date | Date of the next release: series tied to a calendar event (SGS:433 → IPCA, FRED:PAYEMS → payrolls, SGS:432 → Copom…) and any FRED series with the free key. Empty for the others. |
+
+An empty value means the source does not publish that fact; pql does not guess it. The one inferred field is
+`series_frequency`, and only when the source gives no frequency.
+
+### Reserved: datasets of the economics analyzers
+
+The category id `econ_data` and the item prefixes `contrib_`, `fcst_`, `tiva_` and `umich_` are reserved for the
+datasets the ECON analyzers serve under `/api/econ/…` (contributions to growth and inflation, forecasts by country,
+indicator, year and contributor, OECD TiVA, the Michigan survey tables). They enter the catalogue when those routes
+land on `main`; until then read them with the `pbb` client.
 
 ### Curves
 

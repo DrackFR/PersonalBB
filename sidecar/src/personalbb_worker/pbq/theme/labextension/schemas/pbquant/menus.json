@@ -1,0 +1,32 @@
+{
+  "title": "PBQuant Desktop",
+  "description": "The Project menu of PBQuant Desktop. Its commands are registered by the project window (static/frames.js).",
+  "jupyter.lab.menus": {
+    "main": [
+      {
+        "id": "jp-mainmenu-pbquant-project",
+        "label": "Project",
+        "rank": 0,
+        "items": [
+          {"command": "pbquant:management-center", "rank": 1},
+          {"type": "separator", "rank": 10},
+          {"command": "pbquant:snapshot", "rank": 11},
+          {"command": "pbquant:revert", "rank": 12},
+          {"type": "separator", "rank": 20},
+          {"command": "pbquant:publish", "rank": 21},
+          {"command": "pbquant:export", "rank": 22},
+          {"type": "separator", "rank": 30},
+          {"command": "pbquant:assistant", "rank": 31},
+          {"command": "pbquant:pql", "rank": 32},
+          {"command": "pbquant:examples", "rank": 33},
+          {"command": "pbquant:help", "rank": 34},
+          {"type": "separator", "rank": 40},
+          {"command": "pbquant:font", "rank": 41}
+        ]
+      }
+    ]
+  },
+  "properties": {},
+  "additionalProperties": false,
+  "type": "object"
+}

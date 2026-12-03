@@ -64,13 +64,14 @@ class PrepareTest(unittest.TestCase):
     def test_the_project_menu_is_declared_and_the_app_object_exposed(self):
         # the project window registers these commands on window.jupyterapp (static/frames.js)
         self.assertIs(pbquant.lab_config()["LabApp"]["expose_app_in_browser"], True)
-        overrides = json.loads((pbquant.THEME_DIR / "overrides.json").read_text(encoding="utf-8"))
-        menus = overrides["@jupyterlab/mainmenu-extension:plugin"]["menus"]
+        menus = json.loads((pbquant.THEME_DIR / "labextension" / "schemas" / "pbquant" / "menus.json")
+                           .read_text(encoding="utf-8"))["jupyter.lab.menus"]["main"]
         self.assertEqual([m["label"] for m in menus], ["Project"])
         self.assertLess(menus[0]["rank"], 1)  # before File (rank 1)
         commands = [i["command"] for i in menus[0]["items"] if "command" in i]
         self.assertEqual(commands, ["pbquant:management-center", "pbquant:snapshot", "pbquant:revert", "pbquant:publish",
-                                    "pbquant:export", "pbquant:examples", "pbquant:help"])
+                                    "pbquant:export", "pbquant:assistant", "pbquant:pql", "pbquant:examples", "pbquant:help",
+                                    "pbquant:font"])
         frames = (LIB / "pbquant_ext" / "static" / "frames.js").read_text(encoding="utf-8")
         for command in commands:
             self.assertIn(command, frames)
@@ -124,7 +125,7 @@ class KernelDefaultsTest(unittest.TestCase):
     def test_the_module_is_stdlib_only_at_import(self):
         src = (LIB / "pbqkernel.py").read_text(encoding="utf-8")
         top = [ln for ln in src.splitlines() if ln.startswith(("import ", "from "))]
-        self.assertEqual(sorted(top), ["from pathlib import Path", "from urllib.parse import parse_qs", "import os", "import re"])
+        self.assertEqual(sorted(top), ["from pathlib import Path", "from urllib.parse import parse_qs", "import json", "import os", "import re"])
         self.assertNotIn("personalbb_worker import", src)
 
     @unittest.skipUnless(importlib.util.find_spec("plotly"), "needs plotly")
@@ -231,6 +232,84 @@ class RealAppTest(unittest.TestCase):
     def test_the_shell_page_sets_the_xsrf_cookie(self):
         _, _, headers = self._open("/pbquant/")
         self.assertTrue(any(c.startswith("_xsrf=") for c in headers.get_all("Set-Cookie") or []))
+
+
+class FontChoice(unittest.TestCase):
+    """The font chosen in the shell reaches plotly through JupyterLab's theme settings; the Voilà page and the
+    JupyterLab skin read the same two CSS variables."""
+
+    def _env(self, text):
+        d = tempfile.mkdtemp()
+        f = Path(d).joinpath(*pbqkernel._THEME_SETTING)
+        f.parent.mkdir(parents=True)
+        f.write_text(text, encoding="utf-8")
+        return {"JUPYTER_CONFIG_DIR": d}
+
+    def test_defaults_without_a_choice(self):
+        self.assertEqual(pbqkernel.font({}), (pbqkernel.FONT, 1.0))
+        self.assertEqual(pbqkernel.font({"JUPYTER_CONFIG_DIR": tempfile.mkdtemp()}), (pbqkernel.FONT, 1.0))
+        self.assertEqual(pbqkernel.font(self._env('{"theme": "JupyterLab Dark"}')), (pbqkernel.FONT, 1.0))
+
+    def test_the_saved_choice_is_read(self):
+        stack = '"Georgia", "Segoe UI", Arial, Helvetica, sans-serif'
+        env = self._env(json.dumps({"theme": "JupyterLab Dark", "overrides": {"ui-font-family": stack, "ui-font-size1": "15px"}}))
+        self.assertEqual(pbqkernel.font(env), (stack, 1.25))
+        lay = pbqkernel.layout("dark", *pbqkernel.font(env))
+        self.assertEqual((lay["font"]["family"], lay["font"]["size"]), (stack, 15.0))
+
+    def test_values_that_are_not_a_font_are_ignored(self):
+        for ov in ({"ui-font-family": "x; } body { display: none", "ui-font-size1": "900px"}, {"ui-font-family": 3, "ui-font-size1": "1em"},
+                   {"ui-font-family": "a" * 500}):
+            self.assertEqual(pbqkernel.font(self._env(json.dumps({"overrides": ov}))), (pbqkernel.FONT, 1.0))
+        self.assertEqual(pbqkernel.font(self._env('{ // edited by hand\n "overrides": {"ui-font-size1": "15px"} }')), (pbqkernel.FONT, 1.0))
+
+    def test_the_skin_and_the_app_page_read_the_same_variables(self):
+        css = (pbquant.PBQ_DIR / "theme" / "custom.css").read_text(encoding="utf-8")
+        page = (pbquant.PBQ_DIR / "theme" / "voila.html.j2").read_text(encoding="utf-8")
+        fonts = (LIB / "pbquant_ext" / "static" / "fonts.js").read_text(encoding="utf-8")
+        for var in ("--pbq-ui-font", "--pbq-font-scale"):
+            self.assertIn(f"var({var},", css)
+            self.assertIn(var, page)
+            self.assertIn(var, fonts)
+        self.assertIn('"pbquant.font"', page)
+        self.assertIn('"pbquant.font"', fonts)
+
+
+class AssistantWiring(unittest.TestCase):
+    def test_the_shell_reaches_the_assistant_through_the_proxy(self):
+        with mock.patch.dict(os.environ, {"PERSONALBB_URL": "http://127.0.0.1:18150"}):
+            self.assertEqual(pbquant_ext.target_url("assistant"), "http://127.0.0.1:18150/api/ai/pbq")
+            self.assertEqual(pbquant_ext.target_url("assistant/forget"), "http://127.0.0.1:18150/api/ai/pbq/forget")
+            self.assertEqual(pbquant_ext.target_url("projects"), "http://127.0.0.1:18150/api/pbq/projects")
+            for bad in ("../ai/ask", "assistant/../x", "ai/ask?x", ""):
+                with self.assertRaises(ValueError):
+                    pbquant_ext.target_url(bad)
+        self.assertEqual(pbquant_ext.STREAMED, {"assistant"})
+
+    def test_every_command_of_the_menus_is_registered_by_the_shell(self):
+        frames = (LIB / "pbquant_ext" / "static" / "frames.js").read_text(encoding="utf-8")
+        ov = json.loads((pbquant.PBQ_DIR / "theme" / "overrides.json").read_text(encoding="utf-8"))
+        menus = json.loads((pbquant.THEME_DIR / "labextension" / "schemas" / "pbquant" / "menus.json")
+                           .read_text(encoding="utf-8"))["jupyter.lab.menus"]["main"]
+        self.assertNotIn("@jupyterlab/mainmenu-extension:plugin", ov)  # the extension declares the menu, once
+        used = {i["command"] for m in menus for i in m["items"] if "command" in i}
+        used |= {i["command"] for i in ov["@jupyterlab/notebook-extension:panel"]["toolbar"]}
+        used |= {i["command"] for i in ov["@jupyterlab/application-extension:context-menu"]["contextMenu"] if "command" in i}
+        self.assertTrue({"pbquant:assistant", "pbquant:font", "pbquant:explain", "pbquant:fix", "pbquant:pql"} <= used)
+        strings = json.loads((LIB / "pbquant_ext" / "static" / "i18n.json").read_text(encoding="utf-8"))
+        for cmd in used:
+            self.assertIn(f'["{cmd}", "cmd.', frames, cmd)
+            key = re.search(r'\["' + re.escape(cmd) + r'", "(cmd\.[a-z_]+)"', frames).group(1)
+            self.assertIn(key, strings)
+            self.assertIn(key + "_hint", strings)
+
+    def test_every_string_of_the_new_modules_exists_in_both_languages(self):
+        strings = json.loads((LIB / "pbquant_ext" / "static" / "i18n.json").read_text(encoding="utf-8"))
+        for name in ("assistant.js", "fonts.js"):
+            src = (LIB / "pbquant_ext" / "static" / name).read_text(encoding="utf-8")
+            for key in set(re.findall(r'\bt\((?:[^"()]*\? )?"([a-z]+\.[a-z0-9_]+)"', src)) | set(re.findall(r'"((?:asst|font)\.[a-z0-9_]+)"', src)):
+                self.assertIn(key, strings, f"{name}: {key}")
+                self.assertEqual(len(strings[key]), 2, key)
 
 
 if __name__ == "__main__":

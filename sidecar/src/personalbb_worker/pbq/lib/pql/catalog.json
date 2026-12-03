@@ -65,6 +65,20 @@
    ]
   },
   {
+   "id": "economics",
+   "label": [
+    "Economia: divulgações e surpresas",
+    "Economics: releases and surprises"
+   ]
+  },
+  {
+   "id": "series_meta",
+   "label": [
+    "Séries: metadados",
+    "Series metadata"
+   ]
+  },
+  {
    "id": "curves",
    "label": [
     "Curvas",
@@ -2917,6 +2931,1000 @@
    "provider": "BCB Focus survey"
   },
   {
+   "name": "eco_name",
+   "title": [
+    "Indicador: nome",
+    "Indicator: name"
+   ],
+   "description": [
+    "Nome do indicador econômico.",
+    "Name of the economic indicator."
+   ],
+   "category": "economics",
+   "kind": "point",
+   "params": [
+    {
+     "name": "lang",
+     "default": "pt",
+     "values": [
+      "pt",
+      "en"
+     ],
+     "description": [
+      "Idioma do nome do indicador.",
+      "Language of the indicator name."
+     ]
+    }
+   ],
+   "example": "pq.data.eco_name(lang='en')",
+   "source": {
+    "point": {
+     "adapter": "bdp",
+     "field": "ECO_NAME",
+     "query": {
+      "lang": "{lang}"
+     }
+    }
+   },
+   "unit": "text",
+   "applies_to": "economic indicators: ECO:BR:IPCA, ECO:US:CPI, ECO:US:TV:<title> (pq.univ.eco('BR'), pq.univ.eco(['BR:IPCA']))",
+   "provider": "SURP's point-in-time store (consensus captured before each release) and CAL: IBGE, BCB, Focus, FRED, Fed, TradingView, ForexFactory — free sources only"
+  },
+  {
+   "name": "eco_country",
+   "title": [
+    "Indicador: país",
+    "Indicator: country"
+   ],
+   "description": [
+    "País do indicador (ISO-2).",
+    "Country of the indicator (ISO-2)."
+   ],
+   "category": "economics",
+   "kind": "point",
+   "params": [],
+   "example": "pq.data.eco_country()",
+   "source": {
+    "point": {
+     "adapter": "bdp",
+     "field": "ECO_COUNTRY"
+    }
+   },
+   "unit": "text",
+   "applies_to": "economic indicators: ECO:BR:IPCA, ECO:US:CPI, ECO:US:TV:<title> (pq.univ.eco('BR'), pq.univ.eco(['BR:IPCA']))",
+   "provider": "SURP's point-in-time store (consensus captured before each release) and CAL: IBGE, BCB, Focus, FRED, Fed, TradingView, ForexFactory — free sources only"
+  },
+  {
+   "name": "eco_release_date",
+   "title": [
+    "Divulgação: data",
+    "Release: date"
+   ],
+   "description": [
+    "Data da última divulgação que já tem valor.",
+    "Date of the latest release that already has a value."
+   ],
+   "category": "economics",
+   "kind": "point",
+   "params": [
+    {
+     "name": "asof",
+     "default": null,
+     "description": [
+      "Data limite: a última divulgação até essa data (ISO ou relativa, -3m). Padrão: hoje.",
+      "Cut-off date: the latest release on or before it (ISO or relative, -3m). Default: today."
+     ]
+    }
+   ],
+   "example": "pq.data.eco_release_date()",
+   "source": {
+    "point": {
+     "adapter": "bdp",
+     "field": "ECO_RELEASE_DT",
+     "query": {
+      "asof": "{asof}"
+     }
+    }
+   },
+   "unit": "ISO date",
+   "applies_to": "economic indicators: ECO:BR:IPCA, ECO:US:CPI, ECO:US:TV:<title> (pq.univ.eco('BR'), pq.univ.eco(['BR:IPCA']))",
+   "provider": "SURP's point-in-time store (consensus captured before each release) and CAL: IBGE, BCB, Focus, FRED, Fed, TradingView, ForexFactory — free sources only"
+  },
+  {
+   "name": "eco_release_time",
+   "title": [
+    "Divulgação: horário UTC",
+    "Release: UTC time"
+   ],
+   "description": [
+    "Horário da divulgação em UTC (vazio quando a fonte não publica o horário).",
+    "Release time in UTC (empty when the source publishes no time)."
+   ],
+   "category": "economics",
+   "kind": "point",
+   "params": [
+    {
+     "name": "asof",
+     "default": null,
+     "description": [
+      "Data limite: a última divulgação até essa data (ISO ou relativa, -3m). Padrão: hoje.",
+      "Cut-off date: the latest release on or before it (ISO or relative, -3m). Default: today."
+     ]
+    }
+   ],
+   "example": "pq.data.eco_release_time()",
+   "source": {
+    "point": {
+     "adapter": "bdp",
+     "field": "ECO_RELEASE_TIME",
+     "query": {
+      "asof": "{asof}"
+     }
+    }
+   },
+   "unit": "UTC date-time (YYYY-MM-DDTHH:MM:SSZ)",
+   "applies_to": "economic indicators: ECO:BR:IPCA, ECO:US:CPI, ECO:US:TV:<title> (pq.univ.eco('BR'), pq.univ.eco(['BR:IPCA']))",
+   "provider": "SURP's point-in-time store (consensus captured before each release) and CAL: IBGE, BCB, Focus, FRED, Fed, TradingView, ForexFactory — free sources only"
+  },
+  {
+   "name": "eco_release_local",
+   "title": [
+    "Divulgação: horário local",
+    "Release: local time"
+   ],
+   "description": [
+    "Horário da divulgação no fuso deste computador.",
+    "Release time in this computer's time zone."
+   ],
+   "category": "economics",
+   "kind": "point",
+   "params": [
+    {
+     "name": "asof",
+     "default": null,
+     "description": [
+      "Data limite: a última divulgação até essa data (ISO ou relativa, -3m). Padrão: hoje.",
+      "Cut-off date: the latest release on or before it (ISO or relative, -3m). Default: today."
+     ]
+    }
+   ],
+   "example": "pq.data.eco_release_local()",
+   "source": {
+    "point": {
+     "adapter": "bdp",
+     "field": "ECO_RELEASE_LOCAL",
+     "query": {
+      "asof": "{asof}"
+     }
+    }
+   },
+   "unit": "local date-time (YYYY-MM-DD HH:MM)",
+   "applies_to": "economic indicators: ECO:BR:IPCA, ECO:US:CPI, ECO:US:TV:<title> (pq.univ.eco('BR'), pq.univ.eco(['BR:IPCA']))",
+   "provider": "SURP's point-in-time store (consensus captured before each release) and CAL: IBGE, BCB, Focus, FRED, Fed, TradingView, ForexFactory — free sources only"
+  },
+  {
+   "name": "eco_period",
+   "title": [
+    "Divulgação: período de referência",
+    "Release: reference period"
+   ],
+   "description": [
+    "Período de referência da divulgação (mês, trimestre, reunião).",
+    "Reference period of the release (month, quarter, meeting)."
+   ],
+   "category": "economics",
+   "kind": "point",
+   "params": [
+    {
+     "name": "asof",
+     "default": null,
+     "description": [
+      "Data limite: a última divulgação até essa data (ISO ou relativa, -3m). Padrão: hoje.",
+      "Cut-off date: the latest release on or before it (ISO or relative, -3m). Default: today."
+     ]
+    }
+   ],
+   "example": "pq.data.eco_period()",
+   "source": {
+    "point": {
+     "adapter": "bdp",
+     "field": "ECO_PERIOD",
+     "query": {
+      "asof": "{asof}"
+     }
+    }
+   },
+   "unit": "text",
+   "applies_to": "economic indicators: ECO:BR:IPCA, ECO:US:CPI, ECO:US:TV:<title> (pq.univ.eco('BR'), pq.univ.eco(['BR:IPCA']))",
+   "provider": "SURP's point-in-time store (consensus captured before each release) and CAL: IBGE, BCB, Focus, FRED, Fed, TradingView, ForexFactory — free sources only"
+  },
+  {
+   "name": "eco_survey",
+   "title": [
+    "Divulgação: consenso (survey)",
+    "Release: survey (consensus)"
+   ],
+   "description": [
+    "Consenso antes da divulgação: Focus, senão TradingView, senão ForexFactory (mediana ou projeção da fonte; fotografia tirada antes do horário). Com dates, por divulgação.",
+    "Consensus before the release: Focus, else TradingView, else ForexFactory (the source's median or forecast; snapshot taken before the release time). With dates, per release."
+   ],
+   "category": "economics",
+   "kind": "point",
+   "params": [
+    {
+     "name": "asof",
+     "default": null,
+     "description": [
+      "Data limite: a última divulgação até essa data (ISO ou relativa, -3m). Padrão: hoje.",
+      "Cut-off date: the latest release on or before it (ISO or relative, -3m). Default: today."
+     ]
+    },
+    {
+     "name": "dates",
+     "default": null,
+     "description": [
+      "Janela das divulgações: range(início, fim) com datas ISO ou relativas (-2y, 0d). Sem dates o item devolve a última divulgação.",
+      "Window of the releases: range(start, end) with ISO or relative dates (-2y, 0d). Without dates the item returns the latest release."
+     ]
+    },
+    {
+     "name": "fill",
+     "default": "na",
+     "values": [
+      "prev",
+      "na"
+     ],
+     "description": [
+      "prev repete o último valor de cada título nas datas em que outro título do universo tem dado; na deixa só as datas observadas.",
+      "prev repeats each security's last value on dates where another security of the universe has data; na keeps only observed dates."
+     ]
+    }
+   ],
+   "example": "pq.data.eco_survey(dates=pq.func.range('-2y', '0d'))",
+   "source": {
+    "point": {
+     "adapter": "bdp",
+     "field": "ECO_SURVEY",
+     "query": {
+      "asof": "{asof}"
+     }
+    },
+    "history": {
+     "adapter": "bdh",
+     "field": "ECO_SURVEY"
+    }
+   },
+   "history": true,
+   "unit": "unit of the indicator",
+   "applies_to": "economic indicators: ECO:BR:IPCA, ECO:US:CPI, ECO:US:TV:<title> (pq.univ.eco('BR'), pq.univ.eco(['BR:IPCA']))",
+   "provider": "SURP's point-in-time store (consensus captured before each release) and CAL: IBGE, BCB, Focus, FRED, Fed, TradingView, ForexFactory — free sources only"
+  },
+  {
+   "name": "eco_survey_source",
+   "title": [
+    "Divulgação: fonte do consenso",
+    "Release: survey source"
+   ],
+   "description": [
+    "Fonte do consenso usado.",
+    "Source of the consensus used."
+   ],
+   "category": "economics",
+   "kind": "point",
+   "params": [
+    {
+     "name": "asof",
+     "default": null,
+     "description": [
+      "Data limite: a última divulgação até essa data (ISO ou relativa, -3m). Padrão: hoje.",
+      "Cut-off date: the latest release on or before it (ISO or relative, -3m). Default: today."
+     ]
+    }
+   ],
+   "example": "pq.data.eco_survey_source()",
+   "source": {
+    "point": {
+     "adapter": "bdp",
+     "field": "ECO_SURVEY_SOURCE",
+     "query": {
+      "asof": "{asof}"
+     }
+    }
+   },
+   "unit": "text",
+   "applies_to": "economic indicators: ECO:BR:IPCA, ECO:US:CPI, ECO:US:TV:<title> (pq.univ.eco('BR'), pq.univ.eco(['BR:IPCA']))",
+   "provider": "SURP's point-in-time store (consensus captured before each release) and CAL: IBGE, BCB, Focus, FRED, Fed, TradingView, ForexFactory — free sources only"
+  },
+  {
+   "name": "eco_actual",
+   "title": [
+    "Divulgação: valor divulgado",
+    "Release: actual"
+   ],
+   "description": [
+    "Valor divulgado (primeira leitura). Com dates, por divulgação.",
+    "Released value (first print). With dates, per release."
+   ],
+   "category": "economics",
+   "kind": "point",
+   "params": [
+    {
+     "name": "asof",
+     "default": null,
+     "description": [
+      "Data limite: a última divulgação até essa data (ISO ou relativa, -3m). Padrão: hoje.",
+      "Cut-off date: the latest release on or before it (ISO or relative, -3m). Default: today."
+     ]
+    },
+    {
+     "name": "dates",
+     "default": null,
+     "description": [
+      "Janela das divulgações: range(início, fim) com datas ISO ou relativas (-2y, 0d). Sem dates o item devolve a última divulgação.",
+      "Window of the releases: range(start, end) with ISO or relative dates (-2y, 0d). Without dates the item returns the latest release."
+     ]
+    },
+    {
+     "name": "fill",
+     "default": "na",
+     "values": [
+      "prev",
+      "na"
+     ],
+     "description": [
+      "prev repete o último valor de cada título nas datas em que outro título do universo tem dado; na deixa só as datas observadas.",
+      "prev repeats each security's last value on dates where another security of the universe has data; na keeps only observed dates."
+     ]
+    }
+   ],
+   "example": "pq.data.eco_actual(dates=pq.func.range('-2y', '0d'))",
+   "source": {
+    "point": {
+     "adapter": "bdp",
+     "field": "ECO_ACTUAL",
+     "query": {
+      "asof": "{asof}"
+     }
+    },
+    "history": {
+     "adapter": "bdh",
+     "field": "ECO_ACTUAL"
+    }
+   },
+   "history": true,
+   "unit": "unit of the indicator",
+   "applies_to": "economic indicators: ECO:BR:IPCA, ECO:US:CPI, ECO:US:TV:<title> (pq.univ.eco('BR'), pq.univ.eco(['BR:IPCA']))",
+   "provider": "SURP's point-in-time store (consensus captured before each release) and CAL: IBGE, BCB, Focus, FRED, Fed, TradingView, ForexFactory — free sources only"
+  },
+  {
+   "name": "eco_prior",
+   "title": [
+    "Divulgação: anterior",
+    "Release: prior"
+   ],
+   "description": [
+    "Valor anterior, como o calendário o mostrou na divulgação. Com dates, por divulgação.",
+    "Prior value, as the calendar showed it at the release. With dates, per release."
+   ],
+   "category": "economics",
+   "kind": "point",
+   "params": [
+    {
+     "name": "asof",
+     "default": null,
+     "description": [
+      "Data limite: a última divulgação até essa data (ISO ou relativa, -3m). Padrão: hoje.",
+      "Cut-off date: the latest release on or before it (ISO or relative, -3m). Default: today."
+     ]
+    },
+    {
+     "name": "dates",
+     "default": null,
+     "description": [
+      "Janela das divulgações: range(início, fim) com datas ISO ou relativas (-2y, 0d). Sem dates o item devolve a última divulgação.",
+      "Window of the releases: range(start, end) with ISO or relative dates (-2y, 0d). Without dates the item returns the latest release."
+     ]
+    },
+    {
+     "name": "fill",
+     "default": "na",
+     "values": [
+      "prev",
+      "na"
+     ],
+     "description": [
+      "prev repete o último valor de cada título nas datas em que outro título do universo tem dado; na deixa só as datas observadas.",
+      "prev repeats each security's last value on dates where another security of the universe has data; na keeps only observed dates."
+     ]
+    }
+   ],
+   "example": "pq.data.eco_prior(dates=pq.func.range('-2y', '0d'))",
+   "source": {
+    "point": {
+     "adapter": "bdp",
+     "field": "ECO_PRIOR",
+     "query": {
+      "asof": "{asof}"
+     }
+    },
+    "history": {
+     "adapter": "bdh",
+     "field": "ECO_PRIOR"
+    }
+   },
+   "history": true,
+   "unit": "unit of the indicator",
+   "applies_to": "economic indicators: ECO:BR:IPCA, ECO:US:CPI, ECO:US:TV:<title> (pq.univ.eco('BR'), pq.univ.eco(['BR:IPCA']))",
+   "provider": "SURP's point-in-time store (consensus captured before each release) and CAL: IBGE, BCB, Focus, FRED, Fed, TradingView, ForexFactory — free sources only"
+  },
+  {
+   "name": "eco_revised",
+   "title": [
+    "Divulgação: revisado",
+    "Release: revised"
+   ],
+   "description": [
+    "Valor revisado: o anterior mostrado na divulgação seguinte do mesmo indicador (igual ao divulgado = sem revisão; vazio na última divulgação).",
+    "Revised value: the prior shown with the next release of the same indicator (equal to the actual = not revised; empty for the latest release)."
+   ],
+   "category": "economics",
+   "kind": "point",
+   "params": [
+    {
+     "name": "asof",
+     "default": null,
+     "description": [
+      "Data limite: a última divulgação até essa data (ISO ou relativa, -3m). Padrão: hoje.",
+      "Cut-off date: the latest release on or before it (ISO or relative, -3m). Default: today."
+     ]
+    },
+    {
+     "name": "dates",
+     "default": null,
+     "description": [
+      "Janela das divulgações: range(início, fim) com datas ISO ou relativas (-2y, 0d). Sem dates o item devolve a última divulgação.",
+      "Window of the releases: range(start, end) with ISO or relative dates (-2y, 0d). Without dates the item returns the latest release."
+     ]
+    },
+    {
+     "name": "fill",
+     "default": "na",
+     "values": [
+      "prev",
+      "na"
+     ],
+     "description": [
+      "prev repete o último valor de cada título nas datas em que outro título do universo tem dado; na deixa só as datas observadas.",
+      "prev repeats each security's last value on dates where another security of the universe has data; na keeps only observed dates."
+     ]
+    }
+   ],
+   "example": "pq.data.eco_revised(dates=pq.func.range('-2y', '0d'))",
+   "source": {
+    "point": {
+     "adapter": "bdp",
+     "field": "ECO_REVISED",
+     "query": {
+      "asof": "{asof}"
+     }
+    },
+    "history": {
+     "adapter": "bdh",
+     "field": "ECO_REVISED"
+    }
+   },
+   "history": true,
+   "unit": "unit of the indicator",
+   "applies_to": "economic indicators: ECO:BR:IPCA, ECO:US:CPI, ECO:US:TV:<title> (pq.univ.eco('BR'), pq.univ.eco(['BR:IPCA']))",
+   "provider": "SURP's point-in-time store (consensus captured before each release) and CAL: IBGE, BCB, Focus, FRED, Fed, TradingView, ForexFactory — free sources only"
+  },
+  {
+   "name": "eco_surprise",
+   "title": [
+    "Divulgação: surpresa",
+    "Release: surprise"
+   ],
+   "description": [
+    "Surpresa: divulgado − consenso (só quando as unidades coincidem). Com dates, por divulgação.",
+    "Surprise: actual − survey (only when the units agree). With dates, per release."
+   ],
+   "category": "economics",
+   "kind": "point",
+   "params": [
+    {
+     "name": "asof",
+     "default": null,
+     "description": [
+      "Data limite: a última divulgação até essa data (ISO ou relativa, -3m). Padrão: hoje.",
+      "Cut-off date: the latest release on or before it (ISO or relative, -3m). Default: today."
+     ]
+    },
+    {
+     "name": "dates",
+     "default": null,
+     "description": [
+      "Janela das divulgações: range(início, fim) com datas ISO ou relativas (-2y, 0d). Sem dates o item devolve a última divulgação.",
+      "Window of the releases: range(start, end) with ISO or relative dates (-2y, 0d). Without dates the item returns the latest release."
+     ]
+    },
+    {
+     "name": "fill",
+     "default": "na",
+     "values": [
+      "prev",
+      "na"
+     ],
+     "description": [
+      "prev repete o último valor de cada título nas datas em que outro título do universo tem dado; na deixa só as datas observadas.",
+      "prev repeats each security's last value on dates where another security of the universe has data; na keeps only observed dates."
+     ]
+    }
+   ],
+   "example": "pq.data.eco_surprise(dates=pq.func.range('-2y', '0d'))",
+   "source": {
+    "point": {
+     "adapter": "bdp",
+     "field": "ECO_SURPRISE",
+     "query": {
+      "asof": "{asof}"
+     }
+    },
+    "history": {
+     "adapter": "bdh",
+     "field": "ECO_SURPRISE"
+    }
+   },
+   "history": true,
+   "unit": "unit of the indicator",
+   "applies_to": "economic indicators: ECO:BR:IPCA, ECO:US:CPI, ECO:US:TV:<title> (pq.univ.eco('BR'), pq.univ.eco(['BR:IPCA']))",
+   "provider": "SURP's point-in-time store (consensus captured before each release) and CAL: IBGE, BCB, Focus, FRED, Fed, TradingView, ForexFactory — free sources only"
+  },
+  {
+   "name": "eco_surprise_z",
+   "title": [
+    "Divulgação: surpresa padronizada",
+    "Release: standardised surprise"
+   ],
+   "description": [
+    "Surpresa padronizada: surpresa ÷ desvio-padrão amostral das surpresas ANTERIORES do indicador (pelo menos 8; sem olhar o futuro).",
+    "Standardised surprise: surprise ÷ sample standard deviation of the indicator's EARLIER surprises (at least 8; no look-ahead)."
+   ],
+   "category": "economics",
+   "kind": "point",
+   "params": [
+    {
+     "name": "asof",
+     "default": null,
+     "description": [
+      "Data limite: a última divulgação até essa data (ISO ou relativa, -3m). Padrão: hoje.",
+      "Cut-off date: the latest release on or before it (ISO or relative, -3m). Default: today."
+     ]
+    },
+    {
+     "name": "dates",
+     "default": null,
+     "description": [
+      "Janela das divulgações: range(início, fim) com datas ISO ou relativas (-2y, 0d). Sem dates o item devolve a última divulgação.",
+      "Window of the releases: range(start, end) with ISO or relative dates (-2y, 0d). Without dates the item returns the latest release."
+     ]
+    },
+    {
+     "name": "fill",
+     "default": "na",
+     "values": [
+      "prev",
+      "na"
+     ],
+     "description": [
+      "prev repete o último valor de cada título nas datas em que outro título do universo tem dado; na deixa só as datas observadas.",
+      "prev repeats each security's last value on dates where another security of the universe has data; na keeps only observed dates."
+     ]
+    }
+   ],
+   "example": "pq.data.eco_surprise_z(dates=pq.func.range('-2y', '0d'))",
+   "source": {
+    "point": {
+     "adapter": "bdp",
+     "field": "ECO_SURPRISE_Z",
+     "query": {
+      "asof": "{asof}"
+     }
+    },
+    "history": {
+     "adapter": "bdh",
+     "field": "ECO_SURPRISE_Z"
+    }
+   },
+   "history": true,
+   "unit": "standard deviations",
+   "applies_to": "economic indicators: ECO:BR:IPCA, ECO:US:CPI, ECO:US:TV:<title> (pq.univ.eco('BR'), pq.univ.eco(['BR:IPCA']))",
+   "provider": "SURP's point-in-time store (consensus captured before each release) and CAL: IBGE, BCB, Focus, FRED, Fed, TradingView, ForexFactory — free sources only"
+  },
+  {
+   "name": "eco_relevance",
+   "title": [
+    "Indicador: relevância",
+    "Indicator: relevance"
+   ],
+   "description": [
+    "Relevância do indicador no calendário: 1 baixa, 2 média, 3 alta.",
+    "Relevance of the indicator in the calendar: 1 low, 2 medium, 3 high."
+   ],
+   "category": "economics",
+   "kind": "point",
+   "params": [],
+   "example": "pq.data.eco_relevance()",
+   "source": {
+    "point": {
+     "adapter": "bdp",
+     "field": "ECO_RELEVANCE"
+    }
+   },
+   "unit": "1 to 3",
+   "applies_to": "economic indicators: ECO:BR:IPCA, ECO:US:CPI, ECO:US:TV:<title> (pq.univ.eco('BR'), pq.univ.eco(['BR:IPCA']))",
+   "provider": "SURP's point-in-time store (consensus captured before each release) and CAL: IBGE, BCB, Focus, FRED, Fed, TradingView, ForexFactory — free sources only"
+  },
+  {
+   "name": "eco_unit",
+   "title": [
+    "Indicador: unidade",
+    "Indicator: unit"
+   ],
+   "description": [
+    "Unidade dos valores do indicador.",
+    "Unit of the indicator's values."
+   ],
+   "category": "economics",
+   "kind": "point",
+   "params": [],
+   "example": "pq.data.eco_unit()",
+   "source": {
+    "point": {
+     "adapter": "bdp",
+     "field": "ECO_UNIT"
+    }
+   },
+   "unit": "text",
+   "applies_to": "economic indicators: ECO:BR:IPCA, ECO:US:CPI, ECO:US:TV:<title> (pq.univ.eco('BR'), pq.univ.eco(['BR:IPCA']))",
+   "provider": "SURP's point-in-time store (consensus captured before each release) and CAL: IBGE, BCB, Focus, FRED, Fed, TradingView, ForexFactory — free sources only"
+  },
+  {
+   "name": "eco_next_date",
+   "title": [
+    "Próxima divulgação: data",
+    "Next release: date"
+   ],
+   "description": [
+    "Data da próxima divulgação agendada.",
+    "Date of the next scheduled release."
+   ],
+   "category": "economics",
+   "kind": "point",
+   "params": [],
+   "example": "pq.data.eco_next_date()",
+   "source": {
+    "point": {
+     "adapter": "bdp",
+     "field": "ECO_NEXT_DT"
+    }
+   },
+   "unit": "ISO date",
+   "applies_to": "economic indicators: ECO:BR:IPCA, ECO:US:CPI, ECO:US:TV:<title> (pq.univ.eco('BR'), pq.univ.eco(['BR:IPCA']))",
+   "provider": "SURP's point-in-time store (consensus captured before each release) and CAL: IBGE, BCB, Focus, FRED, Fed, TradingView, ForexFactory — free sources only"
+  },
+  {
+   "name": "eco_next_time",
+   "title": [
+    "Próxima divulgação: horário UTC",
+    "Next release: UTC time"
+   ],
+   "description": [
+    "Horário UTC da próxima divulgação.",
+    "UTC time of the next release."
+   ],
+   "category": "economics",
+   "kind": "point",
+   "params": [],
+   "example": "pq.data.eco_next_time()",
+   "source": {
+    "point": {
+     "adapter": "bdp",
+     "field": "ECO_NEXT_TIME"
+    }
+   },
+   "unit": "UTC date-time (YYYY-MM-DDTHH:MM:SSZ)",
+   "applies_to": "economic indicators: ECO:BR:IPCA, ECO:US:CPI, ECO:US:TV:<title> (pq.univ.eco('BR'), pq.univ.eco(['BR:IPCA']))",
+   "provider": "SURP's point-in-time store (consensus captured before each release) and CAL: IBGE, BCB, Focus, FRED, Fed, TradingView, ForexFactory — free sources only"
+  },
+  {
+   "name": "eco_next_local",
+   "title": [
+    "Próxima divulgação: horário local",
+    "Next release: local time"
+   ],
+   "description": [
+    "Horário da próxima divulgação no fuso deste computador.",
+    "Time of the next release in this computer's time zone."
+   ],
+   "category": "economics",
+   "kind": "point",
+   "params": [],
+   "example": "pq.data.eco_next_local()",
+   "source": {
+    "point": {
+     "adapter": "bdp",
+     "field": "ECO_NEXT_LOCAL"
+    }
+   },
+   "unit": "local date-time (YYYY-MM-DD HH:MM)",
+   "applies_to": "economic indicators: ECO:BR:IPCA, ECO:US:CPI, ECO:US:TV:<title> (pq.univ.eco('BR'), pq.univ.eco(['BR:IPCA']))",
+   "provider": "SURP's point-in-time store (consensus captured before each release) and CAL: IBGE, BCB, Focus, FRED, Fed, TradingView, ForexFactory — free sources only"
+  },
+  {
+   "name": "eco_next_period",
+   "title": [
+    "Próxima divulgação: período",
+    "Next release: reference period"
+   ],
+   "description": [
+    "Período de referência da próxima divulgação.",
+    "Reference period of the next release."
+   ],
+   "category": "economics",
+   "kind": "point",
+   "params": [],
+   "example": "pq.data.eco_next_period()",
+   "source": {
+    "point": {
+     "adapter": "bdp",
+     "field": "ECO_NEXT_PERIOD"
+    }
+   },
+   "unit": "text",
+   "applies_to": "economic indicators: ECO:BR:IPCA, ECO:US:CPI, ECO:US:TV:<title> (pq.univ.eco('BR'), pq.univ.eco(['BR:IPCA']))",
+   "provider": "SURP's point-in-time store (consensus captured before each release) and CAL: IBGE, BCB, Focus, FRED, Fed, TradingView, ForexFactory — free sources only"
+  },
+  {
+   "name": "eco_next_survey",
+   "title": [
+    "Próxima divulgação: consenso",
+    "Next release: survey"
+   ],
+   "description": [
+    "Consenso atual para a próxima divulgação.",
+    "Current consensus for the next release."
+   ],
+   "category": "economics",
+   "kind": "point",
+   "params": [],
+   "example": "pq.data.eco_next_survey()",
+   "source": {
+    "point": {
+     "adapter": "bdp",
+     "field": "ECO_NEXT_SURVEY"
+    }
+   },
+   "unit": "unit of the indicator",
+   "applies_to": "economic indicators: ECO:BR:IPCA, ECO:US:CPI, ECO:US:TV:<title> (pq.univ.eco('BR'), pq.univ.eco(['BR:IPCA']))",
+   "provider": "SURP's point-in-time store (consensus captured before each release) and CAL: IBGE, BCB, Focus, FRED, Fed, TradingView, ForexFactory — free sources only"
+  },
+  {
+   "name": "series_title",
+   "title": [
+    "Série: título",
+    "Series: title"
+   ],
+   "description": [
+    "Título da série.",
+    "Title of the series."
+   ],
+   "category": "series_meta",
+   "kind": "point",
+   "params": [],
+   "example": "pq.data.series_title()",
+   "source": {
+    "point": {
+     "adapter": "bdp",
+     "field": "NAME"
+    }
+   },
+   "unit": "text",
+   "applies_to": "macro series: SGS:433, FRED:CPIAUCSL, IPEA:…, IMF:…, PTAX:USD, ECB:USD, DBN:…, WB:… (pq.univ.series([...]))",
+   "provider": "the series' own source, as SERIES shows it"
+  },
+  {
+   "name": "series_source",
+   "title": [
+    "Série: fonte",
+    "Series: source"
+   ],
+   "description": [
+    "Fonte da série.",
+    "Source of the series."
+   ],
+   "category": "series_meta",
+   "kind": "point",
+   "params": [],
+   "example": "pq.data.series_source()",
+   "source": {
+    "point": {
+     "adapter": "bdp",
+     "field": "SERIES_SOURCE"
+    }
+   },
+   "unit": "text",
+   "applies_to": "macro series: SGS:433, FRED:CPIAUCSL, IPEA:…, IMF:…, PTAX:USD, ECB:USD, DBN:…, WB:… (pq.univ.series([...]))",
+   "provider": "the series' own source, as SERIES shows it"
+  },
+  {
+   "name": "series_unit",
+   "title": [
+    "Série: unidade",
+    "Series: unit"
+   ],
+   "description": [
+    "Unidade da série.",
+    "Unit of the series."
+   ],
+   "category": "series_meta",
+   "kind": "point",
+   "params": [],
+   "example": "pq.data.series_unit()",
+   "source": {
+    "point": {
+     "adapter": "bdp",
+     "field": "UNIT"
+    }
+   },
+   "unit": "text",
+   "applies_to": "macro series: SGS:433, FRED:CPIAUCSL, IPEA:…, IMF:…, PTAX:USD, ECB:USD, DBN:…, WB:… (pq.univ.series([...]))",
+   "provider": "the series' own source, as SERIES shows it"
+  },
+  {
+   "name": "series_frequency",
+   "title": [
+    "Série: periodicidade",
+    "Series: frequency"
+   ],
+   "description": [
+    "Periodicidade: D diária, W semanal, M mensal, Q trimestral, S semestral, A anual. É a da fonte; quando ela não informa, é inferida do intervalo entre as últimas observações.",
+    "Frequency: D daily, W weekly, M monthly, Q quarterly, S semiannual, A annual. The source's own; when it gives none, inferred from the gap between the last observations."
+   ],
+   "category": "series_meta",
+   "kind": "point",
+   "params": [],
+   "example": "pq.data.series_frequency()",
+   "source": {
+    "point": {
+     "adapter": "bdp",
+     "field": "SERIES_FREQ"
+    }
+   },
+   "unit": "D, W, M, Q, S or A",
+   "applies_to": "macro series: SGS:433, FRED:CPIAUCSL, IPEA:…, IMF:…, PTAX:USD, ECB:USD, DBN:…, WB:… (pq.univ.series([...]))",
+   "provider": "the series' own source, as SERIES shows it; inferred when the source gives none"
+  },
+  {
+   "name": "series_seasonal_adj",
+   "title": [
+    "Série: ajuste sazonal",
+    "Series: seasonal adjustment"
+   ],
+   "description": [
+    "Ajuste sazonal: SA, NSA ou SAAR. Séries FRED: do cadastro do FRED (pede a chave gratuita). Demais: o que o nome da série diz; vazio quando a fonte não informa.",
+    "Seasonal adjustment: SA, NSA or SAAR. FRED series: from FRED's record (needs the free key). Others: what the series name says; empty when the source does not say."
+   ],
+   "category": "series_meta",
+   "kind": "point",
+   "params": [],
+   "example": "pq.data.series_seasonal_adj()",
+   "source": {
+    "point": {
+     "adapter": "bdp",
+     "field": "SERIES_SA"
+    }
+   },
+   "unit": "SA, NSA, SAAR",
+   "applies_to": "macro series: SGS:433, FRED:CPIAUCSL, IPEA:…, IMF:…, PTAX:USD, ECB:USD, DBN:…, WB:… (pq.univ.series([...]))",
+   "provider": "FRED series record; series name for the other sources"
+  },
+  {
+   "name": "series_last_date",
+   "title": [
+    "Série: última observação",
+    "Series: last observation date"
+   ],
+   "description": [
+    "Data da última observação.",
+    "Date of the last observation."
+   ],
+   "category": "series_meta",
+   "kind": "point",
+   "params": [],
+   "example": "pq.data.series_last_date()",
+   "source": {
+    "point": {
+     "adapter": "bdp",
+     "field": "PX_DATE"
+    }
+   },
+   "unit": "ISO date",
+   "applies_to": "macro series: SGS:433, FRED:CPIAUCSL, IPEA:…, IMF:…, PTAX:USD, ECB:USD, DBN:…, WB:… (pq.univ.series([...]))",
+   "provider": "the series' own source, as SERIES shows it"
+  },
+  {
+   "name": "series_last_update",
+   "title": [
+    "Série: última atualização",
+    "Series: last update"
+   ],
+   "description": [
+    "Última atualização informada pela fonte: FRED (com a chave gratuita), Ipeadata e DBnomics. Vazio nas fontes que não a publicam (BCB SGS, PTAX, FMI).",
+    "Last update stated by the source: FRED (with the free key), Ipeadata and DBnomics. Empty for sources that do not publish it (BCB SGS, PTAX, IMF)."
+   ],
+   "category": "series_meta",
+   "kind": "point",
+   "params": [],
+   "example": "pq.data.series_last_update()",
+   "source": {
+    "point": {
+     "adapter": "bdp",
+     "field": "SERIES_LAST_UPDATE"
+    }
+   },
+   "unit": "ISO date",
+   "applies_to": "macro series: SGS:433, FRED:CPIAUCSL, IPEA:…, IMF:…, PTAX:USD, ECB:USD, DBN:…, WB:… (pq.univ.series([...]))",
+   "provider": "FRED series record, Ipeadata catalogue, DBnomics"
+  },
+  {
+   "name": "series_fetched_at",
+   "title": [
+    "Série: lida em",
+    "Series: fetched at"
+   ],
+   "description": [
+    "Quando o PersonalBB leu a série na fonte pela última vez (UTC).",
+    "When PersonalBB last read the series from its source (UTC)."
+   ],
+   "category": "series_meta",
+   "kind": "point",
+   "params": [],
+   "example": "pq.data.series_fetched_at()",
+   "source": {
+    "point": {
+     "adapter": "bdp",
+     "field": "SERIES_FETCHED_AT"
+    }
+   },
+   "unit": "UTC date-time",
+   "applies_to": "macro series: SGS:433, FRED:CPIAUCSL, IPEA:…, IMF:…, PTAX:USD, ECB:USD, DBN:…, WB:… (pq.univ.series([...]))",
+   "provider": "the worker's own cache"
+  },
+  {
+   "name": "series_next_release",
+   "title": [
+    "Série: próxima divulgação",
+    "Series: next release date"
+   ],
+   "description": [
+    "Data da próxima divulgação: séries ligadas a um evento do calendário (SGS:433 → IPCA, FRED:PAYEMS → payroll, SGS:432 → Copom…) e qualquer série FRED com a chave gratuita. Vazio nas demais.",
+    "Date of the next release: series tied to a calendar event (SGS:433 → IPCA, FRED:PAYEMS → payrolls, SGS:432 → Copom…) and any FRED series with the free key. Empty for the others."
+   ],
+   "category": "series_meta",
+   "kind": "point",
+   "params": [],
+   "example": "pq.data.series_next_release()",
+   "source": {
+    "point": {
+     "adapter": "bdp",
+     "field": "SERIES_NEXT_RELEASE"
+    }
+   },
+   "unit": "ISO date",
+   "applies_to": "macro series: SGS:433, FRED:CPIAUCSL, IPEA:…, IMF:…, PTAX:USD, ECB:USD, DBN:…, WB:… (pq.univ.series([...]))",
+   "provider": "CAL (IBGE, BCB, Fed) and FRED release dates"
+  },
+  {
    "name": "di1_rate",
    "title": [
     "Taxa DI1",
@@ -4977,6 +5985,19 @@
    ],
    "signature": "series(ids)",
    "example": "pq.univ.series(['SGS:432', 'SGS:433'])"
+  },
+  {
+   "name": "eco",
+   "title": [
+    "Indicadores econômicos",
+    "Economic indicators"
+   ],
+   "description": [
+    "Indicadores do calendário econômico. eco('BR') ou eco('US'): os de um país; eco('ALL'): Brasil + EUA; eco('GLOBAL'), eco('EU'), eco('JP'): outros países e regiões do calendário de mercado; eco(['BR:IPCA', 'US:CPI']): indicadores escolhidos. relevance=2 mantém só os de relevância 2 ou 3.",
+    "Indicators of the economic calendar. eco('BR') or eco('US'): one country's; eco('ALL'): Brazil + US; eco('GLOBAL'), eco('EU'), eco('JP'): other countries and regions of the market calendar; eco(['BR:IPCA', 'US:CPI']): chosen indicators. relevance=2 keeps only relevance 2 or 3."
+   ],
+   "signature": "eco(where='ALL', relevance=None)",
+   "example": "pq.univ.eco('BR', relevance=3)"
   },
   {
    "name": "tesouro",

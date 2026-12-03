@@ -214,6 +214,12 @@ def prepare(port: int) -> None:
     if overrides.is_file():
         (j / "config" / "labconfig").mkdir(parents=True, exist_ok=True)
         shutil.copyfile(overrides, j / "config" / "labconfig" / "default_setting_overrides.json")
+    # The "Project" menu is declared by a hand-written JupyterLab extension (pbq/theme/labextension): a menu given
+    # through the setting overrides is merged twice by JupyterLab 4.6 (a console warning per item, doubled separators).
+    ext = j / "data" / "labextensions" / "pbquant"
+    shutil.rmtree(ext, ignore_errors=True)
+    if (THEME_DIR / "labextension").is_dir():
+        shutil.copytree(THEME_DIR / "labextension", ext)
     # Voilà finds templates under <JUPYTER_DATA_DIR>/voila/templates/<name>.
     tpl = j / "data" / "voila" / "templates" / VOILA_TEMPLATE
     (tpl / "static").mkdir(parents=True, exist_ok=True)

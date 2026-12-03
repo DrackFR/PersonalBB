@@ -9,13 +9,19 @@ Attribute VB_Name = "PersonalBB"
 '   =PBDS("PETR4"; "DVD_HIST")                               bulk table (DVD_HIST, INDX_MEMBERS, FOCUS_TABLE,
 '                                                            FOCUS_COPOM, DI1_CURVE, TD_CURVE, RAT_TABLE)
 '   =PBFLDS("dividend")                                      the supported fields
+'   =PBECO("BR:IPCA"; "SURVEY,ACTUAL,SURPRISE")              economic release: consensus, released value, surprise
+'   =PBECOH("US:CPI"; "-2Y")                                 release history of an indicator
+'   =PBECOCAL("US"; ; "+30D"; 3)                             economic calendar (country or region, minimum relevance)
+'   =PBECOLIST("BR")                                         the indicators of a country or region
+'   =PBSERIES("SGS:433")                                     series metadata: title, source, unit, frequency...
 '
 ' (Use ";" between arguments in pt-BR Excel and "," in English Excel.)
 ' Tables spill in Excel 365; in older Excel select the output range and confirm with Ctrl+Shift+Enter.
 ' Run the macro PBRefresh (Alt+F8) to drop the 60-second memory cache and recalculate everything.
 '
 ' Securities: B3 tickers (PETR4), AAPL.US, BTC-USD.CRYPTO, ^BVSP, macro series (SGS:432, FRED:DGS10,
-' PTAX:USD), Focus (FOCUS:IPCA with "ref=2027"), index codes for INDX_MEMBERS (IBOV, SMLL, IDIV).
+' PTAX:USD), Focus (FOCUS:IPCA with "ref=2027"), index codes for INDX_MEMBERS (IBOV, SMLL, IDIV), economic
+' indicators (ECO:BR:IPCA, ECO:US:CPI).
 ' Optional overrides go in the last argument as name=value pairs joined by "&": "period=YTD", "ref=2027&base=1",
 ' "doc=ITR".
 '
@@ -90,6 +96,70 @@ Public Function PBFLDS(Optional ByVal query As Variant) As Variant
     Exit Function
 Fail:
     PBFLDS = "#N/A PersonalBB: " & Err.Description
+End Function
+
+' Economic release of an indicator: the consensus before it, the released value, the surprise.
+'   indicator: "BR:IPCA", "US:CPI", "US:PAYROLL", "US:TV:<TITLE>" (with or without "ECO:" in front); =PBECOLIST("BR") lists them
+'   fld: one or several of SURVEY, ACTUAL, PRIOR, REVISED, SURPRISE, SURPRISE_Z, RELEASE_DT, RELEASE_TIME,
+'        RELEASE_LOCAL, REF_PERIOD, RELEVANCE, ECO_NAME, ECO_UNIT, NEXT_DT, NEXT_LOCAL, NEXT_SURVEY (default: ACTUAL)
+'   asOf: the latest release on or before this date (default: the latest one)
+Public Function PBECO(ByVal indicator As Variant, Optional ByVal fld As Variant, Optional ByVal asOf As Variant) As Variant
+    On Error GoTo Fail
+    Dim f As String
+    f = ArgText(fld)
+    If Len(f) = 0 Then f = "ECO_ACTUAL"
+    PBECO = ToResult(Fetch("/api/xl/bdp?sec=" & Enc(EcoSec(indicator)) & "&fld=" & Enc(f) & Param("asof", DateArg(asOf))), False)
+    Exit Function
+Fail:
+    PBECO = "#N/A PersonalBB: " & Err.Description
+End Function
+
+' Releases of an indicator, oldest first: date, UTC time, local time, period, survey, actual, prior, revised,
+' surprise, standardised surprise, unit, survey source, relevance. The last row may be the next scheduled release.
+Public Function PBECOH(ByVal indicator As Variant, Optional ByVal startDate As Variant, Optional ByVal endDate As Variant, _
+                       Optional ByVal headers As Variant) As Variant
+    On Error GoTo Fail
+    PBECOH = ToResult(Fetch("/api/xl/bds?sec=" & Enc(EcoSec(indicator)) & "&fld=ECO_RELEASES" & Param("start", DateArg(startDate)) _
+           & Param("end", DateArg(endDate)) & "&hdr=" & IIf(Flag(headers, True), "1", "0")), True)
+    Exit Function
+Fail:
+    PBECOH = "#N/A PersonalBB: " & Err.Description
+End Function
+
+' Economic calendar of a country or region: "BR", "US", "ALL" (Brazil + US, the default), "GLOBAL", "EU", "UK", "JP"...
+' Default window: 3 days back to 21 days ahead; endDate also takes "+30D". relevance: 1, 2 or 3 (the minimum).
+Public Function PBECOCAL(Optional ByVal region As Variant, Optional ByVal startDate As Variant, Optional ByVal endDate As Variant, _
+                         Optional ByVal relevance As Variant, Optional ByVal headers As Variant) As Variant
+    On Error GoTo Fail
+    PBECOCAL = ToResult(Fetch("/api/xl/bds?sec=" & Enc(EcoSec(region)) & "&fld=ECO_CALENDAR" & Param("start", DateArg(startDate)) _
+             & Param("end", DateArg(endDate)) & Param("relevance", ArgText(relevance)) & "&hdr=" & IIf(Flag(headers, True), "1", "0")), True)
+    Exit Function
+Fail:
+    PBECOCAL = "#N/A PersonalBB: " & Err.Description
+End Function
+
+' Indicators of a country or region (the ids PBECO takes), with relevance, series and recorded releases.
+Public Function PBECOLIST(Optional ByVal region As Variant, Optional ByVal relevance As Variant, Optional ByVal headers As Variant) As Variant
+    On Error GoTo Fail
+    PBECOLIST = ToResult(Fetch("/api/xl/bds?sec=" & Enc(EcoSec(region)) & "&fld=ECO_INDICATORS" & Param("relevance", ArgText(relevance)) _
+              & "&hdr=" & IIf(Flag(headers, True), "1", "0")), True)
+    Exit Function
+Fail:
+    PBECOLIST = "#N/A PersonalBB: " & Err.Description
+End Function
+
+' Metadata of a macro series (SGS:433, FRED:CPIAUCSL, IPEA:..., IMF:..., DBN:...). fld: one or several of TITLE,
+' SOURCE, UNIT, FREQ, SEASONAL_ADJ, LAST_OBS_DT, LAST_UPDATE, NEXT_RELEASE. Without fld: all eight, with a header row.
+Public Function PBSERIES(ByVal series As Variant, Optional ByVal fld As Variant, Optional ByVal headers As Variant) As Variant
+    On Error GoTo Fail
+    Dim f As String, hdr As Boolean
+    f = ArgText(fld)
+    hdr = Flag(headers, Len(f) = 0)
+    If Len(f) = 0 Then f = "TITLE,SOURCE,UNIT,FREQ,SEASONAL_ADJ,LAST_OBS_DT,LAST_UPDATE,NEXT_RELEASE"
+    PBSERIES = ToResult(Fetch("/api/xl/bdp?sec=" & Enc(ArgText(series)) & "&fld=" & Enc(f) & "&hdr=" & IIf(hdr, "1", "0")), hdr)
+    Exit Function
+Fail:
+    PBSERIES = "#N/A PersonalBB: " & Err.Description
 End Function
 
 ' Macro: forget cached answers and recalculate every formula (Alt+F8 > PBRefresh).
@@ -198,6 +268,15 @@ Private Function DateArg(ByVal x As Variant) As String
     End Select
 End Function
 
+' "BR:IPCA" -> "ECO:BR:IPCA"; "US" -> "ECO:US"; nothing -> "ECO:ALL"; "ECO:..." stays.
+Private Function EcoSec(ByVal x As Variant) As String
+    Dim s As String
+    s = UCase$(ArgText(x))
+    If Len(s) = 0 Then s = "ALL"
+    If Left$(s, 4) <> "ECO:" Then s = "ECO:" & s
+    EcoSec = s
+End Function
+
 Private Function Flag(ByVal x As Variant, ByVal dflt As Boolean) As Boolean
     Dim s As String
     Flag = dflt
@@ -298,12 +377,16 @@ Private Function ToResult(ByVal txt As String, ByVal asTable As Boolean) As Vari
     ToResult = out
 End Function
 
-' "2024-01-02" -> date; "38.12" -> number (dot decimal, any locale); anything else stays text.
+' "2024-01-02" -> date; "2024-01-02 09:30" -> date and time; "38.12" -> number (dot decimal, any locale);
+' anything else stays text (UTC stamps such as 2024-01-02T12:30:00Z included).
 Private Function CellValue(ByVal s As String) As Variant
     If Len(s) = 0 Then
         CellValue = ""
     ElseIf Len(s) = 10 And s Like "####-##-##" Then
         CellValue = DateSerial(CInt(Left$(s, 4)), CInt(Mid$(s, 6, 2)), CInt(Mid$(s, 9, 2)))
+    ElseIf Len(s) = 16 And s Like "####-##-## ##:##" Then
+        CellValue = DateSerial(CInt(Left$(s, 4)), CInt(Mid$(s, 6, 2)), CInt(Mid$(s, 9, 2))) _
+                  + TimeSerial(CInt(Mid$(s, 12, 2)), CInt(Mid$(s, 15, 2)), 0)
     ElseIf IsNumText(s) Then
         CellValue = Val(s)
     Else

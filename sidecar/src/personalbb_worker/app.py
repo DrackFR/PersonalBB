@@ -899,6 +899,7 @@ ROUTE_MODULES = (
     "tev", "optask", "scengrid",  # TEV active risk (PBB-BR1 factor model), POPT optimization tasks, SCEN historical grid
     "bt_engine",  # BT <GO>: composable multi-factor backtesting, optimizer, Pareto frontier and Monte Carlo engine
     "geomap",  # MAPS <GO>: Global Perspectives geospatial infrastructure, trade flows, risk zones and spatial analysis
+    "pbq_assistant",  # PBQuant Assistant: the AI panel beside a notebook (POST /api/ai/pbq; docs/pbquant.md)
 )
 
 

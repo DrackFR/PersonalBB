@@ -206,3 +206,82 @@ publishes: `pbquant:management-center`, `pbquant:snapshot`, `pbquant:revert`, `p
 `pbquant:examples`, `pbquant:help`. The dialogs are the Management Center's (`static/actions.js`), shown above the
 JupyterLab frame; before a snapshot, revert, publish or export the window runs JupyterLab's `docmanager:save-all`, and
 after a revert it reloads the frame. JupyterLab opened outside a project window shows the menu empty.
+
+## Font option (user request, 2026-12-03)
+
+Settings menu (gear) → **Font…**, or **Project → Font…** inside a project: a family and a size (85–140 %) for every
+PBQuant surface. `static/fonts.js` owns it:
+
+- The choice is `{family, size}`: family `""` (the default, Avenir Next M for BBG), `"system"` or the name of an
+  installed family (a plain name: quotes, commas and CSS punctuation are stripped). The dialog lists the common families
+  it finds installed (a canvas width test) and takes any other name as text.
+- Shell: `--font-body`, `--font-prose-user` and `--fs-scale` on `<html>` (the hooks of `tokens.css`).
+- JupyterLab and published apps: `--pbq-ui-font` and `--pbq-font-scale` on the `<html>` of their document.
+  `theme/custom.css` reads them in `--jp-ui-font-family`, `--jp-content-font-family` and the `--jp-*-font-size*`
+  variables; the shell sets them on the JupyterLab / app iframe, and `theme/voila.html.j2` sets them itself from
+  `localStorage` (`pbquant.font`, `pbquant.fontsize`).
+- Persistence and charts: the page's `localStorage` belongs to the server's address, whose port changes with every
+  start, so the choice is also written to the `overrides` of JupyterLab's theme settings (`ui-font-family`,
+  `content-font-family`, `ui-font-size1` = 12 px × the factor; file under `state/pbquant/jupyter/config`). The shell
+  reads it back at load (`loadFont`), and `pbqkernel.font()` reads it at kernel start for the plotly templates (family
+  and sizes). A value that is not a plain list of family names, or a size outside 8–24 px, is ignored.
+
+## PBQuant Assistant (user request, 2026-12-03)
+
+An AI panel at the right of a project's JupyterLab (`static/assistant.js`), opened with the **✦ Assistant** button of
+the strip or of the notebook toolbar, **Project → PBQuant Assistant**, or the cell context menu (**Explain with
+Assistant**, **Fix the error with Assistant**). Public descriptions of the product this environment is modelled on say
+its assistant suggests code and, with the user's approval, inserts and runs it in the active notebook, flagging each
+action before it reads from or writes to a notebook; this one works the same way.
+
+Worker (`pbq_assistant.py`, stdlib, same key / consent / budget / model settings as ASK in `ai.py`):
+
+```
+POST /api/ai/pbq   → NDJSON   (shell: POST /pbquant/api/assistant, passed on as it arrives)
+  {text, lang?, session?, context?: {notebook, selection, error}}      a question
+  {session, results: [{id, ok, content}]}                             outcome of the actions of the paused answer
+  events: status {text} · text {text (markdown)} · actions {session, actions: [{id, name, input}]} ·
+          done {session, cost, model, note} · error {error, code?}
+POST /api/ai/pbq/forget {session}   → {ok}     (shell: /pbquant/api/assistant/forget)
+```
+
+- **Client tools** (`read_notebook`, `insert_cell`, `replace_cell`, `run_cell`): the worker never runs them. The
+  answer stops with an `actions` event; the shell shows one card per action with its code and **Allow** / **Deny**,
+  runs the allowed ones in JupyterLab through `window.jupyterapp` (the notebook's shared model and the
+  `notebook:run-cell` command) and posts the results; a denial, a failure or a missing result goes back as an error
+  result. Reads can be allowed for the rest of the conversation; writes and runs are asked every time. So nothing of a
+  notebook reaches the model before the user allowed that read (or attached a selection / an error themselves).
+- **Server tools** (`pql_describe`, `help_article`): answered from `pbq/lib/pql/catalog.json` and
+  `static/help.json`. The system prompt carries a one-line-per-entry pql reference and the Help Center index.
+- A conversation is kept in the worker's memory only (4 h idle, 16 conversations, 120 messages), never in the
+  database; a failed model call leaves it as it was. Errors before the stream starts are plain HTTP errors: 403
+  `consent_required` (accept in ASK → Settings), 400 without a key, 410 `session_expired`.
+- Lane: `stream` (every model POST under `/api/ai/`). Usage is recorded as feature `pbq_assistant`.
+
+The **Insert into notebook** button under a code block is the user's own click and inserts below the active cell
+without a further question.
+
+## Wordmark and notebook toolbar
+
+The wordmark is text in the product font: **PB** bold, "Quant" medium, "Desktop" light (`core.js brand()`); no
+third-party logo or artwork is used. The notebook toolbar has two PBQuant buttons after the cell-type selector
+(`theme/overrides.json`, `@jupyterlab/notebook-extension:panel`): **pql Reference** (the catalogue page of the Help
+Center) and **✦ Assistant**.
+
+## Project menu: declared by a JupyterLab extension (2026-12-03)
+
+The "Project" menu is no longer in `theme/overrides.json`. JupyterLab 4.6 merges a menu given through the setting
+overrides twice (a console warning per item, doubled separators), so the menu is declared in the settings schema of a
+hand-written prebuilt extension with no build step: `pbq/theme/labextension/` (`package.json`,
+`static/remoteEntry.js` registering the no-op plugin `pbquant:menus`, `schemas/pbquant/menus.json` with
+`jupyter.lab.menus`). `pbquant.prepare` copies it to `<JUPYTER_DATA_DIR>/labextensions/pbquant`. Its commands are
+still registered by the project window: the ones listed above plus `pbquant:assistant`, `pbquant:pql`,
+`pbquant:font` (menu) and `pbquant:explain`, `pbquant:fix` (cell context menu, `overrides.json`).
+
+## Published apps: plotly's `setData` (2026-12-03)
+
+Voilà 0.5.13 hands the outputs a cell shows directly to the renderers as parsed JSON, an object without the `setData`
+method of a JupyterLab mime model; plotly's renderer calls it after drawing and logged "t.setData is not a function"
+(the figure rendered anyway). The block `html_head_js_logs` of `theme/voila.html.j2` gives those objects the method:
+it wraps `JSON.parse` only while the page still has `script[type="application/vnd.voila.cell-output+json"]` tags and
+puts the native function back afterwards. Deleting the block only brings the console error back.

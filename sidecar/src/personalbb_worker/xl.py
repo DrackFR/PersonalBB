@@ -3,12 +3,16 @@
   GET /api/xl/bdp?sec=PETR4&fld=PX_LAST[,COMP_PE]           one value, or one TSV row for several fields
   GET /api/xl/bdh?sec=PETR4&fld=PX_LAST&start=…&end=…&per=D|W|M|Q|Y&fmt=tsv|csv|json
   GET /api/xl/bds?sec=PETR4&fld=DVD_HIST                    bulk table (dividends, index members, Focus, DI1…)
+  GET /api/xl/bdp?sec=ECO:BR:IPCA&fld=ECO_SURVEY,ECO_ACTUAL,ECO_SURPRISE   economic release and surprise (xl_econ)
+  GET /api/xl/bds?sec=ECO:US&fld=ECO_CALENDAR               economic calendar of a country or region
+  GET /api/xl/bdp?sec=SGS:433&fld=NAME,SERIES_FREQ,SERIES_NEXT_RELEASE     series metadata
   GET /api/xl/flds?q=                                       the supported fields
   GET /api/xl/addin.bas                                     excel/PersonalBB.bas (VBA UDFs), port set to this worker
 
 Securities: B3 tickers (PETR4), US and crypto as markets.route reads them (AAPL.US, BTC-USD.CRYPTO; "AAPL US",
 "PETR4 BZ Equity" and "BTC-USD" are folded in), brapi indices (^BVSP), macro series ids exactly as /api/series
-takes them (SGS:432, FRED:DGS10, IPEA:…, PTAX:USD, ECB:USD) and Focus expectations (FOCUS:IPCA, ref=<year>).
+takes them (SGS:432, FRED:DGS10, IPEA:…, PTAX:USD, ECB:USD, IMF:…, DBN:…, WB:…), Focus expectations (FOCUS:IPCA,
+ref=<year>) and economic indicators (ECO:BR:IPCA, ECO:US:CPI; ECO:BR, ECO:GLOBAL… for the calendar tables).
 Every value comes from the existing handlers (app.h_prices, app._series, app.h_div, app.h_fin RAT, comps,
 totalreturn, focus, members, curves); nothing here calls a provider.
 
@@ -53,9 +57,10 @@ class XLError(LookupError):
 EQ = ("br", "us", "cr")
 PX = ("br", "us", "cr", "idx")
 ALLQ = ("br", "us", "cr", "idx", "ser", "foc")
+ECOQ = ("eco",)
 GLOBAL = ("global",)
 KIND_LABEL = {"br": "B3", "us": "EUA", "cr": "Cripto", "idx": "Índices (^)", "ser": "Séries macro", "foc": "Focus",
-              "global": "—"}
+              "eco": "Indicadores (ECO:)", "global": "—"}
 FRACTION = "fração (0.05 = 5%)"
 
 # id, aliases, routes (P=BDP H=BDH S=BDS), applies to, unit, pt, en, FLDS id, extra params
@@ -71,7 +76,7 @@ _STATIC = [
     ("PX_ADJ", ["ADJ_CLOSE", "PX_LAST_ADJ"], "PH", EQ, "moeda",
      "Fechamento ajustado (B3: por proventos; EUA: adjClose da Tiingo; cripto: = fechamento)",
      "Adjusted close (B3: for distributions; US: Tiingo adjClose; crypto: = close)", "PX_ADJ", ""),
-    ("PX_DATE", ["LAST_UPDATE_DT", "LAST_DATE", "PX_LAST_DATE"], "P", ALLQ, "data ISO",
+    ("PX_DATE", ["LAST_UPDATE_DT", "LAST_DATE", "PX_LAST_DATE", "SERIES_LAST_DT", "LAST_OBS_DT"], "P", ALLQ, "data ISO",
      "Data da última observação", "Date of the last observation", "", ""),
     ("CHG_NET_1D", ["NET_CHANGE"], "P", ALLQ, "moeda · unidade da série", "Variação: último − anterior",
      "Change: last − previous", "", ""),
@@ -81,9 +86,10 @@ _STATIC = [
      "52-week high (252 sessions; crypto 365 days)", "", ""),
     ("LOW_52WEEK", [], "P", EQ, "moeda", "Mínima de 52 semanas (252 pregões; cripto 365 dias)",
      "52-week low (252 sessions; crypto 365 days)", "", ""),
-    ("NAME", ["SECURITY_NAME", "LONG_COMP_NAME"], "P", ALLQ, "texto", "Nome / descrição", "Name / description", "", ""),
+    ("NAME", ["SECURITY_NAME", "LONG_COMP_NAME", "SERIES_TITLE", "TITLE"], "P", ALLQ, "texto", "Nome / descrição",
+     "Name / description", "", ""),
     ("CRNCY", ["CURRENCY"], "P", EQ, "texto (ISO)", "Moeda", "Currency", "", ""),
-    ("UNIT", [], "P", ("ser", "foc"), "texto", "Unidade da série", "Series unit", "", ""),
+    ("UNIT", ["SERIES_UNIT"], "P", ("ser", "foc"), "texto", "Unidade da série", "Series unit", "", ""),
     ("TOT_RETURN", [], "P", PX, FRACTION, "Retorno total no período (proventos reinvestidos)",
      "Total return over the period (distributions reinvested)", "TOT_RETURN", "period"),
     ("PX_RETURN", [], "P", PX, FRACTION, "Retorno de preço no período", "Price return over the period", "PX_RETURN", "period"),
@@ -104,6 +110,62 @@ _STATIC = [
     ("FOCUS_MIN", [], "PH", ("foc",), "unidade do indicador", "Focus: mínimo", "Focus: minimum", "", "ref base"),
     ("FOCUS_MAX", [], "PH", ("foc",), "unidade do indicador", "Focus: máximo", "Focus: maximum", "", "ref base"),
     ("FOCUS_RESP", [], "PH", ("foc",), "contagem", "Focus: número de respondentes", "Focus: number of respondents", "", "ref base"),
+    # economics: releases and surprises (sec = ECO:<country>:<indicator>), see xl_econ
+    ("ECO_NAME", [], "P", ECOQ, "texto", "Nome do indicador (lang=en: em inglês)", "Indicator name (lang=en: in English)", "", "lang"),
+    ("ECO_COUNTRY", [], "P", ECOQ, "texto (ISO-2)", "País do indicador", "Country of the indicator", "", ""),
+    ("ECO_RELEASE_DT", ["ECO_RELEASE_DATE", "RELEASE_DT"], "P", ECOQ, "data ISO",
+     "Data da última divulgação com valor (asof= limita a data)", "Date of the latest release with a value (asof= caps the date)", "", "asof"),
+    ("ECO_RELEASE_TIME", ["RELEASE_TIME"], "P", ECOQ, "data-hora UTC (AAAA-MM-DDTHH:MM:SSZ)",
+     "Horário da divulgação em UTC (vazio se a fonte não publica o horário)",
+     "Release time in UTC (blank when the source publishes no time)", "", "asof"),
+    ("ECO_RELEASE_LOCAL", ["RELEASE_LOCAL"], "P", ECOQ, "data-hora local (AAAA-MM-DD HH:MM)",
+     "Horário da divulgação no fuso deste computador", "Release time in this computer's time zone", "", "asof"),
+    ("ECO_PERIOD", ["REF_PERIOD", "OBSERVATION_PERIOD"], "P", ECOQ, "texto", "Período de referência da divulgação",
+     "Reference period of the release", "", "asof"),
+    ("ECO_SURVEY", ["SURVEY", "SURVEY_MEDIAN", "CONSENSUS", "ECO_CONSENSUS"], "PH", ECOQ, "unidade do indicador",
+     "Consenso antes da divulgação (Focus → TradingView → ForexFactory)",
+     "Consensus before the release (Focus → TradingView → ForexFactory)", "", "asof"),
+    ("ECO_SURVEY_SOURCE", [], "P", ECOQ, "texto", "Fonte do consenso", "Source of the consensus", "", "asof"),
+    ("ECO_ACTUAL", ["ACTUAL"], "PH", ECOQ, "unidade do indicador", "Valor divulgado (primeira leitura)",
+     "Released value (first print)", "", "asof"),
+    ("ECO_PRIOR", ["PRIOR", "PREVIOUS"], "PH", ECOQ, "unidade do indicador", "Valor anterior, como o calendário o mostrou na divulgação",
+     "Prior value, as the calendar showed it at the release", "", "asof"),
+    ("ECO_REVISED", ["REVISED"], "PH", ECOQ, "unidade do indicador",
+     "Valor revisado: o anterior mostrado na divulgação seguinte (igual ao divulgado = sem revisão)",
+     "Revised value: the prior shown with the next release (equal to the actual = not revised)", "", "asof"),
+    ("ECO_SURPRISE", ["SURPRISE"], "PH", ECOQ, "unidade do indicador", "Surpresa: divulgado − consenso",
+     "Surprise: actual − consensus", "", "asof"),
+    ("ECO_SURPRISE_Z", ["SURPRISE_Z", "STD_SURPRISE"], "PH", ECOQ, "desvios-padrão",
+     "Surpresa padronizada: surpresa ÷ desvio-padrão das surpresas anteriores do indicador (≥ 8)",
+     "Standardised surprise: surprise ÷ standard deviation of the indicator's earlier surprises (≥ 8)", "", "asof"),
+    ("ECO_RELEVANCE", ["RELEVANCE", "IMPORTANCE"], "P", ECOQ, "1 a 3", "Relevância (3 = alta)", "Relevance (3 = high)", "", ""),
+    ("ECO_UNIT", [], "P", ECOQ, "texto", "Unidade do indicador", "Unit of the indicator", "", ""),
+    ("ECO_NEXT_DT", ["ECO_NEXT_DATE", "NEXT_DT"], "P", ECOQ, "data ISO", "Data da próxima divulgação agendada",
+     "Date of the next scheduled release", "", ""),
+    ("ECO_NEXT_TIME", ["NEXT_TIME"], "P", ECOQ, "data-hora UTC (AAAA-MM-DDTHH:MM:SSZ)", "Horário UTC da próxima divulgação",
+     "UTC time of the next release", "", ""),
+    ("ECO_NEXT_LOCAL", ["NEXT_LOCAL"], "P", ECOQ, "data-hora local (AAAA-MM-DD HH:MM)",
+     "Horário da próxima divulgação no fuso deste computador", "Time of the next release in this computer's time zone", "", ""),
+    ("ECO_NEXT_PERIOD", [], "P", ECOQ, "texto", "Período de referência da próxima divulgação",
+     "Reference period of the next release", "", ""),
+    ("ECO_NEXT_SURVEY", ["NEXT_SURVEY"], "P", ECOQ, "unidade do indicador", "Consenso atual da próxima divulgação",
+     "Current consensus for the next release", "", ""),
+    # series metadata (sec = SGS:433, FRED:CPIAUCSL, IPEA:…, IMF:…, DBN:…); title = NAME, unit = UNIT, last date = PX_DATE
+    ("SERIES_SOURCE", ["SOURCE"], "P", ("ser",), "texto", "Fonte da série", "Source of the series", "", ""),
+    ("SERIES_FREQ", ["SERIES_FREQUENCY", "FREQ", "FREQUENCY"], "P", ("ser",), "D W M Q S A",
+     "Periodicidade (da fonte; sem ela, inferida do intervalo entre as observações)",
+     "Frequency (from the source; without it, inferred from the gap between observations)", "", ""),
+    ("SERIES_SA", ["SEASONAL_ADJ", "SEASONAL_ADJUSTMENT"], "P", ("ser",), "SA · NSA · SAAR",
+     "Ajuste sazonal: FRED (com a chave gratuita) ou o que o nome da série diz; vazio se a fonte não informa",
+     "Seasonal adjustment: FRED (with the free key) or what the series name says; blank when the source does not say", "", ""),
+    ("SERIES_LAST_UPDATE", ["LAST_UPDATE"], "P", ("ser",), "data ISO",
+     "Última atualização informada pela fonte (FRED com chave, Ipeadata, DBnomics); vazio nas demais",
+     "Last update stated by the source (FRED with the key, Ipeadata, DBnomics); blank for the others", "", ""),
+    ("SERIES_FETCHED_AT", [], "P", ("ser",), "data-hora UTC", "Quando o worker leu a série na fonte",
+     "When the worker read the series from the source", "", ""),
+    ("SERIES_NEXT_RELEASE", ["NEXT_RELEASE", "NEXT_RELEASE_DT"], "P", ("ser",), "data ISO",
+     "Próxima divulgação: séries ligadas a um evento do CAL (IPCA, payroll…) e qualquer série FRED com a chave gratuita",
+     "Next release: series tied to a CAL event (IPCA, payrolls…) and any FRED series with the free key", "", ""),
     # bulk (BDS)
     ("DVD_HIST", ["DVD_HIST_ALL"], "S", ("br", "us"), "tabela",
      "Proventos em dinheiro: data-com, data ex, pagamento, aprovação, valor, tipo (mais recente primeiro)",
@@ -121,6 +183,18 @@ _STATIC = [
      "Tesouro Direto: buy rates, interpolated DI, breakeven inflation", "", ""),
     ("RAT_TABLE", ["FIN_RATIOS"], "S", ("br", "us"), "tabela", "Índices FIN RAT por período (colunas = fim do período)",
      "FIN RAT ratios per period (columns = period end)", "FIN_STMT", "doc"),
+    ("ECO_RELEASES", ["ECO_HISTORY"], "S", GLOBAL, "tabela",
+     "Divulgações de um indicador (sec = ECO:BR:IPCA): data, horário, período, consenso, divulgado, anterior, revisado, surpresa, z",
+     "Releases of an indicator (sec = ECO:BR:IPCA): date, time, period, consensus, actual, prior, revised, surprise, z",
+     "", "start end lang"),
+    ("ECO_CALENDAR", ["ECO_CAL"], "S", GLOBAL, "tabela",
+     "Calendário econômico de um país ou região (sec = ECO:BR, ECO:US, ECO:ALL, ECO:GLOBAL, ECO:EU, ECO:JP): −3 a +21 dias",
+     "Economic calendar of a country or region (sec = ECO:BR, ECO:US, ECO:ALL, ECO:GLOBAL, ECO:EU, ECO:JP): −3 to +21 days",
+     "", "start end relevance all lang"),
+    ("ECO_INDICATORS", ["ECO_LIST"], "S", GLOBAL, "tabela",
+     "Indicadores de um país ou região (sec = ECO:BR…): id, país, nome, relevância, série, divulgações gravadas",
+     "Indicators of a country or region (sec = ECO:BR…): id, country, name, relevance, series, recorded releases",
+     "", "relevance"),
 ]
 # Bloomberg mnemonics that mean the same thing (same unit) as one of ours.
 _ALIASES_EXTRA = {"PE_RATIO": "COMP_PE", "PX_TO_BOOK_RATIO": "COMP_PVP", "CUR_MKT_CAP": "COMP_MARKET_CAP", "CURR_ENTP_VAL": "COMP_EV"}
@@ -160,6 +234,10 @@ def _group(fid: str, routes: str) -> str:
         return "BDS"
     if fid.startswith("FOCUS_"):
         return "Focus"
+    if fid.startswith("ECO_"):
+        return "Economia (ECO)"
+    if fid.startswith("SERIES_"):
+        return "Séries"
     if fid in _TR_KEY or fid == "TOT_RETURN_INDEX":
         return "Retorno"
     return "Preço"
@@ -217,8 +295,13 @@ def parse_fields(raw: str, route: str) -> list[dict]:
 # ------------------------------------------------------------------ securities, dates, numbers
 
 def norm_sec(raw: str) -> str:
-    """PETR4 · AAPL.US · "AAPL US" · "PETR4 BZ Equity" · BTC-USD(.CRYPTO) · ^BVSP · SGS:432 · FOCUS:IPCA."""
+    """PETR4 · AAPL.US · "AAPL US" · "PETR4 BZ Equity" · BTC-USD(.CRYPTO) · ^BVSP · SGS:432 · FOCUS:IPCA · ECO:BR:IPCA."""
     toks = " ".join((raw or "").split()).upper().split(" ") if (raw or "").strip() else []
+    if len(toks) == 1 and ":" in toks[0] and _prefixed(toks[0].split(":", 1)[0]):
+        # series ids keep the provider's own characters (DBN:IMF/WEO:2024-04/BRA.NGDP_RPCH, ECO:US:TV:<title>)
+        if not re.fullmatch(r"[A-Z0-9]{2,8}:[A-Z0-9^][A-Z0-9.\-:_^/@+=]{0,120}", toks[0]):
+            raise XLError(f"sec inválido: {raw} / invalid sec: {raw}")
+        return toks[0]
     if toks and toks[-1] in YELLOW_KEYS:
         toks = toks[:-1]
     if not toks:
@@ -239,14 +322,23 @@ def norm_sec(raw: str) -> str:
     return s
 
 
+def _prefixed(prefix: str) -> str | None:
+    """Kind of an id with this prefix: Focus, an economic indicator or a series of /api/series."""
+    if prefix in ("FOCUS", "ECO"):
+        return "foc" if prefix == "FOCUS" else "eco"
+    if prefix in SERIES_PREFIXES:
+        return "ser"
+    from . import globalseries  # WB:, DBN:, ESTAT:, OECD:, BIS:, BLS:… (ecst.series)
+    return "ser" if globalseries.has(prefix) else None
+
+
 def classify(sec: str) -> str:
     if ":" in sec:
         prefix = sec.split(":", 1)[0]
-        if prefix == "FOCUS":
-            return "foc"
-        if prefix in SERIES_PREFIXES:
-            return "ser"
-        raise XLError(f"prefixo desconhecido: {prefix}: (use {', '.join(SERIES_PREFIXES)} ou FOCUS) / unknown prefix: {prefix}: (use {', '.join(SERIES_PREFIXES)} or FOCUS)")
+        kind = _prefixed(prefix)
+        if kind:
+            return kind
+        raise XLError(f"prefixo desconhecido: {prefix}: (use {', '.join(SERIES_PREFIXES)}, FOCUS ou ECO) / unknown prefix: {prefix}: (use {', '.join(SERIES_PREFIXES)}, FOCUS or ECO)")
     if sec.startswith("^"):
         return "idx"
     from . import markets
@@ -266,7 +358,7 @@ def _add_months(d: date, n: int) -> date:
 
 
 def parse_date(raw, today: date | None = None) -> date | None:
-    """ISO, YYYYMMDD, an Excel serial (45292), TODAY, or relative to today: -10D -2W -6M -1Y (also YTD)."""
+    """ISO, YYYYMMDD, an Excel serial (45292), TODAY, or relative to today: -10D -2W -6M -1Y, +30D (also YTD)."""
     today = today or date.today()
     s = str(raw or "").strip().upper()
     if not s:
@@ -275,13 +367,13 @@ def parse_date(raw, today: date | None = None) -> date | None:
         return today
     if s == "YTD":
         return date(today.year - 1, 12, 31)
-    if m := re.fullmatch(r"-(\d{1,4})([DWMY])", s):
-        n, u = int(m.group(1)), m.group(2)
+    if m := re.fullmatch(r"([+-])(\d{1,4})([DWMY])", s):
+        n, u = int(m.group(2)) * (1 if m.group(1) == "+" else -1), m.group(3)
         if u == "D":
-            return today - timedelta(days=n)
+            return today + timedelta(days=n)
         if u == "W":
-            return today - timedelta(weeks=n)
-        return _add_months(today, -n * (12 if u == "Y" else 1))
+            return today + timedelta(weeks=n)
+        return _add_months(today, n * (12 if u == "Y" else 1))
     try:
         if re.fullmatch(r"\d{4}-\d{2}-\d{2}", s):
             return date.fromisoformat(s)
@@ -367,6 +459,17 @@ class Sec:
             return app._series(self.id, max(1, min(MAX_YEARS, years)))
         return self._once(("ser", years), load)
 
+    def eco(self, future: bool = False) -> list[dict]:
+        """Releases of the indicator (xl_econ.releases); future=True also asks CAL for the next scheduled one."""
+        from . import xl_econ
+        cc, ind = xl_econ.parse(self.id)
+        if not ind:
+            raise XLError(f"{self.id} é um país ou região: use BDS ECO_CALENDAR ou ECO_INDICATORS; os campos ECO_* pedem um indicador (ECO:BR:IPCA)"
+                          f" / {self.id} is a country or region: use BDS ECO_CALENDAR or ECO_INDICATORS; ECO_* fields take an indicator (ECO:BR:IPCA)")
+        if ("eco", True) in self._memo:
+            return self._memo[("eco", True)]
+        return self._once(("eco", future), lambda: xl_econ.releases(ind, cc, future))
+
     def focus(self) -> dict:
         def load():
             from . import focus
@@ -424,6 +527,12 @@ class Sec:
 
     def point(self, fid: str):
         k = self.kind
+        if k == "eco":
+            from . import xl_econ
+            return xl_econ.point(self.eco(fid.startswith("ECO_NEXT_")), fid, self.q)
+        if fid.startswith("SERIES_"):
+            from . import xl_econ
+            return xl_econ.series_point(self, fid)
         if fid.startswith("COMP_"):
             return self.comp().get(fid[5:].lower())
         if fid.startswith("RAT_"):
@@ -478,6 +587,9 @@ class Sec:
     def history(self, fid: str, start: date) -> dict[str, float]:
         """{date: value} for a BDH field (unfiltered; the caller cuts the window)."""
         k = self.kind
+        if k == "eco":
+            from . import xl_econ
+            return xl_econ.history(self.eco(), fid, self.q)
         if fid == "TOT_RETURN_INDEX":
             from . import totalreturn
             rec = totalreturn.record(self.id)
@@ -643,7 +755,7 @@ def h_bdp(q):
         cols.append(key)
     if _fmt(q) == "json":
         return {"sec": sec.id, "kind": sec.kind, "fields": cols, "values": values, "errors": errors,
-                "params": {k: q[k] for k in ("period", "ref", "base", "doc") if q.get(k)}}
+                "params": {k: q[k] for k in ("period", "ref", "base", "doc", "asof", "lang") if q.get(k)}}
     dec = _dec(q)
     cells = [f"{NA} {errors[c].split(' / ', 1)[0]}" if c in errors else _cell(values[c], dec, f"{NA} sem dado") for c in cols]
     lines = ([cols] if _flag(q, "hdr", False) else []) + [cells]
@@ -773,7 +885,8 @@ def _bds_ratios(sec: Sec) -> tuple[list, list, dict]:
 
 @guarded
 def h_bds(q):
-    """Bulk table: DVD_HIST, INDX_MEMBERS (sec = index code), FOCUS_TABLE, FOCUS_COPOM, DI1_CURVE, TD_CURVE, RAT_TABLE."""
+    """Bulk table: DVD_HIST, INDX_MEMBERS (sec = index code), FOCUS_TABLE, FOCUS_COPOM, DI1_CURVE, TD_CURVE, RAT_TABLE,
+    ECO_RELEASES (sec = ECO:BR:IPCA), ECO_CALENDAR and ECO_INDICATORS (sec = ECO:BR, ECO:US, ECO:GLOBAL…)."""
     fields = parse_fields(q.get("fld"), "bds")
     if len(fields) != 1:
         raise XLError("BDS aceita um campo por fórmula / BDS accepts one field per formula")
@@ -788,6 +901,9 @@ def h_bds(q):
         sec_id, (cols, rows, meta) = "FOCUS", _bds_copom(q)
     elif fid in ("DI1_CURVE", "TD_CURVE"):
         sec_id, (cols, rows, meta) = "BR", _bds_curve(fid)
+    elif fid.startswith("ECO_"):
+        from . import xl_econ
+        sec_id, cols, rows, meta = xl_econ.bds(fid, q)
     else:
         sec = Sec(norm_sec(q.get("sec")), q)
         sec.check(f)
@@ -812,10 +928,11 @@ def h_flds(q):
         return {"items": items, "total": total, "base_url": f"http://{config.HOST}:{config.PORT}",
                 "routes": ["bdp", "bdh", "bds"], "unsupported": UNSUPPORTED,
                 "securities": ["PETR4", "AAPL.US", "BTC-USD.CRYPTO", "^BVSP", "SGS:432", "FRED:DGS10", "PTAX:USD", "FOCUS:IPCA",
-                               "IBOV (INDX_MEMBERS)"],
+                               "IBOV (INDX_MEMBERS)", "ECO:BR:IPCA", "ECO:US:CPI", "ECO:BR (ECO_CALENDAR, ECO_INDICATORS)"],
                 "params": {"period": "1M 3M 6M YTD 1Y 3Y 5Y 10Y MAX", "ref": "ano (Focus)", "base": "0 (30 dias) | 1 (5 dias úteis)",
                            "doc": "DFP | ITR", "per": "D W M Q Y", "dec": ". | ,", "fmt": "tsv csv json", "hdr": "0 | 1",
-                           "points": "últimos N"}}
+                           "points": "últimos N", "asof": "data (ECO_*: divulgação até essa data)", "lang": "pt | en (nomes ECO)",
+                           "relevance": "1 | 2 | 3 (mínimo, tabelas ECO)", "all": "1 (ECO_CALENDAR: também atas, feriados…)"}}
     rows = [[f["id"], "/".join(r.upper() for r in ("bdp", "bdh", "bds") if f[r]), f["markets"], f["unit"], f["name"],
              f["name_en"], " ".join(f["aliases"]), " ".join(f["params"]), f["flds"]] for f in items]
     return table_out(["id", "routes", "markets", "unit", "name", "name_en", "aliases", "params", "flds"], rows, q, {})

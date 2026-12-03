@@ -61,6 +61,7 @@ const getCatalogue = () => (catalogue ??= api<Catalogue>("/api/xl/flds?fmt=json"
 function kindOf(sec: string): string {
   const s = sec.trim().toUpperCase();
   if (s.startsWith("FOCUS:")) return "foc";
+  if (s.startsWith("ECO:")) return "eco";
   if (s.includes(":")) return "ser";
   if (s.startsWith("^")) return "idx";
   if (/\.US$|\sUS(\s+EQUITY)?$/.test(s)) return "us";

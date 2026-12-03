@@ -429,7 +429,7 @@ class Parser:
         raise self.err(f"unknown name {name!r}" + catalog.suggest(name, list(catalog.items()) + PUBLIC), t)
 
 
-UNIVERSE_NAMES = ("members", "list", "series", "tesouro", "debentures", "curve", "funds", "portfolio")
+UNIVERSE_NAMES = ("members", "list", "series", "eco", "tesouro", "debentures", "curve", "funds", "portfolio")
 
 
 def parse(svc, text: str) -> Request:

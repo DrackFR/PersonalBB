@@ -109,7 +109,7 @@ export function applyPrefs() {
   document.documentElement.lang = lang === "en" ? "en" : "pt-BR";
   document.documentElement.dataset.theme = theme;
 }
-export function setLang(v) { lang = v === "en" ? "en" : "pt"; store.set("pbquant.lang", lang); }
+export function setLang(v) { lang = v === "en" ? "en" : "pt"; store.set("pbquant.lang", lang); applyPrefs(); }
 export function setTheme(v) { theme = v === "light" ? "light" : "dark"; store.set("pbquant.theme", theme); applyPrefs(); }
 
 let STRINGS = {};
@@ -268,6 +268,8 @@ export function dialog({ title, body, actions = [], cancel = t("act.cancel"), wi
       } catch (e) {
         err.textContent = e && e.message ? e.message : String(e);
         btns.forEach((b) => (b.disabled = false));
+        const field = dlg.querySelector(".dlg-body input:not([type=radio]):not([readonly]), .dlg-body textarea, .dlg-body select");
+        (field || btns[btns.length - 1] || dlg).focus(); // the clicked button was disabled meanwhile: focus fell to <body>
       }
     }
     if (cancel !== false) foot.append(h("button.btn", { type: "button", on: { click: () => close(null) } }, cancel));
@@ -355,10 +357,14 @@ export function menuButton(btn, build) {
 // ---- small pieces ---------------------------------------------------------------------------------------------------
 /** A text span that truncates with an ellipsis and shows the whole text as a tooltip. */
 export const trunc = (text, tag = "span") => h(tag + ".trunc", { title: text }, text);
+/** The wordmark: "PB" bold, "Quant" regular, "Desktop" light. */
+export const brand = () => h("span.brand", h("b", "PB"), "Quant", h("span.brand-d", " Desktop"));
 /** Open a shell page in a new window/tab (the terminal's webview opens these as new windows). */
 export function openWindow(path) {
-  const w = window.open(url(path), "_blank", "noopener");
-  if (!w) location.assign(url(path));
+  // not "noopener": with it window.open returns null even when the window opened, and the fallback below would then
+  // also navigate this page away
+  const w = window.open(url(path), "_blank");
+  if (w) { try { w.opener = null; } catch { /* ignore */ } } else location.assign(url(path));
 }
 /** Settings menu items shared by every page: theme and language. Calls onChange after a change. */
 export function prefItems(onChange) {

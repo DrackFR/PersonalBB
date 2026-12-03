@@ -34,8 +34,57 @@
       padding: 4px 12px 24px;
     }
   </style>
+  {#- The font chosen in PBQuant Desktop (settings menu → Font): the shell keeps it in localStorage of this origin;
+      pbquant.css reads the two variables. Only a family name and a percentage are taken from it. -#}
+  <script>
+  (() => {
+    try {
+      const raw = localStorage.getItem("pbquant.font") || "";
+      const fam = raw === "system" ? "" : (raw.replace(/["'\\;{}<>,]/g, "").trim().slice(0, 80) || "Avenir Next M for BBG");
+      const pct = Number(localStorage.getItem("pbquant.fontsize"));
+      const root = document.documentElement.style;
+      root.setProperty("--pbq-ui-font", (fam ? '"' + fam + '", ' : "") + '"Segoe UI", Arial, Helvetica, sans-serif');
+      if ([85, 90, 100, 110, 125, 140].includes(pct)) root.setProperty("--pbq-font-scale", String(pct / 100));
+    } catch (e) { /* storage blocked: the default font */ }
+  })();
+  </script>
 {%- endblock notebook_css -%}
 
 {#- nbconvert's lab template imports mermaid from a CDN when a notebook has a diagram: left out. -#}
 {%- block html_head_js_mermaidjs -%}
 {%- endblock html_head_js_mermaidjs -%}
+
+{#- Outputs a cell shows directly (not inside a widget) reach the page as JSON in
+    <script type="application/vnd.voila.cell-output+json">. Voilà 0.5.13 gives a renderer that parsed JSON as its
+    model, an object without the `setData` method every JupyterLab mime model has. plotly's renderer calls it to keep
+    a picture of the figure it drew, so each figure logged "t.setData is not a function". Until Voilà passes a real
+    model, the parsed output gets that method here (same effect as MimeModel.setData). Only the text of those script
+    tags is touched, and JSON.parse is put back once Voilà has rendered them (it removes each tag). -#}
+{%- block html_head_js_logs -%}
+{{ super() }}
+<script>
+(() => {
+  const SCRIPTS = 'script[type="application/vnd.voila.cell-output+json"]';
+  const parse = JSON.parse;
+  let seen = false;
+  function setData(options) {
+    if (options && options.data) this.data = options.data;
+    if (options && options.metadata) this.metadata = options.metadata;
+  }
+  JSON.parse = function (text, reviver) {
+    const value = parse.call(JSON, text, reviver);
+    const pending = document.querySelectorAll(SCRIPTS);
+    if (pending.length) {
+      seen = true;
+      if (value && typeof value === "object" && value.data && typeof value.data === "object"
+          && value.setData === undefined && Array.prototype.some.call(pending, (s) => s.innerHTML === text)) {
+        Object.defineProperty(value, "setData", { value: setData, writable: true, configurable: true });
+      }
+    } else if (seen || document.readyState === "complete") {
+      JSON.parse = parse;
+    }
+    return value;
+  };
+})();
+</script>
+{%- endblock html_head_js_logs -%}

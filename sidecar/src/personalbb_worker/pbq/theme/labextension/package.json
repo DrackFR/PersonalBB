@@ -1,0 +1,14 @@
+{
+  "name": "pbquant",
+  "version": "1.0.0",
+  "description": "PBQuant Desktop: the Project menu of JupyterLab (settings schema schemas/pbquant/menus.json).",
+  "private": true,
+  "jupyterlab": {
+    "extension": true,
+    "schemaDir": "schemas",
+    "_build": {
+      "load": "static/remoteEntry.js",
+      "extension": "./extension"
+    }
+  }
+}

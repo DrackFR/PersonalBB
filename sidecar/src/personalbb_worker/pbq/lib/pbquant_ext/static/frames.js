@@ -4,7 +4,9 @@
 // the shell registers the commands of its "Project" menu (pbquant:*), which open their dialogs here, above the iframe.
 // App frame (/pbquant/app/<app_id>): a slim bar with the app's title, a reload button and a link to the Management
 // Center, above the Voila rendering of the app.
-import { h, icon, t, api, swap, trunc, encPath, url, theme, stateBox, errorBox, loading, openWindow, toast, SHELL } from "./core.js";
+import { h, icon, t, api, swap, trunc, encPath, url, theme, stateBox, errorBox, loading, openWindow, toast, SHELL, brand, prefs } from "./core.js";
+import { applyFont, saveLabFont, fontDlg } from "./fonts.js";
+import { createAssistant } from "./assistant.js";
 import { listKernels } from "./kernels.js";
 import { snapshotDlg, revertDlg, publishDlg, sendDlg } from "./actions.js";
 
@@ -72,8 +74,9 @@ async function projectFrame(root, id) {
   const cullVal = h("span.fs-left");
   const cullOk = h("span.fs-ok", { "aria-hidden": "true" }, "✓");
   const cull = h("span.fs-cull", { hidden: true }, h("span.fs-cap", t("frame.timeout")), cullOk, cullVal);
-  const { stage } = frameShell(root, "project", [mcLink("a.fs-back", h("span.brand", h("b", "PBQuant"), " Desktop")), h("span.tb-spacer"),
-    kstate, h("span.fs-proj", h("span.fs-cap", t("frame.project")), name), cull]);
+  const asstBtn = h("button.fs-asst", { type: "button", title: t("cmd.assistant_hint"), "aria-pressed": "false" }, h("span.asst-mark", { "aria-hidden": "true" }, "✦"), t("asst.button"));
+  const { stage } = frameShell(root, "project", [mcLink("a.fs-back", brand()), h("span.tb-spacer"),
+    asstBtn, kstate, h("span.fs-proj", h("span.fs-cap", t("frame.project")), name), cull]);
 
   let project;
   async function fetchProject() {
@@ -92,13 +95,20 @@ async function projectFrame(root, id) {
   if (project.received) name.append(h("span.tag.tag-recv", t("tag.received")));
 
   try { await syncLabTheme(); } catch (e) { console.warn("PBQuant: could not set the JupyterLab theme:", e.message); }
+  try { await saveLabFont(); } catch (e) { console.warn("PBQuant: could not save the font for charts:", e.message); }
 
   const target = `/lab/workspaces/${encodeURIComponent(slug(project.id))}/tree/projects/${encPath(project.id)}` + (project.main ? "/" + encPath(project.main) : "");
   const frame = h("iframe.lab", { src: url(target), title: t("frame.lab_title", { name: project.name || project.id }), allow: "clipboard-read; clipboard-write" });
   const veil = h("div.fveil", loading());
   frame.addEventListener("load", () => veil.remove(), { once: true });
   frame.addEventListener("load", () => hookLab());
-  swap(stage, frame, veil);
+  const fontLab = () => { try { applyFont(frame.contentDocument); } catch { /* not loaded yet */ } };
+  frame.addEventListener("load", fontLab);
+  // The assistant sits at the right of JupyterLab; it reaches the notebook through window.jupyterapp of the frame.
+  const asst = createAssistant({ getApp: () => labApp(), onToggle: (open) => { asstBtn.setAttribute("aria-pressed", String(open)); asstBtn.classList.toggle("on", open); } });
+  asstBtn.addEventListener("click", () => asst.toggle());
+  swap(stage, h("div.flab", frame, veil), asst.el);
+  if (prefs.get("pbquant.asst") === "1") asst.open();
 
   // ---- the "Project" menu: commands registered in JupyterLab's command registry --------------------------------------
   let hookGen = 0, running = false;
@@ -130,6 +140,14 @@ async function projectFrame(root, id) {
     ["pbquant:export", "cmd.export", async () => { await saveAll(); await sendDlg(await current()); }],
     ["pbquant:examples", "cmd.examples", () => openWindow("/pbquant/help/examples")],
     ["pbquant:help", "cmd.help", () => openWindow("/pbquant/help")],
+    ["pbquant:pql", "cmd.pql", () => openWindow("/pbquant/help/data#catalog")],
+    ["pbquant:font", "cmd.font", () => fontDlg(fontLab)],
+  ];
+  // The assistant's commands do not open a dialog, so they run even while one is open.
+  const DIRECT = [
+    ["pbquant:assistant", "cmd.assistant", () => asst.toggle()],
+    ["pbquant:explain", "cmd.explain", () => asst.ask(t("asst.q_explain"), { selection: true })],
+    ["pbquant:fix", "cmd.fix", () => asst.ask(t("asst.q_fix"), { error: true })],
   ];
   async function runCommand(fn) {
     if (running) return; // one dialog at a time
@@ -141,6 +159,9 @@ async function projectFrame(root, id) {
     for (const [cid, key, fn] of COMMANDS) {
       if (app.commands.hasCommand(cid)) continue;
       app.commands.addCommand(cid, { label: t(key), caption: t(key + "_hint"), execute: () => runCommand(fn) });
+    }
+    for (const [cid, key, fn] of DIRECT) {
+      if (!app.commands.hasCommand(cid)) app.commands.addCommand(cid, { label: t(key), caption: t(key + "_hint"), execute: () => { try { fn(); } catch (e) { toast((e && e.message) || String(e), "err", 8000); } } });
     }
   }
   // JupyterLab exposes window.jupyterapp once it has started; the iframe loads again when JupyterLab reloads.
@@ -193,7 +214,7 @@ async function projectFrame(root, id) {
   await poll();
   timer = setInterval(() => { if (document.visibilityState === "visible") poll(); }, 10000);
   tick = setInterval(paintCull, 60000);
-  return { dispose: () => { clearInterval(timer); clearInterval(tick); hookGen++; } };
+  return { dispose: () => { clearInterval(timer); clearInterval(tick); hookGen++; asst.dispose(); } };
 }
 
 async function appFrame(root, appId) {
@@ -219,6 +240,7 @@ async function appFrame(root, appId) {
     const frame = h("iframe.lab.voila", { src, title: app.title || app.id });
     const veil = h("div.fveil", stateBox("loading", t("frame.app_loading")));
     frame.addEventListener("load", () => veil.remove(), { once: true });
+    frame.addEventListener("load", () => { try { applyFont(frame.contentDocument); } catch { /* ignore */ } });
     swap(stage, frame, veil);
   };
   reload.addEventListener("click", load);

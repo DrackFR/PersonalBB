@@ -6,6 +6,7 @@ forwards the shell's API calls to the PersonalBB worker that started this server
     /pbquant/static/<file>       the shell's own files (this package's static/ folder)
     /pbquant/pql/catalog.json    pql's catalogue of data items
     /pbquant/api/<rest>          -> <PERSONALBB_URL>/api/pbq/<rest>   (GET and POST)
+    /pbquant/api/assistant       -> <PERSONALBB_URL>/api/ai/pbq       (POST; the answer is passed on as it arrives)
     /pbquant, /pbquant/<page>    static/index.html (a single-page app that routes on location.pathname)
 
 Everything but the static files needs the Jupyter login. POSTs carry Jupyter's XSRF token like any Jupyter API call.
@@ -25,6 +26,10 @@ MAX_BODY = 1 << 20  # bytes of a proxied request body: every route takes a small
 _REST = re.compile(r"^[A-Za-z0-9_\-]+(/[A-Za-z0-9_\-]+)*$")
 # Response headers of the worker that are passed on (everything else is this server's business).
 _PASS_HEADERS = ("Content-Type", "Retry-After", "Cache-Control")
+# Shell API paths that are not /api/pbq/ routes: the assistant (an NDJSON stream) lives with the worker's AI routes.
+ALIASES = {"assistant": "/api/ai/pbq", "assistant/forget": "/api/ai/pbq/forget"}
+STREAMED = frozenset({"assistant"})
+STREAM_TIMEOUT = 900.0  # seconds; an answer with several model calls
 POLL_SLICE = 0.25  # seconds between two looks at a kernel socket (patch_kernel_channels)
 
 
@@ -40,6 +45,8 @@ def target_url(rest: str, query: str = "") -> str:
     """The worker URL for a shell API path, or ValueError when the path is not a plain /api/pbq/ route."""
     if not _REST.match(rest or ""):
         raise ValueError("unknown route")
+    if rest in ALIASES:
+        return f"{worker_url()}{ALIASES[rest]}" + (f"?{query}" if query else "")
     return f"{worker_url()}{API_PREFIX}{rest}" + (f"?{query}" if query else "")
 
 
@@ -142,6 +149,8 @@ def _load_jupyter_server_extension(serverapp):
             if body is not None and len(body) > MAX_BODY:
                 return self._fail(413, "request body too large")
             headers = {"Content-Type": "application/json"} if method == "POST" else {}
+            if method == "POST" and rest in STREAMED:
+                return await self._stream(url, body, headers)
             req = httpclient.HTTPRequest(url, method=method, body=body, headers=headers, request_timeout=PROXY_TIMEOUT,
                                          connect_timeout=5.0, follow_redirects=False, decompress_response=True,
                                          allow_nonstandard_methods=False)
@@ -156,6 +165,42 @@ def _load_jupyter_server_extension(serverapp):
                 if h in resp.headers:
                     self.set_header(h, resp.headers[h])
             self.finish(resp.body or b"")
+
+        async def _stream(self, url: str, body: bytes, headers: dict):
+            """Pass an NDJSON answer on line by line. An error answer (JSON, not a stream) keeps its status."""
+            started = False
+
+            def on_header(line: str):
+                nonlocal started
+                m = re.match(r"HTTP/\d\.\d\s+(\d{3})", line)
+                if m:
+                    self.set_status(int(m.group(1)))
+                    return
+                name, _, value = line.partition(":")
+                if name.strip().lower() == "content-type":
+                    self.set_header("Content-Type", value.strip())
+
+            def on_chunk(chunk: bytes):
+                nonlocal started
+                if not started:
+                    started = True
+                    self.set_header("Cache-Control", "no-cache")
+                    self.set_header("X-Accel-Buffering", "no")
+                self.write(chunk)
+                self.flush()
+
+            req = httpclient.HTTPRequest(url, method="POST", body=body, headers=headers, request_timeout=STREAM_TIMEOUT,
+                                         connect_timeout=5.0, follow_redirects=False, header_callback=on_header,
+                                         streaming_callback=on_chunk)
+            try:
+                resp = await httpclient.AsyncHTTPClient().fetch(req, raise_error=False)
+            except Exception as e:  # noqa: BLE001
+                if started:
+                    return self.finish(json.dumps({"type": "error", "error": f"connection to the worker lost ({type(e).__name__})"}) + chr(10))
+                return self._fail(502, f"o worker do PersonalBB não respondeu / the PersonalBB worker did not answer ({type(e).__name__})")
+            if resp.code == 599 and not started:
+                return self._fail(502, "o worker do PersonalBB não respondeu / the PersonalBB worker did not answer")
+            self.finish()
 
         @web.authenticated
         async def get(self, rest):
