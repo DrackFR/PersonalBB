@@ -408,8 +408,19 @@ class UploadTest(ServerCase):
             self.assertEqual(r.status, 400, body)
 
     def test_oversized_upload_refused_before_reading(self):
+        # Only the headers are sent: a server that tried to read the 11 announced bytes would wait for them until the
+        # client times out. Sending the body too made the test flaky on Windows: the server closes with those bytes
+        # unread, the stack answers with a reset, and under load that reset can reach the client before it has read
+        # the 400 (ConnectionResetError instead of the answer).
         with mock.patch.object(app, "UPLOAD_MAX_BYTES", 10):
-            r, body = self.request("POST", "/api/import/cotahist", body=b"x" * 11)
+            c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+            self.addCleanup(c.close)
+            c.putrequest("POST", "/api/import/cotahist", skip_host=True)
+            c.putheader("Host", f"127.0.0.1:{self.port}")
+            c.putheader("Content-Length", "11")
+            c.endheaders()
+            r = c.getresponse()
+            body = r.read()
         self.assertEqual((r.status, json.loads(body)["error"]), (400, "upload too large"))
 
     def test_apidoc_still_lists_the_inline_routes(self):
