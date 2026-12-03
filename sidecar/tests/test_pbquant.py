@@ -296,7 +296,7 @@ class RealServerTest(unittest.TestCase):
             do_GET = do_POST = _go
 
         cls.worker = ThreadingHTTPServer(("127.0.0.1", 0), Worker)
-        threading.Thread(target=cls.worker.serve_forever, daemon=True).start()
+        threading.Thread(target=cls.worker.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True).start()
         cls.port_patch = mock.patch.object(config, "PORT", cls.worker.server_address[1])
         cls.port_patch.start()
         cls.info = pbquant.start()

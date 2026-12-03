@@ -10,6 +10,7 @@ import threading
 import time
 import unittest
 from datetime import date, timedelta
+from pathlib import Path
 from unittest import mock
 
 from personalbb_worker import native
@@ -67,6 +68,30 @@ def series():
     yield "ties", [round(v, 3) for v in regime_sim(800, seed=17)]
 
 
+def fit_grid(x: list) -> list[tuple[int, int]]:
+    """(k, window) pairs the fit parity checks on a series."""
+    return [(k, window) for k in (2, 3, 4, 5) for window in ((20,) if len(x) > 1000 or k != 3 else (8, 20))
+            if len(x) >= 10 * k]
+
+
+def analyse_grid(x: list) -> list[tuple[int, str]]:
+    """(k, freq) pairs the analyse parity checks on a series."""
+    return [(k, freq) for k in ((4,) if len(x) > 2000 else (2, 3, 5)) if len(x) >= 10 * k
+            for freq in (("D", "W") if k == 3 else ("D",))]
+
+
+# The bit-identical fit/analyse parity runs the pure-Python reference on every series: the long series take most of the
+# time. xdist (--dist loadfile) runs one module per worker, so the series are spread over this module and three
+# siblings that only hold those checks. SplitTest checks that every series is checked once, by an existing module.
+FIT_SPLIT = {"test_native_regimes": ("short-80", "weekly-520", "heavy-zeros"),
+             "test_native_regimes_long": ("long-5000",),
+             "test_native_regimes_daily": ("plain-2520",),
+             "test_native_regimes_ties": ("zeros-and-spikes", "ties")}
+ANALYSE_SPLIT = {"test_native_regimes": ("short-80", "weekly-520", "heavy-zeros"),
+                 "test_native_regimes_daily": ("plain-2520", "long-5000"),
+                 "test_native_regimes_ties": ("zeros-and-spikes", "ties")}
+
+
 @BUILT
 class ParityCase(unittest.TestCase):
     def assert_parity(self, fn, *args, label="", **kw):
@@ -79,6 +104,27 @@ class ParityCase(unittest.TestCase):
         else:
             self.assertIs(py[1], rs[1], label)
         return rs
+
+    def check_fit(self, names):
+        """fit: native == Python reference, bit for bit, on the named series over fit_grid."""
+        names = set(names)
+        for name, x in series():
+            if name in names:
+                for k, window in fit_grid(x):
+                    self.assert_parity(R.fit, x, k, window=window, label=f"{name} k={k} w={window}")
+
+    def check_analyse(self, names):
+        """analyse (minus elapsed_ms): native == Python reference on the named series over analyse_grid."""
+        names = set(names)
+        for name, x in series():
+            if name in names:
+                ds, cs = price_path(x)
+                for k, freq in analyse_grid(x):
+                    with native.python_only():
+                        py = strip(R.analyse(ds, cs, k, freq))
+                    rs = strip(R.analyse(ds, cs, k, freq))
+                    self.assertTrue(same(py, rs), f"{name} k={k} {freq}: " +
+                                    ", ".join(key for key in py if not same(py[key], rs.get(key))))
 
 
 class PrepareTest(ParityCase):
@@ -166,11 +212,7 @@ class StartTest(ParityCase):
 
 class FitTest(ParityCase):
     def test_fit_bit_identical(self):
-        for name, x in series():
-            for k in (2, 3, 4, 5):
-                for window in ((20,) if len(x) > 1000 or k != 3 else (8, 20)):
-                    if len(x) >= 10 * k:
-                        self.assert_parity(R.fit, x, k, window=window, label=f"{name} k={k} w={window}")
+        self.check_fit(FIT_SPLIT["test_native_regimes"])  # the other series: test_native_regimes_*.py
 
     def test_fit_errors_and_fallbacks(self):
         x = regime_sim(400, seed=41)
@@ -244,16 +286,7 @@ def strip(d: dict) -> dict:
 
 class AnalyseTest(ParityCase):
     def test_analyse_bit_identical(self):
-        for name, x in series():
-            ds, cs = price_path(x)
-            for k in ((4,) if len(x) > 2000 else (2, 3, 5)):
-                if len(x) >= 10 * k:
-                    for freq in (("D", "W") if k == 3 else ("D",)):
-                        with native.python_only():
-                            py = strip(R.analyse(ds, cs, k, freq))
-                        rs = strip(R.analyse(ds, cs, k, freq))
-                        self.assertTrue(same(py, rs), f"{name} k={k} {freq}: " +
-                                        ", ".join(key for key in py if not same(py[key], rs.get(key))))
+        self.check_analyse(ANALYSE_SPLIT["test_native_regimes"])  # the other series: test_native_regimes_*.py
 
     def test_summary(self):
         rng = random.Random(61)
@@ -294,6 +327,15 @@ class AnalyseTest(ParityCase):
                 mock.patch.object(NAT, "regimes_viterbi", wraps=NAT.regimes_viterbi) as vit:
             R.analyse(ds, cs, 3)
         vit.assert_called_once()
+
+
+class SplitTest(unittest.TestCase):
+    def test_every_series_is_checked_once_by_an_existing_module(self):
+        names = sorted(name for name, _ in series())
+        for split in (FIT_SPLIT, ANALYSE_SPLIT):
+            self.assertEqual(sorted(n for group in split.values() for n in group), names)
+            for module in split:
+                self.assertTrue(Path(__file__).with_name(module + ".py").is_file(), module)
 
 
 @BUILT

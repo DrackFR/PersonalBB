@@ -76,8 +76,10 @@ class CalendarParity(unittest.TestCase):
             a, b = sorted(date.fromordinal(rng.randint(1, MAX)) for _ in range(2))
             self.assertEqual(NAT.calendar_br_business_days(a.toordinal(), b.toordinal()),
                              C._business_days_py(a, b), (a, b))
-        self.assertEqual(both(C.business_days, date(1, 1, 1), date.max)[0][1],
-                         C._business_days_py(date(1, 1, 1), date.max))
+        # the whole range: both() already walks it in Python (business_days -> _business_days_py), once is enough
+        nat, ref = both(C.business_days, date(1, 1, 1), date.max)
+        self.assertEqual(ref[0], "ok")
+        self.assertEqual(nat, ref)
         many = [date(2026, 1, 5) + timedelta(days=k) for k in range(-10, 4000, 37)]
         o = date(2026, 1, 5).toordinal()
         self.assertEqual(NAT.calendar_br_business_days_many(o, [d.toordinal() for d in many]),

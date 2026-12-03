@@ -9,6 +9,7 @@ boundary, and that no caller reaches the Messages endpoint without an open reser
 from _isolation import TMP as _TMP, ai_consent  # noqa: F401  (must come before personalbb_worker)
 
 import ast
+import functools
 import json
 import os
 import threading
@@ -24,6 +25,16 @@ from personalbb_worker.net import SourceError
 import _subproc
 
 PKG = Path(ai.__file__).resolve().parent
+
+
+@functools.lru_cache(maxsize=None)
+def package_sources() -> tuple:
+    """(path, text, ast) of every module of the package, parsed once for the static NoBypass checks."""
+    out = []
+    for path in sorted(PKG.rglob("*.py")):
+        text = path.read_text(encoding="utf-8")
+        out.append((path, text, ast.parse(text)))
+    return tuple(out)
 HAIKU, OPUS = "claude-haiku-5-5", "claude-opus-5-5"
 
 
@@ -803,13 +814,12 @@ class NoBypass(Base):
         for name in ("count_tokens", "ping"):                                # these two spend no tokens
             self.assertNotIn("/messages\"", users[name])
         offenders = []
-        for path in sorted(PKG.rglob("*.py")):
+        for path, text, tree in package_sources():
             if path.name == "ai.py":
                 continue
-            text = path.read_text(encoding="utf-8")
             if "api.anthropic.com" in text and path.name != "sources_inventory.py":  # the inventory lists endpoints
                 offenders.append(f"{path.name}: names the API host")
-            for node in ast.walk(ast.parse(text)):
+            for node in ast.walk(tree):
                 if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) and node.value.id == "ai" \
                         and node.attr in ("API", "_headers", "request_json", "open_stream", "record"):
                     offenders.append(f"{path.name}:{node.lineno}: ai.{node.attr}")
@@ -818,8 +828,7 @@ class NoBypass(Base):
     def test_callers_of_the_model_are_the_known_features(self):
         """A new ai.call / ai.stream site shows up here, so its feature gets listed in docs/ask-cost.md."""
         found = set()
-        for path in sorted(PKG.rglob("*.py")):
-            tree = ast.parse(path.read_text(encoding="utf-8"))
+        for path, _, tree in package_sources():
             for node in ast.walk(tree):
                 if not isinstance(node, ast.Call) or not node.args or not isinstance(node.args[0], ast.Constant):
                     continue

@@ -11,6 +11,7 @@ import sys
 import threading
 import unittest
 import urllib.parse
+from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -87,7 +88,7 @@ class Base(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.httpd = ThreadingHTTPServer(("127.0.0.1", 0), FakeWorker)
-        cls.thread = threading.Thread(target=cls.httpd.serve_forever, daemon=True)
+        cls.thread = threading.Thread(target=cls.httpd.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True)
         cls.thread.start()
         cls.url = f"http://127.0.0.1:{cls.httpd.server_address[1]}"
 
@@ -291,16 +292,22 @@ class Errors(Base):
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
         sock.close()  # nothing listens there now
-        s = self.make({"PERSONALBB_WORKER_URL": f"http://127.0.0.1:{port}"})
-        tools = self.rpc("tools/list", server=s)["result"]["tools"]
+        env = {"PERSONALBB_WORKER_URL": f"http://127.0.0.1:{port}"}
+        # Windows takes about 2 s to report a refused loopback connection (SYN retries): the five independent checks
+        # run side by side, each on its own server for that URL.
+        calls = (("get_data", {"path": "/api/focus"}), ("search_functions", {"query": "x"}),
+                 ("price_history", {"ticker": "X"}))
+        with ThreadPoolExecutor(max_workers=5) as pool:
+            tools = pool.submit(lambda: self.rpc("tools/list", server=self.make(env)))
+            called = [pool.submit(lambda n=name, a=args: self.call(n, a, server=self.make(env))) for name, args in calls]
+            read = pool.submit(lambda: self.rpc("resources/read", {"uri": "personalbb://catalogue"}, server=self.make(env)))
+        tools = tools.result()["result"]["tools"]
         self.assertEqual([t["name"] for t in tools], list(M.GENERIC_TOOLS))  # still lists the generic tools
-        for name, args in (("get_data", {"path": "/api/focus"}), ("search_functions", {"query": "x"}),
-                           ("price_history", {"ticker": "X"})):
-            r = self.call(name, args, server=s)
-            self.assertTrue(r["isError"])
+        for (name, _), fut in zip(calls, called):
+            r = fut.result()
+            self.assertTrue(r["isError"], name)
             self.assertIn("PersonalBB is not running: open the app", r["content"][0]["text"])
-        r = self.rpc("resources/read", {"uri": "personalbb://catalogue"}, server=s)
-        self.assertIn("not running", r["error"]["message"])
+        self.assertIn("not running", read.result()["error"]["message"])
 
     def test_rate_limit_and_login(self):
         FakeWorker.mode = "429"

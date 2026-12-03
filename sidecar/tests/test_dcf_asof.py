@@ -15,6 +15,7 @@ from unittest import mock
 
 from personalbb_worker import curveanalytics, curves, dcf, markets, stats_api, store, wacc
 from personalbb_worker.sources import cvm, edgar
+from personalbb_worker.sources import tesouro_transparente
 
 ASOF = "2021-06-30"
 VOLATILE = ("computed_at", "built_at")
@@ -567,6 +568,11 @@ class BrWorld:
         i10 = [du for du, _ in curveanalytics.VERTICES].index(2520)
         di = [{"date": d, "rates": [None] * i10 + [9.0 + 0.001 * t] + [None] * (len(curveanalytics.VERTICES) - i10 - 1)}
               for t, d in enumerate(bdays("2021-01-04", end))]
+        ntnb = {d: [4.0 + 0.001 * t, 4.1 + 0.001 * t, 3900.0, 3890.0, 3890.0] for t, d in enumerate(bdays("2021-01-04", end))}
+        td = {"titles": {"ntn-b-20300815": {"name": "Tesouro IPCA+ com Juros Semestrais", "kind": "NTN-B",
+                                            "maturity": "2030-08-15", "rows": ntnb}},
+              "fixture": False, "meta": {"source": "Tesouro Transparente (toy)", "url": None, "fetched_at": None,
+                                         "stale": False}}
         from personalbb_worker import app
         closes = {"TOYB3": restated, "^BVSP": ibov}
         self.p = [
@@ -580,6 +586,8 @@ class BrWorld:
             mock.patch.object(stats_api, "h_events", return_value={"items": events, "source": "brapi"}),
             mock.patch.object(curveanalytics, "_stored_di_bars", return_value=[]),
             mock.patch.object(curveanalytics, "history", return_value=di),
+            # wacc's real rate / breakeven: Tesouro Direto quotes (the real call downloads and parses a ~15 MB CSV)
+            mock.patch.object(tesouro_transparente, "titles", return_value=td),
         ]
         for x in self.p:
             x.start()

@@ -13,6 +13,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from personalbb_worker import app, config
@@ -142,6 +143,12 @@ class ProfileGuardTest(unittest.TestCase):
         # environment is exactly clean_env(...) (no PERSONALBB_* from this process) plus SYSTEMROOT / SYSTEMDRIVE.
         return _subproc.run_python(PROBE, cwd=self.tmp, env=clean_env(self.local, **env))
 
+    def run_probes(self, envs: list[dict]) -> list[subprocess.CompletedProcess]:
+        """run_probe for each env, a few child interpreters at a time. They are independent (a refused one creates
+        nothing, an accepted one only does mkdir(exist_ok=True) in the sibling folder); results in the order of envs."""
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            return list(pool.map(lambda env: self.run_probe(**env), envs))
+
     def assert_refused(self, out: subprocess.CompletedProcess):
         self.assertNotEqual(out.returncode, 0, out.stdout)
         self.assertIn("profile refused", out.stderr)
@@ -178,20 +185,18 @@ class ProfileGuardTest(unittest.TestCase):
         if os.name == "nt":
             # Extended-length (\\?\C:\...), device (\\.\C:\...) and loopback admin-share (\\localhost\C$\...) spellings
             # of a folder inside the real one: refused before mkdir, for both variables.
-            for alias in windows_aliases(self.real / "state" / "sub"):
-                with self.subTest(state=alias):
-                    self.assert_refused(self.run_probe(PERSONALBB_PROFILE="dev", PERSONALBB_STATE_DIR=alias,
-                                                       PERSONALBB_DATA_DIR=str(self.dev / "data" / "x")))
-            for alias in windows_aliases(self.real / "data"):
-                with self.subTest(data=alias):
-                    self.assert_refused(self.run_probe(PERSONALBB_PROFILE="test",
-                                                       PERSONALBB_STATE_DIR=str(self.dev / "state" / "x"),
-                                                       PERSONALBB_DATA_DIR=alias))
             # The real folder exists here (setUp): also the exact state folder itself, where SQLite would open.
-            for alias in windows_aliases(self.real / "state"):
-                with self.subTest(state_root=alias):
-                    self.assert_refused(self.run_probe(PERSONALBB_PROFILE="dev", PERSONALBB_STATE_DIR=alias,
-                                                       PERSONALBB_DATA_DIR=str(self.dev / "data" / "x")))
+            dev_data, dev_state = str(self.dev / "data" / "x"), str(self.dev / "state" / "x")
+            cases = [({"state": a}, dict(PERSONALBB_PROFILE="dev", PERSONALBB_STATE_DIR=a, PERSONALBB_DATA_DIR=dev_data))
+                     for a in windows_aliases(self.real / "state" / "sub")]
+            cases += [({"data": a}, dict(PERSONALBB_PROFILE="test", PERSONALBB_STATE_DIR=dev_state, PERSONALBB_DATA_DIR=a))
+                      for a in windows_aliases(self.real / "data")]
+            cases += [({"state_root": a}, dict(PERSONALBB_PROFILE="dev", PERSONALBB_STATE_DIR=a,
+                                               PERSONALBB_DATA_DIR=dev_data))
+                      for a in windows_aliases(self.real / "state")]
+            for (label, _), out in zip(cases, self.run_probes([env for _, env in cases])):
+                with self.subTest(**label):
+                    self.assert_refused(out)
 
     @unittest.skipUnless(os.name == "nt", "Windows device paths")
     def test_unmappable_device_path_is_refused(self):
@@ -204,10 +209,11 @@ class ProfileGuardTest(unittest.TestCase):
     @unittest.skipUnless(os.name == "nt", "Windows device paths")
     def test_device_spellings_of_the_sibling_folder_are_accepted(self):
         # Admin-share spellings are left out: creating a folder through C$ needs elevation, whatever the guard says.
-        for alias in (a for a in windows_aliases(self.dev / "state" / "y") if "$\\" not in a):
+        aliases = [a for a in windows_aliases(self.dev / "state" / "y") if "$\\" not in a]
+        outs = self.run_probes([dict(PERSONALBB_PROFILE="dev", PERSONALBB_STATE_DIR=a,
+                                     PERSONALBB_DATA_DIR=str(self.dev / "data" / "x")) for a in aliases])
+        for alias, out in zip(aliases, outs):
             with self.subTest(alias=alias):
-                out = self.run_probe(PERSONALBB_PROFILE="dev", PERSONALBB_STATE_DIR=alias,
-                                     PERSONALBB_DATA_DIR=str(self.dev / "data" / "x"))
                 self.assertEqual(out.returncode, 0, out.stderr)
         self.assertEqual(files_under(self.real), [])
 

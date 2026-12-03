@@ -612,7 +612,7 @@ class HttpTest(unittest.TestCase):
     def setUp(self):
         self.srv = app.Server(("127.0.0.1", 0), app.Handler, threads=2)
         self.port = self.srv.server_address[1]
-        threading.Thread(target=self.srv.serve_forever, daemon=True).start()
+        threading.Thread(target=self.srv.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True).start()
         self.addCleanup(self.srv.server_close)
         self.addCleanup(self.srv.shutdown)
 

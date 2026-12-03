@@ -287,7 +287,10 @@ class Export(unittest.TestCase):
             rel = p.relative_to(HERE).as_posix()
             if rel in ("factset.py",) or "__pycache__" in rel:
                 continue
-            for n in ast.walk(ast.parse(p.read_text("utf-8"))):
+            text = p.read_text("utf-8")
+            if "factset" not in text:  # an import of it names it in the source: nothing to parse (same check)
+                continue
+            for n in ast.walk(ast.parse(text)):
                 if isinstance(n, ast.ImportFrom) and ((n.module or "").split(".")[-1] == "factset" or any(a.name == "factset" for a in n.names)):
                     self.assertEqual(rel, "connectors.py", f"{rel} imports factset: FactSet values would leave the display channel")
                 if isinstance(n, ast.Import) and any(a.name.split(".")[-1] == "factset" for a in n.names):

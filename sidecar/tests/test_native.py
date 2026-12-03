@@ -17,6 +17,8 @@ from unittest import mock
 from personalbb_worker import garch, native
 from personalbb_worker import regimes as R
 
+import test_native_regimes as TR  # shares the regime_sim series (module import: its test classes are not re-collected)
+
 NAT = native.module()
 BUILT = unittest.skipUnless(NAT is not None, f"native kernels not built ({native.status()['reason']})")
 
@@ -167,7 +169,15 @@ class HmmParityTest(unittest.TestCase):
                     self.assertEqual(py, R.kmeans_init(x, k, window), (name, k, window))
 
     def test_fit_bit_identical(self):
+        # The series that test_native_regimes (and its _long/_daily/_ties siblings) also fits are checked there with the
+        # same R.fit(x, k) calls (window 20 is the default) and a stricter equality: computing the slow pure-Python
+        # reference fits twice would only double the time. The guard below keeps that true.
+        theirs = dict(TR.series())
         for name, x in self.series():
+            if name in theirs and theirs[name] == x:
+                self.assertTrue(all((k, 20) in TR.fit_grid(x) for k in (2, 3, 4, 5) if len(x) >= 10 * k), name)
+                self.assertIn(name, [n for group in TR.FIT_SPLIT.values() for n in group])
+                continue
             for k in (2, 3, 4, 5):
                 if len(x) < 10 * k:
                     continue

@@ -1,6 +1,9 @@
 """Packs (packs.py): detection, install from a wheelhouse, removal, refusals, the 424 mapping and the real lock file.
 Everything runs against a fake manifest/lock/wheelhouse in temp dirs (module paths and config.PACKS_DIR are patched);
-the real packs folder and PERSONALBB_TEST_PACKS_DIR are never written."""
+the real packs folder and PERSONALBB_TEST_PACKS_DIR are never written.
+
+The tests that run real pip installs live in test_packs_install.py, test_packs_install_errors.py and
+test_packs_rollback.py (same FakePacks fixture, imported from here) so that xdist runs them in parallel."""
 
 import _isolation  # noqa: F401  (must precede personalbb_worker imports)
 
@@ -239,42 +242,6 @@ class InstallTest(FakePacks):
             packs.remove("fakea")
         self.assertFalse(self.packs_dir.exists())
 
-    @unittest.skipUnless(HAS_PIP, "pip not importable")
-    def test_install_end_to_end_then_remove(self):
-        self.install("fakea")
-        s = self.st("fakea")
-        self.assertEqual(s["status"], "installed")
-        self.assertEqual(s["dists"][0]["installed"], "1.0")
-        self.assertIsNotNone(s["disk_mb"])
-        self.assertEqual(s["job"]["state"], "done")
-        marker = json.loads((self.root / "fakea" / packs.MARKER).read_text(encoding="utf-8"))
-        self.assertEqual(marker["dists"], {"pbbfakea": "1.0", "pbbshared": "1.0"})
-        self.assertRegex(marker["lock_sha256"], r"^[0-9a-f]{64}$")
-        packs.require("fakea")
-        import pbbfakea
-        self.assertEqual(pbbfakea.X, 1)
-        self.assertIn(str(self.packs_dir), pbbfakea.__file__)
-        self.assertEqual([p.name for p in self.root.iterdir() if p.name.startswith(".") and p.name != packs.LOCK_NAME],
-                         [], "no temp/old leftovers")
-        self.install("fakea")  # over an existing folder
-        self.assertEqual(self.st("fakea")["status"], "installed")
-        self.assertEqual(packs.remove("fakea", True), {"removed": True, "cleanup_pending": False})
-        self.assertEqual(self.st("fakea")["status"], "missing")
-        self.assertFalse((self.root / "fakea").exists())
-
-    @unittest.skipUnless(HAS_PIP, "pip not importable")
-    def test_dependency_order(self):
-        with self.assertRaisesRegex(ValueError, "fakea"):
-            packs.install("fakeb", confirm=True)
-        self.install("fakea")
-        self.install("fakeb")
-        import pbbfakeb
-        self.assertEqual(pbbfakeb.Y, 2)
-        with self.assertRaisesRegex(ValueError, "fakeb"):
-            packs.remove("fakea", True)
-        packs.remove("fakeb", True)
-        packs.remove("fakea", True)
-
     def test_hash_mismatch_refused(self):
         w = next(self.wh.glob("pbbfakea-*.whl"))
         w.write_bytes(w.read_bytes() + b"\0")
@@ -288,38 +255,6 @@ class InstallTest(FakePacks):
         next(self.wh.glob("pbbfakea-*.whl")).unlink()
         with self.assertRaisesRegex(ValueError, "missing"):
             packs.install("fakea", confirm=True)
-
-    @unittest.skipUnless(HAS_PIP, "pip not importable")
-    def test_failed_import_check_leaves_nothing(self):
-        bad = make_wheel(self.wh, "pbbfakea", "1.0", "raise RuntimeError('boom')\n")  # pip ok, import fails
-        lock = (self.tmp / "packs.lock").read_text(encoding="utf-8")
-        lock = re.sub(r"(pbbfakea==1.0 --hash=sha256:)[0-9a-f]+", lambda m: m.group(1) + sha(bad), lock)
-        (self.tmp / "packs.lock").write_text(lock, encoding="utf-8")
-        packs.install("fakea", confirm=True)
-        packs.wait(120)
-        job = packs._jobs["fakea"]
-        self.assertEqual(job["state"], "error")
-        self.assertIn("import check failed", job["error"])
-        self.assertEqual(self.st("fakea")["status"], "error")
-        self.assertFalse((self.root / "fakea").exists())
-
-    @unittest.skipUnless(HAS_PIP, "pip not importable")
-    def test_pending_removal_when_files_in_use(self):
-        self.install("fakea")
-        d = self.root / "fakea"
-        real = os.replace
-
-        def locked(src, dst):
-            if ".trash-" in str(dst):
-                raise PermissionError("in use")
-            return real(src, dst)
-        with mock.patch.object(packs.os, "replace", locked):
-            self.assertEqual(packs.remove("fakea", True), {"removed": False, "pending_restart": True})
-        self.assertTrue(d.exists())
-        self.assertNotEqual(self.st("fakea")["status"], "installed")
-        packs.activate()  # what the next worker start does
-        self.assertFalse(d.exists())
-
 
 class HardeningTest(FakePacks):
     def test_source_wheelhouse_is_inside_this_repo(self):
@@ -359,48 +294,6 @@ class HardeningTest(FakePacks):
         self.assertTrue(r("3", ""))
         for bad in (">=", "~1.2", "=>1.0", ">=abc", "===1.0", ">=1.0 <2"):
             self.assertFalse(r("1.5", bad), bad)
-
-    @unittest.skipUnless(HAS_PIP, "pip not importable")
-    def test_broken_when_dist_info_does_not_match_marker(self):
-        self.install("fakea")
-        self.assertEqual(self.st("fakea")["status"], "installed")
-        mk = self.root / "fakea" / packs.MARKER
-        data = json.loads(mk.read_text(encoding="utf-8"))
-        data["dists"]["pbbfakea"] = "9.9"
-        before = mk.stat().st_mtime_ns
-        mk.write_text(json.dumps(data), encoding="utf-8")
-        # packs caches the integrity check by the marker's mtime_ns; a rewrite in the same timer tick (coarse on
-        # Windows CI runners) keeps it, so move it forward explicitly — a real edit comes later than the install.
-        os.utime(mk, ns=(before + 10**9, before + 10**9))
-        self.assertEqual(self.st("fakea")["status"], "broken")
-        self.assertFalse(packs.available("fakea"))
-
-    @unittest.skipUnless(HAS_PIP, "pip not importable")
-    def test_shared_dist_drift_shows_outdated(self):
-        self.install("fakea")
-        real = importlib.metadata.version
-        with mock.patch.object(packs.importlib.metadata, "version", lambda n: "0.9" if n == "pbbshared" else real(n)):
-            self.assertEqual(self.st("fakea")["status"], "outdated")
-        self.assertEqual(self.st("fakea")["status"], "installed")
-
-    @unittest.skipUnless(HAS_PIP, "pip not importable")
-    def test_rollback_restores_the_previous_pack(self):
-        self.install("fakea")
-        before = sorted(p.name for p in (self.root / "fakea").iterdir())
-        real = os.replace
-
-        def flaky(src, dst):
-            if ".tmp-" in str(src) and str(dst).endswith("fakea"):
-                raise PermissionError("disk full")
-            return real(src, dst)
-        with mock.patch.object(packs.os, "replace", flaky):
-            packs.install("fakea", confirm=True)
-            packs.wait(120)
-        job = packs._jobs["fakea"]
-        self.assertEqual(job["state"], "error", list(job["log"]))
-        self.assertEqual(sorted(p.name for p in (self.root / "fakea").iterdir()), before)
-        self.assertEqual(self.st("fakea")["status"], "installed")
-        self.assertEqual([p.name for p in self.root.iterdir() if p.name.startswith(".") and p.name != packs.LOCK_NAME], [])
 
     def test_leftovers_are_cleaned_and_an_orphaned_old_folder_is_restored(self):
         self.root.mkdir(parents=True)
@@ -466,19 +359,6 @@ class HardeningTest(FakePacks):
         with mock.patch.object(packs.importlib.util, "find_spec", lambda n, *a: object() if n == "pip" else None):
             cmd = packs._pip_cmd(self.wh, packs.lock())
         self.assertEqual(cmd, [sys.executable, "-I", "-m", "pip"])
-
-    @unittest.skipUnless(HAS_PIP, "pip not importable")
-    def test_pip_itself_rejects_a_wheel_changed_after_the_precheck(self):
-        w = next(self.wh.glob("pbbfakea-*.whl"))
-        w.write_bytes(w.read_bytes() + b"\0")
-        with mock.patch.object(packs, "_wheels_ok", lambda wh, e: (True, None)):  # skip our own check: pip must refuse
-            packs.install("fakea", confirm=True)
-            packs.wait(120)
-        job = packs._jobs["fakea"]
-        self.assertEqual(job["state"], "error")
-        self.assertIn("pip exited", job["error"])
-        self.assertIn("HASH", "\n".join(job["log"]).upper())
-        self.assertFalse((self.root / "fakea").exists())
 
     def test_real_pip_wheel_runs_through_the_zip_invocation(self):
         lk = packs.parse_lock((REPO / "sidecar" / "packs" / "packs.lock").read_text(encoding="utf-8"))

@@ -729,7 +729,7 @@ class JsonSafetyTest(unittest.TestCase):
     def test_uncontracted_route_answers_valid_json(self):
         srv = app.Server(("127.0.0.1", 0), app.Handler, threads=2)
         port = srv.server_address[1]
-        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        threading.Thread(target=srv.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True).start()
         routes = [(r"^/api/div/([A-Za-z0-9._^=\-]+)$", lambda q, t: {"v": float("nan"), "w": 2.5}), *app.ROUTES_GET]
         try:
             with mock.patch.object(app, "ROUTES_GET", routes):
