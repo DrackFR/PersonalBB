@@ -196,6 +196,7 @@ CATALOGUE: dict[str, Obj] = {
     # CAL (ECO): the prior as first seen and its later revision (surprise.ADDED_COLUMNS)
     **{f"surprise_release.{c}": Obj("column", "surprise", "surprise_release", since=2)
        for c in ("prior_seen_at", "prior_revised", "prior_revised_unit", "prior_revised_seen_at")},
+    "surprise_release.relevance": Obj("column", "surprise", "surprise_release", since=3),
     # krnsx.py — KRNS reading archive: lexicon scores of central-bank texts, captured over time (the feeds drop old items)
     **_tables("krnsx", "krns_reading"),
     **_on("index", "krnsx", "krns_reading", "ix_krns_reading_bank"),

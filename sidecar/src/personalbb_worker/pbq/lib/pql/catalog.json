@@ -72,6 +72,13 @@
    ]
   },
   {
+   "id": "econ_datasets",
+   "label": [
+    "Economia: datasets e catálogos",
+    "Economics: datasets and catalogues"
+   ]
+  },
+  {
    "id": "series_meta",
    "label": [
     "Séries: metadados",
@@ -2931,6 +2938,1438 @@
    "provider": "BCB Focus survey"
   },
   {
+   "name": "eco_wma",
+   "title": [
+    "Contribuições e pesos macroeconômicos",
+    "Economic contributions and weights"
+   ],
+   "description": [
+    "Contribuições e pesos macroeconômicos. Resultado completo da rota de economia, com metadados da fonte quando disponíveis.",
+    "Economic contributions and weights. Full economics route response, with source metadata where available."
+   ],
+   "category": "econ_datasets",
+   "kind": "point",
+   "params": [
+    {
+     "name": "ds",
+     "default": null,
+     "description": [
+      "Código em eco_wma_datasets.",
+      "Dataset code from eco_wma_datasets."
+     ]
+    },
+    {
+     "name": "dim",
+     "default": null,
+     "description": [
+      "Medida do WMA: contribution, growth, level ou weight.",
+      "WMA measure: contribution, growth, level or weight."
+     ]
+    },
+    {
+     "name": "tr",
+     "default": null,
+     "description": [
+      "Transformação disponível para a série ou o dataset.",
+      "Transformation available for the series or dataset."
+     ]
+    },
+    {
+     "name": "start",
+     "default": null,
+     "description": [
+      "Início do intervalo aceito pela rota.",
+      "Start of the range accepted by the route."
+     ]
+    },
+    {
+     "name": "end",
+     "default": null,
+     "description": [
+      "Fim do intervalo aceito pela rota.",
+      "End of the range accepted by the route."
+     ]
+    },
+    {
+     "name": "group",
+     "default": null,
+     "description": [
+      "Agrupamento de consumo: sector ou channel.",
+      "Spend grouping: sector or channel."
+     ]
+    },
+    {
+     "name": "tier",
+     "default": null,
+     "description": [
+      "Faixa de consumo no Second Measure.",
+      "Spend tier in Second Measure."
+     ]
+    },
+    {
+     "name": "method",
+     "default": null,
+     "description": [
+      "Método de contribuição para IN.CPI: simple ou exact.",
+      "IN.CPI contribution method: simple or exact."
+     ]
+    },
+    {
+     "name": "node",
+     "default": null,
+     "description": [
+      "Código do nó no catálogo ou na Árvore.",
+      "Node code from the catalogue or tree."
+     ]
+    }
+   ],
+   "example": "pq.execute(pql.Request(\"ECO\", [pq.data.eco_wma(ds=\"BR.IPCA\")]))",
+   "source": {
+    "point": {
+     "adapter": "json",
+     "path": "/api/econ/wma",
+     "value": "",
+     "query": {
+      "ds": "{ds}",
+      "dim": "{dim}",
+      "tr": "{tr}",
+      "from": "{start}",
+      "to": "{end}",
+      "group": "{group}",
+      "tier": "{tier}",
+      "method": "{method}",
+      "node": "{node}"
+     }
+    }
+   },
+   "excel": {
+    "values": "@wma",
+    "nodes": "nodes"
+   }
+  },
+  {
+   "name": "eco_wma_datasets",
+   "title": [
+    "Catálogo de contribuições",
+    "Contribution dataset catalogue"
+   ],
+   "description": [
+    "Catálogo de contribuições. Resultado completo da rota de economia, com metadados da fonte quando disponíveis.",
+    "Contribution dataset catalogue. Full economics route response, with source metadata where available."
+   ],
+   "category": "econ_datasets",
+   "kind": "point",
+   "params": [],
+   "example": "pq.execute(pql.Request(\"ECO\", [pq.data.eco_wma_datasets()]))",
+   "source": {
+    "point": {
+     "adapter": "json",
+     "path": "/api/econ/wma/datasets",
+     "value": ""
+    }
+   },
+   "excel": {
+    "datasets": "datasets"
+   }
+  },
+  {
+   "name": "eco_ecfc",
+   "title": [
+    "Projeções econômicas e contribuintes",
+    "Economic forecasts and contributors"
+   ],
+   "description": [
+    "Projeções econômicas e contribuintes. Resultado completo da rota de economia, com metadados da fonte quando disponíveis.",
+    "Economic forecasts and contributors. Full economics route response, with source metadata where available."
+   ],
+   "category": "econ_datasets",
+   "kind": "point",
+   "params": [
+    {
+     "name": "country",
+     "default": null,
+     "description": [
+      "País ou agregado aceito pelo dataset.",
+      "Country or aggregate accepted by the dataset."
+     ]
+    },
+    {
+     "name": "contributor",
+     "default": null,
+     "description": [
+      "Código do contribuidor ou composite.",
+      "Contributor code or composite."
+     ]
+    },
+    {
+     "name": "freq",
+     "default": null,
+     "description": [
+      "Frequência aceita pelo dataset.",
+      "Frequency accepted by the dataset."
+     ]
+    },
+    {
+     "name": "kind",
+     "default": null,
+     "description": [
+      "Tipo de contribuidor ou documento, conforme o dataset.",
+      "Contributor or document type, depending on the dataset."
+     ]
+    }
+   ],
+   "example": "pq.execute(pql.Request(\"ECO\", [pq.data.eco_ecfc(country=\"BR\")]))",
+   "source": {
+    "point": {
+     "adapter": "json",
+     "path": "/api/econ/ecfc",
+     "value": "",
+     "query": {
+      "country": "{country}",
+      "contributor": "{contributor}",
+      "freq": "{freq}",
+      "kind": "{kind}"
+     }
+    }
+   },
+   "excel": {
+    "values": "@ecfc",
+    "contributors": "contributors",
+    "recession": "recession",
+    "omitted": "omitted_rows"
+   }
+  },
+  {
+   "name": "eco_ecfc_countries",
+   "title": [
+    "Cobertura de projeções econômicas",
+    "Economic forecast coverage"
+   ],
+   "description": [
+    "Cobertura de projeções econômicas. Resultado completo da rota de economia, com metadados da fonte quando disponíveis.",
+    "Economic forecast coverage. Full economics route response, with source metadata where available."
+   ],
+   "category": "econ_datasets",
+   "kind": "point",
+   "params": [],
+   "example": "pq.execute(pql.Request(\"ECO\", [pq.data.eco_ecfc_countries()]))",
+   "source": {
+    "point": {
+     "adapter": "json",
+     "path": "/api/econ/ecfc/countries",
+     "value": ""
+    }
+   },
+   "excel": {
+    "countries": "countries",
+    "contributors": "contributors"
+   }
+  },
+  {
+   "name": "eco_ecfc_history",
+   "title": [
+    "Histórico de projeções econômicas",
+    "Economic forecast history"
+   ],
+   "description": [
+    "Histórico de projeções econômicas. Resultado completo da rota de economia, com metadados da fonte quando disponíveis.",
+    "Economic forecast history. Full economics route response, with source metadata where available."
+   ],
+   "category": "econ_datasets",
+   "kind": "point",
+   "params": [
+    {
+     "name": "country",
+     "default": null,
+     "description": [
+      "País ou agregado aceito pelo dataset.",
+      "Country or aggregate accepted by the dataset."
+     ]
+    },
+    {
+     "name": "row",
+     "default": null,
+     "description": [
+      "Código do indicador na grade de projeções.",
+      "Indicator code from the forecast grid."
+     ]
+    },
+    {
+     "name": "contributor",
+     "default": null,
+     "description": [
+      "Código do contribuidor ou composite.",
+      "Contributor code or composite."
+     ]
+    },
+    {
+     "name": "freq",
+     "default": null,
+     "description": [
+      "Frequência aceita pelo dataset.",
+      "Frequency accepted by the dataset."
+     ]
+    },
+    {
+     "name": "kind",
+     "default": null,
+     "description": [
+      "Tipo de contribuidor ou documento, conforme o dataset.",
+      "Contributor or document type, depending on the dataset."
+     ]
+    }
+   ],
+   "example": "pq.execute(pql.Request(\"ECO\", [pq.data.eco_ecfc_history(country=\"US\", row=\"gdp\")]))",
+   "source": {
+    "point": {
+     "adapter": "json",
+     "path": "/api/econ/ecfc/history",
+     "value": "",
+     "query": {
+      "country": "{country}",
+      "row": "{row}",
+      "contributor": "{contributor}",
+      "freq": "{freq}",
+      "kind": "{kind}"
+     }
+    }
+   },
+   "excel": {
+    "actual": "actual",
+    "forecasts": "@forecasts"
+   }
+  },
+  {
+   "name": "eco_trade_meta",
+   "title": [
+    "Catálogo de comércio internacional",
+    "International trade catalogue"
+   ],
+   "description": [
+    "Catálogo de comércio internacional. Resultado completo da rota de economia, com metadados da fonte quando disponíveis.",
+    "International trade catalogue. Full economics route response, with source metadata where available."
+   ],
+   "category": "econ_datasets",
+   "kind": "point",
+   "params": [],
+   "example": "pq.execute(pql.Request(\"ECO\", [pq.data.eco_trade_meta()]))",
+   "source": {
+    "point": {
+     "adapter": "json",
+     "path": "/api/econ/trade/meta",
+     "value": ""
+    }
+   },
+   "excel": {
+    "countries": "countries",
+    "areas": "areas",
+    "industries": "industries",
+    "groups": "groups",
+    "datasets": "datasets"
+   }
+  },
+  {
+   "name": "eco_trade_va",
+   "title": [
+    "Fluxos de comércio em valor adicionado",
+    "Trade flows in value added"
+   ],
+   "description": [
+    "Fluxos de comércio em valor adicionado. Resultado completo da rota de economia, com metadados da fonte quando disponíveis.",
+    "Trade flows in value added. Full economics route response, with source metadata where available."
+   ],
+   "category": "econ_datasets",
+   "kind": "point",
+   "params": [
+    {
+     "name": "importer",
+     "default": null,
+     "description": [
+      "País ou agregado importador.",
+      "Importing country or aggregate."
+     ]
+    },
+    {
+     "name": "va",
+     "default": null,
+     "description": [
+      "Origem do valor adicionado.",
+      "Origin of value added."
+     ]
+    },
+    {
+     "name": "exporter",
+     "default": null,
+     "description": [
+      "País ou agregado exportador.",
+      "Exporting country or aggregate."
+     ]
+    },
+    {
+     "name": "industry",
+     "default": null,
+     "description": [
+      "Código da indústria exportadora.",
+      "Exporting industry code."
+     ]
+    },
+    {
+     "name": "va_sector",
+     "default": null,
+     "description": [
+      "Código da indústria de origem do valor adicionado.",
+      "Industry code at the origin of value added."
+     ]
+    },
+    {
+     "name": "top",
+     "default": null,
+     "description": [
+      "Limite da classificação.",
+      "Ranking limit."
+     ]
+    },
+    {
+     "name": "year",
+     "default": null,
+     "description": [
+      "Ano de referência.",
+      "Reference year."
+     ]
+    },
+    {
+     "name": "eu",
+     "default": null,
+     "description": [
+      "Use 1 para agrupar membros da UE ou 0 para separar.",
+      "Use 1 to group EU members or 0 to keep them separate."
+     ]
+    },
+    {
+     "name": "cols",
+     "default": null,
+     "description": [
+      "Lista de colunas do fluxo, separada por vírgulas.",
+      "Comma-separated list of flow columns."
+     ]
+    }
+   ],
+   "example": "pq.execute(pql.Request(\"ECO\", [pq.data.eco_trade_va(importer=\"US\", va=\"CN\")]))",
+   "source": {
+    "point": {
+     "adapter": "json",
+     "path": "/api/econ/trade/va",
+     "value": "",
+     "query": {
+      "importer": "{importer}",
+      "va": "{va}",
+      "exporter": "{exporter}",
+      "industry": "{industry}",
+      "va_sector": "{va_sector}",
+      "top": "{top}",
+      "year": "{year}",
+      "eu": "{eu}",
+      "cols": "{cols}"
+     }
+    }
+   },
+   "excel": {
+    "links": "links",
+    "nodes": "nodes"
+   }
+  },
+  {
+   "name": "eco_trade_vasectors",
+   "title": [
+    "Setores de comércio em valor adicionado",
+    "Trade in value added by sector"
+   ],
+   "description": [
+    "Setores de comércio em valor adicionado. Resultado completo da rota de economia, com metadados da fonte quando disponíveis.",
+    "Trade in value added by sector. Full economics route response, with source metadata where available."
+   ],
+   "category": "econ_datasets",
+   "kind": "point",
+   "params": [
+    {
+     "name": "importer",
+     "default": null,
+     "description": [
+      "País ou agregado importador.",
+      "Importing country or aggregate."
+     ]
+    },
+    {
+     "name": "va",
+     "default": null,
+     "description": [
+      "Origem do valor adicionado.",
+      "Origin of value added."
+     ]
+    },
+    {
+     "name": "exporter",
+     "default": null,
+     "description": [
+      "País ou agregado exportador.",
+      "Exporting country or aggregate."
+     ]
+    },
+    {
+     "name": "industry",
+     "default": null,
+     "description": [
+      "Código da indústria exportadora.",
+      "Exporting industry code."
+     ]
+    },
+    {
+     "name": "va_sector",
+     "default": null,
+     "description": [
+      "Código da indústria de origem do valor adicionado.",
+      "Industry code at the origin of value added."
+     ]
+    },
+    {
+     "name": "top",
+     "default": null,
+     "description": [
+      "Limite da classificação.",
+      "Ranking limit."
+     ]
+    },
+    {
+     "name": "year",
+     "default": null,
+     "description": [
+      "Ano de referência.",
+      "Reference year."
+     ]
+    },
+    {
+     "name": "eu",
+     "default": null,
+     "description": [
+      "Use 1 para agrupar membros da UE ou 0 para separar.",
+      "Use 1 to group EU members or 0 to keep them separate."
+     ]
+    }
+   ],
+   "example": "pq.execute(pql.Request(\"ECO\", [pq.data.eco_trade_vasectors(importer=\"US\", va=\"CN\")]))",
+   "source": {
+    "point": {
+     "adapter": "json",
+     "path": "/api/econ/trade/vasectors",
+     "value": "",
+     "query": {
+      "importer": "{importer}",
+      "va": "{va}",
+      "exporter": "{exporter}",
+      "industry": "{industry}",
+      "va_sector": "{va_sector}",
+      "top": "{top}",
+      "year": "{year}",
+      "eu": "{eu}"
+     }
+    }
+   },
+   "excel": {
+    "sectors": "by_sector",
+    "groups": "by_group",
+    "broad": "by_broad",
+    "industries": "by_exporting_industry",
+    "exporters": "by_exporter",
+    "matrix": "@matrix"
+   }
+  },
+  {
+   "name": "eco_trade_latest",
+   "title": [
+    "Comércio internacional no último mês",
+    "Latest international trade month"
+   ],
+   "description": [
+    "Comércio internacional no último mês. Resultado completo da rota de economia, com metadados da fonte quando disponíveis.",
+    "Latest international trade month. Full economics route response, with source metadata where available."
+   ],
+   "category": "econ_datasets",
+   "kind": "point",
+   "params": [
+    {
+     "name": "country",
+     "default": null,
+     "description": [
+      "País ou agregado aceito pelo dataset.",
+      "Country or aggregate accepted by the dataset."
+     ]
+    },
+    {
+     "name": "top",
+     "default": null,
+     "description": [
+      "Número de parceiros, de 1 a 60.",
+      "Number of partners, from 1 to 60."
+     ]
+    }
+   ],
+   "example": "pq.execute(pql.Request(\"ECO\", [pq.data.eco_trade_latest(country=\"BR\")]))",
+   "source": {
+    "point": {
+     "adapter": "json",
+     "path": "/api/econ/trade/latest",
+     "value": "",
+     "query": {
+      "country": "{country}",
+      "top": "{top}"
+     }
+    }
+   },
+   "excel": {
+    "partners": "partners.rows",
+    "totals": "@trade_totals",
+    "series": "totals.series"
+   }
+  },
+  {
+   "name": "eco_trade_history",
+   "title": [
+    "Histórico de fluxos comerciais",
+    "Trade flow history"
+   ],
+   "description": [
+    "Histórico de fluxos comerciais. Resultado completo da rota de economia, com metadados da fonte quando disponíveis.",
+    "Trade flow history. Full economics route response, with source metadata where available."
+   ],
+   "category": "econ_datasets",
+   "kind": "point",
+   "params": [
+    {
+     "name": "reporter",
+     "default": null,
+     "description": [
+      "País declarante.",
+      "Reporting country."
+     ]
+    },
+    {
+     "name": "country",
+     "default": null,
+     "description": [
+      "País ou agregado aceito pelo dataset.",
+      "Country or aggregate accepted by the dataset."
+     ]
+    },
+    {
+     "name": "partner",
+     "default": null,
+     "description": [
+      "País parceiro ou agregado.",
+      "Partner country or aggregate."
+     ]
+    },
+    {
+     "name": "flow",
+     "default": null,
+     "description": [
+      "X para exportações, M para importações, B para saldo quando disponível.",
+      "X for exports, M for imports, B for balance where supported."
+     ]
+    },
+    {
+     "name": "freq",
+     "default": null,
+     "description": [
+      "Frequência aceita pelo dataset.",
+      "Frequency accepted by the dataset."
+     ]
+    },
+    {
+     "name": "rank",
+     "default": null,
+     "description": [
+      "Número de parceiros na classificação.",
+      "Number of partners in the ranking."
+     ]
+    }
+   ],
+   "example": "pq.execute(pql.Request(\"ECO\", [pq.data.eco_trade_history(reporter=\"BR\", partner=\"US\")]))",
+   "source": {
+    "point": {
+     "adapter": "json",
+     "path": "/api/econ/trade/history",
+     "value": "",
+     "query": {
+      "reporter": "{reporter}",
+      "country": "{country}",
+      "partner": "{partner}",
+      "flow": "{flow}",
+      "freq": "{freq}",
+      "rank": "{rank}"
+     }
+    }
+   },
+   "excel": {
+    "series": "series",
+    "ranking": "ranking.rows"
+   }
+  },
+  {
+   "name": "eco_trade_concentration",
+   "title": [
+    "Concentração do comércio",
+    "Trade concentration"
+   ],
+   "description": [
+    "Concentração do comércio. Resultado completo da rota de economia, com metadados da fonte quando disponíveis.",
+    "Trade concentration. Full economics route response, with source metadata where available."
+   ],
+   "category": "econ_datasets",
+   "kind": "point",
+   "params": [
+    {
+     "name": "country",
+     "default": null,
+     "description": [
+      "País ou agregado aceito pelo dataset.",
+      "Country or aggregate accepted by the dataset."
+     ]
+    },
+    {
+     "name": "flow",
+     "default": null,
+     "description": [
+      "X para exportações, M para importações, B para saldo quando disponível.",
+      "X for exports, M for imports, B for balance where supported."
+     ]
+    },
+    {
+     "name": "by",
+     "default": null,
+     "description": [
+      "Concentração por partner ou product.",
+      "Concentration by partner or product."
+     ]
+    },
+    {
+     "name": "source",
+     "default": null,
+     "description": [
+      "Código da fonte.",
+      "Source code."
+     ]
+    },
+    {
+     "name": "year",
+     "default": null,
+     "description": [
+      "Ano de referência.",
+      "Reference year."
+     ]
+    },
+    {
+     "name": "top",
+     "default": null,
+     "description": [
+      "Limite da classificação.",
+      "Ranking limit."
+     ]
+    }
+   ],
+   "example": "pq.execute(pql.Request(\"ECO\", [pq.data.eco_trade_concentration(country=\"BR\")]))",
+   "source": {
+    "point": {
+     "adapter": "json",
+     "path": "/api/econ/trade/concentration",
+     "value": "",
+     "query": {
+      "country": "{country}",
+      "flow": "{flow}",
+      "by": "{by}",
+      "source": "{source}",
+      "year": "{year}",
+      "top": "{top}"
+     }
+    }
+   },
+   "excel": {
+    "rows": "rows",
+    "history": "history"
+   }
+  },
+  {
+   "name": "eco_events",
+   "title": [
+    "Calendário de divulgações econômicas",
+    "Economic release calendar"
+   ],
+   "description": [
+    "Calendário de divulgações econômicas. Resultado completo da rota de economia, com metadados da fonte quando disponíveis.",
+    "Economic release calendar. Full economics route response, with source metadata where available."
+   ],
+   "category": "econ_datasets",
+   "kind": "point",
+   "params": [
+    {
+     "name": "start",
+     "default": null,
+     "description": [
+      "Início do intervalo aceito pela rota.",
+      "Start of the range accepted by the route."
+     ]
+    },
+    {
+     "name": "end",
+     "default": null,
+     "description": [
+      "Fim do intervalo aceito pela rota.",
+      "End of the range accepted by the route."
+     ]
+    },
+    {
+     "name": "region",
+     "default": null,
+     "description": [
+      "Região do calendário: ALL, BR, US ou GLOBAL.",
+      "Calendar region: ALL, BR, US or GLOBAL."
+     ]
+    },
+    {
+     "name": "countries",
+     "default": null,
+     "description": [
+      "Códigos de países e grupos separados por vírgulas, com region=GLOBAL.",
+      "Comma-separated country or group codes with region=GLOBAL."
+     ]
+    },
+    {
+     "name": "feeds",
+     "default": null,
+     "description": [
+      "Feeds: 0, 1, all ou lista tv,ff,fxs.",
+      "Feeds: 0, 1, all or a list such as tv,ff,fxs."
+     ]
+    },
+    {
+     "name": "relevance",
+     "default": null,
+     "description": [
+      "Relevância mínima, de 1 a 4 barras.",
+      "Minimum relevance, from 1 to 4 bars."
+     ]
+    },
+    {
+     "name": "category",
+     "default": null,
+     "description": [
+      "Códigos de categorias separados por vírgulas.",
+      "Comma-separated category codes."
+     ]
+    }
+   ],
+   "example": "pq.execute(pql.Request(\"ECO\", [pq.data.eco_events(region=\"GLOBAL\", countries=\"G7\", relevance=4)]))",
+   "source": {
+    "point": {
+     "adapter": "json",
+     "path": "/api/calendar",
+     "value": "",
+     "query": {
+      "from": "{start}",
+      "to": "{end}",
+      "region": "{region}",
+      "countries": "{countries}",
+      "feeds": "{feeds}",
+      "relevance": "{relevance}",
+      "category": "{category}"
+     }
+    }
+   },
+   "excel": {
+    "events": "@events"
+   }
+  },
+  {
+   "name": "eco_calendar_regions",
+   "title": [
+    "Regiões e grupos do calendário",
+    "Calendar regions and country groups"
+   ],
+   "description": [
+    "Regiões e grupos do calendário. Resultado completo da rota de economia, com metadados da fonte quando disponíveis.",
+    "Calendar regions and country groups. Full economics route response, with source metadata where available."
+   ],
+   "category": "econ_datasets",
+   "kind": "point",
+   "params": [],
+   "example": "pq.execute(pql.Request(\"ECO\", [pq.data.eco_calendar_regions()]))",
+   "source": {
+    "point": {
+     "adapter": "json",
+     "path": "/api/calendar/regions",
+     "value": ""
+    }
+   },
+   "excel": {
+    "countries": "countries",
+    "groups": "groups"
+   }
+  },
+  {
+   "name": "eco_calendar_presets",
+   "title": [
+    "Calendários econômicos predefinidos",
+    "Economic calendar presets"
+   ],
+   "description": [
+    "Calendários econômicos predefinidos. Resultado completo da rota de economia, com metadados da fonte quando disponíveis.",
+    "Economic calendar presets. Full economics route response, with source metadata where available."
+   ],
+   "category": "econ_datasets",
+   "kind": "point",
+   "params": [],
+   "example": "pq.execute(pql.Request(\"ECO\", [pq.data.eco_calendar_presets()]))",
+   "source": {
+    "point": {
+     "adapter": "json",
+     "path": "/api/calendar/presets",
+     "value": ""
+    }
+   },
+   "excel": {
+    "presets": "presets",
+    "categories": "categories",
+    "relevance": "relevance"
+   }
+  },
+  {
+   "name": "eco_calendar_event",
+   "title": [
+    "Histórico de um evento econômico",
+    "Economic event history"
+   ],
+   "description": [
+    "Histórico de um evento econômico. Resultado completo da rota de economia, com metadados da fonte quando disponíveis.",
+    "Economic event history. Full economics route response, with source metadata where available."
+   ],
+   "category": "econ_datasets",
+   "kind": "point",
+   "params": [
+    {
+     "name": "key",
+     "default": null,
+     "description": [
+      "Chave de evento do calendário.",
+      "Calendar event key."
+     ]
+    },
+    {
+     "name": "country",
+     "default": null,
+     "description": [
+      "País ou agregado aceito pelo dataset.",
+      "Country or aggregate accepted by the dataset."
+     ]
+    },
+    {
+     "name": "title",
+     "default": null,
+     "description": [
+      "Título em inglês para identificar um evento sem chave.",
+      "English title for identifying an event without a key."
+     ]
+    },
+    {
+     "name": "series",
+     "default": null,
+     "description": [
+      "Código da série associada.",
+      "Linked series ticker."
+     ]
+    },
+    {
+     "name": "n",
+     "default": null,
+     "description": [
+      "Limite de divulgações.",
+      "Release limit."
+     ]
+    },
+    {
+     "name": "vint",
+     "default": null,
+     "description": [
+      "Use 1 para incluir as revisões históricas da série.",
+      "Use 1 to include linked series vintages."
+     ]
+    }
+   ],
+   "example": "pq.execute(pql.Request(\"ECO\", [pq.data.eco_calendar_event(key=\"BR:IPCA\")]))",
+   "source": {
+    "point": {
+     "adapter": "json",
+     "path": "/api/calendar/event",
+     "value": "",
+     "query": {
+      "key": "{key}",
+      "country": "{country}",
+      "title": "{title}",
+      "series": "{series}",
+      "n": "{n}",
+      "vint": "{vint}"
+     }
+    }
+   },
+   "excel": {
+    "rows": "rows",
+    "vintages": "vintages"
+   }
+  },
+  {
+   "name": "eco_wes_countries",
+   "title": [
+    "Países das estatísticas mundiais",
+    "World economic statistics countries"
+   ],
+   "description": [
+    "Países das estatísticas mundiais. Resultado completo da rota de economia, com metadados da fonte quando disponíveis.",
+    "World economic statistics countries. Full economics route response, with source metadata where available."
+   ],
+   "category": "econ_datasets",
+   "kind": "point",
+   "params": [],
+   "example": "pq.execute(pql.Request(\"ECO\", [pq.data.eco_wes_countries()]))",
+   "source": {
+    "point": {
+     "adapter": "json",
+     "path": "/api/econ/wes/countries",
+     "value": ""
+    }
+   },
+   "excel": {
+    "countries": "countries"
+   }
+  },
+  {
+   "name": "eco_wes_tree",
+   "title": [
+    "Árvore de estatísticas mundiais",
+    "World economic statistics tree"
+   ],
+   "description": [
+    "Árvore de estatísticas mundiais. Resultado completo da rota de economia, com metadados da fonte quando disponíveis.",
+    "World economic statistics tree. Full economics route response, with source metadata where available."
+   ],
+   "category": "econ_datasets",
+   "kind": "point",
+   "params": [
+    {
+     "name": "country",
+     "default": null,
+     "description": [
+      "País ou agregado aceito pelo dataset.",
+      "Country or aggregate accepted by the dataset."
+     ]
+    }
+   ],
+   "example": "pq.execute(pql.Request(\"ECO\", [pq.data.eco_wes_tree(country=\"BR\")]))",
+   "source": {
+    "point": {
+     "adapter": "json",
+     "path": "/api/econ/wes/tree",
+     "value": "",
+     "query": {
+      "country": "{country}"
+     }
+    }
+   },
+   "excel": {
+    "tree": "@tree",
+    "sources": "sources"
+   }
+  },
+  {
+   "name": "eco_wes_table",
+   "title": [
+    "Tabela de estatísticas mundiais",
+    "World economic statistics table"
+   ],
+   "description": [
+    "Tabela de estatísticas mundiais. Resultado completo da rota de economia, com metadados da fonte quando disponíveis.",
+    "World economic statistics table. Full economics route response, with source metadata where available."
+   ],
+   "category": "econ_datasets",
+   "kind": "point",
+   "params": [
+    {
+     "name": "country",
+     "default": null,
+     "description": [
+      "País ou agregado aceito pelo dataset.",
+      "Country or aggregate accepted by the dataset."
+     ]
+    },
+    {
+     "name": "node",
+     "default": null,
+     "description": [
+      "Código do nó no catálogo ou na Árvore.",
+      "Node code from the catalogue or tree."
+     ]
+    },
+    {
+     "name": "source",
+     "default": null,
+     "description": [
+      "Código da fonte.",
+      "Source code."
+     ]
+    },
+    {
+     "name": "breakdown",
+     "default": null,
+     "description": [
+      "Recorte demográfico da pesquisa de Michigan.",
+      "University of Michigan survey demographic breakdown."
+     ]
+    },
+    {
+     "name": "tr",
+     "default": null,
+     "description": [
+      "Transformação disponível para a série ou o dataset.",
+      "Transformation available for the series or dataset."
+     ]
+    },
+    {
+     "name": "freq",
+     "default": null,
+     "description": [
+      "Frequência aceita pelo dataset.",
+      "Frequency accepted by the dataset."
+     ]
+    },
+    {
+     "name": "start",
+     "default": null,
+     "description": [
+      "Início do intervalo aceito pela rota.",
+      "Start of the range accepted by the route."
+     ]
+    },
+    {
+     "name": "end",
+     "default": null,
+     "description": [
+      "Fim do intervalo aceito pela rota.",
+      "End of the range accepted by the route."
+     ]
+    },
+    {
+     "name": "components",
+     "default": null,
+     "description": [
+      "Use 0 para omitir componentes da pesquisa.",
+      "Use 0 to omit survey components."
+     ]
+    }
+   ],
+   "example": "pq.execute(pql.Request(\"ECO\", [pq.data.eco_wes_table(country=\"US\")]))",
+   "source": {
+    "point": {
+     "adapter": "json",
+     "path": "/api/econ/wes/table",
+     "value": "",
+     "query": {
+      "country": "{country}",
+      "node": "{node}",
+      "source": "{source}",
+      "breakdown": "{breakdown}",
+      "tr": "{tr}",
+      "freq": "{freq}",
+      "from": "{start}",
+      "to": "{end}",
+      "components": "{components}"
+     }
+    }
+   },
+   "excel": {
+    "values": "@wes",
+    "rows": "rows"
+   }
+  },
+  {
+   "name": "eco_wes_search",
+   "title": [
+    "Busca de estatísticas mundiais",
+    "World economic statistics search"
+   ],
+   "description": [
+    "Busca de estatísticas mundiais. Resultado completo da rota de economia, com metadados da fonte quando disponíveis.",
+    "World economic statistics search. Full economics route response, with source metadata where available."
+   ],
+   "category": "econ_datasets",
+   "kind": "point",
+   "params": [
+    {
+     "name": "country",
+     "default": null,
+     "description": [
+      "País ou agregado aceito pelo dataset.",
+      "Country or aggregate accepted by the dataset."
+     ]
+    },
+    {
+     "name": "q",
+     "default": null,
+     "description": [
+      "Texto da busca.",
+      "Search text."
+     ]
+    }
+   ],
+   "example": "pq.execute(pql.Request(\"ECO\", [pq.data.eco_wes_search(country=\"US\", q=\"consumer sentiment\")]))",
+   "source": {
+    "point": {
+     "adapter": "json",
+     "path": "/api/econ/wes/search",
+     "value": "",
+     "query": {
+      "country": "{country}",
+      "q": "{q}"
+     }
+    }
+   },
+   "excel": {
+    "results": "results",
+    "econ": "econ.results"
+   }
+  },
+  {
+   "name": "eco_wes_series",
+   "title": [
+    "Série da pesquisa de Michigan",
+    "University of Michigan survey series"
+   ],
+   "description": [
+    "Série da pesquisa de Michigan. Resultado completo da rota de economia, com metadados da fonte quando disponíveis.",
+    "University of Michigan survey series. Full economics route response, with source metadata where available."
+   ],
+   "category": "econ_datasets",
+   "kind": "point",
+   "params": [
+    {
+     "name": "ticker",
+     "default": null,
+     "description": [
+      "Código de série UMICH:…",
+      "UMICH:… series ticker."
+     ]
+    },
+    {
+     "name": "years",
+     "default": null,
+     "description": [
+      "Janela em anos.",
+      "Window in years."
+     ]
+    },
+    {
+     "name": "freq",
+     "default": null,
+     "description": [
+      "Frequência aceita pelo dataset.",
+      "Frequency accepted by the dataset."
+     ]
+    }
+   ],
+   "example": "pq.execute(pql.Request(\"ECO\", [pq.data.eco_wes_series(ticker=\"UMICH:PAGO_R_A1834\")]))",
+   "source": {
+    "point": {
+     "adapter": "json",
+     "path": "/api/econ/wes/series",
+     "value": "",
+     "query": {
+      "ticker": "{ticker}",
+      "years": "{years}",
+      "freq": "{freq}"
+     }
+    }
+   },
+   "excel": {
+    "observations": "obs"
+   }
+  },
+  {
+   "name": "eco_fedsent",
+   "title": [
+    "Índice de sentimento do Fed",
+    "Fed sentiment index"
+   ],
+   "description": [
+    "Índice de sentimento do Fed. Resultado completo da rota de economia, com metadados da fonte quando disponíveis.",
+    "Fed sentiment index. Full economics route response, with source metadata where available."
+   ],
+   "category": "econ_datasets",
+   "kind": "point",
+   "params": [
+    {
+     "name": "start",
+     "default": null,
+     "description": [
+      "Início do intervalo aceito pela rota.",
+      "Start of the range accepted by the route."
+     ]
+    },
+    {
+     "name": "end",
+     "default": null,
+     "description": [
+      "Fim do intervalo aceito pela rota.",
+      "End of the range accepted by the route."
+     ]
+    },
+    {
+     "name": "kind",
+     "default": null,
+     "description": [
+      "Tipo de contribuidor ou documento, conforme o dataset.",
+      "Contributor or document type, depending on the dataset."
+     ]
+    },
+    {
+     "name": "window",
+     "default": null,
+     "description": [
+      "Janela móvel em dias.",
+      "Rolling window in days."
+     ]
+    },
+    {
+     "name": "min_hits",
+     "default": null,
+     "description": [
+      "Número mínimo de sinais para inclusão no Índice.",
+      "Minimum number of cues for index inclusion."
+     ]
+    }
+   ],
+   "example": "pq.execute(pql.Request(\"ECO\", [pq.data.eco_fedsent(kind=\"statement\")]))",
+   "source": {
+    "point": {
+     "adapter": "json",
+     "path": "/api/econ/fedsent",
+     "value": "",
+     "query": {
+      "from": "{start}",
+      "to": "{end}",
+      "kind": "{kind}",
+      "window": "{window}",
+      "min_hits": "{min_hits}"
+     }
+    }
+   },
+   "excel": {
+    "index": "index",
+    "documents": "documents",
+    "speakers": "by_speaker",
+    "headline": "headline"
+   }
+  },
+  {
+   "name": "eco_fedsent_doc",
+   "title": [
+    "Pontuação de um documento do Fed",
+    "Fed document sentiment scores"
+   ],
+   "description": [
+    "Pontuação de um documento do Fed. Resultado completo da rota de economia, com metadados da fonte quando disponíveis.",
+    "Fed document sentiment scores. Full economics route response, with source metadata where available."
+   ],
+   "category": "econ_datasets",
+   "kind": "point",
+   "params": [
+    {
+     "name": "url",
+     "default": null,
+     "description": [
+      "URL do documento em federalreserve.gov.",
+      "Document URL on federalreserve.gov."
+     ]
+    }
+   ],
+   "example": "pq.execute(pql.Request(\"ECO\", [pq.data.eco_fedsent_doc(url=\"https://www.federalreserve.gov/newsevents/pressreleases/monetary20250917a.htm\")]))",
+   "source": {
+    "point": {
+     "adapter": "json",
+     "path": "/api/econ/fedsent/doc",
+     "value": "",
+     "query": {
+      "url": "{url}"
+     }
+    }
+   },
+   "excel": {
+    "sentences": "sentences",
+    "phrases": "top_phrases",
+    "topics": "topics"
+   }
+  },
+  {
+   "name": "eco_fedsent_lexicon",
+   "title": [
+    "Léxico de sentimento do Fed",
+    "Fed sentiment lexicon"
+   ],
+   "description": [
+    "Léxico de sentimento do Fed. Resultado completo da rota de economia, com metadados da fonte quando disponíveis.",
+    "Fed sentiment lexicon. Full economics route response, with source metadata where available."
+   ],
+   "category": "econ_datasets",
+   "kind": "point",
+   "params": [],
+   "example": "pq.execute(pql.Request(\"ECO\", [pq.data.eco_fedsent_lexicon()]))",
+   "source": {
+    "point": {
+     "adapter": "json",
+     "path": "/api/econ/fedsent/lexicon",
+     "value": ""
+    }
+   },
+   "excel": {
+    "phrases": "phrases",
+    "subjects": "subjects",
+    "topics": "topics"
+   }
+  },
+  {
+   "name": "eco_beco",
+   "title": [
+    "Painel de indicadores econômicos",
+    "Economics dashboard indicators"
+   ],
+   "description": [
+    "Painel de indicadores econômicos. Resultado completo da rota de economia, com metadados da fonte quando disponíveis.",
+    "Economics dashboard indicators. Full economics route response, with source metadata where available."
+   ],
+   "category": "econ_datasets",
+   "kind": "point",
+   "params": [],
+   "example": "pq.execute(pql.Request(\"ECO\", [pq.data.eco_beco()]))",
+   "source": {
+    "point": {
+     "adapter": "json",
+     "path": "/api/econ/beco",
+     "value": ""
+    }
+   },
+   "excel": {
+    "indicators": "indicators",
+    "calendar": "calendar.events",
+    "surprises": "surprises.rows",
+    "directory": "directory"
+   }
+  },
+  {
    "name": "eco_name",
    "title": [
     "Indicador: nome",
@@ -3547,8 +4986,8 @@
     "Indicator: relevance"
    ],
    "description": [
-    "Relevância do indicador no calendário: 1 baixa, 2 média, 3 alta.",
-    "Relevance of the indicator in the calendar: 1 low, 2 medium, 3 high."
+    "Relevância da divulgação no calendário, de 1 a 4 barras.",
+    "Calendar relevance of the release, from 1 to 4 bars."
    ],
    "category": "economics",
    "kind": "point",
@@ -3560,7 +4999,7 @@
      "field": "ECO_RELEVANCE"
     }
    },
-   "unit": "1 to 3",
+   "unit": "1 to 4",
    "applies_to": "economic indicators: ECO:BR:IPCA, ECO:US:CPI, ECO:US:TV:<title> (pq.univ.eco('BR'), pq.univ.eco(['BR:IPCA']))",
    "provider": "SURP's point-in-time store (consensus captured before each release) and CAL: IBGE, BCB, Focus, FRED, Fed, TradingView, ForexFactory — free sources only"
   },
@@ -5993,11 +7432,11 @@
     "Economic indicators"
    ],
    "description": [
-    "Indicadores do calendário econômico. eco('BR') ou eco('US'): os de um país; eco('ALL'): Brasil + EUA; eco('GLOBAL'), eco('EU'), eco('JP'): outros países e regiões do calendário de mercado; eco(['BR:IPCA', 'US:CPI']): indicadores escolhidos. relevance=2 mantém só os de relevância 2 ou 3.",
-    "Indicators of the economic calendar. eco('BR') or eco('US'): one country's; eco('ALL'): Brazil + US; eco('GLOBAL'), eco('EU'), eco('JP'): other countries and regions of the market calendar; eco(['BR:IPCA', 'US:CPI']): chosen indicators. relevance=2 keeps only relevance 2 or 3."
+    "Indicadores do calendário econômico. eco('BR') ou eco('US'): os de um país; eco('ALL'): Brasil + EUA; eco('GLOBAL'), eco('EU'), eco('JP'): outros países e regiões do calendário de mercado; eco(['BR:IPCA', 'US:CPI']): indicadores escolhidos. relevance=4 mantém só os de relevância alta.",
+    "Indicators of the economic calendar. eco('BR') or eco('US'): one country's; eco('ALL'): Brazil + US; eco('GLOBAL'), eco('EU'), eco('JP'): other countries and regions of the market calendar; eco(['BR:IPCA', 'US:CPI']): chosen indicators. relevance=4 keeps only high-relevance indicators."
    ],
    "signature": "eco(where='ALL', relevance=None)",
-   "example": "pq.univ.eco('BR', relevance=3)"
+   "example": "pq.univ.eco('BR', relevance=4)"
   },
   {
    "name": "tesouro",

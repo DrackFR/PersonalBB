@@ -98,13 +98,14 @@ CREATE TABLE IF NOT EXISTS surprise_consensus (
 );
 """
 
-# Columns added after SURP's first schema (schema.CATALOGUE "surprise_release.<col>", since=2); literal statements so
+# Columns added after SURP's first schema (schema.CATALOGUE "surprise_release.<col>"); literal statements so
 # schema.py's source scan reads them.
 ADDED_COLUMNS = (
     ("prior_seen_at", "ALTER TABLE surprise_release ADD COLUMN prior_seen_at TEXT"),
     ("prior_revised", "ALTER TABLE surprise_release ADD COLUMN prior_revised REAL"),
     ("prior_revised_unit", "ALTER TABLE surprise_release ADD COLUMN prior_revised_unit TEXT"),
     ("prior_revised_seen_at", "ALTER TABLE surprise_release ADD COLUMN prior_revised_seen_at TEXT"),
+    ("relevance", "ALTER TABLE surprise_release ADD COLUMN relevance INTEGER"),
 )
 
 _tls = threading.local()
@@ -270,12 +271,12 @@ def _upsert_release(conn, e: dict, now: str, stale: bool = False) -> tuple[str, 
         pv, pu = None, None
     conn.execute(
         "INSERT INTO surprise_release (rid, indicator, country, title_pt, title_en, date, release_at, cutoff_at, ref, importance, "
-        "cal_id, prior, prior_unit, prior_seen_at, first_seen, last_seen) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) "
+        "cal_id, prior, prior_unit, prior_seen_at, first_seen, last_seen, relevance) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) "
         "ON CONFLICT(rid) DO UPDATE SET title_pt=excluded.title_pt, title_en=excluded.title_en, release_at=excluded.release_at, "
         "cutoff_at=excluded.cutoff_at, ref=COALESCE(excluded.ref, ref), importance=excluded.importance, cal_id=excluded.cal_id, "
-        "last_seen=excluded.last_seen",
+        "last_seen=excluded.last_seen, relevance=COALESCE(excluded.relevance, relevance)",
         (rid, ind, e["country"], title[0], title[1], e["date"], _iso(_parse(e["at"])) if e.get("at") else None, cut, e.get("ref"),
-         e.get("importance"), e.get("id"), pv, pu, now if pv is not None else None, now, now))
+         e.get("importance"), e.get("id"), pv, pu, now if pv is not None else None, now, now, e.get("relevance")))
     if old is None:
         return rid, cut
     if pv is not None and (pre or old["prior"] is None):

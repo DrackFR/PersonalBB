@@ -257,6 +257,8 @@ class Fetcher:
             elif k == "ingested_at":
                 d.meta["ingested_at"] = max(str(v), str(d.meta.get("ingested_at") or ""))
             elif k == "source":
+                if not isinstance(v, str):  # structured source descriptors stay in the dataset's payload
+                    continue
                 srcs = d.meta.setdefault("sources", [])
                 if v not in srcs:
                     srcs.append(v)

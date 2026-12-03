@@ -138,7 +138,7 @@ _STATIC = [
     ("ECO_SURPRISE_Z", ["SURPRISE_Z", "STD_SURPRISE"], "PH", ECOQ, "desvios-padrão",
      "Surpresa padronizada: surpresa ÷ desvio-padrão das surpresas anteriores do indicador (≥ 8)",
      "Standardised surprise: surprise ÷ standard deviation of the indicator's earlier surprises (≥ 8)", "", "asof"),
-    ("ECO_RELEVANCE", ["RELEVANCE", "IMPORTANCE"], "P", ECOQ, "1 a 3", "Relevância (3 = alta)", "Relevance (3 = high)", "", ""),
+    ("ECO_RELEVANCE", ["RELEVANCE", "IMPORTANCE"], "P", ECOQ, "1 a 4", "Relevância (4 = alta)", "Relevance (4 = high)", "", ""),
     ("ECO_UNIT", [], "P", ECOQ, "texto", "Unidade do indicador", "Unit of the indicator", "", ""),
     ("ECO_NEXT_DT", ["ECO_NEXT_DATE", "NEXT_DT"], "P", ECOQ, "data ISO", "Data da próxima divulgação agendada",
      "Date of the next scheduled release", "", ""),
@@ -244,8 +244,14 @@ def _group(fid: str, routes: str) -> str:
 
 
 def catalogue() -> list[dict]:
-    from . import comps, ratios
+    from . import comps, ratios, xl_econ_datasets
     out = [_fd(*row, group=_group(row[0], row[2])) for row in _STATIC]
+    for fid, item in xl_econ_datasets.datasets().items():
+        params = " ".join(item["source"]["point"].get("query", {}))
+        views = " | ".join(item["excel"])
+        pt, en = item["title"]
+        out.append({**_fd(fid, [], "S", GLOBAL, "tabela", f"{pt} (view: {views})", f"{en} (view: {views})",
+                          params=f"{params} view", group="Economia (ECO)"), "views": list(item["excel"])})
     for key, pt, en, kind in comps.METRICS:
         fid = f"COMP_{key.upper()}"
         third = " (terceiros)" if key in comps.THIRD_PARTY and "terceiros" not in pt else ""
@@ -887,6 +893,8 @@ def _bds_ratios(sec: Sec) -> tuple[list, list, dict]:
 def h_bds(q):
     """Bulk table: DVD_HIST, INDX_MEMBERS (sec = index code), FOCUS_TABLE, FOCUS_COPOM, DI1_CURVE, TD_CURVE, RAT_TABLE,
     ECO_RELEASES (sec = ECO:BR:IPCA), ECO_CALENDAR and ECO_INDICATORS (sec = ECO:BR, ECO:US, ECO:GLOBAL…)."""
+    from . import xl_econ_datasets
+
     fields = parse_fields(q.get("fld"), "bds")
     if len(fields) != 1:
         raise XLError("BDS aceita um campo por fórmula / BDS accepts one field per formula")
@@ -901,6 +909,8 @@ def h_bds(q):
         sec_id, (cols, rows, meta) = "FOCUS", _bds_copom(q)
     elif fid in ("DI1_CURVE", "TD_CURVE"):
         sec_id, (cols, rows, meta) = "BR", _bds_curve(fid)
+    elif fid in xl_econ_datasets.datasets():
+        sec_id, cols, rows, meta = xl_econ_datasets.table(fid, q)
     elif fid.startswith("ECO_"):
         from . import xl_econ
         sec_id, cols, rows, meta = xl_econ.bds(fid, q)
@@ -932,7 +942,7 @@ def h_flds(q):
                 "params": {"period": "1M 3M 6M YTD 1Y 3Y 5Y 10Y MAX", "ref": "ano (Focus)", "base": "0 (30 dias) | 1 (5 dias úteis)",
                            "doc": "DFP | ITR", "per": "D W M Q Y", "dec": ". | ,", "fmt": "tsv csv json", "hdr": "0 | 1",
                            "points": "últimos N", "asof": "data (ECO_*: divulgação até essa data)", "lang": "pt | en (nomes ECO)",
-                           "relevance": "1 | 2 | 3 (mínimo, tabelas ECO)", "all": "1 (ECO_CALENDAR: também atas, feriados…)"}}
+                           "relevance": "1 | 2 | 3 | 4 (mínimo, tabelas ECO)", "all": "1 (ECO_CALENDAR: também atas, feriados…)"}}
     rows = [[f["id"], "/".join(r.upper() for r in ("bdp", "bdh", "bds") if f[r]), f["markets"], f["unit"], f["name"],
              f["name_en"], " ".join(f["aliases"]), " ".join(f["params"]), f["flds"]] for f in items]
     return table_out(["id", "routes", "markets", "unit", "name", "name_en", "aliases", "params", "flds"], rows, q, {})

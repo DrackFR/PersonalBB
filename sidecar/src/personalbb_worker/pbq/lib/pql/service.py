@@ -90,7 +90,7 @@ class UnivNamespace:
     def eco(self, where="ALL", relevance: int | None = None):
         """Economic indicators (ids ECO:BR:IPCA, ECO:US:CPI…). where = a country ('BR', 'US', 'JP'…), a region
         ('ALL' = Brazil + US, 'GLOBAL', 'EU', 'UK') or indicator ids (['BR:IPCA', 'US:CPI']); relevance = minimum
-        relevance, 1 to 3."""
+        relevance, 1 to 4."""
         if not isinstance(where, str) or ":" in where:
             ids = where.replace(";", ",").split(",") if isinstance(where, str) else list(where)
             ids = [str(i).strip().upper() for i in ids if str(i).strip()]
@@ -98,8 +98,8 @@ class UnivNamespace:
                 raise QueryError("eco(): indicator ids look like 'BR:IPCA' or 'ECO:US:CPI' (pq.univ.eco('BR') lists them)")
             return ListUniverse([i if i.startswith("ECO:") else f"ECO:{i}" for i in ids], "eco")
         code = where.strip().upper() or "ALL"
-        if relevance is not None and relevance not in (1, 2, 3):
-            raise QueryError("eco(): relevance is 1, 2 or 3 (the minimum relevance)")
+        if relevance is not None and relevance not in (1, 2, 3, 4):
+            raise QueryError("eco(): relevance is 1 to 4 (the minimum relevance)")
         args = (code, *((("relevance", relevance),) if relevance else ()))
         return RouteUniverse("eco", args, "/api/xl/bds", {"sec": f"ECO:{code}", "fld": "ECO_INDICATORS", "fmt": "json",
                                                           "relevance": relevance}, None, "indicator", columns=True)

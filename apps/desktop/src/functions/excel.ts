@@ -33,7 +33,7 @@ function ensureStyle() {
 
 interface Fld {
   id: string; aliases: string[]; bdp: boolean; bdh: boolean; bds: boolean; kinds: string[]; markets: string; unit: string;
-  name: string; name_en: string; flds: string; params: string[]; group: string;
+  name: string; name_en: string; flds: string; params: string[]; group: string; views?: string[];
 }
 interface Catalogue { items: Fld[]; total: number; base_url: string; unsupported: [string, string][] }
 type Mode = "BDP" | "BDH" | "BDS";
@@ -96,7 +96,7 @@ register({
   aliases: ["EXCEL"],
   tails: ["BDP", "BDH", "BDS"],
   usage: "<TICKER> XL [BDP|BDH|BDS] [CAMPO]",
-  examples: ["PETR4 XL", "VALE3 XL BDH PX_LAST", "AAPL US XL", "PETR4 XL BDS DVD_HIST"],
+  examples: ["PETR4 XL", "VALE3 XL BDH PX_LAST", "AAPL US XL", "PETR4 XL BDS DVD_HIST", "XL BDS ECO_WMA"],
   help: [
     "Gerador de fórmulas para levar dados do PersonalBB ao Excel para Windows, no estilo BDP/BDH/BDS: um valor, histórico com coluna de data (D/S/M/T/A) ou tabela (proventos, membros de índice, Focus, curva DI1, Tesouro, índices FIN). Mostra a mesma consulta em três formas, com botão de copiar: WEBSERVICE nativo (com VALORNUMÉRICO ou dec=, para Excel em português), as funções PBDP/PBDH/PBDS do suplemento VBA PersonalBB.bas (baixe aqui; importe com Alt+F11 → Arquivo → Importar e salve como .xlam) e Power Query (Dados → Da Web) com o código M pronto. A prévia mostra exatamente o texto que o Excel recebe. Ativos: tickers B3, AAPL US, BTC-USD, ^BVSP, séries macro (SGS:432, PTAX:USD) e Focus (FOCUS:IPCA). Só funciona no computador que roda o worker (127.0.0.1); nada muda nas configurações de segurança do Excel.",
     "Formula builder that brings PersonalBB data into Excel for Windows, BDP/BDH/BDS style: one value, history with a date column (D/W/M/Q/Y) or a table (distributions, index members, Focus, DI1 curve, Tesouro, FIN ratios). Shows the same request in three forms, each with a copy button: built-in WEBSERVICE (with NUMBERVALUE or dec=, for comma-decimal Excel), the PBDP/PBDH/PBDS functions of the PersonalBB.bas VBA add-in (download here; import with Alt+F11 → File → Import and save as .xlam) and Power Query (Data → From Web) with ready M code. The preview shows exactly the text Excel receives. Securities: B3 tickers, AAPL US, BTC-USD, ^BVSP, macro series (SGS:432, PTAX:USD) and Focus (FOCUS:IPCA). Works only on the computer running the worker (127.0.0.1); no Excel security setting is changed.",
@@ -140,7 +140,12 @@ function builder(v: View, cat: Catalogue) {
 
   const fields = () => st.fld.split(",").map((x) => x.trim().toUpperCase()).filter(Boolean);
   const defs = () => fields().map(resolve).filter((f): f is Fld => !!f);
-  const isGlobal = () => st.mode === "BDS" && GLOBAL_BDS.has(defs()[0]?.id ?? "");
+  const dataset = () => {
+    const field = defs()[0];
+    return st.mode === "BDS" && field?.views ? field : undefined;
+  };
+  const datasetParams = new Map<string, { query: string; view: string }>();
+  const isGlobal = () => st.mode === "BDS" && (dataset() || GLOBAL_BDS.has(defs()[0]?.id ?? ""));
   const has = (p: string) => defs().some((f) => f.params.includes(p));
 
   /** The request path. csv: the Power Query URL (dot decimal); preview: what the panel shows (BDP with a header row). */
@@ -168,6 +173,17 @@ function builder(v: View, cat: Catalogue) {
     }
     if (st.mode === "BDS" && defs()[0]?.id === "FOCUS_COPOM" && st.base !== "0") out.push(["base", st.base]);
     if (has("doc") && st.doc !== "DFP") out.push(["doc", st.doc]);
+    const field = dataset();
+    const options = field && datasetParams.get(field.id);
+    if (field && options) {
+      for (const pair of options.query.split(/[&;]/)) {
+        const i = pair.indexOf("=");
+        const key = pair.slice(0, i).trim();
+        const value = pair.slice(i + 1).trim();
+        if (i > 0 && value && key !== "view" && field.params.includes(key)) out.push([key, value]);
+      }
+      if (options.view) out.push(["view", options.view]);
+    }
     return out;
   }
   const overrideText = () => overrides().map(([k, val]) => `${k}=${val}`).join("&");
@@ -236,7 +252,15 @@ function builder(v: View, cat: Catalogue) {
       el("option", { value: "" }, t("— campos —", "— fields —")),
       ...[...groups.entries()].map(([g, fs]) => el("optgroup", { label: g },
         ...fs.map((f) => el("option", { value: f.id }, `${f.id} · ${t(f.name, f.name_en).split(" — ")[0]}`))))) as HTMLSelectElement;
-    const fldInput = inp(st.fld, "xl-fld", t("Campos separados por vírgula (BDP/BDH)", "Comma-separated fields (BDP/BDH)"), (x) => { st.fld = x.toUpperCase(); paintDesc(); });
+    const fldInput = inp(st.fld, "xl-fld", t("Campos separados por vírgula (BDP/BDH)", "Comma-separated fields (BDP/BDH)"), (x) => {
+      const before = dataset()?.id;
+      st.fld = x.toUpperCase();
+      paintDesc();
+      if (dataset()?.id !== before) setTimeout(() => {
+        paintForm();
+        form.querySelector<HTMLInputElement>(".xl-fld")?.focus();
+      }, 0);
+    });
     picker.addEventListener("change", () => {
       if (!picker.value) return;
       if (picker.value === "INDX_MEMBERS") st.sec = "IBOV";
@@ -260,6 +284,19 @@ function builder(v: View, cat: Catalogue) {
     const kids: Node[] = [];
     if (!isGlobal()) kids.push(label(st.fld === "INDX_MEMBERS" ? t("Índice", "Index") : t("Ativo", "Security"), secInput));
     kids.push(label(t("Campo(s)", "Field(s)"), el("span", { class: "xl-pick" }, fldInput, picker, add)));
+    const field = dataset();
+    if (field?.views) {
+      const options = datasetParams.get(field.id) ?? { query: "", view: "" };
+      datasetParams.set(field.id, options);
+      const keys = field.params.filter((key) => key !== "view");
+      if (keys.length) {
+        const hint = keys.join(", ");
+        const example = field.id === "ECO_WMA" ? "ds=BR.IPCA&tr=yoy" : keys.map((key) => `${key}=…`).slice(0, 2).join("&");
+        kids.push(label(t("Parâmetros", "Parameters"), inp(options.query, "xl-fld", hint, (x) => { options.query = x; }, example)));
+      }
+      if (field.views.length > 1) kids.push(label(t("Tabela", "Table"),
+        sel(field.views.map((view, i) => [i ? view : "", view]), options.view, (view) => { options.view = view; })));
+    }
     if (st.mode === "BDH") {
       kids.push(label(t("Início", "Start"), inp(st.start, "xl-date", t("2024-01-01, 20240101, -1Y, -6M, -30D, YTD", "2024-01-01, 20240101, -1Y, -6M, -30D, YTD"), (x) => { st.start = x; }, "-1Y")));
       kids.push(label(t("Fim", "End"), inp(st.end, "xl-date", t("vazio = hoje", "empty = today"), (x) => { st.end = x; }, t("hoje", "today"))));
@@ -306,7 +343,7 @@ function builder(v: View, cat: Catalogue) {
       wsFormula = `=LET(t${S}${split}${S}${conv("t")})`;
     }
     const ov = overrideText();
-    const sec = isGlobal() ? "" : st.sec.trim().toUpperCase();
+    const sec = dataset() ? "ECO" : isGlobal() ? "" : st.sec.trim().toUpperCase();
     const fld = fields().join(",");
     let vba: string;
     if (st.mode === "BDP") vba = `=PBDP(${xs(sec)}${S}${xs(fld)}${ov ? S + xs(ov) : ""})`;

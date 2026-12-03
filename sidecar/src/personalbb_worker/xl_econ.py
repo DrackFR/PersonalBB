@@ -142,7 +142,7 @@ def event_row(e: dict) -> dict:
             break
     row = {"rid": surprise.release_id(e), "indicator": surprise.indicator_id(e), "country": e["country"],
            "title_pt": title[0], "title_en": title[1], "date": e["date"], "release_at": _utc(e.get("at")),
-           "cutoff_at": surprise.cutoff_at(e), "ref": e.get("ref"), "importance": e.get("importance"),
+           "cutoff_at": surprise.cutoff_at(e), "ref": e.get("ref"), "importance": e.get("importance"), "relevance": _relevance(e),
            "actual": _num(a.get("value")), "actual_unit": surprise.unit_of(a), "actual_period": a.get("period"),
            "prior": _num(p.get("value")), "prior_unit": surprise.unit_of(p), "prior_revised": _num(rev.get("value")),
            "prior_revised_unit": surprise.unit_of(rev), "consensus": cons, "kind": e.get("kind"),
@@ -205,6 +205,13 @@ def releases(indicator: str, cc: str, future: bool = False, now: datetime | None
     return rows
 
 
+def _relevance(r: dict):
+    if r.get("relevance") is not None:
+        return r["relevance"]
+    importance = r.get("importance")
+    return importance + 1 if importance is not None else None
+
+
 def _field(r: dict, key: str, q: dict):
     c = r.get("consensus") or {}
     if key == "name":
@@ -223,7 +230,7 @@ def _field(r: dict, key: str, q: dict):
     if key == "surprise":
         return None if r.get("s") is None else round(r["s"], 10)
     if key == "relevance":
-        return r.get("importance")
+        return _relevance(r)
     if key == "unit":
         return r.get("actual_unit") or c.get("unit") or r.get("prior_unit")
     return r.get(key)  # country, date, actual, prior, revised, z
@@ -265,8 +272,8 @@ def _min_relevance(q: dict) -> int:
     raw = str(q.get("relevance") or "").strip()
     if not raw:
         return 0
-    if raw not in ("1", "2", "3"):
-        raise XLError("relevance ∈ 1 2 3 (mínimo; 3 = alta) / relevance ∈ 1 2 3 (minimum; 3 = high)")
+    if raw not in ("1", "2", "3", "4"):
+        raise XLError("relevance ∈ 1 2 3 4 (mínimo; 4 = alta) / relevance ∈ 1 2 3 4 (minimum; 4 = high)")
     return int(raw)
 
 
@@ -315,7 +322,8 @@ def bds_calendar(q: dict) -> tuple[str, list, list, dict]:
     for e in cal["events"]:
         if not e.get("date") or not e.get("country") or (not everything and e.get("kind") not in surprise.KINDS):
             continue
-        if (e.get("importance") or 0) < floor:
+        relevance = _relevance(e)
+        if (relevance or 0) < floor:
             continue
         x = event_row(e)
         st = stored.get(x["rid"]) or {}
@@ -324,7 +332,7 @@ def bds_calendar(q: dict) -> tuple[str, list, list, dict]:
         s = st.get("s") if st.get("s") is not None else x["s"]
         s = None if s is None else round(s, 10)
         out.append([x["date"], x["release_at"], _local(x["release_at"]), x["country"], sec_of(x["indicator"]),
-                    _field(x, "name", q), x.get("ref") or x.get("actual_period"), x.get("importance"), c.get("value"), actual,
+                    _field(x, "name", q), x.get("ref") or x.get("actual_period"), relevance, c.get("value"), actual,
                     x["prior"], s, st.get("z"), x["actual_unit"] or c.get("unit") or x["prior_unit"], x.get("kind"),
                     x.get("source")])
     errors = {k: v["error"] for k, v in (cal.get("sources") or {}).items() if v.get("error")}
@@ -339,14 +347,14 @@ def official(cs: tuple[str, ...]) -> dict[str, dict]:
     out = {}
     if "BR" in cs:
         for key, pt, en, imp, series, _focus in econcal.BR_RELEASES.values():
-            out[f"BR:{key}"] = {"country": "BR", "name": pt, "name_en": en, "relevance": imp, "series": series}
+            out[f"BR:{key}"] = {"country": "BR", "name": pt, "name_en": en, "relevance": imp + 1, "series": series}
         out["BR:COPOM"] = {"country": "BR", "name": "Copom — decisão da Selic", "name_en": "Copom rate decision",
-                           "relevance": 3, "series": "SGS:432"}
+                           "relevance": 4, "series": "SGS:432"}
     if "US" in cs:
         for key, pt, en, imp, _hhmm, series, _tr in econcal.US_RELEASES.values():
-            out[f"US:{key}"] = {"country": "US", "name": pt, "name_en": en, "relevance": imp, "series": series}
+            out[f"US:{key}"] = {"country": "US", "name": pt, "name_en": en, "relevance": imp + 1, "series": series}
         out["US:FOMC"] = {"country": "US", "name": "FOMC — decisão de juros", "name_en": "FOMC rate decision",
-                          "relevance": 3, "series": "FRED:DFEDTARU"}
+                          "relevance": 4, "series": "FRED:DFEDTARU"}
     return out
 
 
@@ -360,13 +368,15 @@ def bds_indicators(q: dict) -> tuple[str, list, list, dict]:
     out = {k: {**v, "releases": 0, "with_survey": 0, "first": None, "last": None} for k, v in official(cs).items()}
     conn = surprise._db()
     sql = ("SELECT r.indicator, MAX(r.country) AS country, MAX(r.title_pt) AS title_pt, MAX(r.title_en) AS title_en, COUNT(*) AS n, "
-           "MIN(r.date) AS first, MAX(r.date) AS last, MAX(r.importance) AS importance, "
+           "MIN(r.date) AS first, MAX(r.date) AS last, COALESCE(MAX(r.relevance), MAX(r.importance)+1) AS relevance, "
            "SUM(EXISTS(SELECT 1 FROM surprise_consensus c WHERE c.rid=r.rid)) AS n_consensus FROM surprise_release r "
            f"WHERE r.country IN ({','.join('?' * len(cs))}) GROUP BY r.indicator")
     for r in conn.execute(sql, cs):
         row = out.setdefault(r["indicator"], {"country": r["country"], "name": r["title_pt"], "name_en": r["title_en"],
-                                              "relevance": r["importance"], "series": None})
+                                              "relevance": None, "series": None})
         row.update(releases=r["n"], with_survey=r["n_consensus"] or 0, first=r["first"], last=r["last"])
+        if r["relevance"] is not None:
+            row["relevance"] = r["relevance"]
     note = None
     if any(c not in ("BR", "US") for c in cs):
         today = date.today()
@@ -376,8 +386,9 @@ def bds_indicators(q: dict) -> tuple[str, list, list, dict]:
                     x = event_row(e)
                     if x["consensus"] or x["actual"] is not None or x["prior"] is not None:
                         row = out.setdefault(x["indicator"], {"country": x["country"], "name": x["title_pt"], "name_en": x["title_en"],
-                                                              "relevance": x["importance"], "series": None, "releases": 0,
+                                                              "relevance": x["relevance"], "series": None, "releases": 0,
                                                               "with_survey": 0, "first": None, "last": None})
+                        row["relevance"] = max(row["relevance"] or 0, x["relevance"] or 0) or None
                         row["first"] = min(row["first"] or x["date"], x["date"])
                         row["last"] = max(row["last"] or x["date"], x["date"])
         except Exception as e:  # the official and stored indicators still answer

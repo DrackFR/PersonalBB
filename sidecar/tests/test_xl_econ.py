@@ -114,7 +114,7 @@ class ReleaseFieldsTest(Seeded):
         self.assertEqual((d["kind"], d["errors"]), ("eco", {}))
         self.assertEqual((v["ECO_NAME"], v["ECO_COUNTRY"], v["ECO_RELEASE_DT"]), ("Teste XL", "BR", last.isoformat()))
         self.assertEqual((v["ECO_RELEASE_TIME"], v["ECO_PERIOD"]), (iso(last), f"{last.month:02d}/{last.year}"))
-        self.assertEqual((v["ECO_SURVEY_SOURCE"], v["ECO_RELEVANCE"], v["ECO_UNIT"]), ("Focus", 3, "% a.m."))
+        self.assertEqual((v["ECO_SURVEY_SOURCE"], v["ECO_RELEVANCE"], v["ECO_UNIT"]), ("Focus", 4, "% a.m."))
         self.assertAlmostEqual(v["ECO_SURVEY"], 0.41)
         self.assertAlmostEqual(v["ECO_ACTUAL"], 0.46)
         self.assertAlmostEqual(v["ECO_SURPRISE"], 0.05)
@@ -156,6 +156,14 @@ class ReleaseFieldsTest(Seeded):
         row = xl_econ.event_row(e)
         self.assertEqual((row["prior"], row["prior_revised"], row["prior_revised_unit"]), (0.4, 0.42, row["prior_unit"]))
         self.assertIsNone(xl_econ.event_row(event("XLT", TODAY))["prior_revised"])
+
+    def test_relevance_preserves_calendar_bars_in_surp(self):
+        release = event("XLT", self.days[-1], importance=3, relevance=1)
+        surprise._upsert_release(self.conn, release, iso(TODAY))
+        release.pop("relevance")
+        surprise._upsert_release(self.conn, release, iso(TODAY))
+        self.conn.commit()
+        self.assertEqual(self.bdp("ECO_RELEVANCE")["values"]["ECO_RELEVANCE"], 1)
 
     def test_next_release_from_the_store_without_reading_cal(self):
         with mock.patch.object(xl_econ, "calendar", side_effect=AssertionError("CAL must not be read")):
@@ -248,7 +256,7 @@ class TablesTest(Seeded):
         self.assertEqual((d["count"], d["sec"], d["name"], d["from_calendar_only"]), (13, SEC, "Teste XL", 0))
         last = dict(zip(d["columns"], d["rows"][-2]))
         self.assertEqual((last["date"], last["time_utc"], last["survey_source"], last["relevance"]),
-                         (self.days[-1].isoformat(), iso(self.days[-1]), "Focus", 3))
+                         (self.days[-1].isoformat(), iso(self.days[-1]), "Focus", 4))
         self.assertAlmostEqual(last["surprise"], 0.05)
         self.assertIsNotNone(last["surprise_z"])
         self.assertEqual(d["rows"][-1][5], None)  # the upcoming release has no actual
@@ -270,16 +278,18 @@ class TablesTest(Seeded):
         with mock.patch.object(xl_econ, "calendar", return_value=self.cal()) as c:
             d = xl.h_bds({"sec": "ECO:GLOBAL", "fld": "ECO_CALENDAR", "start": "-40D", "end": "+5D", "fmt": "json"})
             self.assertEqual(c.call_args[0], ("GLOBAL", TODAY - timedelta(days=40), TODAY + timedelta(days=5)))
-            high = xl.h_bds({"sec": "BR", "fld": "ECO_CALENDAR", "relevance": "2", "all": "1", "fmt": "json"})
+            high = xl.h_bds({"sec": "BR", "fld": "ECO_CALENDAR", "relevance": "3", "all": "1", "fmt": "json"})
             self.assertEqual(c.call_args[0], ("BR", TODAY - timedelta(days=3), TODAY + timedelta(days=21)))
+            top = xl.h_bds({"sec": "BR", "fld": "ECO_CALENDAR", "relevance": "4", "all": "1", "fmt": "json"})
         self.assertEqual((d["columns"], d["count"], d["source_errors"]), (xl_econ.CAL_COLS, 2, {"ForexFactory": "HTTP 429"}))
         a, b = (dict(zip(d["columns"], r)) for r in d["rows"])
-        self.assertEqual((a["indicator"], a["event"], a["relevance"], a["kind"]), (SEC, "XLT pt", 3, "release"))
+        self.assertEqual((a["indicator"], a["event"], a["relevance"], a["kind"]), (SEC, "XLT pt", 4, "release"))
         self.assertAlmostEqual(a["survey"], 0.41)      # SURP's pre-release snapshot, not the calendar's current figure
         self.assertAlmostEqual(a["surprise"], 0.05)
         self.assertIsNotNone(a["surprise_z"])
         self.assertEqual((b["indicator"], b["country"], b["surprise"], b["surprise_z"]), ("ECO:JP:TV:TANKAN", "JP", 1.0, None))
         self.assertEqual([r[d["columns"].index("kind")] for r in high["rows"]], ["release", "minutes"])
+        self.assertEqual(top["count"], 1)
         with self.assertRaises(xl.XLError):
             xl_econ.bds_calendar({"sec": SEC})
         with self.assertRaises(xl.XLError):
@@ -303,8 +313,8 @@ class TablesTest(Seeded):
                          (13, 13, self.days[0].isoformat(), self.next_day.isoformat(), "XL test"))
         self.assertEqual([r[1] for r in d["rows"]], sorted(r[1] for r in d["rows"]))
         with mock.patch.object(xl_econ, "calendar", side_effect=AssertionError("CAL is not read for BR / US")):
-            us = xl.h_bds({"sec": "us", "fld": "ECO_LIST", "relevance": "3", "fmt": "json"})
-        self.assertTrue(us["rows"] and all(r[1] == "US" and r[4] == 3 for r in us["rows"]))
+            us = xl.h_bds({"sec": "us", "fld": "ECO_LIST", "relevance": "4", "fmt": "json"})
+        self.assertTrue(us["rows"] and all(r[1] == "US" and r[4] == 4 for r in us["rows"]))
         with mock.patch.object(xl_econ, "calendar", return_value=self.cal()), \
                 mock.patch.object(xl_econ, "countries", return_value=("JP",)):
             jp = xl.h_bds({"sec": "ECO:JP", "fld": "ECO_INDICATORS", "fmt": "json"})
@@ -317,7 +327,7 @@ class TablesTest(Seeded):
 class AddinTest(unittest.TestCase):
     def test_udfs(self):
         src = xl.ADDIN.read_bytes().decode("ascii")  # the VBA editor imports ANSI: the module stays ASCII
-        for name in ("Function PBECO(", "Function PBECOH(", "Function PBECOCAL(", "Function PBECOLIST(", "Function PBSERIES(",
+        for name in ("Function PBECO(", "Function PBECOH(", "Function PBECOCAL(", "Function PBECOLIST(", "Function PBECODATA(", "Function PBSERIES(",
                      "Function EcoSec(", 'Like "####-##-## ##:##"'):
             self.assertIn(name, src)
         by_id, alias = xl._index()

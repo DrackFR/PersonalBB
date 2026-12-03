@@ -335,7 +335,7 @@ ROUTES: dict[str, dict[str, str]] = {
     "xl": {
         r"^/api/xl/bdp$": PUBLIC,
         r"^/api/xl/bdh$": PUBLIC,
-        r"^/api/xl/bds$": PUBLIC,
+        r"^/api/xl/bds$": PERSONAL,  # ECO_WMA shares WMA's US.SPEND restriction (PUBLIC_WHEN)
         r"^/api/xl/flds$": PUBLIC,
         r"^/api/xl/addin\.bas$": NEVER,
     },
@@ -1363,9 +1363,16 @@ def _wma_public(q: dict, groups=()) -> bool:
         return False
 
 
+def _xl_bds_public(q: dict, groups=()) -> bool:
+    # Same field spelling as xl.resolve_field; BDS accepts a single field.
+    fields = [re.sub(r"\s+", "_", f.strip().upper()) for f in re.split(r"[,;]", q.get("fld") or "") if f.strip()]
+    return fields != ["ECO_WMA"] or _wma_public(q, groups)
+
+
 PUBLIC_WHEN = {
     r"^/api/ntrd$": lambda q, g: not str(q.get("tickers") or "").strip(),
     r"^/api/econ/wma$": _wma_public,
+    r"^/api/xl/bds$": _xl_bds_public,
     **{route: _public_market_scope for route in ROUTES["fii"] if route.startswith(r"^/api/v2/fii/")},
     r"^/api/tesouro/indicators$": _public_market_scope,
     r"^/api/tesouro/history$": _public_market_scope,

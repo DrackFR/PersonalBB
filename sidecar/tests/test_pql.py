@@ -158,7 +158,7 @@ class CatalogTest(unittest.TestCase):
                     self.assertTrue(spec.get("field"), e["name"])
                 else:
                     self.assertTrue(spec.get("path", "").startswith("/api/"), e["name"])
-                    self.assertTrue(spec.get("value"), e["name"])
+                    self.assertIsInstance(spec.get("value"), str, e["name"])  # "" means the full JSON payload
                 if mode == "history" and spec["adapter"] in ("bds", "json"):
                     self.assertTrue(spec.get("date"), e["name"])
             pnames = [p["name"] for p in e["params"]]

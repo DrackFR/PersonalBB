@@ -51,7 +51,7 @@ are accepted as aliases: `LAST` → `PX_LAST`, `PE_RATIO` → `COMP_PE`, `PX_TO_
   - Focus: `FOCUS_MEAN`, `FOCUS_SD`, `FOCUS_MIN`, `FOCUS_MAX`, `FOCUS_RESP`.
   - Economic releases (`ECO:` ids; BDH gives one row per release): `ECO_SURVEY`, `ECO_ACTUAL`, `ECO_PRIOR`, `ECO_REVISED`, `ECO_SURPRISE`, `ECO_SURPRISE_Z`.
 - **BDP only.**
-  - Economic releases (`ECO:` ids, the latest release with a value; `asof=` caps its date): `ECO_NAME` (`lang=en` for English), `ECO_COUNTRY`, `ECO_RELEASE_DT`, `ECO_RELEASE_TIME` (UTC), `ECO_RELEASE_LOCAL` (this computer's time zone), `ECO_PERIOD`, `ECO_SURVEY_SOURCE`, `ECO_RELEVANCE` (1 to 3), `ECO_UNIT`; the next scheduled release: `ECO_NEXT_DT`, `ECO_NEXT_TIME`, `ECO_NEXT_LOCAL`, `ECO_NEXT_PERIOD`, `ECO_NEXT_SURVEY`.
+  - Economic releases (`ECO:` ids, the latest release with a value; `asof=` caps its date): `ECO_NAME` (`lang=en` for English), `ECO_COUNTRY`, `ECO_RELEASE_DT`, `ECO_RELEASE_TIME` (UTC), `ECO_RELEASE_LOCAL` (this computer's time zone), `ECO_PERIOD`, `ECO_SURVEY_SOURCE`, `ECO_RELEVANCE` (1 to 4 bars), `ECO_UNIT`; the next scheduled release: `ECO_NEXT_DT`, `ECO_NEXT_TIME`, `ECO_NEXT_LOCAL`, `ECO_NEXT_PERIOD`, `ECO_NEXT_SURVEY`.
   - Series metadata (macro series ids): `NAME` (alias `SERIES_TITLE`), `SERIES_SOURCE`, `UNIT`, `SERIES_FREQ` (D W M Q S A), `SERIES_SA` (SA / NSA / SAAR), `PX_DATE` (alias `SERIES_LAST_DT`), `SERIES_LAST_UPDATE`, `SERIES_FETCHED_AT`, `SERIES_NEXT_RELEASE`.
   - Snapshot: `PX_DATE`, `CHG_NET_1D`, `CHG_PCT_1D` (percentage points), `HIGH_52WEEK`, `LOW_52WEEK`, `NAME`, `CRNCY`, `UNIT`.
   - Returns, as fractions over `period`: `TOT_RETURN`, `PX_RETURN`, `DVD_CONTRIB`, `TOT_RETURN_ANN`, `VOLATILITY`, `MAX_DRAWDOWN`, and `DY_12M`.
@@ -67,8 +67,9 @@ are accepted as aliases: `LAST` → `PX_LAST`, `PE_RATIO` → `COMP_PE`, `PX_TO_
   - `TD_CURVE`: Tesouro Direto rates, DI, breakeven.
   - `RAT_TABLE`: ratios × periods.
   - `ECO_RELEASES` (sec = an indicator): one row per release, oldest first: date, UTC time, local time, period, survey, actual, prior, revised, surprise, standardised surprise, unit, survey source, relevance. `start` / `end` cut the window.
-  - `ECO_CALENDAR` (sec = a country or region): the economic calendar from 3 days back to 21 days ahead (`start`, `end`, which also takes `+30D`; at most 200 days): date, times, country, indicator id, event, period, relevance, survey, actual, prior, surprise, standardised surprise, unit, kind, source. `relevance=2` keeps relevance 2 and 3; `all=1` adds minutes, surveys and holidays.
+  - `ECO_CALENDAR` (sec = a country or region): the economic calendar from 3 days back to 21 days ahead (`start`, `end`, which also takes `+30D`; at most 200 days): date, times, country, indicator id, event, period, relevance, survey, actual, prior, surprise, standardised surprise, unit, kind, source. `relevance=4` keeps four-bar releases. `all=1` adds minutes, surveys and holidays.
   - `ECO_INDICATORS` (sec = a country or region): the indicator ids with name, relevance, the series behind them and how many releases are recorded.
+  - Economics datasets (sec = `ECO`) use dedicated fields such as `ECO_WMA`, `ECO_ECFC` and `ECO_WES_TABLE`. Use `view=` to pick a table when a dataset exposes several.
 
 #### Economic releases and surprises: what the numbers are
 
@@ -156,14 +157,30 @@ It recalculates on Ctrl+Alt+F9. It does not work in Excel for Mac or Excel for t
 =PBECO("BR:IPCA","NEXT_DT,NEXT_LOCAL,NEXT_SURVEY")       the next release
 =PBECO("US:PAYROLL","SURPRISE",DATE(2026,6,30))          the latest release up to a date
 =PBECOH("BR:IPCA","-2Y")                                 release history table
-=PBECOCAL("US",,"+30D",3)                                US calendar, next 30 days, high relevance
+=PBECOCAL("US",,"+30D",4)                                US calendar, next 30 days, four-bar relevance
 =PBECOLIST("BR")                                         indicator ids of a country
+=PBECODATA("WMA","ds=BR.IPCA&tr=yoy")                     contributions by period and component
+=PBECODATA("ECFC","country=BR","contributors")            forecast contributors
+=PBECODATA("TRADE_HISTORY","reporter=BR&partner=US")       trade flow history
+=PBECODATA("WES_TABLE","country=US&from=2025-01&to=2025-12")
+=PBECODATA("FEDSENT","kind=statement","index")
+=PBECODATA("EVENTS","region=GLOBAL&countries=G7&relevance=4")
 =PBSERIES("SGS:433")                                     title, source, unit, frequency… with a header row
 =PBSERIES("FRED:CPIAUCSL","SEASONAL_ADJ")                one field
 ```
 
 Use `;` instead of `,` in pt-BR Excel. In Excel 365 the arrays spill. In Excel 2010–2019 select the output range
 first and confirm with **Ctrl+Shift+Enter**.
+
+The `PBECODATA(dataset, overrides, view, headers)` formula spills one table. The first view runs by default.
+Find the field IDs and supported views with `=PBFLDS("WMA")`, or use the same field with
+`=PBDS("ECO","ECO_WMA",TRUE,"ds=BR.IPCA&tr=yoy")`. The catalogue covers WMA, ECFC, ECTR, CAL, ECST, FEDS and BECO.
+The [PQL reference](../docs/pql.md#economics-datasets) links to the route parameter definitions. Use `from` and
+`to` for data windows when the route defines them. Structured cells, such as bilingual labels or contributor maps,
+are JSON text in Excel.
+
+If a dataset is still loading, run `PBRefresh` once it is ready. JSON BDS responses also include available source,
+freshness and error metadata. For workbooks that used `relevance=3` to select the highest relevance, set it to `4`.
 
 - **Arguments.** `start`/`end` accept Excel dates, numbers like `20240101`, or the text forms above. An empty `end` means today.
 - **Types.** Dates come back as Excel dates, numbers as numbers (parsed with a dot decimal whatever the locale), everything else as text. Format date columns as dates.

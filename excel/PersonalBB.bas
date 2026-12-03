@@ -13,6 +13,7 @@ Attribute VB_Name = "PersonalBB"
 '   =PBECOH("US:CPI"; "-2Y")                                 release history of an indicator
 '   =PBECOCAL("US"; ; "+30D"; 3)                             economic calendar (country or region, minimum relevance)
 '   =PBECOLIST("BR")                                         the indicators of a country or region
+'   =PBECODATA("WMA"; "ds=BR.IPCA&tr=yoy")                    contribution values by period
 '   =PBSERIES("SGS:433")                                     series metadata: title, source, unit, frequency...
 '
 ' (Use ";" between arguments in pt-BR Excel and "," in English Excel.)
@@ -127,7 +128,7 @@ Fail:
 End Function
 
 ' Economic calendar of a country or region: "BR", "US", "ALL" (Brazil + US, the default), "GLOBAL", "EU", "UK", "JP"...
-' Default window: 3 days back to 21 days ahead; endDate also takes "+30D". relevance: 1, 2 or 3 (the minimum).
+' Default window: 3 days back to 21 days ahead; endDate also takes "+30D". relevance: 1 to 4 (the minimum).
 Public Function PBECOCAL(Optional ByVal region As Variant, Optional ByVal startDate As Variant, Optional ByVal endDate As Variant, _
                          Optional ByVal relevance As Variant, Optional ByVal headers As Variant) As Variant
     On Error GoTo Fail
@@ -146,6 +147,21 @@ Public Function PBECOLIST(Optional ByVal region As Variant, Optional ByVal relev
     Exit Function
 Fail:
     PBECOLIST = "#N/A PersonalBB: " & Err.Description
+End Function
+
+' Economics datasets (WMA, ECFC, TRADE_HISTORY, WES_TABLE, FEDSENT, etc.).
+' overrides: route parameters as "name=value&name=value"; view: one of the tables listed by PBFLDS.
+Public Function PBECODATA(ByVal dataset As Variant, Optional ByVal overrides As Variant, Optional ByVal view As Variant, _
+                          Optional ByVal headers As Variant) As Variant
+    On Error GoTo Fail
+    Dim f As String
+    f = UCase$(ArgText(dataset))
+    If Left$(f, 4) <> "ECO_" Then f = "ECO_" & f
+    PBECODATA = ToResult(Fetch("/api/xl/bds?sec=ECO" & Extra(overrides) & Param("view", ArgText(view)) _
+               & "&fld=" & Enc(f) & "&hdr=" & IIf(Flag(headers, True), "1", "0") & "&fmt=tsv"), True)
+    Exit Function
+Fail:
+    PBECODATA = "#N/A PersonalBB: " & Err.Description
 End Function
 
 ' Metadata of a macro series (SGS:433, FRED:CPIAUCSL, IPEA:..., IMF:..., DBN:...). fld: one or several of TITLE,

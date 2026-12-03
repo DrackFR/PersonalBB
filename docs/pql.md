@@ -73,7 +73,7 @@ pql.Request(universe, items, with_params=None)
 | `pq.univ.list(["PETR4", "VALE3"])` | The ids as given. Any id the worker reads: B3 tickers (`PETR4`), US (`AAPL.US`), crypto (`BTC-USD.CRYPTO`), indices (`^BVSP`), macro series (`SGS:432`, `FRED:DGS10`, `IPEA:…`, `PTAX:USD`, `ECB:USD`), Focus (`FOCUS:IPCA`), Tesouro symbols, debenture codes, fund CNPJs. |
 | `pq.univ.members("IBOV")` | Members of a B3 index today (B3's portfolio of the day): IBOV, IBXX, IBXL, IBRA, SMLL, MLCX, IDIV, IVBX, IGCX, IGCT, IGNM, ITAG, ICO2, ISEE, IFNC, IMAT, INDX, ICON, IEEX, UTIL, IMOB, IFIX, AGFS, BDRX. |
 | `pq.univ.series(["SGS:432", "PTAX:USD"])` | Same as `list`, for macro series. |
-| `pq.univ.eco("BR", relevance=None)` | Economic indicators (`ECO:BR:IPCA`…) of a country (`"BR"`, `"US"`, `"JP"`…) or region (`"ALL"` = Brazil + US, `"GLOBAL"`, `"EU"`, `"UK"`): the official releases of CAL, what SURP has recorded and, outside Brazil and the US, the market-calendar rows of the 30 days around today. `relevance=2` keeps relevance 2 and 3. `pq.univ.eco(["BR:IPCA", "US:CPI"])` takes chosen indicators. |
+| `pq.univ.eco("BR", relevance=None)` | Economic indicators (`ECO:BR:IPCA`…) of a country (`"BR"`, `"US"`, `"JP"`…) or region (`"ALL"` = Brazil + US, `"GLOBAL"`, `"EU"`, `"UK"`). Includes the official CAL releases, the SURP archive and, outside Brazil and the US, recent market-calendar rows. `relevance=4` keeps indicators with four bars. `pq.univ.eco(["BR:IPCA", "US:CPI"])` takes chosen indicators. |
 | `pq.univ.tesouro(kind=None, indexer=None)` | Tesouro Direto symbols from `/api/tesouro`; filter by `kind` (`LTN`, `NTN-F`, `LFT`, `NTN-B`, `NTN-B-P`, …) or `indexer` (`prefixado`, `ipca`, `selic`). |
 | `pq.univ.debentures(q="", index=None, all=False)` | Debenture codes found by the DEB search (issuer name, code, share ticker or CNPJ); `index="IPCA"` / `"DI"`; `all=True` includes matured issues. At most 300 codes. |
 | `pq.univ.curve("DI1")` | Today's DI1 contracts (`DI1F27`…); `curve("TD")` gives the Tesouro symbols on the CURVE BR table. |
@@ -222,7 +222,7 @@ The ids are economic indicators: `ECO:BR:IPCA`, `ECO:US:CPI`, `ECO:US:PAYROLL`, 
 
 ```python
 eco = pq.data
-res = pq.execute(pql.Request(pq.univ.eco("ALL", relevance=3), {
+res = pq.execute(pql.Request(pq.univ.eco("ALL", relevance=4), {
     "date": eco.eco_release_date(), "period": eco.eco_period(), "survey": eco.eco_survey(),
     "actual": eco.eco_actual(), "surprise": eco.eco_surprise(), "z": eco.eco_surprise_z(),
     "next": eco.eco_next_date(), "next_survey": eco.eco_next_survey()}))
@@ -247,7 +247,7 @@ pq.execute("get(eco_surprise_z(dates=range(-3y, 0d))) for(eco(['BR:IPCA', 'US:CP
 | `eco_revised` | point + history | `asof`, `dates`, `fill` | unit of the indicator | Revised value: the prior shown with the next release of the same indicator (equal to the actual = not revised; empty for the latest release). |
 | `eco_surprise` | point + history | `asof`, `dates`, `fill` | unit of the indicator | Surprise: actual − survey (only when the units agree). With dates, per release. |
 | `eco_surprise_z` | point + history | `asof`, `dates`, `fill` | standard deviations | Standardised surprise: surprise ÷ sample standard deviation of the indicator's EARLIER surprises (at least 8; no look-ahead). |
-| `eco_relevance` | point | — | 1 to 3 | Relevance of the indicator in the calendar: 1 low, 2 medium, 3 high. |
+| `eco_relevance` | point | — | 1 to 4 | Calendar relevance in bars. Four bars is the highest level. Archived releases with only legacy importance use importance + 1. |
 | `eco_unit` | point | — | text | Unit of the indicator's values. |
 | `eco_next_date` | point | — | ISO date | Date of the next scheduled release. |
 | `eco_next_time` | point | — | UTC date-time (YYYY-MM-DDTHH:MM:SSZ) | UTC time of the next release. |
@@ -276,10 +276,44 @@ What the numbers are:
 - **United States**: the official schedule (`ECO:US:CPI`, `ECO:US:PAYROLL`, `ECO:US:GDP`…) comes from FRED and needs the
   free FRED key in SOURCES. Without it those ids answer with that reason; the market-calendar ids
   (`ECO:US:TV:…`, listed by `pq.univ.eco('US')`) work without a key.
-- Each indicator is one call to the worker. With many indicators, ask for a relevance (`eco('US', relevance=3)`).
+- Each indicator is one call to the worker. Use a minimum relevance to narrow a country universe (`eco('US', relevance=4)`).
 
 The whole calendar of a country or region as one table is the worker's `ECO_CALENDAR` (see `excel/README.md`):
 `pbb.get("/api/xl/bds", sec="ECO:US", fld="ECO_CALENDAR", fmt="json", end="+30D")`.
+
+### Economics datasets
+
+Use the single request ID `"ECO"` for datasets that take their country, indicator or series in the item arguments.
+Each item returns the economics route's full JSON response, including source and freshness fields when available.
+For route parameters named `from` and `to`, use `start` and `end` in PQL. Pass dates in the format the dataset accepts.
+
+```python
+import pql
+
+pq = pql.Service()
+d = pq.data
+results = pq.execute(pql.Request("ECO", {
+    "ipca": d.eco_wma(ds="BR.IPCA", tr="yoy", start="2025-01-01"),
+    "forecast": d.eco_ecfc(country="BR", freq="A"),
+    "calendar": d.eco_events(region="GLOBAL", countries="G7", feeds="all", relevance=4),
+}))
+ipca = results["ipca"].rows()[0]["ipca"]
+if ipca["status"] == "ok":
+    print(ipca["periods"], ipca["total"]["values"])
+```
+
+| Function | PQL items | Route reference |
+|---|---|---|
+| WMA | `eco_wma`, `eco_wma_datasets` | [Contributions](econ-wma.md) |
+| ECFC | `eco_ecfc`, `eco_ecfc_countries`, `eco_ecfc_history` | [Forecasts](econ-ecfc.md) |
+| ECTR | `eco_trade_meta`, `eco_trade_va`, `eco_trade_vasectors`, `eco_trade_latest`, `eco_trade_history`, `eco_trade_concentration` | [Trade](econ-ectr.md) |
+| CAL | `eco_events`, `eco_calendar_regions`, `eco_calendar_presets`, `eco_calendar_event` | [Calendar](econ-eco.md) |
+| ECST | `eco_wes_countries`, `eco_wes_tree`, `eco_wes_table`, `eco_wes_search`, `eco_wes_series` | [World economic statistics](econ-wes.md) |
+| FEDS and BECO | `eco_fedsent`, `eco_fedsent_doc`, `eco_fedsent_lexicon`, `eco_beco` | [Fed sentiment and economics dashboard](econ-feds.md) |
+
+Use `pql.describe("eco_wma")` to see item parameters. Some routes, including WMA and ECTR, return
+`status="loading"` while a dataset is built. Repeat the query when the indicated retry interval elapses.
+FEDS and BECO use cached scores. To populate them, run the backfill in the terminal.
 
 ### Series metadata
 
