@@ -1133,6 +1133,21 @@ ROUTES: dict[str, dict[str, str]] = {
     "scengrid": {
         r"^/api/scengrid$": PERSONAL,
     },
+    # BT <GO>: presets catalogue is public; saved user strategy definitions are personal
+    "bt_engine": {
+        r"^/api/bt/presets$": PUBLIC,
+        r"^/api/bt/strategies$": PERSONAL,
+    },
+    # MAPS <GO>: global geospatial infrastructure, trade flows, chokepoints and hazard layers are public; saved custom
+    # maps belong to the user
+    "geomap": {
+        r"^/api/maps/catalog$": PUBLIC,
+        r"^/api/maps/layers$": PUBLIC,
+        r"^/api/maps/company/([A-Za-z0-9._^=\-]+)$": PUBLIC,
+        r"^/api/maps/series$": PUBLIC,
+        r"^/api/maps/news$": PUBLIC,
+        r"^/api/maps/saved$": PERSONAL,
+    },
 }
 
 # Personal routes that read no personal data when the query names it explicitly: {pattern: predicate(q, groups)}.
@@ -1794,8 +1809,9 @@ KV: dict[str, str] = {
     "secm": PERSONAL, "govc": PERSONAL, "co2": PERSONAL,
     # SPLC: chains, AI readings, name resolutions and XBRL readings keyed by the companies the user opened
     "splc": PERSONAL,
-    # caches of the user's own designs: HYPO runs keep the hypothesis spec and its text, RBT keys carry the rule set
-    "hypo": PERSONAL, "rbt": PERSONAL,
+    # caches of the user's own designs: HYPO runs keep the hypothesis spec and its text, RBT keys carry the rule set,
+    # BT keeps saved strategy definitions and cached strategy runs, MAPS keeps saved custom maps
+    "hypo": PERSONAL, "rbt": PERSONAL, "bt_saved": PERSONAL, "bt_run": PERSONAL, "maps_saved": PERSONAL,
     # reading history: the document viewer's stamps (doc:<url>, with when each was fetched — ERN fetches every W-list
     # company's calendar), ERN's parse / AI caches of those documents (by SHA-256) and the AI readings of IPE filings
     # the user ran in RATG / TRNS (by link)

@@ -23,7 +23,11 @@ export const NEXT_STEPS: Readonly<Record<string, readonly string[]>> = {
   INS: ["HDS", "DOCS"],
   GD: ["CHART", "DIV", "CN"],
   // charts and volatility
-  CHART: ["GARCH", "REGM", "SEAS"],
+  CHART: ["GPC", "BT", "GARCH"],
+  GPC: ["CHART", "GPO", "HS"],
+  GPO: ["CHART", "GPC", "HS"],
+  HS: ["CHART", "GPO", "GPC"],
+  GPTR: ["CHART", "GPC", "BT"],
   SEAS: ["CHART", "EVTS"],
   HRH: ["STAT", "SDIAG", "CHART"],
   STAT: ["HRH", "BETA", "CHART"],
@@ -53,8 +57,11 @@ export const NEXT_STEPS: Readonly<Record<string, readonly string[]>> = {
   // quant
   FACT: ["FCTR", "BTST"],
   FCTR: ["FACT", "RBT"],
-  RBT: ["BTST", "VTGT"],
-  BTST: ["RBT", "EVTS"],
+  BT: ["CHART", "RBT", "BTST"],
+  RBT: ["BT", "BTST", "VTGT"],
+  BTST: ["BT", "RBT", "EVTS"],
+  // maps and global flows
+  MAPS: ["LINE", "SPLC", "G"],
   // rates, macro and flows
   MACRO: ["SERIES", "CAL", "FOCUS"],
   GMM: ["MMAP", "CAL"],
@@ -101,7 +108,7 @@ export const NEXT_STEPS: Readonly<Record<string, readonly string[]>> = {
   MMAP: ["IMAP", "BRDTH", "MOST"],
   WLIB: ["W", "WSL", "CGRID"],
   WSL: ["WLIB", "W", "BI"],
-  G: ["CHART", "CGRID", "SEAS"],
+  G: ["CHART", "MAPS", "CGRID"],
   HOME: ["W", "TOP", "CAL"],
   // estimates
   EE: ["EEG", "EST", "MODL"],

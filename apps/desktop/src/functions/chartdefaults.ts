@@ -12,7 +12,7 @@ export const DEFAULT_CHART = {
   // Moving averages
   fast: 50, slow: 200, mas: "", maOn: false, volumePeriod: 20,
   // Display
-  grid: true, gridV: true, gridH: true, crosshair: "normal", watermark: false,
+  grid: true, gridV: true, gridH: true, crosshair: "normal", watermark: false, bandChart: false,
   // Intraday display
   ext: false, tz: "settings",
   // Styles & colours
@@ -24,12 +24,13 @@ export const DEFAULT_CHART = {
   annualized: true, timeSpan: true, fibShade: true, fibValues: true, fibFont: "M", bandColor: "#9aabbd", deviations: 2, bands: "",
   // Events
   events: false, news: false, evTypes: { earnings: true, dividends: true, splits: true, ratings: true, filings: true, insiders: false, macro: true } as EventPrefs,
+  eventStyle: "floating" as "floating" | "axis",
   // Distribution
-  vapBins: 24, retHist: false, retBins: 20,
+  vapBins: 24, retHist: false, retBins: 20, distProfile: false, distBins: 24,
   // Chart interactions
   tooltips: true, magnet: false, track: false, wheelZoom: true, dragPan: true,
   // Axes
-  priceLine: true, scale: "N", axisSide: "right", marginTop: 8, marginBottom: 8, lastTags: true,
+  priceLine: true, scale: "N", axisSide: "right", marginTop: 8, marginBottom: 8, lastTags: true, invertScale: false,
   // Legend
   foldLegend: false, legendPos: "TL", showStats: true, showChange: false, showDate: true,
 };

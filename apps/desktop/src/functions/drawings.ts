@@ -12,6 +12,8 @@
 import type { IChartApi, IPriceLine, ISeriesApi, Logical, SeriesType } from "lightweight-charts";
 import { api, post } from "../api";
 import { num, t } from "../format";
+import { openMenu, type MenuItem } from "../menus";
+import { load, save as saveLocal } from "../state";
 import type { View } from "../types";
 import { el, toast } from "../ui";
 import { cssVar } from "../design/theme";
@@ -31,6 +33,9 @@ interface Drawing {
   /** line width, dash style (0 solid, 1 dotted, 2 dashed, 3 long dashes, 4 dash-dot), deviations of a regression, shading,
    *  a horizontal line across the whole plot */
   w?: number; dash?: number; sd?: number; fill?: boolean; ext?: boolean;
+  /** Text and callout size; a locked drawing neither moves nor is deleted until it is unlocked. Kept on this computer
+   *  (pbb.chart.drawmeta: the worker stores only the keys above). */
+  fontSize?: "S" | "M" | "L"; locked?: boolean;
   // alert lines only (never persisted with the drawings — SALT is their store)
   ruleId?: number; kind?: "above" | "below"; fired?: boolean;
 }
@@ -109,6 +114,19 @@ const TWO_POINT = new Set(["trend", "ray", "arrow", "rect", "fib", "regress", "e
 const THREE_POINT = new Set(["channel", "pitchfork"]);
 const DASH = ["", "1.5 3", "6 4", "12 4", "8 3 2 3"];
 const FIB_FONT: Record<string, number> = { S: 9, M: 11, L: 13 };
+/** Font sizes of a text label and of a callout. */
+const TEXT_FONT: Record<string, number> = { S: 10, M: 13, L: 17 };
+const CALLOUT_FONT: Record<string, number> = { S: 10, M: 12, L: 15 };
+/** Kinds with a font size, kinds with a fill toggle (text and callout: off by default; shapes: on). */
+const HAS_FONT = new Set(["text", "callout"]);
+const HAS_FILL = new Set(["text", "callout", "rect", "ellipse"]);
+const fillOn = (d: { type: string; fill?: boolean }) => (d.type === "text" || d.type === "callout" ? d.fill === true : d.fill !== false);
+/** Font size and lock of the drawings, per security and scope (the worker keeps the other keys). */
+const META_KEY = "pbb.chart.drawmeta";
+type Meta = Record<string, Record<string, { fs?: "S" | "M" | "L"; lk?: boolean }>>;
+/** A drawing's point as a short date (intraday: date and UTC time). */
+const when = (s: number) => { const iso = new Date(s * 1000).toISOString(); return s % 86400 ? `${iso.slice(0, 10)} ${iso.slice(11, 16)}` : iso.slice(0, 10); };
+const LOCK_PATH = "M2.5 5.5h7v5h-7z M4 5.5V4a2 2 0 014 0v1.5";
 const HORIZ = new Set(["hline", "alert"]);
 /** A fired alert line (today) is drawn in the muted text colour. */
 const firedGrey = () => cssVar("--text-muted");
@@ -124,8 +142,12 @@ const draw = {
 let hideAll = false;
 
 const accent = () => cssVar("--chart-accent");
-/** The colour a drawing is drawn in: its own, or the theme accent for the default (empty / the worker's default). */
-const colorOf = (c: string | undefined) => (!c || c.toLowerCase() === WORKER_DEFAULT ? accent() : c);
+const SAFE_COLOR = /^(#[0-9a-f]{3,8}|rgba?\(\s*\d+\s*,\s*\d+\s*,\s*\d+(?:\s*,\s*[\d.]+)?\s*\))$/i;
+/** The colour a drawing is drawn in: its own (validated literal), or the theme accent for the default (empty / the worker's default). */
+const colorOf = (c: string | undefined) => {
+  const trimmed = typeof c === "string" ? c.trim() : "";
+  return !trimmed || trimmed.toLowerCase() === WORKER_DEFAULT || !SAFE_COLOR.test(trimmed) ? accent() : trimmed;
+};
 /** Dark or light text, whichever reads better on `c` (tokens of the current theme). */
 const inkOn = (c: string) => contrastText(c);
 /** An alert level as stored: cents for prices ≥ 1, 4 significant digits below. */
@@ -149,6 +171,9 @@ export interface DrawingLayer {
   clear(): void;
   /** Drop any half-chosen tool and go back to select (so the chart pans and zooms again). */
   reset(): void;
+  /** The user's annotations as readable bullets (text labels, callouts, levels, trend lines, Fibonacci retracements,
+   *  alerts), for a slide or a report. */
+  annotationsText(): string[];
 }
 
 export function attachDrawings(opts: {
@@ -253,6 +278,10 @@ export function attachDrawings(opts: {
   host.append(bar);
   const editor = el("input", { class: "draw-text", hidden: true }) as HTMLInputElement;
   host.append(editor);
+  /** The controls of the selected drawing (font size, fill, duplicate, lock, delete), floating over it. */
+  const selbar = el("div", { class: "ds-selbar", role: "toolbar", "aria-label": t("Desenho selecionado", "Selected drawing"), hidden: true,
+    onmousedown: (e: MouseEvent) => e.stopPropagation() });
+  host.append(selbar);
   let pop: HTMLElement | null = null;   // colour popover
 
   const placeLayer = () => {
@@ -547,18 +576,22 @@ export function attachDrawings(opts: {
         if (defs.fibValues) g.append(label(x + 3, H - 6, String(k), "start", FIB_FONT[defs.fibFont]));
       }
     } else if (d.type === "callout") {
-      const text = d.text || "…", tw = Math.max(40, text.length * 6.4 + 12);
-      const r = mk("rect", { x: x1, y: y1 - 18, width: tw, height: 20, fill: cssVar("--bg-panel"), stroke: col, "stroke-width": 1 });
+      const fs = CALLOUT_FONT[d.fontSize ?? "M"], text = d.text || "…", tw = Math.max(40, text.length * fs * 0.54 + 12), th = fs + 8;
+      // The box: the panel colour, or tinted with the drawing's colour when it is filled.
+      const r = mk("rect", { x: x1, y: y1 - th + 2, width: tw, height: th, fill: fillOn(d) ? col : cssVar("--bg-panel"), "fill-opacity": fillOn(d) ? 0.2 : 1, stroke: col, "stroke-width": 1 });
       r.setAttribute("pointer-events", preview ? "none" : "visible");
       g.append(segment(x0, y0, x1, y1), mk("circle", { cx: x0, cy: y0, r: 2.5, fill: col, "pointer-events": "none" }), r,
-               mk("text", { x: x1 + 6, y: y1 - 4, fill: col, "font-size": 12, "pointer-events": "none" }, text));
+               mk("text", { x: x1 + 6, y: y1 - 4, fill: col, "font-size": fs, "pointer-events": "none" }, text));
     } else if (d.type === "rect") {
       const r = mk("rect", { x: Math.min(x0, x1), y: Math.min(y0, y1), width: Math.abs(x1 - x0), height: Math.abs(y1 - y0),
                              stroke: col, "stroke-width": w, "stroke-dasharray": dash, fill: col, "fill-opacity": d.fill === false ? 0 : 0.12 });
       r.setAttribute("pointer-events", preview ? "none" : "visible");
       g.append(r);
     } else if (d.type === "text") {
-      const tx = mk("text", { x: x0, y: y0, fill: col, "font-size": 13, "font-weight": sel ? 700 : 400 }, d.text || "…");
+      const fs = TEXT_FONT[d.fontSize ?? "M"], text = d.text || "…";
+      // Filled: a tinted box behind the label (a sticky note on the chart).
+      if (fillOn(d)) g.append(mk("rect", { x: x0 - 4, y: y0 - fs - 1, width: text.length * fs * 0.56 + 8, height: fs + 7, rx: 2, fill: col, "fill-opacity": 0.18, stroke: col, "stroke-opacity": 0.5, "stroke-width": 1, "pointer-events": "none" }));
+      const tx = mk("text", { x: x0, y: y0, fill: col, "font-size": fs, "font-weight": sel ? 700 : 400 }, text);
       tx.setAttribute("pointer-events", preview ? "none" : "visible");
       g.append(tx);
     } else if (d.type === "fib") {
@@ -578,9 +611,17 @@ export function attachDrawings(opts: {
       g.append(mk("line", { x1: x0, y1: y0, x2: x1, y2: y1, stroke: col, "stroke-width": 1, "stroke-dasharray": "2 3", "pointer-events": "none" }));
     }
     if (!preview) {
-      g.style.cursor = HORIZ.has(d.type) ? "ns-resize" : d.type === "vline" ? "ew-resize" : "move";
+      g.style.cursor = d.locked ? "pointer" : HORIZ.has(d.type) ? "ns-resize" : d.type === "vline" ? "ew-resize" : "move";
       g.addEventListener("mousedown", (e) => startDrag(e, d.id, null));
-      if (sel && !HORIZ.has(d.type) && d.type !== "vline" && d.type !== "text") {
+      g.addEventListener("contextmenu", (e) => drawingMenu(e, d.id));
+      if (d.locked) {
+        // A small padlock by the drawing's anchor: it neither moves nor is deleted until unlocked.
+        const [lx, ly] = HORIZ.has(d.type) ? [W - 16, y0 - 14] : d.type === "vline" ? [x0 + 3, 4] : [x0 + 4, y0 - 16];
+        const lock = mk("path", { d: LOCK_PATH, transform: `translate(${Math.round(lx)},${Math.round(ly)})`, fill: "none", stroke: cssVar("--text-muted"), "stroke-width": 1.2, "pointer-events": "none" });
+        lock.append(mk("title", {}, t("Travado", "Locked")));
+        g.append(lock);
+      }
+      if (sel && !d.locked && !HORIZ.has(d.type) && d.type !== "vline" && d.type !== "text") {
         const corners: [number, number, number][] = [[0, x0, y0], [1, x1, y1]];
         if (d.type === "rect") corners.push([2, x0, y1], [3, x1, y0]);
         if (THREE_POINT.has(d.type) && d.p[2]) corners.push([4, x2, y2]);
@@ -597,7 +638,77 @@ export function attachDrawings(opts: {
     return g;
   }
 
+  // ---------------------------------------------------------------- the selected drawing: font, fill, duplicate, lock
+  /** What can be done to one drawing, for the floating bar and the right-click menu. */
+  const selActions = (d: Drawing) => ({
+    font: HAS_FONT.has(d.type), fill: HAS_FILL.has(d.type),
+    setFont: (fs: "S" | "M" | "L") => { if (d.locked) return lockedNote(); before(); d.fontSize = fs === "M" ? undefined : fs; save(); render(); },
+    toggleFill: () => { if (d.locked) return lockedNote(); before(); d.fill = !fillOn(d); save(); render(); },
+    duplicate: () => duplicate(d),
+    toggleLock: () => { before(); d.locked = !d.locked || undefined; save(); render(); },
+    remove: () => { selected = d.id; removeSelected(); },
+  });
+  const lockedNote = () => toast(t("Desenho travado: destrave-o primeiro", "Drawing locked: unlock it first"));
+  function paintSelbar() {
+    const d = cur();
+    if (!d || d.type === "alert" || !enabled || hideAll || drag || tool !== "select") { selbar.hidden = true; return; }
+    const a = selActions(d), fs = d.fontSize ?? "M";
+    const b = (label: string, title: string, run: () => void, on = false, disabled = false) =>
+      el("button", { type: "button", class: on ? "on" : "", title, "aria-label": title, "aria-pressed": on ? "true" : undefined, disabled, onclick: (e: MouseEvent) => { e.stopPropagation(); run(); } }, label);
+    const sep = () => el("span", { class: "ds-sep" });
+    selbar.replaceChildren(
+      ...(a.font ? [...(["S", "M", "L"] as const).map((k) => b(k, t(`Fonte ${k === "S" ? "pequena" : k === "M" ? "média" : "grande"}`, `${k === "S" ? "Small" : k === "M" ? "Medium" : "Large"} font`), () => a.setFont(k), fs === k, !!d.locked)), sep()] : []),
+      ...(a.fill ? [b("▦", t("Preenchimento", "Fill / shading"), a.toggleFill, fillOn(d), !!d.locked)] : []),
+      b("⧉", t("Duplicar", "Duplicate"), a.duplicate),
+      b(d.locked ? "🔒" : "🔓", d.locked ? t("Destravar", "Unlock") : t("Travar (não move nem apaga)", "Lock (no move, no delete)"), a.toggleLock, !!d.locked),
+      sep(),
+      b("✕", t("Apagar (Delete)", "Delete (Delete)"), a.remove, false, !!d.locked));
+    // Over the drawing: above its highest point, clamped inside the plot.
+    const xs = HORIZ.has(d.type) ? [plotW() - 160] : d.p.map((p) => toX(p.t) ?? 0), ys = d.p.map((p) => toY(p.v) ?? 0);
+    const sb = svg.getBoundingClientRect(), hb = host.getBoundingClientRect();
+    selbar.hidden = false;
+    const w = selbar.offsetWidth || 160;
+    const x = Math.max(4, Math.min(Math.min(...xs), plotW() - w - 4)), y = Math.max(4, Math.min(...ys) - 34);
+    Object.assign(selbar.style, { left: `${sb.left - hb.left + x}px`, top: `${sb.top - hb.top + y}px` });
+  }
+  function drawingMenu(e: MouseEvent, id: string) {
+    const d = items.find((x) => x.id === id);
+    if (!d || tool !== "select" || d.type === "alert") return;
+    e.preventDefault();
+    e.stopPropagation();
+    selected = id;
+    render();
+    const a = selActions(d), fs = d.fontSize ?? "M";
+    const at = el("span", { style: { position: "fixed", left: `${e.clientX}px`, top: `${e.clientY}px`, width: "0", height: "0" } });
+    document.body.append(at);
+    const items_: MenuItem[] = [
+      ...(a.font ? (["S", "M", "L"] as const).map((k, i): MenuItem => ({ label: t(k === "S" ? "Fonte pequena" : k === "M" ? "Fonte média" : "Fonte grande", k === "S" ? "Small font" : k === "M" ? "Medium font" : "Large font"),
+        checked: fs === k, disabled: !!d.locked, ...(i ? {} : { head: t("Fonte", "Font") }), run: () => a.setFont(k) })) : []),
+      ...(a.fill ? [{ label: t("Preenchimento", "Fill / shading"), checked: fillOn(d), disabled: !!d.locked, sep: a.font, run: a.toggleFill }] : []),
+      { label: t("Duplicar", "Duplicate"), sep: a.font || a.fill, run: a.duplicate },
+      { label: d.locked ? t("Destravar", "Unlock") : t("Travar", "Lock"), checked: !!d.locked, run: a.toggleLock },
+      { label: t("Apagar", "Delete"), disabled: !!d.locked, run: a.remove },
+    ];
+    openMenu(at, items_, { plain: true, cls: "fa-menu" });
+    setTimeout(() => at.remove(), 0);
+  }
+  /** A copy of `d`, a little to the right and below (12 px), selected; undo takes it back. */
+  function duplicate(d: Drawing) {
+    before();
+    const shift = (p: Pt): Pt => {
+      const x = HORIZ.has(d.type) ? null : toX(p.t), y = toY(p.v);
+      const q = y === null ? null : fromXY(x === null ? 0 : x + 12, y + 12);
+      return q ? { t: HORIZ.has(d.type) ? p.t : q.t, v: q.v } : { ...p };
+    };
+    const nd: Drawing = { ...d, id: Math.random().toString(36).slice(2, 10), p: d.p.map(shift), locked: undefined };
+    items.push(nd);
+    selected = nd.id;
+    save();
+    render();
+  }
+
   function render() {
+    paintSelbar();
     if (!enabled || hideAll) { svg.replaceChildren(); syncTags(); placeLayer(); return; }
     placeLayer();
     const nodes: SVGGElement[] = [];
@@ -660,11 +771,12 @@ export function attachDrawings(opts: {
     const d = items.find((x) => x.id === id);
     // Double-click on a text label edits it. Detected on the second press (detail 2), not with a dblclick listener:
     // the first press re-renders the layer, so the node a dblclick would target no longer exists.
-    if ((d?.type === "text" || d?.type === "callout") && e.detail >= 2) { selected = id; editText(d); return; }
+    if ((d?.type === "text" || d?.type === "callout") && e.detail >= 2 && !d.locked) { selected = id; editText(d); return; }
     takeFocus();             // so Del / Backspace go to this chart, not to the command line
     const p = pointFrom(e);
     if (!d || !p) return;
     selected = id;
+    if (d.locked) { paintBar(); render(); return; }   // selected (to unlock it), never moved
     if (d.type === "alert" && !d.ruleId) { render(); return; }  // still being created in SALT
     drag = { id, idx, start: p, orig: d.p.map((q) => ({ ...q })) };
     dragBefore = d.type === "alert" ? null : snapshot();
@@ -702,6 +814,7 @@ export function attachDrawings(opts: {
     if (d?.type === "alert") { if (moved) moveAlert(d); }
     else if (moved) { if (dragBefore) opts.onEdit?.(dragBefore); save(); }
     dragBefore = null;
+    paintSelbar();
   };
   window.addEventListener("mousemove", onMove);
   window.addEventListener("mouseup", onUp);
@@ -713,6 +826,7 @@ export function attachDrawings(opts: {
   function removeSelected() {
     const d = cur();
     if (!d) return toast(t("Selecione um desenho primeiro", "Select a drawing first"));
+    if (d.locked) return lockedNote();
     if (d.type !== "alert") before();
     items = items.filter((x) => x !== d);
     selected = null;
@@ -725,9 +839,11 @@ export function attachDrawings(opts: {
     v.body.focus({ preventScroll: true });
   }
   const onKey = (e: KeyboardEvent) => {
-    const tgt = e.target as HTMLInputElement | null;
+    if (e.defaultPrevented) return;
+    const tgt = e.target as HTMLElement | null;
     // Keys typed into a field belong to it — except an empty command line, where Del means "delete drawing".
-    const inField = tgt?.tagName === "INPUT" && !(tgt.id === "cmd" && tgt.value === "");
+    const isEmptyCmd = tgt?.tagName === "INPUT" && tgt.id === "cmd" && (tgt as HTMLInputElement).value === "";
+    const inField = !!tgt?.closest?.("input, textarea, select, [contenteditable]") && !isEmptyCmd;
     if (!host.isConnected || inField || tgt === editor || !enabled) return;
     if (!v.body.closest(".panel")?.classList.contains("active")) return;
     if (e.key === "Escape" && (tool !== "select" || selected || pop)) { selected = null; setTool("select"); }
@@ -868,10 +984,37 @@ export function attachDrawings(opts: {
   }
   function clearAll() {
     before();
-    items = items.filter((d) => d.type === "alert");
+    // Locked drawings stay (unlock them to clear them too).
+    const kept = items.filter((d) => d.type !== "alert" && d.locked).length;
+    items = items.filter((d) => d.type === "alert" || d.locked);
     selected = null;
     save();
     render();
+    if (kept) toast(t(`${kept} desenho(s) travado(s) ficaram`, `${kept} locked drawing(s) kept`));
+  }
+
+  /** The annotations as bullets: what a reader of the slide needs, in the order they were drawn. */
+  function annotationsText(): string[] {
+    const sg = (x: number | null) => (x === null ? "" : `${x > 0 ? "+" : ""}${num(x, 2)}%`);
+    const out: string[] = [];
+    for (const d of items) {
+      const [a, b] = d.p;
+      if (!a) continue;
+      if (d.type === "text" && d.text) out.push(t(`Nota: "${d.text}" (${px(a.v)}, ${when(a.t)})`, `Note: "${d.text}" (${px(a.v)}, ${when(a.t)})`));
+      else if (d.type === "callout" && d.text) out.push(t(`Destaque: "${d.text}" em ${px(a.v)} (${when(a.t)})`, `Callout: "${d.text}" at ${px(a.v)} (${when(a.t)})`));
+      else if (d.type === "hline") out.push(t(`Nível horizontal: ${px(a.v)}`, `Horizontal level: ${px(a.v)}`));
+      else if (d.type === "alert" && d.ruleId) out.push(t(`Alerta SALT: ${d.kind === "above" ? "acima de" : "abaixo de"} ${px(a.v)}${d.fired ? " (disparou hoje)" : ""}`,
+        `SALT alert: ${d.kind === "above" ? "above" : "below"} ${px(a.v)}${d.fired ? " (fired today)" : ""}`));
+      else if ((d.type === "trend" || d.type === "ray" || d.type === "arrow") && b) {
+        const m = measure(a.t, a.v, b.t, b.v);
+        const name = d.type === "trend" ? t("Linha de tendência", "Trendline") : d.type === "ray" ? t("Raio", "Ray") : t("Seta", "Arrow");
+        out.push(`${name}: ${px(a.v)} (${when(a.t)}) → ${px(b.v)} (${when(b.t)})${m.pct === null ? "" : ` · ${sg(m.pct)}`}${m.days >= 1 ? ` · ${num(m.days, 0)} d` : ""}`);
+      } else if (d.type === "fib" && b) {
+        const lv = [0.382, 0.5, 0.618].map((L) => `${(L * 100).toFixed(1)}% ${px(a.v + (b.v - a.v) * (1 - L))}`).join(" · ");
+        out.push(t(`Retração de Fibonacci ${px(a.v)} → ${px(b.v)}: ${lv}`, `Fibonacci retracement ${px(a.v)} → ${px(b.v)}: ${lv}`));
+      }
+    }
+    return out;
   }
 
   // ---------------------------------------------------------------- persistence
@@ -882,7 +1025,8 @@ export function attachDrawings(opts: {
     clearTimeout(saveTimer);
     if (!dirty || !loaded) return;
     dirty = false;
-    const keep = items.filter((d) => d.type !== "alert");   // alert lines live in SALT
+    const keep = items.filter((d) => d.type !== "alert").map((d) => ({ ...d, locked: Boolean(d.locked), fontSize: d.fontSize ?? "M" }));   // alert lines live in SALT
+    writeMeta(keep);
     post(url, { scope, items: keep }).catch((e) => toast(t(`Desenhos não salvos: ${e.message}`, `Drawings not saved: ${e.message}`)));
   };
   function save() {
@@ -890,8 +1034,26 @@ export function attachDrawings(opts: {
     clearTimeout(saveTimer);
     saveTimer = window.setTimeout(flush, 400);
   }
+  // Font size and lock fill in only when older server records lack them; persisted worker values take precedence.
+  const metaScope = `${TK}|${scope}`;
+  function writeMeta(list: Drawing[]) {
+    const all = load<Meta>(META_KEY, {});
+    const mine = Object.fromEntries(list.flatMap((d) => (d.fontSize || d.locked ? [[d.id, { ...(d.fontSize ? { fs: d.fontSize } : {}), ...(d.locked ? { lk: true } : {}) }]] : [])));
+    if (Object.keys(mine).length) all[metaScope] = mine; else delete all[metaScope];
+    saveLocal(META_KEY, all);
+  }
+  const withMeta = (list: Drawing[]): Drawing[] => {
+    const mine = load<Meta>(META_KEY, {})[metaScope] ?? {};
+    return list.map((d) => {
+      const m = mine[d.id];
+      if (!m) return d;
+      const fontSize = d.fontSize ?? (m.fs === "S" || m.fs === "M" || m.fs === "L" ? m.fs : undefined);
+      const locked = d.locked !== undefined ? d.locked : m.lk ? true : undefined;
+      return { ...d, ...(fontSize ? { fontSize } : {}), ...(locked !== undefined ? { locked } : {}) };
+    });
+  };
   api(`${url}?scope=${encodeURIComponent(scope)}`).then((d) => {
-    const saved: Drawing[] = (d.items ?? []).filter((x: Drawing) => x.type !== "alert");
+    const saved: Drawing[] = withMeta((d.items ?? []).filter((x: Drawing) => x.type !== "alert"));
     // Merge: drawings made while the GET was out (and the alert lines) stay, after the saved ones.
     items = [...saved, ...items.filter((x) => x.type === "alert" || !saved.some((s) => s.id === x.id))];
     loaded = true;
@@ -956,5 +1118,6 @@ export function attachDrawings(opts: {
     },
     addAlert(price: number) { const ts = T(); if (alertsOn) void createAlert({ t: ts[ts.length - 1] ?? 0, v: price }); },
     clear: clearAll,
+    annotationsText,
   };
 }

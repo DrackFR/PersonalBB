@@ -4,7 +4,7 @@
 // prices; the rest from GET /api/chart/events, one request per type so that a slow or failing one never hides the others.
 // News of a B3 equity add brapi v2's ranked stories (importance >= 3; 4-5 drawn as alerts).
 // What a source does not cover is said in the note under the badges, never drawn.
-import type { IChartApi, Time } from "lightweight-charts";
+import type { IChartApi, ISeriesApi, Time } from "lightweight-charts";
 import { api, qs } from "../api";
 import { bilingual, date, num, t } from "../format";
 import { openMenu, type MenuItem } from "../menus";
@@ -27,12 +27,16 @@ export interface EventsOpts {
   id: string;
   /** Macro subject (a series, an index, a currency): macro releases instead of a company's events. */
   macro: boolean;
-  /** Every bar: its chart time and the last calendar day it covers (ISO), ascending. */
-  bars: () => { time: Time; day: string }[];
+  /** Every bar: its chart time, the last calendar day it covers (ISO) and its high on the chart's scale, ascending. */
+  bars: () => { time: Time; day: string; high?: number | null }[];
   range: { from: string; to: string };
   dividends: { date: string; title: string }[];
   splits: { date: string; title: string }[];
   types: () => EventPrefs;
+  /** The main price series: with it (and a bar's high) the badges float over the bars, joined to the high by a stem. */
+  series?: ISeriesApi<any>;
+  /** "floating" (default) over the bars' highs, or "axis": the strip at the bottom of the price pane. */
+  eventStyle?: "floating" | "axis";
 }
 
 export interface EventsLayer {
@@ -150,22 +154,42 @@ export function attachEvents(o: EventsOpts): EventsLayer {
     let left = 0;
     try { left = chart.priceScale("left").width(); } catch { /* no left axis */ }
     const hr = wrap.getBoundingClientRect(), br = box.getBoundingClientRect();
-    const base = br.top - hr.top + chart.paneSize(0).height - 14, x0 = br.left - hr.left + left;
+    const paneTop = br.top - hr.top, paneH = chart.paneSize(0).height;
+    const base = paneTop + paneH - 14, x0 = br.left - hr.left + left;
     const ts = chart.timeScale(), width = ts.width();
     const nodes: HTMLElement[] = [];
     const used = new Map<number, number>();  // badges already in a 14-px column
+    const floating = o.eventStyle !== "axis" && !!o.series;
     for (const b of o.bars()) {
       const on = byBar.get(key(b.time));
       if (!on) continue;
       const x = ts.timeToCoordinate(b.time);
       if (x === null || x < -2 || x > width + 2) continue;
+      // Floating: over the bar's high (the terminal's lettered flags), stacked upwards; otherwise the strip on the time axis.
+      let highY: number | null = null;
+      if (floating && b.high != null && Number.isFinite(b.high)) {
+        try { highY = o.series!.priceToCoordinate(b.high); } catch { highY = null; }
+        if (highY !== null && (!Number.isFinite(highY) || highY < 0 || highY > paneH)) highY = null;
+      }
+      let stack = 0;
       for (const type of [...new Set(on.map((e) => e.type))].sort((p, q) => Number(p === "news") - Number(q === "news"))) {
         const mine = on.filter((e) => e.type === type);
-        const col = Math.round(x / 14), row = used.get(col) ?? 0;
-        if (row > 5) continue;
-        used.set(col, row + 1);
-        const n: HTMLElement = el("button", { type: "button", class: `ce-b${mine.some((e) => e.alert) ? " al" : ""}${mine.some((e) => e.upcoming) ? " up" : ""}`, "data-t": type,
-          style: { left: `${x0 + x - 6}px`, top: `${base - row * 14}px` },
+        let top: number;
+        if (highY !== null) {
+          const row = stack++;
+          if (row > 5) continue;
+          top = paneTop + Math.min(Math.max(highY - 20 - row * 16, 4), Math.max(4, paneH - 18));
+          // The dashed leader from under the lowest badge down to the high.
+          const from = top + 14, to = paneTop + highY - 1;
+          if (row === 0 && to - from >= 2) nodes.push(el("div", { class: "ce-stem", "data-t": type, "aria-hidden": "true", style: { left: `${Math.round(x0 + x)}px`, top: `${from}px`, height: `${to - from}px` } }));
+        } else {
+          const col = Math.round(x / 14), row = used.get(col) ?? 0;
+          if (row > 5) continue;
+          used.set(col, row + 1);
+          top = base - row * 14;
+        }
+        const n: HTMLElement = el("button", { type: "button", class: `ce-b${highY !== null ? " fl" : ""}${mine.some((e) => e.alert) ? " al" : ""}${mine.some((e) => e.upcoming) ? " up" : ""}`, "data-t": type,
+          style: { left: `${x0 + x - (highY !== null ? 7 : 6)}px`, top: `${top}px` },
           title: [date(b.day), ...mine.slice(0, 8).map(eventText), mine.length > 8 ? `… +${mine.length - 8}` : ""].filter(Boolean).join("\n"),
           onclick: () => openMenu(n, items(mine), { plain: true, cls: "fa-menu" }) }, type === "news" && mine.length > 1 ? String(Math.min(99, mine.length)) : LETTER[type] ?? "·");
         nodes.push(n);

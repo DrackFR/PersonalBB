@@ -35,7 +35,7 @@ const ORDER = [
   "options", "opta", "ostrat", "ernmove", "futures", "fii", "insiders", "stats", "tesouro", "funds", "perf", "tra", "flds", "macro", "markets", "risk",
   "alerts", "ownership", "tools", "macro2", "tracking", "quant", "derivs", "ai", "vintages", "excel", "users", "events",
   "valuation", "gmm", "clock", "chartgrid", "seasonal", "marketmap", "vol", "regimes", "volmulti", "quotes", "cycles",
-  "ratesplus", "liquidity", "portfolio2", "signals", "mgmt", "journal", "routines", "hypo", "rulebt", "volsurface", "fctr",
+  "ratesplus", "liquidity", "portfolio2", "signals", "mgmt", "journal", "routines", "hypo", "rulebt", "bt", "maps", "volsurface", "fctr", "chartpresets",
 ];
 
 /** Module paths in registration order: ORDER, then the rest, each after the siblings it imports. */

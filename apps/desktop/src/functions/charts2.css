@@ -396,16 +396,38 @@
 .ce-b { position: absolute; display: grid; place-items: center; min-width: 12px; height: 12px; padding: 0 1px; border: 0; border-radius: 2px; background: var(--ce, var(--text-muted)); color: var(--bg-panel);
   font: 700 9px/12px var(--stack-num); pointer-events: auto; cursor: pointer; }
 .ce-b:hover, .ce-b.open { outline: 1px solid var(--focus); }
-.ce-b[data-t="earnings"] { --ce: var(--series-4); }
-.ce-b[data-t="dividends"] { --ce: var(--up); }
-.ce-b[data-t="splits"] { --ce: var(--series-7); }
-.ce-b[data-t="ratings"] { --ce: var(--series-2); }
-.ce-b[data-t="filings"] { --ce: var(--text-secondary); }
+:is(.ce-b, .ce-stem)[data-t="earnings"] { --ce: var(--series-4); }
+:is(.ce-b, .ce-stem)[data-t="dividends"] { --ce: var(--up); }
+:is(.ce-b, .ce-stem)[data-t="splits"] { --ce: var(--series-7); }
+:is(.ce-b, .ce-stem)[data-t="ratings"] { --ce: var(--series-2); }
+:is(.ce-b, .ce-stem)[data-t="filings"] { --ce: var(--text-secondary); }
 .ce-b[data-t="filings"].al { --ce: var(--warn); }
-.ce-b[data-t="insiders"] { --ce: var(--series-6); }
-.ce-b[data-t="macro"] { --ce: var(--series-6); }
-.ce-b[data-t="news"] { --ce: var(--chart-accent); border-radius: 6px; }
+:is(.ce-b, .ce-stem)[data-t="insiders"] { --ce: var(--series-6); }
+:is(.ce-b, .ce-stem)[data-t="macro"] { --ce: var(--series-6); }
+:is(.ce-b, .ce-stem)[data-t="news"] { --ce: var(--chart-accent); }
+.ce-b[data-t="news"] { border-radius: 6px; }
 .ce-b.up { opacity: .6; }
+/* Floating flags over the bars' highs (eventStyle "floating" / EVFLOAT): a framed letter and a dashed leader to the high. */
+.ce-b.fl { min-width: 14px; height: 14px; border: 1px solid var(--chart-bg); border-radius: 2px; font-size: 10px; line-height: 12px; box-shadow: 0 0 0 1px var(--ce, var(--text-muted)); }
+.ce-b.fl[data-t="news"] { border-radius: 7px; }
+.ce-stem { position: absolute; z-index: 2; width: 0; border-left: 1px dashed var(--ce, var(--text-muted)); opacity: .85; pointer-events: none; }
+
+/* ---- CHART: the chart's own title (TITLE:), the high-low band (BAND), the drawing selection bar --------------------- */
+.gp-banner { display: flex; align-items: center; gap: 8px; flex: none; min-height: 22px; padding: 2px 8px; border-bottom: 1px solid var(--border-strong); background: var(--bg-raised);
+  color: var(--text-primary); font-size: var(--fs-md); font-weight: 600; letter-spacing: .01em; cursor: text; }
+.gp-banner:hover { background: var(--bg-hover); }
+.gp-banner .gp-banner-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gp-banner .gp-banner-s { margin-left: auto; color: var(--text-muted); font-size: var(--fs-xs); font-weight: 400; white-space: nowrap; }
+.gp-banner input { flex: 1; min-width: 0; height: 18px; padding: 0 4px; border: 1px solid var(--focus); border-radius: 0; background: var(--field-bg); color: var(--field-text); font: inherit; }
+.gp-plots.has-banner { display: flex; flex-direction: column; }
+.gp-plots.has-banner > .chart-wrap { flex: 1; min-height: 0; }
+.ch-band { position: absolute; z-index: 1; pointer-events: none; }
+.ds-selbar { position: absolute; z-index: 6; display: flex; align-items: center; gap: 1px; padding: 1px; border: 1px solid var(--border-strong); border-radius: var(--r-sm); background: var(--bg-raised); box-shadow: 0 2px 6px color-mix(in srgb, var(--chart-bg) 60%, transparent); }
+.ds-selbar button { min-width: 20px; height: 20px; padding: 0 5px; border: 0; border-radius: 0; background: none; color: var(--text-secondary); font: 600 10px/20px var(--stack-num); cursor: pointer; }
+.ds-selbar button:hover { background: var(--bg-hover); color: var(--text-primary); }
+.ds-selbar button.on { background: var(--accent-soft); color: var(--accent); }
+.ds-selbar button:disabled { opacity: .4; cursor: default; }
+.ds-selbar .ds-sep { width: 1px; height: 14px; margin: 0 2px; background: var(--border-strong); }
 .ce-note { position: absolute; left: 8px; bottom: 26px; z-index: 3; max-width: 62%; padding: 0 4px; overflow: hidden; background: color-mix(in srgb, var(--chart-bg) 80%, transparent); color: var(--text-muted);
   font-size: var(--fs-xs); text-overflow: ellipsis; white-space: nowrap; }
 .ce-note[hidden] { display: none; }

@@ -2,9 +2,10 @@
 // Run: node --experimental-strip-types --no-warnings --import ./tests/resolve-ts.mjs tests/chart-core.test.ts
 import assert from "node:assert/strict";
 import {
-  UndoStack, addTail, adds, clientField, devFactors, dropStarters, formatMas, graphPeriod, graphSecCount, graphType, importGraphs, joinHist, keepOnSuggest,
-  maValues, masOf, matchKeys, measure, minorUnit, nextGraphId, normOf, parseAdd, parseMas, periodKey, pitchfork, realisedVol, regression, resampleBars,
-  returnBins, serProps, studyGiven, studyTarget, suggested, toEdge, withSer, withStudyParams, type GraphRec,
+  UndoStack, addTail, adds, chartTitleOf, clientField, devFactors, dropStarters, eventStyleOf, formatMas, graphPeriod, graphSecCount, graphType,
+  hasDist, importGraphs, isBandChart, isInverted, joinHist, keepOnSuggest, maValues, masOf, matchKeys, measure, minorUnit, nextGraphId, normOf, parseAdd,
+  parseMas, periodKey, pitchfork, realisedVol, regression, resampleBars, returnBins, serProps, studyGiven, studyTarget, suggested, toEdge,
+  withChartTitle, withSer, withStudyParams, type GraphRec,
 } from "../src/functions/chart-core.ts";
 
 let n = 0;
@@ -169,6 +170,29 @@ ok("add data: fields, studies, series, securities", () => {
   assert.deepEqual(parseAdd("aapl us equity p/e", fields, [], ticker), { kind: "sec", id: "AAPL.US", field: "PE_RATIO" });
   assert.deepEqual(parseAdd("VALE3", fields, [], ticker), { kind: "sec", id: "VALE3", field: "PR005" });
   assert.equal(parseAdd("", fields, [], ticker), null);
+});
+
+ok("toggle tails resolve defaults and last-tail-wins conflicts", () => {
+  assert.equal(hasDist([], true), true);
+  assert.equal(hasDist(["DIST"], false), true);
+  assert.equal(hasDist(["DIST", "NODIST"], true), false);
+  assert.equal(hasDist(["NODIST", "DIST"], false), true);
+  assert.equal(isInverted([], false), false);
+  assert.equal(isInverted(["INV", "NOINV"], true), false);
+  assert.equal(isBandChart(["BAND"], false), true);
+  assert.equal(isBandChart(["BAND", "NOBAND"], true), false);
+  assert.equal(eventStyleOf([], "axis"), "axis");
+  assert.equal(eventStyleOf(["EVFLOAT", "EVAXIS"], "floating"), "axis");
+  assert.equal(eventStyleOf(["EVAXIS", "EVFLOAT"], "axis"), "floating");
+});
+
+ok("chart title tail encodes, collapses spaces, truncates to 120 chars and clears", () => {
+  const longTitle = "  P/E   Relative    " + "X".repeat(140);
+  const tails = withChartTitle(["1Y", "TITLE:Old"], longTitle);
+  assert.equal(tails.filter((x) => x.startsWith("TITLE:")).length, 1);
+  assert.equal(chartTitleOf(tails), longTitle.replace(/\s+/g, " ").trim().slice(0, 120));
+  assert.deepEqual(withChartTitle(tails, "   "), ["1Y"]);
+  assert.equal(chartTitleOf(["1Y", "TITLE:%ZZ"]), "%ZZ");
 });
 
 console.log(`${n} chart-core checks passed`);

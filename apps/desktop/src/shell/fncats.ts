@@ -32,7 +32,8 @@ export const FN_CATS: Readonly<Record<string, readonly [Cat, Pic]>> = {
   FUND: ["market", "big"], FUNDS: ["market", "list"], FFLOW: ["market", "bars"], MEMB: ["market", "donut"], HP: ["market", "table"],
   COT: ["market", "quotes"], CIX: ["market", "line"], HOME: ["market", "grid"],
   // Gráficos
-  CHART: ["charts", "candles"], G: ["charts", "grid"], SERIES: ["charts", "line"], CGRID: ["charts", "grid"], GD: ["charts", "area"],
+  CHART: ["charts", "candles"], G: ["charts", "grid"], GPC: ["charts", "candles"], GPO: ["charts", "bars"], HS: ["charts", "bars"], GPTR: ["charts", "candles"],
+  SERIES: ["charts", "line"], CGRID: ["charts", "grid"], GD: ["charts", "area"],
   SEAS: ["charts", "bars"], TRA: ["charts", "line"], FQ: ["charts", "big"],
   // Empresa: fundamentals, filings, holders, valuation
   DESC: ["company", "doc"], FIN: ["company", "table"], DIV: ["company", "bars"], DOCS: ["company", "doc"], COMP: ["company", "table"],
@@ -47,7 +48,7 @@ export const FN_CATS: Readonly<Record<string, readonly [Cat, Pic]>> = {
   SEGM: ["company", "bars"], OWNN: ["company", "tree"], FDMT: ["company", "table"],  // brapi v2 company data (companyv2.ts)
   // Quant: statistics, factor research, back-tests
   BETA: ["quant", "scatter"], CORR: ["quant", "matrix"], REG: ["quant", "scatter"], STAT: ["quant", "table"], SDIAG: ["quant", "volhist"],
-  HRH: ["quant", "hist"], FACT: ["quant", "line"], BENCH: ["quant", "bars"], NEFIN: ["quant", "line"], BTST: ["quant", "area"],
+  HRH: ["quant", "hist"], FACT: ["quant", "line"], BENCH: ["quant", "bars"], NEFIN: ["quant", "line"], BTST: ["quant", "area"], BT: ["quant", "area"],
   PORTOPT: ["quant", "scatter"], EVTS: ["quant", "bands"], OBT: ["quant", "hist"], HIVG: ["quant", "bands"], NB: ["quant", "code"], BQNT: ["quant", "code"], BQAP: ["quant", "list"],
   ALGO: ["quant", "code"], FCST: ["quant", "cone"], TSCR: ["quant", "table"], GARCH: ["quant", "volhist"], VOLS: ["quant", "phase"],
   REGM: ["quant", "regime"], VCON: ["quant", "cone"], RMAP: ["quant", "lanes"], RRG: ["quant", "quadrant"], CORM: ["quant", "matrix"],
@@ -66,7 +67,7 @@ export const FN_CATS: Readonly<Record<string, readonly [Cat, Pic]>> = {
   CROSS: ["macro", "matrix"], FXIP: ["macro", "grid"], FXFC: ["macro", "table"], FXFM: ["macro", "cone"], FRD: ["macro", "table"],
   BRMFX: ["macro", "table"],
   ALLQ: ["macro", "quotes"], FXCA: ["macro", "big"], WCR: ["macro", "table"], DMMV: ["macro", "bars"], OVML: ["macro", "line"],
-  SDRV: ["macro", "bars"], BNEF: ["macro", "bars"], ALT: ["macro", "line"], ATLAS: ["macro", "tree"],
+  SDRV: ["macro", "bars"], BNEF: ["macro", "bars"], ALT: ["macro", "line"], ATLAS: ["macro", "tree"], MAPS: ["macro", "map"],
   // Notícias e IA (and alternative data)
   NEWS: ["news", "news"], TOP: ["news", "news"], FIRS: ["news", "news"], CN: ["news", "news"], BI: ["news", "doc"], DS: ["news", "doc"],
   DOCV: ["news", "doc"], NSE: ["news", "doc"], SEAR: ["news", "chat"], NSIG: ["news", "gauge"], ATTN: ["news", "area"], TV: ["news", "big"], ALRT: ["news", "news"],
@@ -100,8 +101,9 @@ export const FN_FAMILY: readonly (readonly string[])[] = [
   ["SDRV", "SWAP", "CURVE", "AUCT", "CRED", "DEB"], ["CAL", "ECON", "FOCUS", "SURP", "NOWC", "INFL"],
   ["PORT", "PERF", "RISK", "TEV", "ATTR", "ATTD", "EXPO", "FRSK", "SCEN", "POPT", "LEDGER"], ["PERP", "DOM", "TAS", "MT5", "CRYPTO", "DEFI", "PRED", "DVOL"],
   ["OPTUS", "VXC", "OPT", "OPTA", "OSTR", "IVS", "DVOL"], ["XSCR", "GEQS", "SCREEN", "TSCR", "DELPHI"],
-  ["CHART", "G", "CGRID", "SEAS", "HP", "GD"], ["EE", "EEG", "EM", "EST", "ANR", "MODL", "ERN"], ["IB", "ALRT", "SALT", "NEWS"],
-  ["IDS", "CNPJ", "RELS", "MGMT", "HDS", "GOVC", "CO2", "SPLC"],
+  ["CHART", "G", "GPC", "GPO", "HS", "GPTR", "CGRID", "SEAS", "HP", "GD"], ["EE", "EEG", "EM", "EST", "ANR", "MODL", "ERN"], ["IB", "ALRT", "SALT", "NEWS"],
+  ["IDS", "CNPJ", "RELS", "MGMT", "HDS", "GOVC", "CO2", "SPLC", "MAPS"],
+  ["BT", "RBT", "BTST", "HYPO", "PORTOPT", "VTGT"],
   ["YASQ", "BOND", "SWPM", "SWAP", "CDSW", "CRED", "DEB"], ["OVMX", "OVML"], ["DDIS", "RATG", "DOCS", "TBLX"],
 ];
 

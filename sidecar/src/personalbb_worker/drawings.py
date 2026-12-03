@@ -21,6 +21,7 @@ TYPES = {"trend": 2, "ray": 2, "arrow": 2, "hline": 1, "vline": 1, "rect": 2, "t
 MAX_ITEMS = 500
 MAX_POINTS = 3
 _SCOPE = re.compile(r"^[DI](:[A-Z0-9_.\-]{1,24}){0,2}$")
+_HEX_COLOR = re.compile(r"^#[0-9A-Fa-f]{3,8}$")
 
 
 def _db():
@@ -62,15 +63,19 @@ def put(body, ticker):
             raise ValueError("each drawing needs 1–3 points {t, v}")
         if len(pts) > TYPES[d["type"]]:
             raise ValueError(f"{d['type']}: too many points")
+        raw_color = str(d.get("color") or "").strip()[:20]
+        color = raw_color if _HEX_COLOR.match(raw_color) else "#ffb000"
         row = {"id": str(d.get("id") or "")[:40], "type": d["type"], "p": [{"t": p["t"], "v": p["v"]} for p in pts],
-               "color": str(d.get("color") or "#ffb000")[:20], "text": str(d.get("text") or "")[:300]}
+               "color": color, "text": str(d.get("text") or "")[:300]}
         for k, lo, hi in (("w", 1, 4), ("dash", 0, 4), ("sd", 0.5, 4)):  # line width, dash style, regression ± n sd
             v = d.get(k)
             if isinstance(v, (int, float)) and not isinstance(v, bool) and lo <= v <= hi:
                 row[k] = v
-        for k in ("fill", "ext"):  # shading of a channel / Fibonacci; a horizontal line extended to both edges
+        for k in ("fill", "ext", "locked"):  # shading of a channel / Fibonacci; a horizontal line extended to both edges; lock flag
             if isinstance(d.get(k), bool):
                 row[k] = d[k]
+        if d.get("fontSize") in ("S", "M", "L"):
+            row["fontSize"] = d["fontSize"]
         clean.append(row)
     conn = _db()
     if clean:

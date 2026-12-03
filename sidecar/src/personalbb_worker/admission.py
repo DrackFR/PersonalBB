@@ -560,8 +560,8 @@ STREAM_EXEMPT = frozenset({"/api/ai/settings", "/api/ai/consent", "/api/ai/workf
 STREAM_EXEMPT_PREFIXES = ("/api/ai/watch/", "/api/ai/telemetry/", "/api/ai/workspace/")  # AF-5.4 / PBB-01 / PBB-10: bookkeeping & workspace diff ops, not LLM streams
 # CPU lane: simulations, optimisers and model fits (PORTOPT, BTST, OBT, RBT, DCFMC, PLAN, GARCH/VOLS, REGM, RMAP,
 # FCST, REG, PAIR scan, HYPO run, TSCR, FACT, VTGT). A judgement list: add a route when it computes for seconds.
-CPU_PATHS = frozenset({"/api/portopt", "/api/btst", "/api/plan/run", "/api/rmap", "/api/fcst", "/api/reg",
-                       "/api/pair/scan", "/api/hypo/run", "/api/tscr", "/api/fact", "/api/vtgt",
+CPU_PATHS = frozenset({"/api/portopt", "/api/btst", "/api/bt/run", "/api/bt/optimize", "/api/plan/run", "/api/rmap",
+                       "/api/fcst", "/api/reg", "/api/pair/scan", "/api/hypo/run", "/api/tscr", "/api/fact", "/api/vtgt",
                        "/api/factor-risk", "/api/portopt/constrained"})
 CPU_PREFIXES = ("/api/obt/", "/api/rbt/", "/api/dcfmc/", "/api/garch/", "/api/vols/", "/api/regm/")
 

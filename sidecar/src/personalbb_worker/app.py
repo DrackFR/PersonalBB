@@ -897,6 +897,8 @@ ROUTE_MODULES = (
     "pbquant",  # BQNT / BQAP: PBQuant Desktop — the Jupyter server from the pbquant pack (docs/pbquant.md)
     "pbq_projects",  # PBQuant Desktop: projects, snapshots, examples catalogue, published apps (docs/pbquant.md)
     "tev", "optask", "scengrid",  # TEV active risk (PBB-BR1 factor model), POPT optimization tasks, SCEN historical grid
+    "bt_engine",  # BT <GO>: composable multi-factor backtesting, optimizer, Pareto frontier and Monte Carlo engine
+    "geomap",  # MAPS <GO>: Global Perspectives geospatial infrastructure, trade flows, risk zones and spatial analysis
 )
 
 

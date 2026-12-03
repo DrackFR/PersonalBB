@@ -219,6 +219,38 @@ export function normOf(tails: string[], hasCmp: boolean, dflt: "PX" | "B100"): N
   return hasCmp && dflt === "B100" ? "100" : null;
 }
 
+/** A display toggle of the tails: `on` / `off` (the last one written wins), else the chart default. */
+function toggleOf(tails: string[], on: string, off: string, dflt: boolean): boolean {
+  let x = dflt;
+  for (const y of tails) { if (y === on) x = true; else if (y === off) x = false; }
+  return x;
+}
+/** DIST / NODIST: the distribution profile beside every pane that has its range average & deviation lines. */
+export const hasDist = (tails: string[], dflt: boolean): boolean => toggleOf(tails, "DIST", "NODIST", dflt);
+/** INV / NOINV: the main price scale upside down. */
+export const isInverted = (tails: string[], dflt: boolean): boolean => toggleOf(tails, "INV", "NOINV", dflt);
+/** BAND / NOBAND: the high-low envelope of the bars shaded under the price. */
+export const isBandChart = (tails: string[], dflt: boolean): boolean => toggleOf(tails, "BAND", "NOBAND", dflt);
+/** EVFLOAT / EVAXIS: event badges floating over the bars' highs, or in a strip on the time axis. */
+export function eventStyleOf(tails: string[], dflt: "floating" | "axis"): "floating" | "axis" {
+  let x = dflt;
+  for (const y of tails) { if (y === "EVFLOAT") x = "floating"; else if (y === "EVAXIS") x = "axis"; }
+  return x;
+}
+/** The chart's own title: "TITLE:<uri-encoded text>" (the command line upper-cases it; a malformed escape reads as typed). */
+export function chartTitleOf(tails: string[]): string {
+  const x = tails.find((y) => /^TITLE:/i.test(y));
+  if (!x) return "";
+  const raw = x.slice(6);
+  try { return decodeURIComponent(raw).trim(); } catch { return raw.trim(); }
+}
+/** The tails with `title` as the chart's title (an empty one removes it). No whitespace stays in the tail. */
+export function withChartTitle(tails: string[], title: string): string[] {
+  const rest = tails.filter((y) => !/^TITLE:/i.test(y));
+  const s = title.replace(/\s+/g, " ").trim().slice(0, 120);
+  return s ? [...rest, `TITLE:${encodeURIComponent(s)}`] : rest;
+}
+
 /** What a chart edit leaves when the security changes hands: the tails that belong to one security (its own added fields
  *  stay: "." is the chart's security). */
 export const swapMain = (tails: string[], next: AddTail): string[] => tails.filter((x) => x !== next.tail && !x.startsWith("SER:MAIN;") && !x.startsWith("COLOR:MAIN:") && x !== "HIDE:MAIN");

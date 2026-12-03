@@ -10,7 +10,7 @@ Quotes, fundamentals, rates, macro, quant tools and an AI analyst, all in one de
 ![Tauri](https://img.shields.io/badge/Tauri-2-24C8DB?logo=tauri&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-UI-3178C6?logo=typescript&logoColor=white)
 ![Python](https://img.shields.io/badge/Python-3.11%2B%20·%20stdlib%20core%20%2B%20optional%20packs-3776AB?logo=python&logoColor=white)
-![Functions](https://img.shields.io/badge/functions-263-ff9800)
+![Functions](https://img.shields.io/badge/functions-269-ff9800)
 ![Tests](https://img.shields.io/badge/tests-3500%2B-2ea44f)
 ![Supabase](https://img.shields.io/badge/accounts-Supabase-3ECF8E?logo=supabase&logoColor=white)
 
@@ -68,7 +68,7 @@ Also: **Terminal** (amber on black, modern shapes), **Marinho** (navy) and **Esc
 
 ## 🧭 Functions
 
-263 functions, each opened by a mnemonic. Every one has `HELP <FN>`. Click a group to expand it.
+269 functions, each opened by a mnemonic. Every one has `HELP <FN>`. Click a group to expand it.
 
 <details open>
 <summary><b>📈 Markets and monitors</b></summary>
@@ -76,7 +76,8 @@ Also: **Terminal** (amber on black, modern shapes), **Marinho** (navy) and **Esc
 | Function | What it does |
 |---|---|
 | `W` | Watchlists in the terminal's worksheet: 2-day and 60-day graphs, filled %1D, in-cell bars, relative-volume bars, d/xd flags, custom columns (right-click a header to remove, insert, sort or move), undo/redo, grouping by Top/Bottom, **sector** or your own groups |
-| `CHART` | Candles/line, intraday (1–90 min), comparisons (`VS CDI`, Base 100, total return), indicators, drawings, replay, multi-timeframe, paper trading |
+| `CHART` · `GPC` · `GPO` · `HS` · `GPTR` | Candles/line/OHLC/high-low/range distribution, intraday (1–90 min), comparisons (`VS CDI`, Base 100, total return), ratio/formula panes (`EXPR:`), indicators, drawings, replay, multi-timeframe, paper trading, `.pptx`/PDF slide export |
+| `MAPS` | Global perspectives map: pipelines, maritime trade flows, chokepoints, industrial facilities, climate risk zones, geopolitics, spatial zone impact analysis, Table/Chart/News views and presentation export |
 | `GD` · `TEAR` | Graphic dashboard and one-page tear sheet |
 | `COT` · `HP` · `MOST` · `MMAP` | Quote table, historical prices, movers, intraday market map (sunburst by sector or region) |
 | `WEI` · `GMM` · `GLCO` · `CROSS` · `CRYPTO` · `USD` | World indices, global macro movers, commodities, cross rates and fixings, crypto, dollar monitor |
@@ -140,7 +141,7 @@ Also: **Terminal** (amber on black, modern shapes), **Marinho** (navy) and **Esc
 | `GARCH` · `VOLS` · `VCON` · `HIVG` · `IVS` | GARCH volatility, Vol State regimes, volatility cones, implied vs realised vol, implied-vol surface |
 | `REGM` · `RMAP` · `RRG` · `CORR` · `CORM` · `BETA` | HMM regimes, multi-asset regime map, relative rotation graph, correlation (pair and clustered matrix), beta |
 | `FACT` · `FCTR` · `NEFIN` · `EVTS` · `HYPO` | Factor research, Brazil factor exposures, NEFIN-USP factors, event studies, a hypothesis tester you can write in plain language |
-| `BTST` · `RBT` · `PAIR` · `PORTOPT` | Portfolio back-test, rule back-test per security (in/out of sample, Monte Carlo), pairs and cointegration (Engle–Granger; Johansen, Granger and MacKinnon with the `analysis` pack), optimiser (also HRP, Black–Litterman with views, min semivariance, CVaR/CDaR, lot allocation) |
+| `BT` · `BTST` · `RBT` · `PAIR` · `PORTOPT` | Strategy backtesting & optimization (`BT`: multi-factor rule builder, 1,000+ Monte Carlo scenarios, Pareto scatter, trade table and tear sheet), portfolio back-test, rule back-test per security, pairs and cointegration (Engle–Granger; Johansen, Granger and MacKinnon with the `analysis` pack), optimiser (also HRP, Black–Litterman with views, min semivariance, CVaR/CDaR, lot allocation) |
 | `ALGO` · `LEAN` | Run QuantConnect LEAN Python algorithms (126 from the Fincept catalogue + your own in STATE/algos) on PersonalBB daily data: symbol substitution, fills, fees, QuantStats-style results |
 | `OPT` · `OBT` · `SI` | B3 options chains and Greeks, option-strategy back-test, short interest and securities lending |
 | `ANOM` · `DRAW` | Abnormal moves; a drawdown (stress) signal with its history |

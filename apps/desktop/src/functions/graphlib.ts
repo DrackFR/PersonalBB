@@ -1,7 +1,10 @@
 // G (My Graphs & Maps): the library of saved charts, as on the terminal — the amber table with its filter row, the numbered
 // sidebar (View / Communities / Tags). The graphs are the user's (pbb.graphs). "Shared" holds graphs read from a file that
 // was exported here or on another computer: each file is a community (its name). "Examples" are templates of this app, shown
-// as such: nothing is put in the library until it is added.
+// as such: nothing is put in the library until it is added. Three more views open the other kinds of saved work as one
+// library: the custom maps of MAPS, the backtest strategies of BT, and the chart apps & templates (chartpresets.ts) to run
+// on any ticker.
+import { api } from "../api";
 import { parse, register, secLabel } from "../command";
 import { date, t } from "../format";
 import { openMenu, type MenuItem } from "../menus";
@@ -10,7 +13,31 @@ import { load, save } from "../state";
 import type { View } from "../types";
 import { el, toast } from "../ui";
 import { addTail, dropStarters, graphPeriod, graphSecCount, graphType, importGraphs, nextGraphId, type GraphRec, type GraphType } from "./chart-core";
+import { CHART_APP_TEMPLATES, applyTemplateTails, listUserTemplates } from "./chartpresets";
 import "./graphlib.css";
+
+/** The views of G that are not graphs of this library. */
+type AppView = "maps" | "bt" | "templates";
+const APP_VIEWS: AppView[] = ["maps", "bt", "templates"];
+const TICKER_KEY = "pbb.g.ticker";
+/** A saved custom map as G lists it (MAPS keeps the whole view; G needs the name, the date and the command). */
+interface MapRow { id: string; name: string; saved_at: string; ticker: string | null; cmd: string }
+const mapRow = (x: any): MapRow | null => (x && typeof x === "object" && typeof x.id === "string" && x.id
+  ? { id: x.id, name: typeof x.name === "string" && x.name ? x.name : x.id,
+      saved_at: typeof x.saved_at === "string" && x.saved_at ? x.saved_at : typeof x.updated_at === "string" ? x.updated_at : "",
+      ticker: typeof x.ticker === "string" ? x.ticker : null,
+      cmd: typeof x.cmd === "string" && /^MAPS\b/.test(x.cmd) ? x.cmd : `MAPS SAVED:${x.id}` } : null);
+/** This computer's list and the worker's, one row per id (the latest save wins). */
+function mergeMaps(local: unknown, remote: unknown): MapRow[] {
+  const by = new Map<string, MapRow>();
+  for (const list of [local, remote]) for (const x of Array.isArray(list) ? list : []) {
+    const r = mapRow(x);
+    if (r && (!by.has(r.id) || r.saved_at > by.get(r.id)!.saved_at)) by.set(r.id, r);
+  }
+  return [...by.values()].sort((a, b) => b.saved_at.localeCompare(a.saved_at));
+}
+const TEMPLATE_CATS: [key: string, pt: string, en: string][] = [["Valuation", "Valuation", "Valuation"], ["Technical", "Técnico", "Technical"], ["Relative", "Relativo", "Relative"],
+  ["Volatility", "Volatilidade", "Volatility"], ["Macro", "Macro", "Macro"], ["Workflows", "Fluxos", "Workflows"]];
 
 type Graph = GraphRec;
 const GRAPH_STORE = "pbb.graphs", TAG_STORE = "pbb.graph.tags", MIGRATED = "pbb.graphs.v2";
@@ -116,7 +143,7 @@ register({
     const direct = /^\d+$/.test(number ?? "") ? findGraph(Number(number)) : undefined;
     if (direct) return openGraph(v, direct);
 
-    let view: "mine" | "shared" | "trash" | "examples" | "favorite" | "all" = "mine";
+    let view: "mine" | "shared" | "trash" | "examples" | "favorite" | "all" | AppView = "mine";
     let tag = "";
     let pack = "";
     let bulk = false;
@@ -327,7 +354,130 @@ register({
     v.onDispose(() => at.remove());
 
     const inView = (g: Graph) => (view === "trash" ? !!g.trashed : !g.trashed && (view === "all" ? true : view === "mine" ? !g.pack : view === "shared" ? !!g.pack : !!g.favorite));
+
+    // ---- Custom Maps, Backtests, Templates & Apps: lists of their own in place of the graph table
+    const tableHost = el("div", { class: "gl-table" }, table);
+    const appBox = el("div", { class: "gl-apps" });
+    /** Row actions of the app view on screen, by number (11 <GO> runs the first). */
+    let appRows: (() => void)[] = [];
+    let remoteMaps: unknown[] | null = null, mapsNote = "", strategies: any[] | null = null, btNote = "";
+    let loadingMaps = false, loadingBt = false;
+    let ticker = load<string>(TICKER_KEY, "PETR4") || "PETR4";
+    const isApp = (x: typeof view): x is AppView => (APP_VIEWS as string[]).includes(x);
+    const repaintApp = (which: AppView) => { if (!v.signal.aborted && view === which) paintTable(); };
+    const fetchMaps = () => {
+      if (loadingMaps) return;
+      loadingMaps = true;
+      api<any>("/api/maps/saved", { signal: v.signal }).then((d) => { remoteMaps = Array.isArray(d?.items) ? d.items : []; mapsNote = ""; })
+        .catch((e) => { if (e?.name === "AbortError") return; remoteMaps = []; mapsNote = t("Worker sem mapas salvos: só a lista deste computador.", "No saved maps from the worker: this computer's list only."); })
+        .finally(() => { loadingMaps = false; repaintApp("maps"); });
+    };
+    const fetchBt = () => {
+      if (loadingBt) return;
+      loadingBt = true;
+      api<any>("/api/bt/strategies", { signal: v.signal }).then((d) => { strategies = Array.isArray(d?.items) ? d.items : []; btNote = ""; })
+        .catch((e) => { if (e?.name === "AbortError") return; strategies = []; btNote = t(`Estratégias indisponíveis: ${e?.message ?? e}`, `Strategies unavailable: ${e?.message ?? e}`); })
+        .finally(() => { loadingBt = false; repaintApp("bt"); });
+    };
+    /** The ticker typed in the app views, as a security (null when it is not one). */
+    const readTicker = (text: string): string | null => {
+      const s = text.trim();
+      if (!s) return null;
+      if (/^[A-Z]{2,6}:\S+$/i.test(s)) return s.toUpperCase();
+      const c = parse(`CHART ${s}`);
+      return c.kind === "fn" && c.ctx.security && !c.ctx.tails.length ? c.ctx.security : null;
+    };
+    const appGrid = (heads: string[], rows: { cells: (string | HTMLElement | null)[]; run?: () => void; title?: string; head?: boolean }[], empty: string) =>
+      el("table", { class: "gl-grid gl-app-grid" },
+        el("thead", {}, el("tr", {}, el("th", { class: "gl-no", "aria-label": t("Tecla", "Key") }), ...heads.map((h) => el("th", { scope: "col" }, h)))),
+        el("tbody", {}, ...(rows.length ? rows.map((r) => {
+          if (r.head) return el("tr", { class: "gl-cat" }, el("td", { colspan: heads.length + 1 }, ...r.cells));
+          const key = r.run ? 11 + appRows.push(r.run) - 1 : 0;
+          return el("tr", { class: r.run ? "gl-go" : "", title: r.title, onclick: (e: Event) => { if (r.run && !(e.target as HTMLElement).closest("button, input, select")) r.run(); } },
+            el("td", { class: "gl-no", "aria-hidden": "true" }, key ? `${key})` : ""), ...r.cells.map((c) => el("td", {}, c)));
+        }) : [el("tr", {}, el("td", { colspan: heads.length + 1, class: "gl-empty" }, empty))])));
+    const small = (label: string, run: () => void, title = label, disabled = false) =>
+      el("button", { type: "button", class: "gl-mini", title, "aria-label": title, disabled, onclick: (e: Event) => { e.stopPropagation(); run(); } }, label);
+    /** The ticker box of the app views: what CHART / BT / MAPS open on. */
+    const tickerBar = (extra: HTMLElement[] = []) => {
+      const input = el("input", { value: ticker, class: "gl-tk", spellcheck: false, placeholder: "PETR4", "aria-label": t("Ativo", "Ticker"), onkeydown: (e: KeyboardEvent) => e.stopPropagation() }) as HTMLInputElement;
+      const error = el("span", { role: "status" });
+      const take = (): string | null => {
+        const s = readTicker(input.value);
+        if (!s) { error.textContent = t("Não é um ativo.", "Not a security."); input.focus(); return null; }
+        error.textContent = "";
+        ticker = s;
+        save(TICKER_KEY, s);
+        return s;
+      };
+      const form = el("form", { class: "gl-apps-bar", onsubmit: (e: SubmitEvent) => { e.preventDefault(); const s = take(); if (s) v.run(`${s} CHART`); } },
+        el("label", {}, t("Ativo", "Ticker"), input),
+        el("button", { type: "submit" }, "CHART"), el("button", { type: "button", onclick: () => { const s = take(); if (s) v.run(`${s} BT`); } }, "BT"),
+        el("button", { type: "button", onclick: () => { const s = take(); if (s) v.run(`MAPS ${s}`); } }, "MAPS"), ...extra, error);
+      return { form, take };
+    };
+    function paintApps(which: AppView) {
+      appRows = [];
+      shown = [];
+      const when = (x: string) => (x ? viewedAt(x) : "—");
+      if (which === "maps") {
+        if (remoteMaps === null) fetchMaps();
+        const rows = mergeMaps(load<unknown>("pbb.maps.saved", []), remoteMaps ?? []);
+        const bar = tickerBar([el("button", { type: "button", onclick: () => { remoteMaps = null; fetchMaps(); paintTable(); } }, t("Atualizar", "Refresh"))]);
+        appBox.replaceChildren(el("div", { class: "gl-apps-head" }, el("b", {}, t("Mapas personalizados (MAPS)", "Custom Maps (MAPS)")),
+          el("span", {}, t("Salve uma vista no MAPS (camadas, zona, alfinetes) e ela aparece aqui.", "Save a view in MAPS (layers, zone, pins) and it shows here."))), bar.form,
+          appGrid([t("Mapa", "Map"), t("Salvo em", "Saved"), t("Ativo", "Ticker"), t("Comando", "Command")],
+            rows.map((r) => ({ cells: [r.name, when(r.saved_at), r.ticker ?? "—", el("code", {}, r.cmd)], title: r.cmd, run: () => v.run(r.cmd) })),
+            loadingMaps ? t("Carregando os mapas salvos…", "Loading the saved maps…") : t("Nenhum mapa salvo. MAPS → Salvar vista cria um.", "No saved maps. MAPS → Save view creates one.")),
+          ...(mapsNote ? [el("p", { class: "gl-apps-note" }, mapsNote)] : []));
+      } else if (which === "bt") {
+        if (strategies === null) fetchBt();
+        const bar = tickerBar([el("button", { type: "button", onclick: () => { strategies = null; fetchBt(); paintTable(); } }, t("Atualizar", "Refresh"))]);
+        const list = strategies ?? [];
+        appBox.replaceChildren(el("div", { class: "gl-apps-head" }, el("b", {}, t("Backtests (BT)", "Backtests (BT)")),
+          el("span", {}, t("Estratégias salvas no BT; um clique abre o backtest no ativo da estratégia.", "Strategies saved in BT; a click opens the backtest on the strategy's ticker."))), bar.form,
+          appGrid([t("Estratégia", "Strategy"), t("Ativo", "Ticker"), t("Regras", "Rules"), t("Barra", "Bars")],
+            list.map((s) => {
+              const tk = typeof s?.ticker === "string" && s.ticker ? s.ticker.toUpperCase() : ticker;
+              const cmd = `${tk} BT${s?.id ? ` SAVED=${s.id}` : ""}`;
+              return { cells: [String(s?.name ?? s?.id ?? "—"), tk, String(Array.isArray(s?.rules) ? s.rules.length : "—"), String(s?.freq ?? "—")], title: cmd, run: () => v.run(cmd) };
+            }),
+            loadingBt ? t("Carregando as estratégias…", "Loading the strategies…") : t("Nenhuma estratégia salva. Abra o BT num ativo (botão BT acima) e salve uma.", "No saved strategies. Open BT on a ticker (BT button above) and save one.")),
+          ...(btNote ? [el("p", { class: "gl-apps-note" }, btNote)] : []));
+      } else {
+        const bar = tickerBar();
+        const go = (tails: string[], fn?: string) => {
+          const s = bar.take();
+          if (!s) return;
+          v.run(fn ? (fn === "MAPS" ? `MAPS ${s}` : `${s} ${fn}`) : [s, "CHART", ...applyTemplateTails(tails)].join(" "));
+        };
+        const rowOf = (name: string, desc: string, cat: string, tails: string[], fn?: string) => ({
+          cells: [el("span", { class: "gl-tpl" }, el("b", {}, name), desc ? el("small", {}, desc) : null), cat,
+            el("span", { class: "gl-acts" }, small("CHART", () => go(tails), fn ? t("Este app abre outra função", "This app opens another function") : `CHART ${tails.join(" ")}`, !!fn),
+              small("BT", () => go([], "BT")), small("MAPS", () => go([], "MAPS")))],
+          title: fn ? fn : tails.join(" "), run: () => go(tails, fn),
+        });
+        const mine = listUserTemplates();
+        const rows = [
+          ...TEMPLATE_CATS.flatMap(([cat, pt, en]) => {
+            const list = CHART_APP_TEMPLATES.filter((x) => x.category === cat);
+            return list.length ? [{ head: true, cells: [t(pt, en)] }, ...list.map((x) => rowOf(t(x.name[0], x.name[1]), t(x.description[0], x.description[1]), t(pt, en), x.tails, x.commandFn))] : [];
+          }),
+          { head: true, cells: [t("Meus templates", "My templates")] },
+          ...mine.map((x) => rowOf(x.name, x.tails.join(" "), x.category, x.tails)),
+        ];
+        appBox.replaceChildren(el("div", { class: "gl-apps-head" }, el("b", {}, t("Templates e apps", "Templates & Apps")),
+          el("span", {}, t(`${CHART_APP_TEMPLATES.length} apps do terminal e ${mine.length} seus: escolha o ativo e abra no CHART, BT ou MAPS. Num gráfico, 94) Gráficos sugeridos → Gráficos prontos salva o seu.`,
+            `${CHART_APP_TEMPLATES.length} terminal apps and ${mine.length} of yours: pick the ticker and open it in CHART, BT or MAPS. On a chart, 94) Suggested Charts → Chart Apps saves your own.`))),
+          bar.form, appGrid([t("App", "App"), t("Categoria", "Category"), t("Abrir em", "Open in")], rows, ""));
+      }
+      if (appBox.parentElement !== tableHost) tableHost.replaceChildren(appBox);
+    }
+
     function paintTable() {
+      if (isApp(view)) return paintApps(view);
+      if (table.parentElement !== tableHost) tableHost.replaceChildren(table);
+      appRows = [];
       const source: Graph[] = view === "examples" ? EXAMPLES.map((g) => ({ ...g, id: 0 })) : graphs().filter(inView);
       const rows = source.filter((g) => (!pack || g.pack === pack) && (!tag || (tag === "untagged" ? !g.tags.length : g.tags.includes(tag))) &&
           fields(g).every((x, i) => x.toLocaleLowerCase().includes(filters[i]))).sort((a, b) => (ascending ? 1 : -1) * (sortBy === 0 ? a.id - b.id : sortBy === 3
@@ -367,7 +517,7 @@ register({
       const list = graphs().filter((g) => !g.trashed);
       const tags = allTags();
       const packs = [...new Set(list.flatMap((g) => (g.pack ? [g.pack] : [])))].sort();
-      const counts = view === "examples" ? EXAMPLES : view === "trash" ? graphs().filter((g) => g.trashed) : list.filter((g) => inView(g) && (!pack || g.pack === pack));
+      const counts = view === "examples" ? EXAMPLES : view === "trash" ? graphs().filter((g) => g.trashed) : isApp(view) ? list : list.filter((g) => inView(g) && (!pack || g.pack === pack));
       const tagNames = ["", ...tags];
       tagFilter.replaceChildren(...tagNames.map((x) => el("option", { value: x }, x)));
       tagFilter.value = tagNames.find((x) => x.toLocaleLowerCase() === filters[6]) ?? "";
@@ -384,7 +534,8 @@ register({
         onclick: () => { tag = key; selected.clear(); paint(); }, oncontextmenu: key && key !== "untagged" ? (e: MouseEvent) => { e.preventDefault(); tagMenu(e.currentTarget as HTMLElement, key); } : undefined }, el("span", { class: "gl-l" }, `(${count}) ${label}`));
       const go = (key: typeof view, p = "") => { view = key; pack = p; tag = ""; selected.clear(); paint(); };
       const views: [key: typeof view, label: string][] = [["mine", t("Meus gráficos e mapas", "My Graphs & Maps")],
-        ["shared", t("Gráficos e mapas compartilhados", "Shared Graphs & Maps")], ["trash", t("Lixeira", "Trashcan")]];
+        ["shared", t("Gráficos e mapas compartilhados", "Shared Graphs & Maps")], ["maps", t("Mapas personalizados (MAPS)", "Custom Maps (MAPS)")],
+        ["bt", t("Backtests (BT)", "Backtests (BT)")], ["templates", t("Templates e apps", "Templates & Apps")], ["trash", t("Lixeira", "Trashcan")]];
       if (view === "favorite") views.push(["favorite", t("Favoritos", "Starred")]);
       const dropPack = (p: string) => (a: HTMLElement) => openMenu(a, [
         { label: t("Copiar tudo para os meus", "Copy all to mine"), run: () => duplicate(new Set(graphs().filter((g) => g.pack === p).map((g) => g.id))) },
@@ -402,11 +553,13 @@ register({
       paintTable();
     }
 
-    v.body.replaceChildren(el("div", { class: "gl" }, editHost, file, el("div", { class: "gl-content" }, nav, el("div", { class: "gl-table" }, table))));
+    v.body.replaceChildren(el("div", { class: "gl" }, editHost, file, el("div", { class: "gl-content" }, nav, tableHost)));
     paint();
     numberKeys(v, (n) => {
       // A menu opens after numberKeys has closed the menus of the number just typed.
       if (n >= 1 && n <= 3) { setTimeout(() => [createBtn, actionsBtn, bulkBtn][n - 1].click()); return true; }
+      const app = isApp(view) && n >= 11 && n < 61 ? appRows[n - 11] : undefined;
+      if (app) { app(); return true; }
       const graph = n >= 11 && n < 61 ? shown[n - 11] : undefined;
       if (graph && !graph.trashed) { if (view === "examples") v.run(command(graph)); else openGraph(v, graph); return true; }
       const run = keys.get(n);

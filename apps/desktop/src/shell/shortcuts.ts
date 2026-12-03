@@ -61,6 +61,9 @@ export const shortcutsFor = (fnCode: string | undefined): readonly ShortcutItem[
 
 // Keys the panels handle themselves (checked in drawings.ts, chartreplay.ts and the W monitor in launchpad.ts).
 registerShortcuts("CHART", [
+  { keys: ["Alt+T", "Alt+A", "Alt+N", "Alt+E"], pt: "Cruz de leitura, barra de desenho, notícias ou eventos no gráfico", en: "Toggle crosshair readout, drawing bar, news or key events" },
+  { keys: ["Alt+D", "Alt+L", "Alt+P", "Alt+I"], pt: "Perfil de distribuição, escala log, % ou invertida", en: "Toggle distribution profile, log, percent or inverted scale" },
+  { keys: ["Alt+Shift+E", "Alt+Shift+T"], pt: "Modo apresentação ou gráficos prontos e templates", en: "Open presentation export or chart apps & templates" },
   { keys: ["Esc"], pt: "Cancelar a ferramenta de desenho ou o ponto de replay; desmarcar o desenho", en: "Cancel the drawing tool or the replay start point; deselect the drawing" },
   { keys: ["Del", "⌫"], pt: "Apagar o desenho selecionado", en: "Delete the selected drawing" },
 ]);

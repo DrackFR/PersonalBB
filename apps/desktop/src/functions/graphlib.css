@@ -60,3 +60,27 @@
 .gl-grid th.gl-allcell input { margin: 0 2px 0 4px; vertical-align: middle; }
 .gl-grid th.gl-allcell input:not([hidden]) + button { width: auto; }
 .gl-form .gl-secs { min-width: 26ch; }
+
+/* the app views (Custom Maps, Backtests, Templates & Apps): a ticker bar over a list of their own */
+.gl-apps { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.gl-apps-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; padding: 4px; border-bottom: 1px solid var(--border-strong); background: var(--bg-raised); }
+.gl-apps-head b { color: var(--text-primary); font-weight: 600; }
+.gl-apps-head span { color: var(--text-secondary); font-size: var(--fs-sm); }
+.gl-apps-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 4px; border-bottom: 1px solid var(--border-strong); }
+.gl-apps-bar label { display: inline-flex; align-items: center; gap: 6px; color: var(--text-secondary); }
+.gl-apps-bar input { width: 14ch; height: var(--h-ctl); padding: 0 4px; border: 0; border-radius: 0; background: var(--field-bg); color: var(--field-text); font: inherit; text-transform: uppercase; }
+.gl-apps-bar button, .gl-mini { height: var(--h-ctl); padding: 0 8px; border: 1px solid; border-color: var(--btn-hi) var(--btn-lo) var(--btn-lo) var(--btn-hi); border-radius: var(--r-sm); background: var(--btn); color: var(--btn-text); font: inherit; cursor: pointer; }
+.gl-apps-bar button:hover, .gl-mini:hover:not(:disabled) { background: var(--btn-hover); }
+.gl-apps-bar span[role="status"] { color: var(--down); }
+.gl-mini { height: calc(var(--h-row) - 4px); padding: 0 6px; font-size: var(--fs-xs); line-height: 1; }
+.gl-mini:disabled { opacity: .45; cursor: default; }
+.gl-apps-note { margin: 0; padding: 6px 4px; color: var(--text-muted); font-size: var(--fs-sm); }
+.gl-grid.gl-app-grid { table-layout: auto; min-width: 0; }
+.gl-app-grid thead th { padding: 0 4px; text-align: left; }
+.gl-app-grid tr.gl-cat > td { height: var(--h-row); padding: 0 4px; background: var(--hdr); color: var(--text-primary); font-weight: 600; }
+.gl-app-grid td code { color: var(--text-secondary); font-family: var(--stack-num); font-size: var(--fs-xs); }
+.gl-tpl { display: flex; flex-direction: column; min-width: 0; padding: 2px 0; line-height: 1.25; white-space: normal; }
+.gl-tpl b { color: var(--bb-amber-text); font-weight: 400; }
+.gl-tpl small { color: var(--text-muted); font-size: var(--fs-xs); }
+.gl-app-grid tbody tr.gl-go:hover .gl-tpl b { color: var(--text-primary); }
+.gl-acts { display: inline-flex; gap: 3px; }

@@ -13,13 +13,17 @@ import { load, save } from "../state";
 import type { View } from "../types";
 import { el, toast } from "../ui";
 import {
-  CURRENCIES, FREQS, FREQ_RANK, UndoStack, addTail, adds, devFactors, formatMas, keepOnSuggest, masOf, serProps, studyTarget, suggested, swapMain, withSer, withStudyParams,
+  CURRENCIES, FREQS, FREQ_RANK, UndoStack, addTail, adds, chartTitleOf, devFactors, eventStyleOf, formatMas, hasDist, isBandChart, isInverted, keepOnSuggest, masOf, serProps,
+  studyTarget, suggested, swapMain, withChartTitle, withSer, withStudyParams,
   type Edit, type SerProps,
 } from "./chart-core";
 import { addDataField, bold, browseDialog, matchFields, relatedMenu, type AddHost } from "./chartadd";
 import { LAST_PX, fieldList, isSeries, type FieldDef, type FieldList, type Loaded, type Tenor } from "./chartdata";
 import { chartDefaults, defaultBands, defaultMas, saveChartDefaults } from "./chartdefaults";
+import { attachDistributionProfile } from "./chartdist";
 import { ALL_PERIODS, EVENT_TYPES, maRows, showChartDefaults } from "./chartdlg";
+import { openExprDialog, parseExprTails } from "./chartexpr";
+import { showChartShortcuts, showTemplatesDialog } from "./chartpresets";
 import { chartTheme, showChartThemes, type ThemePreview } from "./chartthemes";
 import { chartDialog, closePopover, fitRow, icon, panelPrefs, popover, toHex, toolBtn, type BarSlots, type IconName } from "./charttools";
 import type { DrawingLayer } from "./drawings";
@@ -57,7 +61,7 @@ export function kindOf(tails: string[], ohlcOk: boolean): Kind {
 }
 
 /** Prefixes of CHART's own tails that hold a colon: anything else with one is a macro series id. */
-const OWN = /^(ADD|SER|HIDE|COLOR|P|DEV|DEVF|MAS|NORM|FIELD|HORIZON|CCY|THEME|GRAPH|OV|MTF):/;
+const OWN = /^(ADD|SER|HIDE|COLOR|P|DEV|DEVF|MAS|NORM|FIELD|HORIZON|CCY|THEME|GRAPH|OV|MTF|EXPR|TITLE):/;
 export const seriesIdOf = (tails: string[]) => tails.find((x) => /^[A-Z]{2,6}:/.test(x) && !OWN.test(x) && !x.includes("@"));
 export const subjectOf = (v: View): string => (v.ctx.fn === "SERIES" ? seriesIdOf(v.ctx.tails) ?? "" : v.ctx.security ?? "");
 
@@ -83,6 +87,41 @@ export const showsRatio = (tails: string[]) => !!comparisonOf(tails) && !tails.i
  *  choice, so picking "Preço" once makes it the default. */
 export const vsDefault = (): "PX" | "B100" => (load<string>("pbb.vsmode", "B100") === "PX" ? "PX" : "B100");
 export const saveVsMode = (m: "PX" | "B100") => save("pbb.vsmode", m);
+
+/** A display toggle written as its tail (`on` / `off`), so a saved graph keeps it. */
+export const toggleTail = (v: View, on: string, off: string, now: boolean) => v.retail([...v.ctx.tails.filter((x) => x !== on && x !== off), now ? off : on]);
+/** DIST on / off; switched on over a chart without average & deviation lines, the main series gets them (the profile sits
+ *  beside them). */
+export function toggleDist(v: View) {
+  const tails = v.ctx.tails, now = hasDist(tails, chartDefaults().distProfile);
+  const rest = tails.filter((x) => x !== "DIST" && x !== "NODIST");
+  v.retail(now ? [...rest, "NODIST"] : [...rest, ...(rest.some((x) => x.startsWith("DEV:")) ? [] : ["DEV:MAIN"]), "DIST"]);
+}
+/** Edit → Chart Title…: the title over the chart (TITLE:), kept with the chart and on its slides. */
+export function editChartTitle(v: View) {
+  const input = el("input", { class: "gp-field gp-wide", value: chartTitleOf(v.ctx.tails), maxlength: 120, placeholder: t("Título do gráfico", "Chart title"), "aria-label": t("Título do gráfico", "Chart title") });
+  const form = el("form", { class: "gp-form", onsubmit: (e: SubmitEvent) => { e.preventDefault(); close(); v.retail(withChartTitle(v.ctx.tails, input.value)); } },
+    el("label", {}, t("Título", "Title"), input), el("button", { type: "submit" }, t("Aplicar", "Apply")),
+    el("button", { type: "button", onclick: () => { close(); v.retail(withChartTitle(v.ctx.tails, "")); } }, t("Remover", "Remove")));
+  const close = chartDialog(v, t("Título do gráfico", "Chart Title"), form);
+  input.focus();
+  input.select();
+}
+/** Add Formula / Ratio Pane…: the expression is added with its range average and distribution when asked. */
+export function addFormula(v: View, id: string, list: FieldList | null | undefined) {
+  openExprDialog(v, id, list?.fields ?? [], list?.benchmarks ?? [], (tail, withDist) => {
+    const spec = parseExprTails([tail])[0];
+    if (!spec) return;
+    const rest = v.ctx.tails.filter((x) => parseExprTails([x])[0]?.id !== spec.id && x !== `DEV:EXPR:${spec.id}` && (!withDist || x !== "NODIST"));
+    v.retail([...rest, spec.tail, ...(withDist ? [`DEV:EXPR:${spec.id}`, ...(rest.includes("DIST") ? [] : ["DIST"])] : [])]);
+  });
+}
+
+/** What a slide of this chart carries (present.ts takes it as SlideCaptureInput; loaded only when exporting). */
+export interface ChartSlide {
+  root: HTMLElement; title: string; subtitle?: string; badge?: string; source?: string; annotations?: string[];
+  table?: { headers: string[]; rows: string[][] };
+}
 
 export type ChartPoint = { time: Time; value: number };
 export interface PlotTarget {
@@ -175,6 +214,9 @@ export interface BarUi {
   exportData?: () => { name: string; header: string[]; rows: (string | number | null | undefined)[][] };
   snapshot?: () => void;
   picture?: () => HTMLElement;
+  /** The chart as a slide (Export Presentation, Add Slide to Deck). */
+  slideInput?: () => ChartSlide;
+  exportPresentation?: () => void;
   lastPrice?: () => number | null;
   addAlert?: (price: number) => void;
   preview?: () => ThemePreview[];
@@ -285,11 +327,21 @@ export function chartBar(v: View, o: BarOpts): BarUi {
   const bench = o.list?.benchmarks[0];
   const sugg = suggested(o.list?.kind ?? (isSeries(o.id) ? "SERIES" : ""), o.id, bench);
   const keepGraph = tails.filter((x) => x.startsWith("GRAPH:") || x === seriesIdOf(tails));
-  const suggestItems = (): MenuItem[] => sugg.map((s) => ({ label: t(s.pt, s.en), run: () => {
-    if (s.run) return v.run(s.run);
-    if (s.tails?.includes("EVENTS")) prefs.events = true;
-    v.retail([...new Set([...keepGraph, ...keepOnSuggest(tails), ...(s.tails ?? []).filter((x) => x !== "EVENTS")])]);
-  } }));
+  const suggestItems = (): MenuItem[] => [
+    { label: t("Gráficos prontos e templates…", "Chart Apps & Templates…"), run: later(() => showTemplatesDialog(v, o.id, v.ctx.tails)) },
+    { label: t("Adicionar painel de fórmula / razão…", "Add Formula / Ratio Pane…"), disabled: !!o.iv, run: later(() => addFormula(v, o.id, o.list)) },
+    ...sugg.map((s, i): MenuItem => ({ label: t(s.pt, s.en), ...(i ? {} : { sep: true, head: t("Sugeridos para este ativo", "Suggested for this security") }), run: () => {
+      if (s.run) return v.run(s.run);
+      if (s.tails?.includes("EVENTS")) prefs.events = true;
+      v.retail([...new Set([...keepGraph, ...keepOnSuggest(tails), ...(s.tails ?? []).filter((x) => x !== "EVENTS")])]);
+    } }))];
+  /** The chart's slide, sent to the presentation module (loaded on first use only). */
+  const present = (add: boolean) => {
+    const slide = ui.slideInput?.();
+    if (!slide) return;
+    void import("./present").then((m) => (add ? m.addSlideToDeck(slide).then((n) => toast(t(`Slide adicionado ao deck (${n})`, `Slide added to the deck (${n})`), 1800))
+      : m.openPresentationExport(v, slide))).catch((e) => toast(`${t("Falha na apresentação", "Presentation failed")}: ${e?.message ?? e}`));
+  };
   const mtfRun = () => v.retail(o.mtf ? tails.filter((x) => x !== "MTF" && !x.startsWith("MTF:")) : [...tails, "MTF"]);
   const editAct = () => bar.querySelector<HTMLElement>('[data-n="97"]') ?? bar;
   const later = (f: () => void) => () => { setTimeout(f, 0); };
@@ -306,6 +358,8 @@ export function chartBar(v: View, o: BarOpts): BarUi {
         { label: t("Biblioteca de gráficos (G)", "Graph library (G)"), run: () => v.run("G") },
         { label: t("Copiar imagem", "Copy image"), disabled: !ui.picture, sep: true, run: () => image(false) },
         { label: t("Salvar PNG", "Save PNG"), disabled: !ui.picture, run: () => image(true) },
+        { label: t("Exportar apresentação (.pptx / PDF / SVG)…", "Export Presentation (.pptx / PDF / SVG)…"), disabled: !ui.slideInput, run: () => (ui.exportPresentation ? ui.exportPresentation() : present(false)) },
+        { label: t("Adicionar slide ao deck", "Add Slide to Deck"), disabled: !ui.slideInput, run: () => present(true) },
         { label: t("Imprimir", "Print"), run: () => window.print() },
         { label: t("Exportar dados (Excel / CSV)", "Export data (Excel / CSV)"), disabled: !ui.exportData, run: () => v.exportCsv?.() },
         { label: t("Mostrar / ocultar tabela", "Show / hide table"), disabled: !ui.table, run: () => ui.table?.() },
@@ -313,6 +367,8 @@ export function chartBar(v: View, o: BarOpts): BarUi {
         { label: t("Snapshot reproduzível (SNAP)", "Reproducible snapshot (SNAP)"), disabled: !ui.snapshot, run: () => ui.snapshot?.() },
         { label: t("Criar alerta (SALT)…", "Set alert (SALT)…"), disabled: !sec, sep: true, run: () => (ui.addAlert && ui.lastPrice?.() != null ? alertDialog() : v.run(`${sec} SALT`)) },
         { label: t("Abrir em janela (Launchpad)", "Open in a window (Launchpad)"), run: () => v.run(`LP ${ctxToCommand(v.ctx)}`) },
+        { label: t("Backtest de estratégia (BT)", "Backtest Strategy (BT)"), disabled: !sec, run: () => v.run(`${sec} BT`) },
+        { label: t("Mapa global (MAPS)", "Global Map (MAPS)"), run: () => v.run(sec ? `MAPS ${sec}` : "MAPS") },
         { label: t("Temas…", "Themes…"), run: later(() => showChartThemes(v, preview)) },
         { label: "Replay", checked: replay.classList.contains("on"), disabled: replay.disabled, sep: true, head: t("Modos", "Modes"), run: () => replay.click() },
         { label: t("Múltiplos tempos gráficos", "Multiple timeframes"), checked: !!o.mtf, disabled: !sec, run: mtfRun },
@@ -324,17 +380,21 @@ export function chartBar(v: View, o: BarOpts): BarUi {
         { label: t("Linhas de média e desvio…", "Average & deviation lines…"), disabled: !ui.deviations, run: () => ui.deviations?.() },
         { label: t("Médias móveis…", "Moving averages…"), run: later(() => masDialog(v)) },
         { label: t("Editar gráfico", "Edit chart"), run: () => edit.click() },
-        { label: t("Padrões do gráfico…", "Chart defaults…"), run: () => ui.openDefaults() },
+        { label: t("Título do gráfico…", "Chart Title…"), run: later(() => editChartTitle(v)) },
+        { label: t("Adicionar fórmula / razão…", "Add Formula / Ratio…"), disabled: !!o.iv, run: later(() => addFormula(v, o.id, o.list)) },
+        { label: t("Perfil de distribuição (DIST)", "Distribution Profile (DIST)"), checked: hasDist(tails, defs.distProfile), sep: true, head: t("Exibição", "Display"), run: () => toggleDist(v) },
+        { label: t("Sombrear faixa máx.–mín. (BAND)", "Band Chart Shading (BAND)"), checked: isBandChart(tails, defs.bandChart), disabled: !o.ohlc, run: () => toggleTail(v, "BAND", "NOBAND", isBandChart(tails, defs.bandChart)) },
+        { label: t("Inverter escala de preço (INV)", "Invert Price Scale (INV)"), checked: isInverted(tails, defs.invertScale), run: () => toggleTail(v, "INV", "NOINV", isInverted(tails, defs.invertScale)) },
+        { label: t("Marcadores de evento flutuantes", "Floating Event Markers"), checked: eventStyleOf(tails, defs.eventStyle) === "floating",
+          run: () => toggleTail(v, "EVFLOAT", "EVAXIS", eventStyleOf(tails, defs.eventStyle) === "floating") },
+        { label: t("Padrões do gráfico…", "Chart defaults…"), sep: true, run: () => ui.openDefaults() },
+        { label: t("Atalhos de teclado (?)", "Keyboard Shortcuts (?)"), run: later(() => showChartShortcuts(v)) },
         { label: t("Apagar desenhos", "Clear drawings"), disabled: !ui.clear, run: () => ui.clear?.() },
         { label: t("Importar preços", "Import prices"), sep: true, run: () => v.run("IMPORT") }]),
     ],
     right: [el("span", { class: "gp-title" }, graph ? `${changed ? "* " : ""}G ${graph.id}: ${graph.title}` : { MTN: t("Gráfico de área", "Area Chart"), LINE: t("Gráfico de linha", "Line Chart"),
       CANDLE: t("Gráfico de candles", "Candle Chart"), BARS: t("Gráfico de barras", "Bar Chart"), HA: "Heikin-Ashi", HIST: t("Histograma", "Histogram") }[o.kind])],
   });
-  if (!sugg.length) {
-    const b = bar.querySelector<HTMLButtonElement>('[data-n="94"]');
-    if (b) { b.disabled = true; b.title = t("Sem sugestões para este tipo de dado", "No suggestions for this kind of data"); }
-  }
 
   // ---- field line
   const fieldInput = fieldBox(v, o);
@@ -662,7 +722,9 @@ function bandFields(v: View): HTMLElement[] {
       set(l.filter((x) => x > 0));
     } });
     return el("label", {}, j ? t("2ª banda", "2nd Band Factor") : t("1ª banda", "1st Band Factor"), i);
-  }), el("button", { type: "button", class: "gp-pen", title: t("Fatores das bandas", "Band factors"), "aria-label": t("Fatores das bandas", "Band factors"), onclick: () => {
+  }), el("label", { title: t("Histograma e curva normal à direita de cada painel com média e desvios (DIST)", "Histogram and normal curve at the right of every pane with average & deviation lines (DIST)") },
+    el("input", { type: "checkbox", checked: hasDist(v.ctx.tails, chartDefaults().distProfile), onchange: () => toggleDist(v) }), t("Mostrar perfil", "Display Profile")),
+  el("button", { type: "button", class: "gp-pen", title: t("Fatores das bandas", "Band factors"), "aria-label": t("Fatores das bandas", "Band factors"), onclick: () => {
     const input = el("input", { class: "gp-field gp-wide", value: f.join(", "), "aria-label": t("Fatores", "Factors") });
     const form = el("form", { class: "gp-form", onsubmit: (e: SubmitEvent) => { e.preventDefault(); close(); set(input.value.split(/[,;\s]+/).map(Number).filter((x) => x > 0 && x <= 6).slice(0, 4)); } },
       el("label", {}, t("Fatores (até 4, em σ)", "Factors (up to 4, in σ)"), input), el("button", { type: "submit" }, t("Atualizar", "Update")));
@@ -718,7 +780,7 @@ function seriesDialog(v: View, ui: BarUi, target: PlotTarget) {
   };
   const close = chartDialog(v, t(`Editar série · ${target.label}`, `Edit series · ${target.label}`), el("div", { class: "gp-properties gp-study" }, ...(target.note ? [el("p", { class: "gp-note" }, target.note)] : []),
     ...(field ? [row(t("Campo", "Field"), field)] : addField ? [row(t("Campo", "Field"), addField)] : []), row(t("Estilo", "Style"), style), row(t("Cor", "Colour"), color), row(t("Espessura", "Width"), width), row(t("Traço", "Dash"), dash),
-    ...(key === "MAIN" || key === "CMP" ? [] : [row(t("Eixo", "Axis"), axis)]), ...(ccy ? [row(t("Moeda", "Currency"), ccy)] : [])), [
+    ...(key === "MAIN" || key === "CMP" || key.startsWith("EXPR:") ? [] : [row(t("Eixo", "Axis"), axis)]), ...(ccy ? [row(t("Moeda", "Currency"), ccy)] : [])), [
     ...(target.id && key !== "MAIN" ? [el("button", { type: "button", onclick: () => { close(); promote(v, target); } }, t("Tornar principal", "Make it the main series"))] : []),
     el("button", { type: "button", "data-n": 1, onclick: write }, "1) ", t("Atualizar", "Update"))]);
 }
@@ -735,8 +797,9 @@ function promote(v: View, target: PlotTarget) {
 }
 
 // ------------------------------------------------------------------ Edit Chart column
-export function chartEditor(v: View, ui: BarUi, chart: IChartApi, targets: PlotTarget[], o: { norm: string | null; hasVolume: boolean; scope: string; canNorm: boolean; clear: () => void }) {
+export function chartEditor(v: View, ui: BarUi, chart: IChartApi, targets: PlotTarget[], o: { norm: string | null; hasVolume: boolean; scope: string; canNorm: boolean; clear: () => void; wrap?: HTMLElement }) {
   const tails = v.ctx.tails;
+  const distOn = hasDist(tails, chartDefaults().distProfile);
   setTargets(ui, () => targets);
   const closed = load<Record<string, boolean>>("pbb.chart.editor.closed", {});
   const volume = showsVolume(tails);
@@ -760,7 +823,11 @@ export function chartEditor(v: View, ui: BarUi, chart: IChartApi, targets: PlotT
       if (key === "CMP") v.retail(removeComparison(tails).filter((y) => y !== "EDIT"));
       else if (key === "RATIO") v.retail([...tails.filter((y) => y !== "NORATIO" && y !== "SHOWRATIO"), "NORATIO"]);
       else if (key === "MAIN") { if (others[0]) promote(v, others[0]); }
-      else v.retail(tails.filter((y) => y !== target.tail && !y.startsWith(`SER:${key};`) && !y.startsWith(`COLOR:${key}:`) && y !== `HIDE:${key}` && y !== `DEV:${key}` && studyTarget(y)?.key !== key));
+      else if (key.startsWith("EXPR:")) {
+        // The expression (its tail, as typed), its look and its average & deviation lines.
+        const xid = key.slice(5);
+        v.retail(tails.filter((y) => parseExprTails([y])[0]?.id !== xid && !y.startsWith(`SER:${key};`) && !y.startsWith(`COLOR:${key}:`) && y !== `HIDE:${key}` && y !== `DEV:${key}` && studyTarget(y)?.key !== key));
+      } else v.retail(tails.filter((y) => y !== target.tail && !y.startsWith(`SER:${key};`) && !y.startsWith(`COLOR:${key}:`) && y !== `HIDE:${key}` && y !== `DEV:${key}` && studyTarget(y)?.key !== key));
     };
     const pen = el("button", { type: "button", class: "gp-pen", title: `${t("Editar", "Edit")} ${target.label}`, "aria-label": `${t("Editar", "Edit")} ${target.label}`, onclick: () => seriesDialog(v, ui, target) }, icon("pencil"));
     const group: HTMLElement = el("div", { class: `gp-group${closed[key] ? " closed" : ""}` },
@@ -768,6 +835,13 @@ export function chartEditor(v: View, ui: BarUi, chart: IChartApi, targets: PlotT
       el("div", { class: "gp-series gp-c" }, key === "RATIO" ? el("span", {}, target.sub ?? "") : check(`HIDE:${key}`, target.sub ?? ""), color, pen),
       ...(key === "MAIN" ? [el("div", { class: "gp-series gp-c" }, el("label", {}, el("input", { type: "checkbox", checked: volume && o.hasVolume, disabled: !o.hasVolume, onchange: () =>
         v.retail([...tails.filter((y) => !["SHOWVOL", "NOVOL"].includes(y)), volume ? "NOVOL" : "SHOWVOL"]) }), el("span", {}, "Volume")))] : []),
+      // A formula pane: its range average & deviation lines with the distribution profile, in one tick.
+      ...(key.startsWith("EXPR:") ? [el("div", { class: "gp-series gp-c" }, el("label", { title: t("Média do período, ±σ e perfil de distribuição neste painel", "Range average, ±σ and the distribution profile on this pane") },
+        el("input", { type: "checkbox", checked: tails.includes(`DEV:${key}`) && distOn, onchange: (e: Event) => {
+          const on = (e.target as HTMLInputElement).checked;
+          const rest = tails.filter((y) => y !== `DEV:${key}` && (!on || y !== "NODIST"));
+          v.retail(on ? [...rest, `DEV:${key}`, ...(distOn ? [] : ["DIST"])] : rest);
+        } }), el("span", {}, t("Média + distribuição", "Range Average + Distribution"))))] : []),
       ...(tails.includes(`DEV:${key}`) ? [el("div", { class: "gp-series gp-c" }, el("span", {}, t("Média e desvios do período", "Range Average(Close)")), el("button", { type: "button", class: "gp-pen", title: t("Editar", "Edit"), "aria-label": t("Editar bandas", "Edit bands"), onclick: () => ui.deviations?.() }, icon("pencil")), x(t("linhas de média e desvio", "average & deviation lines"), () => v.retail(tails.filter((y) => y !== `DEV:${key}`))))] : []),
       ...(target.note ? [el("div", { class: "gp-series gp-c gp-note", title: target.note }, target.note)] : []));
     return group;
@@ -792,6 +866,8 @@ export function chartEditor(v: View, ui: BarUi, chart: IChartApi, targets: PlotT
       el("label", {}, el("input", { type: "checkbox", checked: !!o.norm, disabled: !o.canNorm, onchange: (e: Event) =>
         v.retail([...tails.filter((y) => y !== "PX" && y !== "B100" && !y.startsWith("NORM:")), (e.target as HTMLInputElement).checked ? "B100" : "PX"]) }), el("span", {}, t("Normalizar", "Normalize"))),
       ...(o.norm ? [normSel] : []),
+      el("label", { title: t("Histograma e curva normal ao lado de cada painel com média e desvios (DIST)", "Histogram and normal curve beside every pane with average & deviation lines (DIST)") },
+        el("input", { type: "checkbox", checked: distOn, onchange: () => toggleDist(v) }), el("span", {}, t("Perfil de distribuição", "Distribution Profile"))),
       ...(comparisonOf(tails) ? [el("label", {}, el("input", { type: "checkbox", checked: showsRatio(tails), onchange: (e: Event) =>
         v.retail([...tails.filter((y) => y !== "NORATIO" && y !== "SHOWRATIO"), (e.target as HTMLInputElement).checked ? "SHOWRATIO" : "NORATIO"]) }), el("span", {}, t("Painel da comparação", "Comparison pane")))] : [])),
     el("div", { class: "gp-series-list" }, ...sources, ...studyRows));
@@ -814,8 +890,13 @@ export function chartEditor(v: View, ui: BarUi, chart: IChartApi, targets: PlotT
     const close = chartDialog(v, t("Apagar desenhos", "Clear drawings"), el("div", { class: "gp-targets" }, el("p", {}, t("Apagar as anotações salvas deste ativo neste campo e tamanho de barra? (Desfazer traz de volta; os alertas do SALT ficam.)",
       "Clear the saved annotations of this security for this field and bar size? (Undo brings them back; SALT alerts stay.)"))), [btn]);
   };
-  const devs = targets.filter((q) => tails.includes(`DEV:${q.key}`)).map((q) => rangeDeviation(chart, q.series, q.points, { color: bandColor(tails), factors: devFactors(tails, defaultBands()) }));
-  v.onDispose(() => devs.forEach((s) => s.dispose()));
-  return () => devs.forEach((s) => s.update());
+  const withDev = targets.filter((q) => tails.includes(`DEV:${q.key}`));
+  const devs = withDev.map((q) => rangeDeviation(chart, q.series, q.points, { color: bandColor(tails), factors: devFactors(tails, defaultBands()) }));
+  // DIST: the distribution of what is on screen at the right edge of each of those panes (main, ratio, every formula).
+  const wrap = o.wrap;
+  const profiles = wrap && distOn ? withDev.map((q) => attachDistributionProfile(chart, q.series, wrap, q.points,
+    { color: bandColor(tails), factors: devFactors(tails, defaultBands()), bins: chartDefaults().distBins })) : [];
+  v.onDispose(() => { devs.forEach((s) => s.dispose()); profiles.forEach((p) => p.dispose()); });
+  return () => { devs.forEach((s) => s.update()); profiles.forEach((p) => p.redraw()); };
 }
 const bandColor = (tails: string[]) => chartTheme(tails)?.band ?? chartDefaults().bandColor;
