@@ -1,0 +1,66 @@
+/* ALOC — target allocation (aloc.ts). Tokens of design/tokens.css and the kit classes only; one rule set for both themes. */
+
+.aloc { display: flex; flex-direction: column; height: 100%; min-height: 0; background: var(--bg-panel); color: var(--text-primary); }
+.aloc-main { flex: 1; min-height: 0; overflow: auto; }
+.aloc-ctl { display: flex; align-items: center; gap: 8px; min-height: 24px; padding: 2px 8px; background: var(--bg-topbar); border-bottom: 1px solid var(--border); }
+.aloc-ctl .scr-strip { flex: 1; min-width: 0; border: 0; background: transparent; }
+.aloc-l { color: var(--bb-amber-text); font-size: var(--fs-sm); font-weight: 600; white-space: nowrap; }
+.aloc-pad { padding: 6px 8px; }
+.aloc-hint { color: var(--text-muted); font-size: var(--fs-xs); }
+.aloc-note { padding: 4px 8px; color: var(--text-muted); font-size: var(--fs-xs); line-height: 1.45; }
+.aloc-sub { margin-top: 2px; color: var(--text-muted); font-size: var(--fs-xs); white-space: normal; }
+.aloc-dot { display: inline-block; width: 9px; height: 9px; margin-right: 6px; vertical-align: -1px; border: 1px solid var(--border-strong); }
+.aloc .empty { padding: 24px 16px; }
+
+/* Modelo: editor at the left, donut at the right, history under both */
+.aloc-grid { display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: 8px; padding: 6px 8px 0; }
+.aloc-left, .aloc-right { min-width: 0; }
+.aloc-right { display: flex; flex-direction: column; align-items: stretch; }
+.aloc-edit { width: 100%; }
+.aloc-edit td { vertical-align: top; padding-top: 2px; padding-bottom: 2px; }
+.aloc-edit .field.sm { height: calc(19px * var(--fs-scale)); }
+.aloc-edit .aloc-name { min-width: 110px; }
+.aloc-edit .aloc-cls { min-width: 120px; }
+.aloc-edit .aloc-num { width: 58px; text-align: right; }
+.aloc-edit .aloc-mem { min-width: 180px; }
+.aloc-edit .aloc-memcell { width: 40%; }
+.aloc-edit td.aloc-sw { width: 14px; padding-top: 5px; }
+.aloc-edit tfoot td { border-top: 1px solid var(--border); padding-top: 4px; font-weight: 600; }
+.aloc-problems { margin: 4px 0 0; padding: 4px 8px 4px 22px; background: var(--down-soft); font-size: var(--fs-sm); }
+.aloc-savebar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 0; }
+.aloc-dirty { color: var(--warn); font-size: var(--fs-sm); font-weight: 600; }
+.aloc-donut { width: 100%; max-width: 240px; height: auto; align-self: center; margin: 4px 0; }
+.aloc-donut .aloc-dl { fill: var(--text-muted); font: 500 9px var(--sans); }
+.aloc-legend { display: flex; flex-direction: column; gap: 2px; padding: 0 4px 6px; font-size: var(--fs-sm); }
+.aloc-hist { width: 100%; }
+@media (max-width: 760px) { .aloc-grid { grid-template-columns: minmax(0, 1fr); } }
+
+/* Drift */
+.aloc-driftpage > .scr-strip { padding: 4px 8px; }
+.aloc-drift { width: 100%; }
+.aloc-drift tr.aloc-srow td { font-weight: 600; background: var(--bg-sunken); }
+.aloc-drift tr.aloc-mrow td:first-child { padding-left: 24px; }
+.aloc-drift tr.aloc-rest td:first-child { font-style: italic; color: var(--text-secondary); }
+.aloc-drift tr.aloc-unt td:first-child { color: var(--text-secondary); }
+.aloc-drift td a { color: var(--bb-amber-text); text-decoration: none; }
+.aloc-drift td a:hover { text-decoration: underline; }
+.aloc-barcell { width: 26%; min-width: 120px; }
+.aloc-bar { position: relative; height: 12px; margin: 2px 0; background: var(--bg-sunken); border: 1px solid var(--border-faint); overflow: hidden; }
+.aloc-band { position: absolute; top: 0; bottom: 0; background: color-mix(in srgb, var(--accent) 22%, transparent); }
+.aloc-fill { position: absolute; left: 0; top: 3px; bottom: 3px; background: var(--text-secondary); }
+.aloc-fill.over { background: var(--up); }
+.aloc-fill.under { background: var(--down); }
+.aloc-tick { position: absolute; top: -1px; bottom: -1px; width: 2px; margin-left: -1px; background: var(--bb-amber); }
+.aloc-flag { white-space: nowrap; font-size: var(--fs-sm); font-weight: 600; }
+.aloc-unt { width: 100%; }
+.aloc-acc { margin-left: 8px; }
+.aloc-tagpick { min-width: 150px; }
+
+/* Rebalancear */
+.aloc-rbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 8px; background: var(--bg-topbar); border-bottom: 1px solid var(--border); }
+.aloc-cash { width: 130px; text-align: right; }
+.aloc-seg > button { height: calc(19px * var(--fs-scale)); padding: 0 8px; font-size: var(--fs-sm); }
+.aloc-result > .scr-strip { padding: 4px 8px; }
+.aloc-acts { display: flex; gap: 6px; padding: 4px 8px; }
+.aloc-trades, .aloc-after { width: 100%; }
+.aloc-trades td:first-child { font-weight: 600; }

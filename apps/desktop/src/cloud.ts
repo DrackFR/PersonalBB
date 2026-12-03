@@ -15,6 +15,7 @@ export interface CloudStatus {
   conflict?: { kind: "first" | "both"; head: number | null; at: string } | null;
   error?: string | null; error_code?: string | null; last_copy?: string | null; recovery?: boolean;
   bytes?: number | null; limit?: number | null; versions?: CloudVersion[]; account_has_data?: boolean;
+  files_skipped?: number; // RMS attachment files left out of the last upload (over the per-version budget)
   ok?: boolean; code?: string; // refusals of the action routes
 }
 
@@ -95,6 +96,9 @@ export async function cloudSection(onChange: () => void, signal?: AbortSignal): 
     s.bytes != null ? ` · ${mb(s.bytes)} ${t("de", "of")} ${mb(s.limit)}` : "");
   box.append(st);
   if (s.error) box.append(el("div", { class: "down pv-txt" }, s.error));
+  if (s.files_skipped) box.append(el("div", { class: "muted pv-txt" }, t(
+    `${s.files_skipped} anexo(s) de pesquisa (RMS) mais antigo(s) ficaram só neste computador: o limite é 64 MB de arquivos por versão. Os dados e o texto deles viajam normalmente.`,
+    `${s.files_skipped} older research (RMS) attachment file(s) stayed on this computer only: the limit is 64 MB of files per version. Their data and text travel as usual.`)));
 
   if (s.conflict) {
     const first = s.conflict.kind === "first";

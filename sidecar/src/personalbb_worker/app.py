@@ -900,6 +900,9 @@ ROUTE_MODULES = (
     "bt_engine",  # BT <GO>: composable multi-factor backtesting, optimizer, Pareto frontier and Monte Carlo engine
     "geomap",  # MAPS <GO>: Global Perspectives geospatial infrastructure, trade flows, risk zones and spatial analysis
     "pbq_assistant",  # PBQuant Assistant: the AI panel beside a notebook (POST /api/ai/pbq; docs/pbquant.md)
+    # RMS research management (docs/rms.md): store + fields, search, Office capture, pipeline/tearsheet, ASK pack
+    "rms", "rmssearch", "rmsoffice", "rmsviews", "rmsask",
+    "allocation",  # ALOC model portfolios: target allocation, drift, read-only rebalance (docs/target-allocation.md)
 )
 
 
@@ -1227,6 +1230,14 @@ class Handler(BaseHTTPRequestHandler):
         with self._upload() as f:
             return cotahist.import_bytes(f.read(), self.headers.get("X-Filename") or "")
 
+    def _rms_upload(self) -> dict:
+        """One research file as the raw body (X-Filename: URL-encoded name): imported as a new RMS document, or
+        attached to ?doc_id= (rmsoffice.upload)."""
+        from . import rmsoffice
+        query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+        with self._upload() as f:
+            return rmsoffice.upload(f.read(), self.headers.get("X-Filename") or "", query)
+
     def do_POST(self):
         if self._refused():
             return
@@ -1241,6 +1252,8 @@ class Handler(BaseHTTPRequestHandler):
         # Inline routes keep the `return self._run(lambda: ...)` shape: apidoc reads them from this source.
         if path == "/api/import/cotahist":
             return self._run(lambda: self._import_cotahist())
+        if path == "/api/rms/upload":
+            return self._run(lambda: self._rms_upload())
         if path == "/api/ledger":
             return self._run(lambda: ledger.add(json.loads(self._body() or b"{}")))
         m = re.match(r"^/api/ledger/(\d+)/reverse$", path)

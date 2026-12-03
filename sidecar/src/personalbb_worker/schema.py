@@ -138,7 +138,28 @@ CATALOGUE: dict[str, Obj] = {
     "nse_pfts": Obj("virtual", "nse", "nse_pfts", since=2),  # FTS5, external content (nse_pdoc)
     **_on("shadow", "nse", "nse_pfts", "nse_pfts_data", "nse_pfts_idx", "nse_pfts_docsize", "nse_pfts_config", since=2),
     **_on("trigger", "nse", "nse_pdoc", "nse_pdoc_ai", "nse_pdoc_ad", "nse_pdoc_au", since=2),
-    "t": Obj("memory", "nse", "t"),  # nse.fts_available(): an FTS5 probe on an in-memory database
+    "t": Obj("memory", "nse", "t", also=("rms",)),  # nse/rms.fts_available(): an FTS5 probe on an in-memory database
+    # rms.py — RMS research store (docs/rms.md): documents, versions, attachments, comments, custom data fields and
+    # their history, KPI log, saved searches; rms_fts is a standalone FTS5 index (rowid = doc id), only where FTS5 is
+    # available
+    **_tables("rms", "rms_doc", "rms_doc_ticker", "rms_doc_version", "rms_attachment", "rms_comment", "rms_field_def",
+              "rms_field_value", "rms_kpi", "rms_search"),
+    **_on("index", "rms", "rms_doc", "ix_rms_doc_date", "ix_rms_doc_sha"),
+    **_on("index", "rms", "rms_doc_ticker", "ix_rms_doc_ticker_t"),
+    **_on("index", "rms", "rms_attachment", "ix_rms_attachment_doc"),
+    **_on("index", "rms", "rms_comment", "ix_rms_comment_doc"),
+    **_on("index", "rms", "rms_field_value", "ix_rms_field_value", "ix_rms_field_value_f"),
+    **_on("index", "rms", "rms_kpi", "ix_rms_kpi_ticker"),
+    "rms_fts": Obj("virtual", "rms", "rms_fts"),
+    **_on("shadow", "rms", "rms_fts", "rms_fts_data", "rms_fts_idx", "rms_fts_content", "rms_fts_docsize",
+          "rms_fts_config"),
+    # allocation.py — ALOC model portfolios (docs/target-allocation.md)
+    **_tables("allocation", "alloc_model", "alloc_sleeve", "alloc_member", "alloc_tag", "alloc_target_log"),
+    **_on("index", "allocation", "alloc_sleeve", "ix_alloc_sleeve_model"),
+    **_on("index", "allocation", "alloc_target_log", "ix_alloc_target_log"),
+    # usquant.py — daily quant-score snapshots of each assembled universe (RMST Quant "1M chg")
+    **_tables("usquant", "rms_quant_snap"),
+    **_on("index", "usquant", "rms_quant_snap", "ix_rms_quant_snap_t"),
     # thirteenf.py — 13F data sets in their own re-downloadable cache file (DATA_DIR/sec13f/thirteenf.sqlite), never in
     # the state database ("memory" = outside personalbb.sqlite)
     **_on("memory", "thirteenf", "f13_meta", "f13_meta"), **_on("memory", "thirteenf", "f13_dataset", "f13_dataset"),

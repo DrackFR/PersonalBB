@@ -1,6 +1,7 @@
 """Personal data in the account: encrypted off-site backup and one-machine-at-a-time sync (docs/cloud-sync.md).
 
-What travels: only what the user wrote (SYNC_TABLES, KV_KEYS, the strategy files in STATE_DIR/algos). Market data,
+What travels: only what the user wrote (SYNC_TABLES, KV_KEYS, the strategy files in STATE_DIR/algos, the RMS
+attachment files in STATE_DIR/rms/files — chunked, within BIN_BUDGET, see BIN_DIR). Market data,
 caches and indexes stay on each computer and rebuild themselves. Every catalogued table is classified here; an
 unclassified PERSONAL or NEVER table fails test_cloudsync (PUBLIC tables are public data and always stay local).
 
@@ -70,6 +71,13 @@ SYNC_TABLES = (
     "routine",                                       # routines (scripts)
     "ai_conv", "ai_memory", "ai_usage",              # ASK conversations, memory, spending (monthly budget)
     "ai_panel", "ai_panel_version", "ai_report", "ai_debate", "ai_inbox", "ai_schedule",
+    # RMS research (docs/rms.md): notes, versions, comments, UD_* fields and their history, KPI log, saved searches.
+    # rms_attachment rows carry metadata + extracted text; the files themselves travel as BIN_DIR chunks (newest
+    # first, within BIN_BUDGET). rms_fts stays local and follows the rows (rms.ensure_index).
+    "rms_doc", "rms_doc_ticker", "rms_doc_version", "rms_attachment", "rms_comment",
+    "rms_field_def", "rms_field_value", "rms_kpi", "rms_search",
+    # ALOC model portfolios (allocation.py): models, sleeves, members, the user's position tags, target history
+    "alloc_model", "alloc_sleeve", "alloc_member", "alloc_tag", "alloc_target_log",
 )
 
 # Personal or private tables that stay on this computer, and why. PUBLIC tables (ai_exposure) always stay.
@@ -90,12 +98,22 @@ LOCAL_TABLES = {
     "brapi_opt_hist_usage": "cota do provedor neste computador",
     "kv": "só as chaves de KV_KEYS viajam",
     "schema_capability": "metadados do esquema",
+    "rms_fts": "índice de busca do RMS, refeito a partir de rms_doc (rms.ensure_index)",
+    "rms_quant_snap": "notas quantitativas derivadas, registradas pelas montagens deste computador (variação 1M)",
 }
 
 KV_KEYS = ("geqs:saved", "hermes:settings", "ai:watch")  # saved GEQS screens, HERMES and AI-watch settings
 FILE_DIRS = ("algos",)                                     # under STATE_DIR: the user's ALGO strategies (*.py)
 FILE_SKIP = ("AlgorithmImports.py", "_AlgorithmImports_shim.py")  # written by lean.catalogue.user_dir itself
 FILE_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}\.py\Z")
+# Binary files, in chunks: the RMS attachment store (STATE_DIR/rms/files/<sha256 of the bytes>). Only files an
+# rms_attachment row points to travel, newest attachment first, within BIN_BUDGET per version (an unchanged file keeps
+# its chunk ids, so it is uploaded once); the rest stays on the computer that has it. Applying a version only adds
+# files (checked against their name's sha256) and never deletes one: a file left out for size is not a deleted file.
+BIN_DIR = "rms/files"
+BIN_RE = re.compile(r"^[0-9a-f]{64}\Z")
+BIN_CHUNK = 2 * 1024 * 1024       # raw bytes per page: sealed ≈ 2.7 MB, under PUT_BYTES and the server's 8 MB per call
+BIN_BUDGET = 64 * 1024 * 1024     # raw attachment bytes per version (the account keeps 150 MB with history)
 
 PAGE_ROWS = 1000
 PAGE_BYTES = 192 * 1024
@@ -267,6 +285,7 @@ class Snapshot:
         self.pages: dict[str, bytes] = {}
         self.manifest: dict = {"format": FORMAT, "tables": {}, "kv": None, "files": {}}
         self.plain_bytes = 0
+        self.bins_skipped = 0  # attachment files left on this computer (over BIN_BUDGET)
 
     def add(self, dk: bytes, doc) -> str:
         plain = _dumps(doc)
@@ -280,16 +299,22 @@ class Snapshot:
         m = self.manifest
         core = {"tables": {t: {"cols": v["cols"], "pages": v["pages"]} for t, v in sorted(m["tables"].items())},
                 "kv": m["kv"], "files": dict(sorted(m["files"].items()))}
+        if m.get("bins"):  # only when there are any: a computer without attachments keeps its earlier digest
+            core["bins"] = dict(sorted(m["bins"].items()))
         return hashlib.sha256(_dumps(core)).hexdigest()
 
     def empty(self) -> bool:
         m = self.manifest
-        return not m["kv"] and not m["files"] and not any(t["rows"] for t in m["tables"].values())
+        return not m["kv"] and not m["files"] and not m.get("bins") and not any(t["rows"] for t in m["tables"].values())
 
     def refs(self) -> list[str]:
         m = self.manifest
-        ids = [p for t in m["tables"].values() for p in t["pages"]] + list(m["files"].values())
+        ids = [p for t in m["tables"].values() for p in t["pages"]] + list(m["files"].values()) + _bin_ids(m)
         return sorted(set(ids + ([m["kv"]] if m["kv"] else [])))
+
+
+def _bin_ids(manifest: dict) -> list:
+    return [i for chunks in (manifest.get("bins") or {}).values() if isinstance(chunks, list) for i in chunks]
 
 
 def _file_roots() -> dict[str, Path]:
@@ -325,8 +350,14 @@ def collect(dk: bytes) -> Snapshot:
             kv = {r[0]: r[1] for r in conn.execute(f"SELECT k, v FROM kv WHERE k IN ({marks}) ORDER BY k", KV_KEYS)}
             if kv:
                 snap.manifest["kv"] = snap.add(dk, {"kv": kv})
+            shas = []  # attachment files the synced rms_attachment rows point to, newest attachment first
+            if "rms_attachment" in SYNC_TABLES and conn.execute(
+                    "SELECT 1 FROM sqlite_master WHERE type='table' AND name='rms_attachment'").fetchone():
+                shas = [r[0] for r in conn.execute("SELECT sha256 FROM rms_attachment GROUP BY sha256 "
+                                                   "ORDER BY MAX(id) DESC") if isinstance(r[0], str) and BIN_RE.match(r[0])]
         finally:
             conn.execute("ROLLBACK")
+    _collect_bins(dk, snap, shas)
     for name, root in _file_roots().items():
         if not root.is_dir():
             continue
@@ -339,6 +370,36 @@ def collect(dk: bytes) -> Snapshot:
                 rel = f"{name}/{p.name}"
                 snap.manifest["files"][rel] = snap.add(dk, {"f": rel, "d": text})
     return snap
+
+
+def _collect_bins(dk: bytes, snap: Snapshot, shas: list) -> None:
+    """Attachment files as pages of BIN_CHUNK raw bytes ({"b": rel, "i": part, "n": parts, "d": base64}), newest first
+    within BIN_BUDGET; a file that is missing or whose bytes do not match its name is never uploaded."""
+    root = config.STATE_DIR / BIN_DIR
+    bins, used = {}, 0
+    for sha in shas:
+        p = root / sha
+        try:
+            size = p.stat().st_size
+        except OSError:
+            continue  # not on this computer (attached elsewhere, or deleted)
+        if used + size > BIN_BUDGET:
+            snap.bins_skipped += 1
+            continue
+        try:
+            data = p.read_bytes()
+        except OSError:
+            continue
+        if hashlib.sha256(data).hexdigest() != sha:
+            continue
+        rel = f"{BIN_DIR}/{sha}"
+        n = max(1, -(-len(data) // BIN_CHUNK))
+        bins[rel] = [snap.add(dk, {"b": rel, "i": i, "n": n,
+                                   "d": base64.b64encode(data[i * BIN_CHUNK:(i + 1) * BIN_CHUNK]).decode()})
+                     for i in range(n)]
+        used += size
+    if bins:
+        snap.manifest["bins"] = bins
 
 
 # ------------------------------------------------------------------ applying a version here
@@ -396,7 +457,8 @@ def _save_local_copy(snap: Snapshot, why: str) -> str | None:
         return None
     d = config.STATE_DIR / "backups" / "cloud"
     d.mkdir(parents=True, exist_ok=True)
-    pages = {bid: _loads(zlib.decompress(data)) for bid, data in snap.pages.items()}
+    skip = set(_bin_ids(snap.manifest))  # attachment files stay in place on apply: no copy of their bytes needed here
+    pages = {bid: _loads(zlib.decompress(data)) for bid, data in snap.pages.items() if bid not in skip}
     name = f"{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')}-{why}.json.gz"
     import gzip
     with gzip.open(d / name, "wb") as f:
@@ -448,6 +510,39 @@ def apply(manifest: dict, pages: dict[str, object]) -> None:
             conn.execute("ROLLBACK")
             raise
     _apply_files(manifest.get("files") or {}, pages)
+    _apply_bins(manifest.get("bins") or {}, pages)
+
+
+def _apply_bins(bins: dict, pages: dict) -> None:
+    """Write the version's attachment files this computer lacks, each checked against the sha256 in its name. Nothing
+    is deleted (see BIN_DIR)."""
+    root = config.STATE_DIR / BIN_DIR
+    for rel, chunks in bins.items():
+        name, _, sha = str(rel).rpartition("/")
+        if name != BIN_DIR or not BIN_RE.match(sha) or not isinstance(chunks, list) or not chunks:
+            continue
+        target = root / sha
+        if target.is_file():
+            continue  # content-addressed: the same name is the same bytes
+        parts = []
+        for i, bid in enumerate(chunks):
+            doc = pages.get(bid)
+            if not isinstance(doc, dict) or doc.get("b") != rel or doc.get("i") != i or doc.get("n") != len(chunks) \
+                    or not isinstance(doc.get("d"), str):
+                parts = None
+                break
+            try:
+                parts.append(base64.b64decode(doc["d"].encode(), validate=True))
+            except ValueError:
+                parts = None
+                break
+        data = b"".join(parts) if parts is not None else None
+        if data is None or hashlib.sha256(data).hexdigest() != sha:
+            continue  # not a file this version may write
+        root.mkdir(parents=True, exist_ok=True)
+        tmp = root / f".{sha}.cloud-{os.getpid()}.tmp"
+        tmp.write_bytes(data)
+        os.replace(tmp, target)
 
 
 def _apply_files(files: dict, pages: dict) -> None:
@@ -594,8 +689,12 @@ def _download(sess: dict, dk: bytes, gen: int) -> tuple[dict, dict]:
     manifest = _loads(zlib.decompress(unseal(dk, "manifest", v["manifest"])))
     if not isinstance(manifest, dict):
         raise ValueError("manifesto inválido / invalid manifest")
+    bins = manifest.get("bins") or {}
+    if not isinstance(bins, dict) or any(not isinstance(c, list) for c in bins.values()):
+        raise ValueError("manifesto inválido / invalid manifest")
     ids = sorted({p for t in (manifest.get("tables") or {}).values() for p in (t.get("pages") or [])}
-                 | set((manifest.get("files") or {}).values()) | ({manifest["kv"]} if manifest.get("kv") else set()))
+                 | set((manifest.get("files") or {}).values()) | ({manifest["kv"]} if manifest.get("kv") else set())
+                 | set(_bin_ids(manifest)))
     if any(not isinstance(i, str) or not re.match(r"^[0-9a-f]{32}\Z", i) for i in ids):
         raise ValueError("manifesto inválido / invalid manifest")
     return manifest, _fetch_pages(_rpc, sess, dk, ids)
@@ -620,7 +719,7 @@ def _forget_server() -> None:
 def _committed(st: dict, out: dict, snap: Snapshot) -> None:
     _forget_server()
     st.update(base_gen=out.get("gen"), base_digest=snap.digest(), last_push=_now_iso(), conflict=None,
-              dirty_since=None)
+              dirty_since=None, files_skipped=snap.bins_skipped)
 
 
 # ------------------------------------------------------------------ the sync step
@@ -905,6 +1004,7 @@ def status(off: Off | None = None, refresh: bool = False) -> dict:
         "applied_at": st.get("applied_at"), "last_push": st.get("last_push"), "last_pull": st.get("last_pull"),
         "last_check": st.get("last_check"), "conflict": st.get("conflict"), "error": st.get("error"),
         "error_code": st.get("error_code"), "last_copy": st.get("last_copy"),
+        "files_skipped": st.get("files_skipped") or 0,  # RMS attachment files over BIN_BUDGET in the last upload
         "recovery": bool(server.get("recovery")), "bytes": server.get("bytes"), "limit": server.get("limit"),
         "versions": _versions(server), "account_has_data": bool(server.get("key_check")),
     }

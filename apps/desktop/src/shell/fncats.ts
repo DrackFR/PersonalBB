@@ -55,8 +55,10 @@ export const FN_CATS: Readonly<Record<string, readonly [Cat, Pic]>> = {
   ANOM: ["quant", "table"], DRAW: ["quant", "gauge"], PAIR: ["quant", "bands"], HYPO: ["quant", "hist"], RBT: ["quant", "area"],
   IVS: ["quant", "heat"], DVOL: ["quant", "bands"], FCTR: ["quant", "line"], FAMA: ["quant", "line"], REIA: ["quant", "bands"], PLUTO: ["quant", "list"],
   // Risco e Carteira
-  PORT: ["risk", "donut"], LEDGER: ["risk", "list"], PERF: ["risk", "area"], RISK: ["risk", "gauge"], ATTR: ["risk", "waterfall"],
+  PORT: ["risk", "donut"], ALOC: ["risk", "donut"], LEDGER: ["risk", "list"], PERF: ["risk", "area"], RISK: ["risk", "gauge"], ATTR: ["risk", "waterfall"],
   EXPO: ["risk", "bars"], FRSK: ["risk", "bars"], SCEN: ["risk", "waterfall"], TEV: ["risk", "gauge"], POPT: ["risk", "scatter"], ATTD: ["risk", "bars"], VTGT: ["risk", "bars"], TESE: ["risk", "doc"], DECI: ["risk", "list"],
+  // RMS research management (docs/rms.md)
+  RMS: ["company", "doc"], RMSI: ["company", "table"], RMST: ["company", "doc"], NOTE: ["company", "doc"], UDF: ["company", "list"],
   PLAN: ["risk", "area"], ERA: ["risk", "donut"], ARGOS: ["risk", "gauge"],
   // Juros, câmbio e macro
   MACRO: ["macro", "line"], CURVE: ["macro", "curve"], YIELDS: ["macro", "bars"], FOCUS: ["macro", "line"], ECON: ["macro", "table"],
@@ -94,12 +96,13 @@ export const catLabel = (c: Cat): [string, string] => { const x = CATS.find(([k]
 
 /** Screens of one family, closer to each other than the rest of their category. */
 export const FN_FAMILY: readonly (readonly string[])[] = [
+  ["RMS", "RMSI", "RMST", "NOTE", "UDF", "TESE", "DS"],
   ["FXIP", "FXFC", "FXFM", "FRD", "ALLQ", "FXCA", "WCR", "DMMV", "OVML", "CRPR", "CROSS", "USD", "SDRV"],
   ["COMM", "CT", "CCRV", "CFVL", "LINE", "DSET", "GLCO", "CFTC", "COTR", "FUT", "BNEF", "FUTOPT"],
   ["BI", "BNEF", "DS", "DOCV", "TOP", "FIRS", "NSE"], ["TOP", "FIRS", "NEWS", "BI", "NSIG", "ATTN", "DS", "TV"],
   ["W", "WLIB", "WSL", "CGRID", "COT", "MOST"], ["WEI", "MOST", "IMAP", "MMAP", "GMM", "GICS", "MKT", "BRDTH"],
   ["SDRV", "SWAP", "CURVE", "AUCT", "CRED", "DEB"], ["CAL", "ECON", "FOCUS", "SURP", "NOWC", "INFL"],
-  ["PORT", "PERF", "RISK", "TEV", "ATTR", "ATTD", "EXPO", "FRSK", "SCEN", "POPT", "LEDGER"], ["PERP", "DOM", "TAS", "MT5", "CRYPTO", "DEFI", "PRED", "DVOL"],
+  ["PORT", "ALOC", "PERF", "RISK", "TEV", "ATTR", "ATTD", "EXPO", "FRSK", "SCEN", "POPT", "LEDGER"], ["PERP", "DOM", "TAS", "MT5", "CRYPTO", "DEFI", "PRED", "DVOL"],
   ["OPTUS", "VXC", "OPT", "OPTA", "OSTR", "IVS", "DVOL"], ["XSCR", "GEQS", "SCREEN", "TSCR", "DELPHI"],
   ["CHART", "G", "GPC", "GPO", "HS", "GPTR", "CGRID", "SEAS", "HP", "GD"], ["EE", "EEG", "EM", "EST", "ANR", "MODL", "ERN"], ["IB", "ALRT", "SALT", "NEWS"],
   ["IDS", "CNPJ", "RELS", "MGMT", "HDS", "GOVC", "CO2", "SPLC", "MAPS"],

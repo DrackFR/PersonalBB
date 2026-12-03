@@ -9,6 +9,11 @@ import { relatedCodes } from "./shell/fncats";
  *  in this build are skipped at render time, so the map may name functions that ship later. */
 export const NEXT_STEPS: Readonly<Record<string, readonly string[]>> = {
   // company research
+  RMS: ["RMSI", "NOTE", "DS"],
+  RMSI: ["RMST", "RMS", "UDF"],
+  RMST: ["NOTE", "RMSI", "CHART"],
+  NOTE: ["RMS", "RMST", "UDF"],
+  UDF: ["RMST", "RMSI", "RMS"],
   DESC: ["FIN", "DOCS", "HDS"],
   FIN: ["DCF", "COMP", "EST"],
   COMP: ["FIN", "DCF", "WACC"],
@@ -45,7 +50,8 @@ export const NEXT_STEPS: Readonly<Record<string, readonly string[]>> = {
   ALRT: ["SALT", "DOCS"],
   SALT: ["ALRT", "W"],
   // portfolio and risk
-  PORT: ["PERF", "RISK", "ATTR"],
+  PORT: ["PERF", "RISK", "ATTR", "ALOC"],
+  ALOC: ["PORT", "LEDGER", "PORTOPT", "PERF"],
   PERF: ["ATTR", "RISK"],
   RISK: ["TEV", "SCEN", "EXPO"],
   ATTR: ["ATTD", "EXPO", "PERF"],

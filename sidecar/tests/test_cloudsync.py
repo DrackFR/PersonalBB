@@ -10,6 +10,7 @@ import base64
 import gzip
 import json
 import os
+import shutil
 import sqlite3
 import unittest
 import zlib
@@ -192,6 +193,80 @@ class FlowTest(unittest.TestCase):
         self.assertEqual((st["enabled"], st["reason"]), (False, "off"))
         self.assertEqual(cloudsync.tick()["reason"], "off")
         self.assertNotIn("maria", self.fake.data)
+
+    def _rms_doc(self):
+        from personalbb_worker import rms
+        shutil.rmtree(rms.files_dir(), ignore_errors=True)
+        with mock.patch.object(rms, "FREEZE_ON_SAVE", False):
+            return rms, rms.create_doc({"title": "Nota", "body": "texto", "doc_type": "note"})
+
+    def test_attachment_files_travel_in_chunks(self):
+        rms, d = self._rms_doc()
+        big = os.urandom(cloudsync.BIN_CHUNK * 2 + 123)  # three chunks
+        a1 = rms.attach(d["id"], "modelo.bin", big, "application/octet-stream", text="")
+        a2 = rms.attach(d["id"], "nota.txt", b"relatorio trimestral", "text/plain", text="relatorio trimestral")
+        self.sign_in()
+        st = cloudsync.enable()
+        self.assertEqual((st["head"], st["base"]), (1, 1), st)
+        self.assertNotIn("relatorio", json.dumps({k: v for k, v in self.server().items() if k != "meta"}, default=str))
+        a = self.computer()
+
+        # computer B: empty, no attachment files; turning on brings the rows and the files
+        self.local.clear()
+        self.wipe()
+        shutil.rmtree(rms.files_dir())
+        license._signed_out()
+        self.sign_in()
+        st = cloudsync.enable()
+        self.assertEqual((st["base"], st["applied_gen"]), (1, 1), st)
+        self.assertEqual((rms.files_dir() / a1["sha256"]).read_bytes(), big)
+        self.assertEqual(rms.attachment_bytes(a2["id"])[1], b"relatorio trimestral")
+        self.assertTrue(rms.attachment_text(a2["id"])["has_file"])
+
+        # nothing changed on B: its digest equals the version's, so no new upload
+        put_before = self.wire.names().count("pbb_data_put")
+        self.settle()
+        self.assertEqual(self.wire.names().count("pbb_data_put"), put_before)
+        self.assertIsNotNone(a)
+
+    def test_attachment_budget_damage_and_local_copy(self):
+        rms, d = self._rms_doc()
+        dk = b"k" * 32
+        old = rms.attach(d["id"], "a.txt", b"x" * 10, "text/plain", text="")
+        mid = rms.attach(d["id"], "b.txt", b"y" * 10, "text/plain", text="")
+        new = rms.attach(d["id"], "c.txt", b"z" * 10, "text/plain", text="")
+        rel = lambda a: f"{cloudsync.BIN_DIR}/{a['sha256']}"
+        with mock.patch.object(cloudsync, "BIN_BUDGET", 25):  # room for the two newest
+            snap = cloudsync.collect(dk)
+        self.assertEqual(set(snap.manifest["bins"]), {rel(new), rel(mid)})
+        self.assertEqual(snap.bins_skipped, 1)
+        st = {}
+        with mock.patch.object(cloudsync, "_forget_server"):
+            cloudsync._committed(st, {"gen": 7}, snap)
+        self.assertEqual((st["base_gen"], st["files_skipped"]), (7, 1))  # shown by the SOURCES card (cloud.ts)
+        with_bins = snap.digest()
+        # a file whose bytes no longer match its name is never uploaded
+        (rms.files_dir() / new["sha256"]).write_bytes(b"damaged")
+        snap = cloudsync.collect(dk)
+        self.assertEqual(set(snap.manifest["bins"]), {rel(old), rel(mid)})
+        self.assertNotEqual(snap.digest(), with_bins)
+        # the plain local copy keeps the list but not the bytes (they stay in place on apply)
+        path = cloudsync._save_local_copy(snap, "test")
+        with gzip.open(path, "rb") as f:
+            copy = json.loads(f.read())
+        self.assertEqual(set(copy["manifest"]["bins"]), {rel(old), rel(mid)})
+        self.assertFalse(set(copy["pages"]) & set(cloudsync._bin_ids(snap.manifest)))
+        # applying: only well-formed chunks whose bytes match the name are written; nothing is deleted
+        target = rms.files_dir() / old["sha256"]
+        target.unlink()
+        pages = {bid: json.loads(zlib.decompress(snap.pages[bid])) for bid in cloudsync._bin_ids(snap.manifest)}
+        bad = {k: [dict(pages[i], d=base64.b64encode(b"other").decode()) for i in v] for k, v in snap.manifest["bins"].items()}
+        cloudsync._apply_bins(snap.manifest["bins"], {i: p for (k, ids), ps in zip(snap.manifest["bins"].items(),
+                                                                                   bad.values()) for i, p in zip(ids, ps)})
+        self.assertFalse(target.exists())
+        cloudsync._apply_bins(snap.manifest["bins"], pages)
+        self.assertEqual(target.read_bytes(), b"x" * 10)
+        self.assertTrue((rms.files_dir() / new["sha256"]).exists())  # not in the version, still not deleted
 
     def test_two_computers_one_at_a_time(self):
         # computer A: data, sign in, turn on -> first version

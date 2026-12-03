@@ -70,7 +70,8 @@ class BuiltinTest(unittest.TestCase):
                 self.assertIsNotNone(ai_exposure.resolve(p, app.ROUTES_GET), f"{fn}: {path}")
 
     def test_every_named_route_exists_and_is_public(self):
-        defaults = {"TICKER": "PETR4", "UNIVERSE": "IBOV", "PERIOD": "CY2025", "THESIS": "1"}
+        defaults = {"TICKER": "PETR4", "UNIVERSE": "IBOV", "PERIOD": "CY2025", "THESIS": "1",
+                    "MONTHS": "3", "STAGE": "WIP", "DAYS": "30"}  # MONTHS/STAGE/DAYS: RMS workflows (rmsask)
         seen = set()
         for wid, b in askflows.BUILTIN.items():
             personal = askflows.requires_portfolio(wid)

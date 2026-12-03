@@ -390,6 +390,23 @@ class UploadTest(ServerCase):
         out = json.loads(body)
         self.assertEqual((out["file"], out["rows"], out["first"]), ("COTAHIST_D26102026.TXT", 1, "2026-10-26"))
 
+    def test_rms_upload_over_http(self):
+        from personalbb_worker import rms
+        with mock.patch.object(rms, "FREEZE_ON_SAVE", False), mock.patch.object(app, "UPLOAD_SPOOL_BYTES", 16):
+            r, body = self.request("POST", "/api/rms/upload?tickers=VALE3", {"X-Filename": "nota%20http.md"},
+                                   body=b"# Nota via HTTP\n\ncorpo unico enviado cru")
+            self.assertEqual(r.status, 200, body)
+            doc = json.loads(body)["created"][0]
+            self.assertEqual((doc["title"], doc["tickers"][0]), ("Nota via HTTP", "VALE3"))
+            r, body = self.request("POST", f"/api/rms/upload?doc_id={doc['id']}", {"X-Filename": "anexo.txt"},
+                                   body=b"conteudo do anexo")
+            self.assertEqual(r.status, 200, body)
+            self.assertEqual(json.loads(body)["attachment"]["name"], "anexo.txt")
+            r, body = self.request("POST", "/api/rms/upload?doc_id=999999", {"X-Filename": "a.txt"}, body=b"x")
+            self.assertEqual(r.status, 404, body)
+            r, body = self.request("POST", "/api/rms/upload", {"X-Filename": "a.txt"}, body=b"")
+            self.assertEqual(r.status, 400, body)
+
     def test_oversized_upload_refused_before_reading(self):
         with mock.patch.object(app, "UPLOAD_MAX_BYTES", 10):
             r, body = self.request("POST", "/api/import/cotahist", body=b"x" * 11)
@@ -397,7 +414,7 @@ class UploadTest(ServerCase):
 
     def test_apidoc_still_lists_the_inline_routes(self):
         paths = {(x["method"], x["path"]) for x in apidoc.routes()["routes"]}
-        for path in ("/api/import/cotahist", "/api/ledger", "/api/ledger/{id}/reverse"):
+        for path in ("/api/import/cotahist", "/api/ledger", "/api/ledger/{id}/reverse", "/api/rms/upload"):
             self.assertIn(("POST", path), paths)
 
 

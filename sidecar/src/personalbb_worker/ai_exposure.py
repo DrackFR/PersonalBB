@@ -435,6 +435,49 @@ ROUTES: dict[str, dict[str, str]] = {
         r"^/api/tese/(\d+)$": PERSONAL,
         r"^/api/tese/(\d+)/reviews$": PERSONAL,
     },
+    "rms": {  # RMS research store (docs/rms.md): documents, custom data fields UD_*, KPI log, saved searches
+        r"^/api/rms/docs$": PERSONAL,
+        r"^/api/rms/docs/(\d+)$": PERSONAL,
+        r"^/api/rms/docs/(\d+)/versions/(\d+)$": PERSONAL,
+        r"^/api/rms/attachments/(\d+)$": NEVER,  # raw bytes of a file the user attached (its text is in the doc)
+        r"^/api/rms/attachments/(\d+)/text$": PERSONAL,  # the text extracted from it, paged (what ASK reads)
+        r"^/api/rms/templates$": PERSONAL,
+        r"^/api/rms/fields/defs$": PERSONAL,
+        r"^/api/rms/fields/([A-Za-z0-9.\-^=]+)$": PERSONAL,
+        r"^/api/rms/fields/([A-Za-z0-9.\-^=]+)/history$": PERSONAL,
+        r"^/api/rms/kpi/([A-Za-z0-9.\-^=]+)$": PERSONAL,
+        r"^/api/rms/searches$": PERSONAL,
+        r"^/api/rms/alerts$": PERSONAL,
+        r"^/api/rms/meta$": PERSONAL,
+        r"^/api/rms/snapshot/([A-Za-z0-9.\-^=]+)$": PERSONAL,
+    },
+    "rmssearch": {
+        r"^/api/rms/search$": PERSONAL,
+        r"^/api/rms/trends$": PERSONAL,
+        r"^/api/rms/synonyms$": PERSONAL,
+    },
+    "rmsoffice": {
+        r"^/api/rms/inbox$": PERSONAL,
+        r"^/api/rms/docs/(\d+)/export$": NEVER,  # a .docx/.md/.html file of a note: bytes for a download
+        r"^/api/rms/xl$": PERSONAL,
+    },
+    "rmsviews": {
+        r"^/api/rms/pipeline$": PERSONAL,
+        r"^/api/rms/tearsheet/([A-Za-z0-9.\-^=]+)$": PERSONAL,
+        r"^/api/rms/lifecycle/([A-Za-z0-9.\-^=]+)$": PERSONAL,
+        r"^/api/rms/weights/([A-Za-z0-9.\-^=]+)$": PERSONAL,
+        r"^/api/rms/missed$": PERSONAL,
+    },
+    "rmsask": {
+        r"^/api/rms/pack/([A-Za-z0-9.\-^=]+)$": PERSONAL,
+        r"^/api/rms/ask/prompts$": PERSONAL,
+    },
+    # ALOC model portfolios (allocation.py): the user's sleeves, targets, drift of their LEDGER and rebalance trades
+    "allocation": {
+        r"^/api/alloc$": PERSONAL,
+        r"^/api/alloc/(\d+)$": PERSONAL,
+        r"^/api/alloc/(\d+)/rebalance$": PERSONAL,
+    },
     "decisions": {
         r"^/api/deci$": PERSONAL,
         r"^/api/deci/stats$": PERSONAL,
@@ -1297,6 +1340,8 @@ SIDE_EFFECT_WHEN = {
     r"^/api/doc/text$": lambda q, g: str(q.get("url") or "").startswith("report:"),
     r"^/api/docsearch/excerpts$": lambda q, g: str(q.get("url") or "").startswith("report:"),
     r"^/api/docsearch/facts$": lambda q, g: str(q.get("url") or "").startswith("report:"),
+    # ALOC: refresh=1 asks the price path for every unpriced position of the model before valuing it
+    r"^/api/alloc/(\d+)$": lambda q, g: str(q.get("refresh") or "").strip() not in ("", "0"),
     r"^/api/hivg/([A-Za-z0-9._^=\-]+)$": lambda q, g: str(q.get("snapshot") or "").strip() not in ("", "0"),
     # mode=market prices every roll with real B3 premiums: up to ~500 paid brapi Pro calls per run (mode=model is free)
     r"^/api/obt/([A-Za-z0-9.\-]+)$": lambda q, g: (q.get("mode") or "model").lower() == "market",
@@ -1705,6 +1750,16 @@ TABLES: dict[str, str] = {
     # user-authored or derived from the user's data
     "snapshot": PERSONAL, "salt_rule": PERSONAL, "salt_trigger": PERSONAL, "alert_watch": PERSONAL,
     "alert_item": PERSONAL, "air_watch": PERSONAL, "air_track": PERSONAL, "chart_drawing": PERSONAL,
+    # RMS research store (rms.py): documents, versions, attachments, comments, fields and their history, KPIs,
+    # saved searches, and the FTS5 index of the documents with its shadow tables
+    "rms_doc": PERSONAL, "rms_doc_ticker": PERSONAL, "rms_doc_version": PERSONAL, "rms_attachment": PERSONAL,
+    "rms_comment": PERSONAL, "rms_field_def": PERSONAL, "rms_field_value": PERSONAL, "rms_kpi": PERSONAL,
+    "rms_search": PERSONAL, "rms_fts": PERSONAL, "rms_fts_data": PERSONAL, "rms_fts_idx": PERSONAL,
+    "rms_fts_content": PERSONAL, "rms_fts_docsize": PERSONAL, "rms_fts_config": PERSONAL,
+    # ALOC model portfolios (allocation.py): models, sleeves, members, position tags, target history
+    "alloc_model": PERSONAL, "alloc_sleeve": PERSONAL, "alloc_member": PERSONAL, "alloc_tag": PERSONAL,
+    "alloc_target_log": PERSONAL,
+    "rms_quant_snap": PERSONAL,  # usquant.py: quant-score snapshots of the user's peer groups / universes (1M change)
     "thesis": PERSONAL, "thesis_review": PERSONAL, "decision": PERSONAL, "dcf_case": PERSONAL, "plan_case": PERSONAL, "cix_def": PERSONAL,
     "opt_task": PERSONAL,  # optask.py: POPT saved optimization tasks (goals, universes, constraints)
     "paper_order": PERSONAL, "ivhist_watch": PERSONAL, "news_source_state": PERSONAL,
@@ -1789,6 +1844,9 @@ KV: dict[str, str] = {
     "scen": PERSONAL, "vtgt": PERSONAL,
     "popt": PERSONAL,       # POPT: the last proposal of each saved task (weights of the user's optimised portfolio)
     "riskmodel": PUBLIC,    # TEV: the PBB-BR1 factor model built from public prices and fundamentals
+    "rms.defaults": PERSONAL, "rms.synonyms": PERSONAL,  # RMS: default owner/team, the user's synonym groups
+    "usquant": PERSONAL,    # RMST US quant assemblies: the cache keys name the user's peer group
+    "usprofile": PUBLIC,    # US company names (chart meta), public data
     # analytics caches keyed (or signed) by a user-chosen universe, by default the W list: anomalies, RRG, ERA,
     # pair scans. The key alone would tell the model which names the user follows.
     "anom": PERSONAL, "era": PERSONAL, "pairscan": PERSONAL, "rrg": PERSONAL,

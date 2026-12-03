@@ -264,3 +264,15 @@ html[data-theme="light"] { --w-chrome: #e6e6e3; --w-tab: #ffffff; --w-hdr: #dcdc
   --w-btn-hover: linear-gradient(#ffffff, #f0f0ee); --w-up: #58c270; --w-up-hi: #2fe05a; --w-dn: #f0667a; --w-dn-hi: #ff3d5c; --w-bar-up: #7fd394; --w-bar-dn: #f29aa6; --w-axis: #bdbdb8; }
 /* the colour-blind palette's directions */
 html:root[data-palette="cb"] { --w-up: #3c86e0; --w-up-hi: #6db4ff; --w-dn: #d06a10; --w-dn-hi: #ff9330; --w-bar-up: #1d5bb5; --w-bar-dn: #a84f00; }
+
+/* RMS (docs/rms.md): idea-stage pills (solid fill, black text in both themes) and the tint of computed grid columns. */
+:root, :root[data-theme="dark"] {
+  --stage-idea: #8fa3bf; --stage-wip: #c79cff; --stage-active: #5fd35f; --stage-approved: #5cc8ff;
+  --stage-invested: #f5e14a; --stage-exited: #f2a65a; --stage-passed: #8a8a8a; --on-stage: #000000;
+  --rms-calc-bg: #0d1a33; --rms-calc-hdr: #12254a;
+}
+:root[data-theme="light"] {
+  --stage-idea: #a9b9d0; --stage-wip: #d2b0ff; --stage-active: #7fdc7f; --stage-approved: #8fd6ff;
+  --stage-invested: #f5e14a; --stage-exited: #f5b97a; --stage-passed: #b9b9b5; --on-stage: #000000;
+  --rms-calc-bg: #e8eef9; --rms-calc-hdr: #d5e0f3;
+}

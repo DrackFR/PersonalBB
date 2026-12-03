@@ -327,6 +327,12 @@ BUILTIN: dict[str, dict[str, dict]] = {
 # as conditional in the text and never named as a route, and ai_exposure refuses it anyway when the opt-in is off.
 REQUIRES_PORTFOLIO = frozenset({"builtin-thesis-review"})
 
+# RMS research workflows (rmsask.py, docs/rms.md): thesis review over UD_BUYSIDE_EQ_THESIS, ideas of a stage, what
+# changed in the research on a ticker — all read the user's research, so they need the portfolio opt-in too.
+from . import rmsask as _rmsask  # noqa: E402
+BUILTIN.update(_rmsask.WORKFLOWS)
+REQUIRES_PORTFOLIO = REQUIRES_PORTFOLIO | frozenset(_rmsask.WORKFLOWS)
+
 # The aiplan.py flow each reference workflow mirrors (docs/ai-flows.md).
 FLOW_OF = {"builtin-company": "company_analysis", "builtin-start-of-day": "start_of_day",
            "builtin-thesis-review": "thesis_review"}

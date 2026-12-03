@@ -12,7 +12,7 @@ personal or private table; public-data tables always stay local):
 
 | Travels (`cloudsync.SYNC_TABLES`, `KV_KEYS`, `FILE_DIRS`) | Stays on each computer (`LOCAL_TABLES`, plus every public table) |
 |---|---|
-| ledger, theses + reviews, decisions, DCF / PLAN cases, CIX definitions, chart drawings, paper orders, ALRT watch list + log, SALT rules + triggers, W formula columns, AIR / HIVG watch lists, NEWS source switches, SNAP snapshots, routines, ASK conversations, memory, spending, panels (+ versions), reports, debates, inbox, schedules; kv `geqs:saved`, `hermes:settings`, `ai:watch`; `STATE_DIR/algos/*.py` | market data and caches (rebuilt), search indexes, aircraft tracks and B3 IV captured by this computer, run logs, traces, budget reservations, ASK workflows (they already travel with the account settings, `pbb.askwf`) |
+| ledger, theses + reviews, decisions, DCF / PLAN cases, CIX definitions, chart drawings, paper orders, ALRT watch list + log, SALT rules + triggers, W formula columns, AIR / HIVG watch lists, NEWS source switches, SNAP snapshots, routines, ASK conversations, memory, spending, panels (+ versions), reports, debates, inbox, schedules, RMS research (documents, versions, comments, attachments, fields, KPI log, saved searches) and its attachment files (manifest `bins`, see below); kv `geqs:saved`, `hermes:settings`, `ai:watch`; `STATE_DIR/algos/*.py` | market data and caches (rebuilt), search indexes (`rms_fts` is rebuilt from `rms_doc` by `rms.ensure_index`), aircraft tracks and B3 IV captured by this computer, run logs, traces, budget reservations, ASK workflows (they already travel with the account settings, `pbb.askwf`) |
 
 UI preferences, workspaces and W lists keep travelling through the settings sync (`settingsync.py`), and API keys
 through the vault. A new table that holds what the user writes goes into `SYNC_TABLES` in the same change.
@@ -22,6 +22,7 @@ through the vault. A new table that holds what the user writes goes into `SYNC_T
 - **Snapshot.** Each synced table is cut into pages (rowid or primary-key order; ≤ 1000 rows or ≈ 192 KB of JSON).
   A page's id is `HMAC(data key, content)`, so an unchanged page keeps its id and is uploaded once; the server can
   neither compute nor confirm ids. A **version** is an encrypted manifest: tables, columns, DDL, page ids, kv and files.
+- **Attachment files** (`bins`, since 2026-12-03). The files under `STATE_DIR/rms/files/<sha256>` that an `rms_attachment` row names travel as 2 MB pages (`BIN_CHUNK`) encrypted like the table pages, newest attachment first, at most 64 MB per version (`BIN_BUDGET`; skipped files keep their row and extracted text and are counted in `bins_skipped`). On apply a file is written only when missing and its bytes match its sha256; none is ever deleted. The plain local copy in `backups/cloud/` holds the tables, not the files.
 - **Encryption.** Same construction as the vault (HMAC-SHA256 keystream + HMAC-SHA256 tag over version, label, nonce
   and ciphertext), standard library only, under subkeys of a random 32-byte **data key**. Pages are zlib-compressed
   first. On download every page is checked twice: its tag, then its id recomputed from the content.

@@ -1884,6 +1884,9 @@ comparisons. Answer in the user's language (Portuguese by default).
 to buy or sell.
 """
 
+from . import rmsask as _rmsask  # noqa: E402 — the user's research store (RMS, docs/rms.md)
+SYSTEM += "- Research management (RMS): " + _rmsask.SYSTEM_HINT + "\n"
+
 
 def _system(allow_portfolio: bool, allow_web: bool, catalogue: str) -> list[dict]:
     parts = [SYSTEM,

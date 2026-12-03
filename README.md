@@ -10,7 +10,7 @@ Quotes, fundamentals, rates, macro, quant tools and an AI analyst, all in one de
 ![Tauri](https://img.shields.io/badge/Tauri-2-24C8DB?logo=tauri&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-UI-3178C6?logo=typescript&logoColor=white)
 ![Python](https://img.shields.io/badge/Python-3.11%2B%20·%20stdlib%20core%20%2B%20optional%20packs-3776AB?logo=python&logoColor=white)
-![Functions](https://img.shields.io/badge/functions-269-ff9800)
+![Functions](https://img.shields.io/badge/functions-275-ff9800)
 ![Tests](https://img.shields.io/badge/tests-3500%2B-2ea44f)
 ![Supabase](https://img.shields.io/badge/accounts-Supabase-3ECF8E?logo=supabase&logoColor=white)
 
@@ -68,7 +68,7 @@ Also: **Terminal** (amber on black, modern shapes), **Marinho** (navy) and **Esc
 
 ## 🧭 Functions
 
-269 functions, each opened by a mnemonic. Every one has `HELP <FN>`. Click a group to expand it.
+275 functions, each opened by a mnemonic. Every one has `HELP <FN>`. Click a group to expand it.
 
 <details open>
 <summary><b>📈 Markets and monitors</b></summary>
@@ -158,8 +158,10 @@ Also: **Terminal** (amber on black, modern shapes), **Marinho** (navy) and **Esc
 | `LEDGER` · `PORT` · `PERF` | Append-only ledger, positions with average cost and realised P&L, TWR/MWR against benchmarks; `PERF STATS` QuantStats-style tear sheet |
 | `PLAN` · `CIX` | Goals and retirement Monte Carlo (fan, success, safe withdrawal, required contribution); custom basket indices (10 weighting methods, saved, usable as `NAME.CIX`) |
 | `RISK` · `ATTR` · `EXPO` · `SCEN` · `VTGT` | VaR/ES and stress, Brinson attribution, exposure by sector/currency/factor, scenario shocks, vol targeting and position sizing |
+| `ALOC` | Model portfolios with a target allocation: free-form sleeves with an optional asset class, target %, drift bands in p.p., equal / custom / MINVAR / RP / MAXSHARPE weights inside a sleeve, drift of the LEDGER against the target, and a read-only rebalance (new money or a full rebalance, in lots, with sells flagged for IR; CSV) |
 | `TEV` · `POPT` · `ATTD` | Tracking error on the PBB-BR1 factor model (CTEV by factor, class and security; risk change), task-based portfolio optimisation (goals, universes, constraints, frontier, back-test, trades), attribution dashboard; `SCEN GRID`: historical and factor-shock grid, Port / Bmrk / Diff by class |
 | `TESE` · `DECI` | Investment theses (target and invalidation become alerts) and a decision journal with reviews and hit-rate stats |
+| `RMS` · `NOTE` · `UDF` · `RMSI` · `RMST` | Research management: notebook with boolean search over your notes and imported Office/email/PDF files (synonyms, filters, trends, alerts), research notes with versions, comments and the fields published with them, custom `UD_*` fields with history, the idea-stage pipeline (days and price change in stage, rec, target, expected return) and the buyside tearsheet (thesis, quant/ESG/valuation, idea lifecycle chart); ASK reviews a thesis against consensus, earnings and news |
 | `SALT` | Price and news alerts |
 
 </details>
