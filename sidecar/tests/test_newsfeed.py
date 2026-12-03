@@ -61,6 +61,8 @@ class TickerTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         conn = store.db()
+        # Only these issuers: other modules share the test database and may add, e.g., ITUB3 for the same company.
+        conn.execute("DELETE FROM security WHERE cd_cvm IN ('9512','4170','19348','5410') OR substr(ticker,1,4) IN ('PETR','VALE','ITUB','WEGE')")
         conn.executemany("INSERT OR REPLACE INTO security(id, ticker, name, cd_cvm, source, ingested_at) VALUES (?,?,?,?,?,?)", [
             ("BR:PETR4", "PETR4", "PETROBRAS", "9512", "t", "t"), ("BR:PETR3", "PETR3", "PETROBRAS", "9512", "t", "t"),
             ("BR:VALE3", "VALE3", "VALE", "4170", "t", "t"), ("BR:ITUB4", "ITUB4", "ITAUUNIBANCO", "19348", "t", "t"),
@@ -95,6 +97,11 @@ class ClusterTest(unittest.TestCase):
 
 
 class FeedFilterTest(unittest.TestCase):
+    def setUp(self):
+        # Only this class's stories: other modules (newssignals, home) leave their own news_item rows in the shared database.
+        newsfeed._db().execute("DELETE FROM news_item")
+        newsfeed._db().commit()
+
     def test_choices_do_not_shrink_with_filters(self):
         conn = newsfeed._db()
         now = datetime.now(timezone.utc)

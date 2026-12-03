@@ -78,6 +78,9 @@ class Settings(unittest.TestCase):
 
 
 class Pure(unittest.TestCase):
+    def setUp(self):
+        reset()   # default settings: an earlier class (Settings) may leave its own in the kv
+
     def test_window(self):
         prev = (NOW - timedelta(hours=14)).isoformat()
         self.assertEqual(B.window(prev, NOW, 10, 24), NOW - timedelta(hours=14))
@@ -238,6 +241,9 @@ class Pure(unittest.TestCase):
 
 
 class Compose(unittest.TestCase):
+    def setUp(self):
+        reset()   # default settings: an earlier class (Settings) may leave its own in the kv
+
     def test_sections_in_settings_order(self):
         b = body_of()
         self.assertEqual([s["id"] for s in b["sections"]], list(B.SECTION_IDS))
@@ -356,6 +362,9 @@ class Compose(unittest.TestCase):
 
 
 class Gather(unittest.TestCase):
+    def setUp(self):
+        reset()   # default settings: an earlier class (Settings) may leave its own in the kv
+
     def test_one_slow_or_broken_source_never_fails_the_others(self):
         def slow(_):
             time.sleep(2)
@@ -367,6 +376,9 @@ class Gather(unittest.TestCase):
 
 
 class AiRewrite(unittest.TestCase):
+    def setUp(self):
+        reset()   # default settings: an earlier class (Settings) may leave its own in the kv
+
     def test_apply_ai_drops_bad_refs_and_falls_back(self):
         b = body_of()
         need = sec(b, "need")
