@@ -794,7 +794,7 @@ register({
       const draw = () => {
         const row = (k: string) => weo?.rows.find((r: any) => r.key === k);
         const lastYear = (k: string): string | null => { const r = row(k); return r ? [...weo.years].reverse().find((y: string) => y <= yr && r.values[y] != null) ?? null : null; };
-        fill(fc, sect(30, t("Projeções econômicas", "Economic Forecasts"), { label: "ECFC", run: cmd(30, () => v.run(mnemonic("ECFC", "", `ECON ${iso3}`))) }),
+        fill(fc, sect(30, t("Projeções econômicas", "Economic Forecasts"), { label: "ECFC", run: cmd(30, () => v.run(mnemonic("ECFC", iso3, `ECON ${iso3}`))) }),
           el("table", { class: "grid fxip-tbl" }, el("thead", {}, el("tr", {}, th(t("Indicador", "Indicator"), ""), th(t("Último", "Last")), th(t("Observ.", "Obsrv'd")))),
             el("tbody", {}, ...ROWS.map(([n, k, pt, en]) => {
               const x = k.startsWith("@") ? extra[k] : null, y = x ? null : lastYear(k), val = x ? x.v : y ? num(row(k).values[y], 1) : "—";

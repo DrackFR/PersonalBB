@@ -13,8 +13,9 @@ import "./marks.css";
 
 /** ISO-2 codes (plus eu) with an SVG in public/flags/. Keep in step with the files and docs/dependencies.md. */
 export const FLAG_CODES: ReadonlySet<string> = new Set([
-  "ar", "au", "br", "ca", "ch", "cl", "cn", "co", "cz", "de", "dk", "es", "eu", "fr", "gb", "hk", "hu", "id", "il", "in",
-  "is", "it", "jp", "kr", "mx", "my", "nl", "no", "nz", "ph", "pl", "ro", "se", "sg", "th", "tr", "tw", "us", "za",
+  "ae", "ar", "at", "au", "be", "br", "ca", "ch", "cl", "cn", "co", "cz", "de", "dk", "eg", "es", "eu", "fi", "fr", "gb",
+  "gr", "hk", "hu", "id", "ie", "il", "in", "is", "it", "jp", "kr", "kw", "mx", "my", "nl", "no", "nz", "ph", "pl", "pt",
+  "ro", "ru", "sa", "se", "sg", "sk", "th", "tr", "tw", "us", "vn", "za",
 ]);
 
 /** Currency and region codes the screens use, to their flag. */

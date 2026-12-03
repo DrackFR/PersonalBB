@@ -1,0 +1,175 @@
+/* ECFC — Economic Forecasts (ecfc.ts): the two field lines under the crimson bar (picks, flag + country field, Browse,
+   radios), the "Actual / Forecasts" caption with the probability of recession, the grid (white sections, amber labels and
+   actuals, white forecasts, a divider at the first forecast column, ⊞/⊟ rows, the selected label in cobalt), the notes,
+   the "50) News Headlines" box, the cell / Browse / suggestion popups and the 96) Chart overlay.
+   Tokens only (design/tokens.css); one rule set for both themes. */
+
+/* ---- field lines ------------------------------------------------------------------------------------------------ */
+.ecfc-fields { display: grid; grid-template-columns: minmax(250px, 31%) auto minmax(200px, 30%) auto minmax(0, 1fr); grid-auto-rows: calc(22px * var(--fs-scale));
+  align-items: center; column-gap: 10px; row-gap: 3px; padding: 4px 8px 4px 4px; background: var(--bg-panel); color: var(--text-primary);
+  font-size: var(--fs-md); white-space: nowrap; }
+.ecfc-fields .fa-pick { width: 100%; height: calc(20px * var(--fs-scale)); font-size: var(--fs-md); }
+.ecfc-fields .fa-pick > .fa-arrow { width: 18px; }
+.ecfc-lbl { color: var(--bb-amber-text); }
+.ecfc-radios { display: inline-flex; align-items: center; gap: 22px; padding-left: 14px; }
+.ecfc-fields .ecfc-opt { gap: 6px; font-size: var(--fs-md); }
+.ecfc-opt.dis { opacity: .55; }
+.ecfc-kinds { grid-row: 2; grid-column: 2 / 5; display: flex; align-items: center; padding-left: 90px; }
+.ecfc-kinds .ecfc-radios { gap: 70px; }
+.ecfc-cbox { grid-row: 2; grid-column: 1; display: flex; align-items: stretch; gap: 0; min-width: 0; height: calc(20px * var(--fs-scale)); }
+.ecfc-flag { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 34px; border: 1px solid var(--border-strong); border-right: 0;
+  background: var(--logo-plate); }
+.ecfc-flag .flag { display: block; }
+.ecfc-globe { display: inline-flex; color: var(--bb-blue); }
+.ecfc-globe svg { fill: none; stroke: currentColor; stroke-width: 1.3; }
+.ecfc-cin.bb-amber-input { flex: 1 1 auto; width: 0; height: 100%; padding: 0 5px; font-size: var(--fs-md); }
+.ecfc-browse { flex: 0 0 36%; margin-left: 4px; padding: 0 8px; border: 1px solid; border-color: var(--btn-hi) var(--btn-lo) var(--btn-lo) var(--btn-hi); border-radius: 0;
+  background: var(--btn); color: var(--btn-text); font: inherit; font-size: var(--fs-md); cursor: pointer; }
+.ecfc-browse:hover, .ecfc-browse.open { background: var(--btn-hover); }
+.ecfc-browse:focus-visible { outline: 1px solid var(--focus); outline-offset: -2px; }
+
+/* ---- body ------------------------------------------------------------------------------------------------------- */
+.ecfc { position: absolute; inset: 0; display: flex; flex-direction: column; min-height: 0; background: var(--bg-panel); color: var(--text-primary);
+  font: var(--fs-md)/1.2 var(--sans); }
+.ecfc-cap { display: grid; grid-template-columns: var(--ecfc-ind, 28%) minmax(0, 1fr) auto; align-items: center; flex: none; min-height: calc(22px * var(--fs-scale));
+  padding: 0 4px 0 0; white-space: nowrap; }
+.ecfc-cap-m { overflow: hidden; color: var(--bb-amber-text); text-align: center; text-overflow: ellipsis; }
+.ecfc-rec { display: inline-flex; align-items: baseline; align-self: center; gap: 10px; padding: 2px 4px; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.ecfc-rec:hover { background: var(--bg-hover); }
+.ecfc-rec:focus-visible { outline: 1px solid var(--focus); outline-offset: -1px; }
+.ecfc-rec-l { color: var(--bb-amber-text); }
+.ecfc-rec-v { min-width: 44px; color: var(--text-primary); text-align: right; font-variant-numeric: tabular-nums; }
+.ecfc-rec.missing .ecfc-rec-v { color: var(--text-faint); }
+.ecfc-rec-k { color: var(--text-muted); font-size: var(--fs-xs); }
+
+/* ---- the grid --------------------------------------------------------------------------------------------------- */
+.ecfc-gw { position: relative; flex: 0 1 auto; min-height: 0; overflow: auto; border-top: 1px solid var(--border-faint); outline: 0; }
+.ecfc-gw:focus-visible { box-shadow: inset 0 0 0 1px var(--focus); }
+.ecfc-gw .skeleton, .ecfc-gw .err { margin: 8px; }
+.ecfc-t { width: 100%; min-width: 640px; border-collapse: separate; border-spacing: 0; table-layout: fixed; font-variant-numeric: tabular-nums; }
+.ecfc-t col.ecfc-ci { width: var(--ecfc-ind, 28%); }
+.ecfc-t th { position: sticky; top: 0; z-index: 1; height: calc(22px * var(--fs-scale)); padding: 0 6px; border-right: 1px solid var(--border); background: var(--hdr);
+  color: var(--hdr-text); font-weight: 400; text-align: right; white-space: nowrap; }
+.ecfc-t th.ecfc-hi { text-align: left; }
+.ecfc-t td { height: calc(22px * var(--fs-scale)); padding: 0 6px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.ecfc-t td.n { position: relative; text-align: right; }
+/* sections: white, no rule; indicator rows: amber label, a thin rule at the right of every cell */
+.ecfc-sec td.ecfc-li { color: var(--text-primary); }
+.ecfc-r td { border-right: 1px solid color-mix(in srgb, var(--border) 55%, var(--border-strong)); }
+.ecfc-r td.ecfc-li { color: var(--bb-amber-text); cursor: default; }
+.ecfc-r td.n { cursor: pointer; }
+.ecfc-r td.n:hover { background: var(--bg-hover); }
+/* actual values amber, forecasts and estimates white; an estimate carries a small "e" */
+.ecfc-r td.k-actual { color: var(--bb-amber-text); }
+.ecfc-r td.k-forecast, .ecfc-r td.k-estimate { color: var(--text-primary); }
+.ecfc-r td.k-estimate::after { content: "e"; position: absolute; top: 1px; right: 1px; color: var(--text-muted); font-size: var(--fs-xs); line-height: 1; }
+.ecfc-r td.miss { color: var(--text-faint); }
+/* the first forecast column: a divider through the header, the sections and the rows */
+.ecfc-t .ecfc-ff { border-left: 1px solid var(--text-muted); }
+/* the selected row: its label in cobalt */
+.ecfc-r.sel td.ecfc-li { background: var(--bb-blue); color: var(--bb-on-blue); }
+.ecfc-r.sel td.ecfc-li .ecfc-tree { color: var(--bb-on-blue); }
+.ecfc-li { display: table-cell; }
+.ecfc-lt { overflow: hidden; text-overflow: ellipsis; }
+.ecfc-tg { display: inline-flex; align-items: center; justify-content: center; width: 14px; height: 14px; margin: 0 6px 0 0; padding: 0; border: 0; border-radius: 0;
+  background: var(--text-secondary); color: var(--bg-panel); font: 700 12px/1 var(--fixed); vertical-align: -1px; cursor: pointer; }
+.ecfc-tg:hover { background: var(--text-primary); }
+.ecfc-r.d1 td.ecfc-li { padding-left: 14px; }
+.ecfc-tree { display: inline-block; width: 16px; margin-right: 4px; color: var(--text-muted); }
+
+/* ---- notes under the grid --------------------------------------------------------------------------------------- */
+.ecfc-foot { flex: none; max-height: 30%; overflow: auto; padding: 1px 6px; border-top: 1px solid var(--border-faint); font-size: var(--fs-sm); }
+.ecfc-foot:empty { display: none; }
+.ecfc-note { overflow: hidden; color: var(--text-muted); line-height: 17px; white-space: nowrap; text-overflow: ellipsis; }
+.ecfc-note.warn { color: var(--warn); white-space: normal; }
+.ecfc-note.src { color: var(--text-faint); }
+.ecfc-lk { padding: 0; border: 0; background: none; color: var(--bb-cyan); font: inherit; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+
+/* ---- 50) News Headlines ----------------------------------------------------------------------------------------- */
+.ecfc-news { display: flex; flex-direction: column; flex: 1 0 calc(130px * var(--fs-scale)); min-height: 0; border-top: 1px solid var(--border); }
+.ecfc-news.folded { flex: 1 0 auto; }
+.ecfc-news.folded .ecfc-nl { display: none; }
+.ecfc-nh { display: flex; align-items: center; gap: 6px; flex: none; height: calc(22px * var(--fs-scale)); padding: 0 4px; background: var(--hdr); color: var(--text-primary); white-space: nowrap; }
+.ecfc-nt { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 18px; padding: 0; border: 0; background: var(--btn); color: var(--btn-text); cursor: pointer; }
+.ecfc-nt:hover { background: var(--btn-hover); }
+.ecfc-chev { width: 7px; height: 7px; border: solid currentColor; border-width: 0 2px 2px 0; transform: translateY(-2px) rotate(45deg); }
+.ecfc-news.folded .ecfc-chev { transform: translateY(2px) rotate(-135deg); }
+.ecfc-n { color: var(--text-secondary); font-size: .9em; }
+.ecfc-nht { color: var(--text-primary); }
+.ecfc-nse { padding: 0 2px; border: 0; background: none; color: var(--text-primary); font: inherit; cursor: pointer; }
+.ecfc-nse:hover { color: var(--bb-cyan); }
+.ecfc-nl { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 1px 0; }
+.ecfc-hl { display: grid; grid-template-columns: 40px minmax(0, 1fr) minmax(60px, 140px) 52px; align-items: center; column-gap: 10px; width: 100%;
+  height: calc(21px * var(--fs-scale)); padding: 0 12px 0 4px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.ecfc-hl:hover { background: var(--bg-hover); }
+.ecfc-hl:focus-visible { outline: 1px solid var(--focus); outline-offset: -1px; }
+.ecfc-hn { color: var(--text-secondary); text-align: right; font-variant-numeric: tabular-nums; }
+.ecfc-ht { overflow: hidden; color: var(--bb-amber-text); text-overflow: ellipsis; white-space: nowrap; }
+.ecfc-hs { overflow: hidden; color: color-mix(in srgb, var(--bb-amber-text) 72%, var(--down)); text-align: right; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-sm); }
+.ecfc-hd { color: var(--text-secondary); text-align: right; font-variant-numeric: tabular-nums; }
+.ecfc-none { padding: 4px 8px; color: var(--text-muted); }
+
+/* ---- popups: a cell's contributors, the recession, the suggestions and Browse ------------------------------------ */
+.ecfc-pop, .ecfc-bw { position: fixed; z-index: 950; max-width: min(620px, 94vw); max-height: 70vh; overflow: auto; border: 1px solid var(--border-strong);
+  background: var(--bg-raised); color: var(--text-primary); box-shadow: var(--shadow-pop); font: var(--fs)/1.35 var(--sans); }
+.ecfc-pop { min-width: 280px; padding: 0 0 4px; }
+.ecfc-pop-h { display: flex; align-items: center; gap: 10px; padding: 3px 8px; background: var(--hdr); color: var(--hdr-text); white-space: nowrap; }
+.ecfc-pop-k { margin-left: auto; color: var(--text-muted); font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: .04em; }
+.ecfc-pop-k.k-actual { color: var(--bb-amber-text); }
+.ecfc-pop-v { padding: 4px 8px 2px; color: var(--text-primary); }
+.ecfc-pt { width: 100%; margin: 2px 0; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.ecfc-pt td { padding: 1px 8px; white-space: nowrap; }
+.ecfc-pt td:first-child { color: var(--bb-amber-text); }
+.ecfc-pt td.n { color: var(--text-primary); text-align: right; }
+.ecfc-pt tr { cursor: pointer; }
+.ecfc-pt tr:hover td { background: var(--bg-hover); }
+.ecfc-pt tr.out td { color: var(--text-muted); }
+.ecfc-why { color: var(--text-muted); font-size: var(--fs-sm); white-space: normal !important; }
+.ecfc-pop-n { padding: 1px 8px; color: var(--text-secondary); font-size: var(--fs-sm); }
+.ecfc-pop-f { padding: 3px 8px 0; color: var(--text-muted); font-size: var(--fs-sm); }
+.ecfc-pop-f a, .ecfc-disc a { color: var(--bb-cyan); }
+.ecfc-pre { margin: 0; padding: 4px 8px; color: var(--text-primary); font: var(--fs)/1.4 var(--sans); white-space: pre-wrap; }
+.ecfc-muted { color: var(--text-muted); }
+.ecfc-mono { font-family: var(--fixed); font-size: var(--fs-xs); color: var(--text-muted); }
+
+.menu.ecfc-sug { position: fixed; z-index: 960; max-height: 50vh; overflow: auto; }
+.ecfc-so, .ecfc-bwc { display: grid; grid-template-columns: 20px minmax(0, 1fr) 36px 22px; align-items: center; column-gap: 8px; padding: 1px 8px; white-space: nowrap; cursor: pointer; }
+.ecfc-so.sel, .ecfc-so:hover, .ecfc-bwc.sel, .ecfc-bwc:hover, .ecfc-bwg.sel, .ecfc-bwg:hover { background: var(--bg-hover); }
+.ecfc-sn { overflow: hidden; text-overflow: ellipsis; color: var(--text-primary); }
+.ecfc-sc { color: var(--bb-amber-text); font-family: var(--fixed); font-size: var(--fs-sm); }
+.ecfc-sk { color: var(--text-muted); text-align: right; font-size: var(--fs-sm); }
+.ecfc-bw { width: 360px; }
+.ecfc-bwh { padding: 3px 8px; background: var(--hdr); color: var(--hdr-text); }
+.ecfc-bwl { max-height: 60vh; overflow: auto; padding: 2px 0; outline: 0; }
+.ecfc-bwg { display: flex; align-items: center; gap: 6px; padding: 2px 8px; color: var(--text-primary); cursor: pointer; }
+.ecfc-bwa { width: 10px; color: var(--text-muted); }
+.ecfc-bwn { margin-left: auto; color: var(--text-muted); font-size: var(--fs-sm); }
+.ecfc-bwc { padding-left: 24px; }
+.ecfc-bwc.cur .ecfc-sn { color: var(--bb-amber-text); }
+
+/* ---- Disclaimer (docdialog) ------------------------------------------------------------------------------------- */
+.dd-modal:has(> .dd-body > .ecfc-disc) { width: min(880px, 100%); }
+.ecfc-disc { min-width: 0; font-size: var(--fs); line-height: 1.45; overflow-wrap: anywhere; }
+.ecfc-disc p { margin: 0 0 6px; }
+.ecfc-ds { margin: 10px 0 0; }
+.ecfc-ds h4 { margin: 0 0 4px; padding: 2px 6px; background: var(--hdr); color: var(--hdr-text); font-size: var(--fs); font-weight: 600; }
+.ecfc-dt { width: 100%; border-collapse: collapse; }
+.ecfc-dt th { padding: 1px 6px; color: var(--text-muted); font-weight: 400; text-align: left; }
+.ecfc-dt td { padding: 1px 6px; border-bottom: 1px solid var(--border-faint); vertical-align: top; }
+.ecfc-dt td:first-child { color: var(--bb-amber-text); }
+
+/* ---- 96) Chart ---------------------------------------------------------------------------------------------------- */
+.ecfc-ch { position: absolute; inset: 0; z-index: 3; display: flex; flex-direction: column; min-height: 0; background: var(--bg-panel); }
+.ecfc-ch[hidden] { display: none; }
+.ecfc-ch-bar { display: flex; align-items: center; gap: 8px; flex: none; min-height: calc(24px * var(--fs-scale)); padding: 0 4px 0 8px; background: var(--hdr); color: var(--hdr-text); white-space: nowrap; overflow: hidden; }
+.ecfc-ch-t { min-width: 0; overflow: hidden; color: var(--text-primary); text-overflow: ellipsis; }
+.ecfc-gap { flex: 1; }
+.ecfc-seg { flex: none; }
+.ecfc-x { width: 24px; height: 20px; padding: 0; border: 0; background: none; color: var(--hdr-text); font-size: 16px; line-height: 1; cursor: pointer; }
+.ecfc-x:hover { background: var(--bb-redbar); color: var(--bb-on-redbar); }
+.ecfc-ch-lg { display: flex; flex-wrap: wrap; gap: 2px 16px; flex: none; padding: 4px 8px; font-size: var(--fs); }
+.ecfc-lgi { display: inline-flex; align-items: center; gap: 5px; color: var(--text-secondary); white-space: nowrap; }
+.ecfc-lgi i { display: inline-block; width: 12px; height: 3px; }
+.ecfc-lgi b { color: var(--text-primary); font-weight: 400; font-variant-numeric: tabular-nums; }
+.ecfc-ch-plot { position: relative; flex: 1 1 auto; min-height: 120px; }
+.ecfc-ch-foot { flex: none; padding: 3px 8px; color: var(--text-muted); font-size: var(--fs-sm); line-height: 1.35; }

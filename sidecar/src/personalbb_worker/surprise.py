@@ -14,7 +14,15 @@ country's time zone (BRT = UTC−3, no DST since 2019; US Eastern with DST; othe
 
 Actual values are recorded the first time CAL shows one after the release (first print, never updated afterwards;
 `actual_seen_at` says when). A FRED-derived actual whose period equals the previous release's is a series not yet
-updated and is skipped until it changes.
+updated and is skipped until it changes; the prior such a row carries after the cut-off (one period too early) is
+ignored too, neither stored nor taken as a revised prior.
+
+Prior and revised prior. `prior` is the pre-release prior: each capture before the cut-off replaces it (the last value
+seen before the release, like the consensus snapshots — a weekly row seen two weeks ahead first shows a prior that the
+next release supersedes), and nothing overwrites it once the cut-off has passed (`prior_seen_at` says when it was
+taken; a release first seen after its cut-off keeps the first prior seen then). After the cut-off a different prior —
+TradingView's `previous` is already the revised figure — or a source's own `revised` (FXStreet) is stored apart in
+`prior_revised` (+ unit, `prior_revised_seen_at`), latest wins.
 
 Backfill, labelled by origin (never the current consensus used as a past one):
 * backfill:focus — Focus median (BCB Olinda) for the IPCA of the reference month (ExpectativaMercadoMensais) and the
@@ -39,6 +47,7 @@ releases only, where CHART has 5-minute bars): last bar ending before the releas
 import json
 import math
 import re
+import sqlite3
 import threading
 import time
 import traceback
@@ -89,6 +98,15 @@ CREATE TABLE IF NOT EXISTS surprise_consensus (
 );
 """
 
+# Columns added after SURP's first schema (schema.CATALOGUE "surprise_release.<col>", since=2); literal statements so
+# schema.py's source scan reads them.
+ADDED_COLUMNS = (
+    ("prior_seen_at", "ALTER TABLE surprise_release ADD COLUMN prior_seen_at TEXT"),
+    ("prior_revised", "ALTER TABLE surprise_release ADD COLUMN prior_revised REAL"),
+    ("prior_revised_unit", "ALTER TABLE surprise_release ADD COLUMN prior_revised_unit TEXT"),
+    ("prior_revised_seen_at", "ALTER TABLE surprise_release ADD COLUMN prior_revised_seen_at TEXT"),
+)
+
 _tls = threading.local()
 _write = threading.Lock()
 _state: dict = {"poller": False, "last_run": None, "last_error": None, "last_stats": None, "backfill": {}}
@@ -98,6 +116,15 @@ def _db():
     conn = store.db()
     if getattr(_tls, "conn", None) is not conn:
         conn.executescript(SCHEMA)
+        have = {r[1] for r in conn.execute("PRAGMA table_info(surprise_release)")}
+        for col, ddl in ADDED_COLUMNS:
+            if col not in have:
+                try:
+                    conn.execute(ddl)
+                except sqlite3.OperationalError as e:  # another thread added it first
+                    if "duplicate column" not in str(e).lower():
+                        raise
+        conn.commit()
         _tls.conn = conn
     return conn
 
@@ -221,18 +248,47 @@ def _consensus_values(e: dict) -> list[dict]:
     return out
 
 
-def _upsert_release(conn, e: dict, now: str) -> tuple[str, str]:
+def _num(v) -> float | None:
+    try:
+        return None if v is None else float(v)
+    except (TypeError, ValueError):
+        return None
+
+
+def _upsert_release(conn, e: dict, now: str, stale: bool = False) -> tuple[str, str]:
+    """Insert or refresh a release row. The prior follows the module docstring: replaced by every capture before the
+    cut-off, frozen after it; a later different prior (or the source's `revised`) goes to prior_revised. `stale`: the
+    row's actual is the previous release's (series not updated yet), so after the cut-off its prior is one period too
+    early and is neither stored nor taken as a revision."""
     rid, ind, cut = release_id(e), indicator_id(e), cutoff_at(e)
     title = e.get("title") or ["", ""]
     prior = e.get("prior") or {}
+    pv, pu = _num(prior.get("value")), unit_of(prior)
+    old = conn.execute("SELECT prior, prior_unit FROM surprise_release WHERE rid=?", (rid,)).fetchone()
+    pre = now < cut
+    if stale and not pre:
+        pv, pu = None, None
     conn.execute(
         "INSERT INTO surprise_release (rid, indicator, country, title_pt, title_en, date, release_at, cutoff_at, ref, importance, "
-        "cal_id, prior, prior_unit, first_seen, last_seen) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) "
+        "cal_id, prior, prior_unit, prior_seen_at, first_seen, last_seen) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) "
         "ON CONFLICT(rid) DO UPDATE SET title_pt=excluded.title_pt, title_en=excluded.title_en, release_at=excluded.release_at, "
         "cutoff_at=excluded.cutoff_at, ref=COALESCE(excluded.ref, ref), importance=excluded.importance, cal_id=excluded.cal_id, "
-        "prior=COALESCE(excluded.prior, prior), prior_unit=COALESCE(excluded.prior_unit, prior_unit), last_seen=excluded.last_seen",
+        "last_seen=excluded.last_seen",
         (rid, ind, e["country"], title[0], title[1], e["date"], _iso(_parse(e["at"])) if e.get("at") else None, cut, e.get("ref"),
-         e.get("importance"), e.get("id"), prior.get("value"), unit_of(prior), now, now))
+         e.get("importance"), e.get("id"), pv, pu, now if pv is not None else None, now, now))
+    if old is None:
+        return rid, cut
+    if pv is not None and (pre or old["prior"] is None):
+        # before the release: the latest prior seen is the pre-release prior; after it, only an empty one is filled
+        conn.execute("UPDATE surprise_release SET prior=?, prior_unit=?, prior_seen_at=? WHERE rid=?", (pv, pu, now, rid))
+    elif pv is not None and not pre and old["prior"] is not None and (abs(pv - old["prior"]) > 1e-9 or pu != old["prior_unit"]):
+        conn.execute("UPDATE surprise_release SET prior_revised=?, prior_revised_unit=?, prior_revised_seen_at=? WHERE rid=?",
+                     (pv, pu, now, rid))
+    rev = e.get("revised") or {}
+    rv = _num(rev.get("value"))
+    if rv is not None and not pre:
+        conn.execute("UPDATE surprise_release SET prior_revised=?, prior_revised_unit=?, prior_revised_seen_at=? WHERE rid=?",
+                     (rv, unit_of(rev), now, rid))
     return rid, cut
 
 
@@ -251,7 +307,10 @@ def record(conn, events: list[dict], now: datetime) -> dict:
             continue
         if not e.get("key") and not any(e.get(k) for k in ("consensus", "xcheck", "actual", "prior")):
             continue  # market-calendar row that never carries a figure (speeches, auctions without a forecast)
-        rid, cut = _upsert_release(conn, e, now_s)
+        a = e.get("actual")
+        period = a.get("period") if a and a.get("value") is not None else None
+        stale = bool(period) and period == _previous_actual_period(conn, indicator_id(e), e["date"])
+        rid, cut = _upsert_release(conn, e, now_s, stale)
         stats["releases"] += 1
         before = now <= _parse(cut) - timedelta(seconds=GUARD_SECONDS)
         for c in _consensus_values(e):
@@ -269,12 +328,10 @@ def record(conn, events: list[dict], now: datetime) -> dict:
                 "origin='capture', asof=excluded.asof, detail=excluded.detail",
                 (rid, c["source"], c["value"], c["unit"], now_s, now_s, 1, "capture", c["asof"], c["detail"]))
             stats["snapshots"] += 1
-        a = e.get("actual")
         if a and a.get("value") is not None and now >= _parse(cut):
             have = conn.execute("SELECT actual FROM surprise_release WHERE rid=?", (rid,)).fetchone()
             if have["actual"] is None:
-                period = a.get("period")
-                if period and period == _previous_actual_period(conn, indicator_id(e), e["date"]):
+                if stale:
                     stats["stale_actuals"] += 1  # the series has not been updated for this release yet
                     continue
                 src = str(a.get("source") or e.get("source") or "").split(" + ")[0] or None

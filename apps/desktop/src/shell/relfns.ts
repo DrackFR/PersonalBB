@@ -85,7 +85,7 @@ const COLUMNS: Record<AssetClass, RelItem[][]> = {
   rate: [
     [h("Visão geral da série", "Series Overview", "macro"), ...f("DESC*", "HP", "CHART*", "SEAS"),
      h("Juros e inflação", "Rates & Inflation", "macro"), ...f("FOCUS*", "INFL", "CURVE", "WIRP")],
-    [h("Macro", "Macro", "macro"), ...f("MACRO", "ECON", "CAL", "CENB"),
+    [h("Macro", "Macro", "macro"), ...f("MACRO", "ECON", "BECO", "ECFC", "CAL", "WMA", "ECST", "ECTR", "FEDS", "CENB"),
      h("Análise de negociação", "Trade Analytics", "quant"), ...f("STAT", "HRH")],
   ],
   curncy: [

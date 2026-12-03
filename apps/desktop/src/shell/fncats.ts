@@ -68,6 +68,8 @@ export const FN_CATS: Readonly<Record<string, readonly [Cat, Pic]>> = {
   CRED: ["macro", "bars"], CRPR: ["macro", "list"], USD: ["macro", "line"], LIQ: ["macro", "area"], FLOW: ["macro", "bars"],
   CROSS: ["macro", "matrix"], FXIP: ["macro", "grid"], FXFC: ["macro", "table"], FXFM: ["macro", "cone"], FRD: ["macro", "table"],
   BRMFX: ["macro", "table"],
+  WMA: ["macro", "bars"], ECFC: ["macro", "table"], ECTR: ["macro", "lanes"], ECST: ["macro", "tree"], BECO: ["macro", "grid"],
+  FEDS: ["macro", "bars"],
   ALLQ: ["macro", "quotes"], FXCA: ["macro", "big"], WCR: ["macro", "table"], DMMV: ["macro", "bars"], OVML: ["macro", "line"],
   SDRV: ["macro", "bars"], BNEF: ["macro", "bars"], ALT: ["macro", "line"], ATLAS: ["macro", "tree"], MAPS: ["macro", "map"],
   // Notícias e IA (and alternative data)
@@ -103,6 +105,7 @@ export const FN_FAMILY: readonly (readonly string[])[] = [
   ["BI", "BNEF", "DS", "DOCV", "TOP", "FIRS", "NSE"], ["TOP", "FIRS", "BRIEF", "NEWS", "BI", "NSIG", "NTRD", "ATTN", "AIOD", "DS", "TV"],
   ["W", "WLIB", "WSL", "CGRID", "COT", "MOST"], ["WEI", "MOST", "IMAP", "MMAP", "GMM", "GICS", "MKT", "BRDTH"],
   ["SDRV", "SWAP", "CURVE", "AUCT", "CRED", "DEB"], ["CAL", "ECON", "FOCUS", "SURP", "NOWC", "INFL"],
+  ["FEDS", "CENB", "WIRP", "CAL", "BECO"], ["BECO", "ECFC", "WMA", "ECTR", "ECST", "FEDS", "CAL", "ECON", "SURP"],
   ["PORT", "ALOC", "PERF", "RISK", "TEV", "ATTR", "ATTD", "EXPO", "FRSK", "SCEN", "POPT", "LEDGER"], ["PERP", "DOM", "TAS", "MT5", "CRYPTO", "DEFI", "PRED", "DVOL"],
   ["OPTUS", "VXC", "OPT", "OPTA", "OSTR", "IVS", "DVOL"], ["XSCR", "GEQS", "SCREEN", "TSCR", "DELPHI"],
   ["CHART", "G", "GPC", "GPO", "HS", "GPTR", "CGRID", "SEAS", "HP", "GD"], ["EE", "EEG", "EM", "EST", "ANR", "MODL", "ERN"], ["IB", "ALRT", "SALT", "NEWS"],

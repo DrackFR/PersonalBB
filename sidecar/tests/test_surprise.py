@@ -103,6 +103,34 @@ class Capture(_DB):
         self.assertEqual(st["stale_actuals"], 1)
         self.assertIsNone(self.rel("US:CPI@2026-11-13")["actual"])
 
+    def test_stale_series_prior_is_not_a_revision(self):
+        # FRED CPI ends at Sep before the 13 Nov release: morning prior = Sep (correct); after 13:30Z with the series not
+        # updated the row shows actual = Sep (stale) and prior = Aug, which must not land in prior_revised.
+        rid = "US:CPI@2026-11-13"
+        aug = {"value": 0.30, "unit": "% m/m", "period": "2026-08-01"}
+        sep = {"value": 0.1994, "unit": "% m/m", "period": "2026-09-01"}
+        oct_ = {"value": 0.199, "unit": "% m/m", "period": "2026-10-01"}
+        nov_ = {"value": 0.25, "unit": "% m/m", "period": "2026-11-01"}
+        S.record(self.conn, [ev(key="CPI", country="US", day="2026-10-15", at="2026-10-15T12:30:00Z", prior=aug, actual=sep)],
+                 utc(2026, 10, 15, 14))
+        nov = dict(key="CPI", country="US", day="2026-11-13", at="2026-11-13T13:30:00Z")
+        S.record(self.conn, [ev(**nov, prior=sep)], utc(2026, 11, 12, 15))
+        S.record(self.conn, [ev(**nov, prior=sep)], utc(2026, 11, 13, 11))
+        st = S.record(self.conn, [ev(**nov, prior=aug, actual=sep)], utc(2026, 11, 13, 13, 35))
+        self.assertEqual(st["stale_actuals"], 1)
+        r = self.rel(rid)
+        self.assertEqual((r["prior"], r["prior_revised"], r["actual"]), (0.1994, None, None))
+        S.record(self.conn, [ev(**nov, prior=sep, actual=oct_)], utc(2026, 11, 13, 14, 30))
+        r = self.rel(rid)
+        self.assertEqual((r["prior"], r["prior_revised"], r["actual"]), (0.1994, None, 0.199))
+        # first seen only after the cut-off with the stale series: no prior stored until the series catches up
+        dec = dict(key="CPI", country="US", day="2026-12-10", at="2026-12-10T13:30:00Z")
+        S.record(self.conn, [ev(**dec, prior=sep, actual=oct_)], utc(2026, 12, 10, 14))
+        self.assertIsNone(self.rel("US:CPI@2026-12-10")["prior"])
+        S.record(self.conn, [ev(**dec, prior=oct_, actual=nov_)], utc(2026, 12, 10, 15))
+        r = self.rel("US:CPI@2026-12-10")
+        self.assertEqual((r["prior"], r["prior_revised"], r["actual"]), (0.199, None, 0.25))
+
     def test_rescheduled_earlier_invalidates_late_snapshot(self):
         c = {"value": 1.0, "unit": "%", "source": "TradingView"}
         S.record(self.conn, [ev(at="2026-11-10T15:00:00Z", consensus=c)], utc(2026, 11, 10, 13, 0))

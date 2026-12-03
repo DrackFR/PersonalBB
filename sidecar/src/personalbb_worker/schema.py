@@ -193,6 +193,9 @@ CATALOGUE: dict[str, Obj] = {
     # socialfeed.py — NTRD social labels / mention snapshots (public universe, 30-day retention)
     **_tables("socialfeed", "social_msg", "social_mention", "social_poll"),
     **_on("index", "socialfeed", "social_msg", "ix_social_msg_symbol_at"),
+    # CAL (ECO): the prior as first seen and its later revision (surprise.ADDED_COLUMNS)
+    **{f"surprise_release.{c}": Obj("column", "surprise", "surprise_release", since=2)
+       for c in ("prior_seen_at", "prior_revised", "prior_revised_unit", "prior_revised_seen_at")},
     # krnsx.py — KRNS reading archive: lexicon scores of central-bank texts, captured over time (the feeds drop old items)
     **_tables("krnsx", "krns_reading"),
     **_on("index", "krnsx", "krns_reading", "ix_krns_reading_bank"),
@@ -250,7 +253,9 @@ del _o
 # Raise it only together with a non-additive change (see the docstring). Changes so far:
 #   nse 2 — an nse v1 worker indexes the ALRT log, the watched tickers' SEC submissions and the viewer documents into
 #           the public NSE tables (the watch list and reading history, readable by the assistant): it must not write.
-MIN_WRITER: dict[str, int] = {"nse": 2}
+#   surprise 2 — surprise_release.prior is now the pre-release prior, frozen after the release cut-off (later values
+#           go to prior_revised); a surprise v1 worker overwrites it with the revised figure on every capture.
+MIN_WRITER: dict[str, int] = {"nse": 2, "surprise": 2}
 
 
 def state_objects() -> dict[str, Obj]:

@@ -1,4 +1,4 @@
-/* Macro and rates screens: CROSS / FOCUS / ECON / CAL (macro.ts), WIRP / SWAP / CENB / GLCO (macro2.ts), VINT
+/* Macro and rates screens: CROSS / FOCUS / ECON (macro.ts), WIRP / SWAP / CENB / GLCO (macro2.ts), VINT
    (vintages.ts) and the helpers of macrokit.ts. On the kit (design/kit.css); tokens only, written once for both themes. */
 
 /* ---- shared (macrokit.ts) ---------------------------------------------------------------------------------------- */
@@ -11,7 +11,7 @@
 .mk-svg text { font-family: var(--stack-num); }
 .mk-in { width: 190px; }
 
-/* ---- matrix and calendar tables (moved from the kit's "function leftovers": table.grid.mx …) --------------------- */
+/* ---- matrix tables (moved from the kit's "function leftovers": table.grid.mx …) --------------------- */
 table.grid.mx th.grp { text-align: center; box-shadow: inset 0 -1px 0 var(--border); }
 table.grid.mx thead tr + tr th { top: var(--h-row); }
 table.grid.mx :is(th, td).proj { font-style: italic; }
@@ -19,9 +19,6 @@ table.grid.mx td.proj { color: var(--text-secondary); }
 table.grid.mx td.diag { background: var(--bg-sunken); }
 table.grid.mx tr.gh > td { background: var(--hdr); color: var(--bb-amber-text); font-weight: 600; }
 table.grid.mx tbody tr.go { cursor: pointer; }
-table.grid.mx.cal tr.past > td, table.grid.mx.cal tr.past > td.lbl { color: var(--text-muted); }
-table.grid.mx.cal tr.next > td { background: var(--accent-soft); }
-table.grid.mx.cal td.imp { color: var(--bb-amber-text); letter-spacing: -1px; }
 
 /* ---- CROSS: forex matrix — Bloomberg pure-black converter row, square 0px filled cells by direction ------------ */
 .fx-conv { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px var(--pad); background: var(--bg-topbar); border-bottom: 1px solid var(--border); }
@@ -41,45 +38,6 @@ table.grid.mx.fxm td.lbl.go:hover { color: var(--bb-cyan); }
 table.grid.mx.fxm td.diag { background: var(--bg-sunken); color: var(--text-faint); }
 table.grid.mx.fxm tr:hover > td:not(.heat-up, .heat-down, .lbl, .diag) { background: var(--bg-hover); }
 table.grid.mx.fxm tr:hover > td.lbl { background: transparent; }
-
-/* ---- CAL: economic calendar (reference 32) — week pager + day segments + view toggle, then countries / impact /
-   search; a lined table, one day (Calendar) or the whole period by day (List) ------------------------------------ */
-.cal-tool { flex-wrap: wrap; gap: 6px; padding: 6px 8px; }
-.cal-row { display: flex; flex: 1 1 100%; flex-wrap: wrap; align-items: center; gap: 4px 6px; width: 100%; min-width: 0; }
-.cal-pager { display: inline-flex; align-items: center; gap: 2px; }
-.cal-pager .ibtn { font-size: var(--fs-md); }
-.cal-range { padding: 0 6px; color: var(--text-primary); font-size: var(--fs-md); white-space: nowrap; }
-.cal-days .seg > button { min-width: 64px; }
-.cal-tz { margin-right: 4px; }
-.cal-cty { gap: 10px; }
-.cal-caret { color: var(--text-muted); font-size: var(--fs-xs); }
-.cal-impt { gap: 6px; padding: 0 6px; color: var(--text-primary); }
-.cal-impt[aria-pressed="false"] { color: var(--text-faint); }
-.cal-impt[aria-pressed="false"] .cal-ring { opacity: .35; }
-.cal-ring { display: inline-block; flex: none; box-sizing: border-box; width: 11px; height: 11px; border: 3px solid var(--text-faint); border-radius: 50%;
-  background: var(--bg-panel); vertical-align: -1px; }
-.cal-ring.hi { border-color: var(--down); }
-.cal-ring.md { border-color: var(--series-2); }
-.cal-ring.lo { border-color: var(--series-7); }
-.cal-q { width: 220px; }
-.cal-body { min-width: 0; }
-table.grid.mx.cal tr.gh > td { color: var(--text-primary); font-weight: 500; }
-table.grid.mx.cal tr.gh .cal-n { margin-left: 12px; color: var(--text-muted); font-weight: 400; }
-table.grid.mx.cal td { height: 26px; }
-table.grid.mx.cal td.cal-t { width: 1%; }
-table.grid.mx.cal td.cal-t span { display: inline-block; padding: 1px 5px; border-radius: var(--r-xs); }
-table.grid.mx.cal td.cal-t.live span { background: var(--heat-down); color: var(--on-heat); }
-table.grid.mx.cal td.cal-c { width: 1%; color: var(--text-secondary); font-weight: 500; white-space: nowrap; }
-table.grid.mx.cal td.cal-r { width: 60%; }
-table.grid.mx.cal td.cal-r .cal-ring { margin-right: 8px; }
-table.grid.mx.cal td.cal-a { color: var(--text-primary); font-weight: 600; }
-table.grid.mx.cal td.cal-a.up { color: var(--up); }
-table.grid.mx.cal td.cal-a.down { color: var(--down); }
-table.grid.mx.cal td.cal-p { color: var(--text-secondary); }
-table.grid.mx.cal tr.past > td.cal-a { color: var(--text-primary); }
-table.grid.mx.cal tr.past > td.cal-a.up { color: var(--up); }
-table.grid.mx.cal tr.past > td.cal-a.down { color: var(--down); }
-table.grid.mx.cal tr[hidden] { display: none; }
 
 /* ---- WIRP / SWAP / CENB (macro2.ts) ------------------------------------------------------------------------------ */
 .m2-prob { display: inline-flex; width: 64px; height: 8px; margin-right: 6px; overflow: hidden; border-radius: var(--r-xs); background: var(--bg-active); vertical-align: middle; }

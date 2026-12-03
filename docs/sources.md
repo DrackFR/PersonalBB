@@ -62,6 +62,21 @@ Fields marked *unverified* were written from provider documentation or memory, n
 | `hyperliquid` | Hyperliquid | none | allowed | public | sqlite_cache | hyperliquid | hyperliquid |
 | `forexfactory` | ForexFactory (não oficial) | none | personal_use | public | sqlite_cache | forexfactory | forexfactory |
 | `tradingview` | TradingView (não oficial) | none | personal_use | public | sqlite_cache | tradingview | tradingview_cal |
+| `mospi` | MOSPI (IPC Índia) *(no panel row)* | none | allowed | personal | sqlite_cache | tests: test_wma.py | gap |
+| `statjp` | Statistics Bureau of Japan (CPI) *(no panel row)* | none | allowed | personal | sqlite_and_raw_cache | tests: test_wma.py | gap |
+| `onsuk` | ONS UK (MM23, preços ao consumidor) *(no panel row)* | none | allowed | personal | sqlite_and_raw_cache | tests: test_wma.py | gap |
+| `census_retail` | US Census (varejo MRTS/MARTS) *(no panel row)* | none | allowed | personal | sqlite_and_raw_cache | tests: test_wma.py | gap |
+| `spf_philly` | Philadelphia Fed (SPF e Livingston) *(no panel row)* | none | allowed | public | sqlite_cache | tests: test_ecfc.py | gap |
+| `ecb_spf` | BCE (SPF e projeções dos especialistas) *(no panel row)* | none | allowed | public | sqlite_cache | tests: test_ecfc.py | gap |
+| `oecd_eo` | OCDE (Economic Outlook) *(no panel row)* | none | allowed | public | sqlite_cache | tests: test_ecfc.py | gap |
+| `ameco` | Comissão Europeia (AMECO) *(no panel row)* | none | allowed | public | sqlite_and_raw_cache | tests: test_ecfc.py | gap |
+| `recession` | NY Fed (modelo de recessão) *(no panel row)* | none | allowed | public | sqlite_cache | tests: test_ecfc.py | gap |
+| `oecd_tiva` | OCDE TiVA e comércio de bens (sti-public, BIMTS, IMTS) *(no panel row)* | none | allowed | public | sqlite_cache | tests: test_ectr.py | gap |
+| `imf_imts` | FMI IMTS (comércio de bens por parceiro) *(no panel row)* | none | allowed | public | sqlite_cache | tests: test_ectr.py | gap |
+| `census_trade` | US Census (comércio de bens por país, country.xlsx) *(no panel row)* | none | allowed | public | sqlite_cache | tests: test_ectr.py | gap |
+| `fxstreet` | FXStreet (não oficial) *(no panel row)* | none | personal_use | public | sqlite_cache | tests: test_ecocal.py | gap |
+| `umich` | University of Michigan Surveys of Consumers *(no panel row)* | none | personal_use | public | sqlite_and_raw_cache | tests: test_umich.py, test_wes.py | gap |
+| `fed_communications` | federalreserve.gov (FOMC statements, minutes, speeches, testimony) *(no panel row)* | none | allowed | public | sqlite_cache | tests: test_fedsent.py | gap |
 | `adsblol` | adsb.lol | none | allowed | public | live_stream | tests: test_aircraft.py | adsblol |
 | `aisstream` | AISStream | key_required | allowed | public | live_stream | tests: test_vessels.py | gap |
 | `opensky` | OpenSky Network | key_required | personal_use | public | live_stream | tests: test_aircraft.py | gap |
@@ -1017,6 +1032,306 @@ Fields marked *unverified* were written from provider documentation or memory, n
 - **Canary**: `tradingview_cal`
 - **Unverified**: delay, rate, cache
 
+## MOSPI (IPC Índia) (`mospi`)
+
+- **Kind**: macro; read by the worker, no SOURCES panel row
+- **Endpoints**: `https://api.mospi.gov.in/api/cpi`
+- **Auth**: none — open API, no key
+- **Coverage**: India CPI, All India Combined: 2012 base groups and subgroups (Jan-2013 to Dec-2025, series ended) and 2024 base COICOP 2018 divisions (from Jan-2025); indices and rates, no weights (hardcoded in wma_datasets.py)
+- **Delay**: scheduled — monthly, about the 12th of the following month (basis: docs)
+- **Revisions**: the provisional month (status P) is replaced by the final index a month later; recent months are re-read every 12 h
+- **Automatic fallback**: none — none; a failed pull keeps the stale kv copy
+- **Manual alternatives**: none
+- **Cache**: 12h `sources/mospi.py:TTL` (ttl); 30d `sources/mospi.py:PAST_TTL` (ttl)
+- **Rate limits**: at most 200 records per page
+- **Storage / export / ASK**: sqlite_cache / allowed / personal — Government Open Data License – India; the route is personal only for ds=US.SPEND once the Second Measure panel feeds are installed (ai_exposure PUBLIC_WHEN)
+- **Declared exceptions**: none
+- **Declared gaps**: none
+- **Routes checked against ai_exposure**: `^/api/econ/wma$`
+- **Fixtures**: none; older tests: test_wma.py; gap: payload samples inside test_wma.py
+- **Canary**: none — no canary yet
+- **Unverified**: delay
+
+## Statistics Bureau of Japan (CPI) (`statjp`)
+
+- **Kind**: macro; read by the worker, no SOURCES panel row
+- **Endpoints**: `https://www.stat.go.jp/data/cpi/2020/csv/zmi2020aa.csv`, `https://www.stat.go.jp/data/cpi/2025/csv/zmi2025aa.csv`
+- **Auth**: none — public files
+- **Coverage**: Japan CPI, all Japan, monthly: indices by group and item with yen weights, 2020 base (from Jan-2020) and 2025 base (from Jan-2025)
+- **Delay**: scheduled — monthly, around the 20th of the following month (basis: docs)
+- **Revisions**: files are replaced whole on each release
+- **Automatic fallback**: none — none; net.cached_file keeps the previous file when a download fails
+- **Manual alternatives**: none
+- **Cache**: 12h `sources/statjp.py:TTL` (ttl)
+- **Rate limits**: none documented
+- **Storage / export / ASK**: sqlite_and_raw_cache / allowed / personal — Government of Japan Standard Terms of Use (attribution); the route is personal only for ds=US.SPEND once the Second Measure panel feeds are installed (ai_exposure PUBLIC_WHEN)
+- **Declared exceptions**: none
+- **Declared gaps**: none
+- **Routes checked against ai_exposure**: `^/api/econ/wma$`
+- **Fixtures**: none; older tests: test_wma.py; gap: CSV sample inside test_wma.py
+- **Canary**: none — no canary yet
+- **Unverified**: delay
+
+## ONS UK (MM23, preços ao consumidor) (`onsuk`)
+
+- **Kind**: macro; read by the worker, no SOURCES panel row
+- **Endpoints**: `https://www.ons.gov.uk/file?uri=/economy/inflationandpriceindices/datasets/consumerpriceindices/current/mm23.csv`
+- **Auth**: none — public file
+- **Coverage**: UK consumer price indices dataset MM23 (~4 000 series): CPI and CPIH indices, rates, weights and the official contributions of each division (with the rounding effect)
+- **Delay**: scheduled — monthly CPI release, mid-month (basis: docs)
+- **Revisions**: the CSV is replaced whole on each release
+- **Automatic fallback**: none — none; net.cached_file keeps the previous file when a download fails
+- **Manual alternatives**: none
+- **Cache**: 12h `sources/onsuk.py:TTL` (ttl)
+- **Rate limits**: none documented
+- **Storage / export / ASK**: sqlite_and_raw_cache / allowed / personal — Open Government Licence v3.0 (attribution); the route is personal only for ds=US.SPEND once the Second Measure panel feeds are installed (ai_exposure PUBLIC_WHEN)
+- **Declared exceptions**: none
+- **Declared gaps**: none
+- **Routes checked against ai_exposure**: `^/api/econ/wma$`
+- **Fixtures**: none; older tests: test_wma.py; gap: CSV sample inside test_wma.py
+- **Canary**: none — no canary yet
+- **Unverified**: delay
+
+## US Census (varejo MRTS/MARTS) (`census_retail`)
+
+- **Kind**: macro; read by the worker, no SOURCES panel row
+- **Endpoints**: `https://www.census.gov/retail/mrts/www/mrtssales92-present.xlsx`, `https://www.census.gov/retail/marts/www/marts_current.xlsx`
+- **Auth**: none — public files (api.census.gov needs a key; these files do not)
+- **Coverage**: US monthly retail and food services sales by NAICS, not seasonally adjusted, US$ mn: MRTS history from 1992 plus the MARTS advance month
+- **Delay**: scheduled — advance report about two weeks after the month; MRTS a month later (basis: docs)
+- **Revisions**: advance → preliminary → revised in later reports, annual revision of the history; files are replaced whole
+- **Automatic fallback**: none — none; net.cached_file keeps the previous file when a download fails
+- **Manual alternatives**: none
+- **Cache**: 12h `sources/census_retail.py:TTL` (ttl)
+- **Rate limits**: none documented
+- **Storage / export / ASK**: sqlite_and_raw_cache / allowed / personal — public domain (US federal government work); the route is personal only for ds=US.SPEND once the Second Measure panel feeds are installed (ai_exposure PUBLIC_WHEN)
+- **Declared exceptions**: none
+- **Declared gaps**: none
+- **Routes checked against ai_exposure**: `^/api/econ/wma$`
+- **Fixtures**: none; older tests: test_wma.py; gap: workbook cells inside test_wma.py
+- **Canary**: none — no canary yet
+- **Unverified**: delay
+
+## Philadelphia Fed (SPF e Livingston) (`spf_philly`)
+
+- **Kind**: macro; read by the worker, no SOURCES panel row
+- **Endpoints**: `https://www.philadelphiafed.org/-/media/frbp/assets/surveys-and-data/survey-of-professional-forecasters/historical-data/medianlevel.xlsx`, `https://www.philadelphiafed.org/-/media/frbp/assets/surveys-and-data/livingston-survey/historical-data/medians.xlsx`
+- **Auth**: none — public spreadsheets
+- **Coverage**: US Survey of Professional Forecasters medians (real GDP, consumption, CPI, core CPI, unemployment, industrial production, housing starts, T-bill, T-bond; quarters and calendar years), mean recession probabilities, and Livingston Survey medians
+- **Delay**: scheduled — SPF in February, May, August and November; Livingston in June and December (basis: docs)
+- **Revisions**: each survey adds a row; the workbooks are replaced whole
+- **Automatic fallback**: none — none
+- **Manual alternatives**: none
+- **Cache**: 1d `sources/spf_philly.py:TTL` (ttl)
+- **Rate limits**: none documented
+- **Storage / export / ASK**: sqlite_cache / allowed / public — dados públicos (Philadelphia Fed)
+- **Declared exceptions**: none
+- **Declared gaps**: none
+- **Routes checked against ai_exposure**: `^/api/econ/ecfc$`, `^/api/econ/ecfc/history$`
+- **Fixtures**: none; older tests: test_ecfc.py; gap: sheets built inside test_ecfc.py
+- **Canary**: none — no canary yet
+- **Unverified**: nothing flagged
+
+## BCE (SPF e projeções dos especialistas) (`ecb_spf`)
+
+- **Kind**: macro; read by the worker, no SOURCES panel row
+- **Endpoints**: `https://data-api.ecb.europa.eu/service/data/SPF`, `https://data-api.ecb.europa.eu/service/data/MPD`
+- **Auth**: none — open ECB Data Portal API
+- **Coverage**: Euro area: ECB Survey of Professional Forecasters means (HICP, core HICP, real GDP, unemployment; point forecasts and probability bins) and Eurosystem/ECB staff macroeconomic projections (all exercises)
+- **Delay**: scheduled — SPF quarterly (January, April, July, October); staff projections in March, June, September, December (basis: docs)
+- **Revisions**: each round or exercise is a new vintage; older ones stay published
+- **Automatic fallback**: none — none
+- **Manual alternatives**: none
+- **Cache**: 12h `sources/ecb_spf.py:TTL` (ttl)
+- **Rate limits**: none documented
+- **Storage / export / ASK**: sqlite_cache / allowed / public — dados públicos (BCE)
+- **Declared exceptions**: none
+- **Declared gaps**: none
+- **Routes checked against ai_exposure**: `^/api/econ/ecfc$`, `^/api/econ/ecfc/history$`
+- **Fixtures**: none; older tests: test_ecfc.py; gap: CSV rows inside test_ecfc.py
+- **Canary**: none — no canary yet
+- **Unverified**: nothing flagged
+
+## OCDE (Economic Outlook) (`oecd_eo`)
+
+- **Kind**: macro; read by the worker, no SOURCES panel row
+- **Endpoints**: `https://sdmx.oecd.org/public/rest/data/OECD.ECO.MAD,DSD_EO@DF_EO,`
+- **Auth**: none — open OECD SDMX API
+- **Coverage**: OECD Economic Outlook projections and history for about 58 areas (GDP and demand components, inflation, unemployment, current account, fiscal balance and debt, policy, short and long rates, exchange rates), annual and quarterly
+- **Delay**: scheduled — two editions a year (June and December) (basis: docs)
+- **Revisions**: each edition replaces the dataflow
+- **Automatic fallback**: none — none
+- **Manual alternatives**: none
+- **Cache**: 1d `sources/oecd_eo.py:TTL` (ttl); 7d `sources/oecd_eo.py:COVERAGE_TTL` (ttl)
+- **Rate limits**: about 20 queries a minute and 60 an hour per IP; paced by the OECD gap of sources/oecd.py
+- **Storage / export / ASK**: sqlite_cache / allowed / public — dados públicos (OCDE)
+- **Declared exceptions**: none
+- **Declared gaps**: none
+- **Routes checked against ai_exposure**: `^/api/econ/ecfc$`, `^/api/econ/ecfc/countries$`
+- **Fixtures**: none; older tests: test_ecfc.py; gap: CSV inside test_ecfc.py
+- **Canary**: none — no canary yet
+- **Unverified**: nothing flagged
+
+## Comissão Europeia (AMECO) (`ameco`)
+
+- **Kind**: macro; read by the worker, no SOURCES panel row
+- **Endpoints**: `https://ec.europa.eu/economy_finance/db_indicators/ameco/documents/ameco0.zip`
+- **Auth**: none — public bulk file
+- **Coverage**: European Commission forecasts and history (EU members, euro area and about 15 other economies): real GDP and demand components, CPI/HICP, unemployment, current account, budget balance, government debt
+- **Delay**: scheduled — spring (May) and autumn (November) forecasts (basis: docs)
+- **Revisions**: each forecast replaces the whole file
+- **Automatic fallback**: none — none
+- **Manual alternatives**: none
+- **Cache**: 7d `sources/ameco.py:TTL` (ttl)
+- **Rate limits**: none documented
+- **Storage / export / ASK**: sqlite_and_raw_cache / allowed / public — dados públicos (Comissão Europeia)
+- **Declared exceptions**: none
+- **Declared gaps**: none
+- **Routes checked against ai_exposure**: `^/api/econ/ecfc$`, `^/api/econ/ecfc/countries$`
+- **Fixtures**: none; older tests: test_ecfc.py; gap: zip built inside test_ecfc.py
+- **Canary**: none — no canary yet
+- **Unverified**: nothing flagged
+
+## NY Fed (modelo de recessão) (`recession`)
+
+- **Kind**: macro; read by the worker, no SOURCES panel row
+- **Endpoints**: `https://www.newyorkfed.org/medialibrary/media/research/capital_markets/allmonth.xls`
+- **Auth**: none — public spreadsheet
+- **Coverage**: New York Fed yield-curve model: probability of a US recession twelve months ahead (monthly); market lookups go through sources/polymarket_gamma.py and sources/kalshi.py
+- **Delay**: scheduled — monthly, after the month's Treasury yields (basis: docs)
+- **Revisions**: the whole file is replaced; past probabilities follow revised yields
+- **Automatic fallback**: none — none
+- **Manual alternatives**: none
+- **Cache**: 1d `sources/recession.py:TTL` (ttl)
+- **Rate limits**: none documented
+- **Storage / export / ASK**: sqlite_cache / allowed / public — dados públicos (NY Fed)
+- **Declared exceptions**: none
+- **Declared gaps**: none
+- **Routes checked against ai_exposure**: `^/api/econ/ecfc$`
+- **Fixtures**: none; older tests: test_ecfc.py; gap: formula and rows inside test_ecfc.py
+- **Canary**: none — no canary yet
+- **Unverified**: nothing flagged
+
+## OCDE TiVA e comércio de bens (sti-public, BIMTS, IMTS) (`oecd_tiva`)
+
+- **Kind**: macro; read by the worker, no SOURCES panel row
+- **Endpoints**: `https://sdmx.oecd.org/sti-public/rest`, `https://sdmx.oecd.org/public/rest/data/OECD.SDD.TPS,DSD_IMTS@DF_IMTS,`, `https://sdmx.oecd.org/public/rest/data/OECD.SDD.TPS,DSD_BIMTS@DF_BIMTS_HS2017_2D,`
+- **Auth**: none — open API (SDMX-CSV answers)
+- **Coverage**: Trade in Value Added 2026 edition (IMGRVA, EXGRVA, MAINLV: 124 areas x 80 ISIC Rev.4 activities, 1995-2024) from the sti-public host; BIMTS HS2 balanced bilateral goods trade 1995-2024 and IMTS monthly goods totals (SA/NSA) from the public host (ECTR)
+- **Delay**: scheduled — TiVA: one edition a year (2026 edition ends in 2024); BIMTS yearly; IMTS monthly, about 1-2 months after the month (basis: docs)
+- **Revisions**: a TiVA edition replaces the whole history: the kv keys carry the dataflow version; IMTS months are revised and refetched every 12 h
+- **Automatic fallback**: none — none; a stale kv copy is served when a refresh fails
+- **Manual alternatives**: none
+- **Cache**: 30d `sources/oecd_tiva.py:TTL` (ttl); 7d `sources/oecd_tiva.py:STRUCT_TTL` (ttl); 12h `sources/oecd_tiva.py:IMTS_TTL` (ttl); cubes stored compactly in kv (ectr:tiva:v<version>:…), about 60-250 KB each; the server itself sends Cache-Control max-age=2592000
+- **Rate limits**: about 20 queries/minute and 60/hour per IP (OECD); paced 3 s under the same 'OECD' name as sources/oecd.py; code gaps `OECD` 3.0s
+- **Storage / export / ASK**: sqlite_cache / allowed / public — OECD terms: CC BY 4.0 for most data, cite the OECD
+- **Declared exceptions**: none
+- **Declared gaps**: none
+- **Routes checked against ai_exposure**: `^/api/econ/trade/va$`, `^/api/econ/trade/vasectors$`, `^/api/econ/trade/concentration$`
+- **Fixtures**: none; older tests: test_ectr.py; gap: inline payloads in test_ectr.py
+- **Canary**: none — no canary yet
+- **Unverified**: nothing flagged
+
+## FMI IMTS (comércio de bens por parceiro) (`imf_imts`)
+
+- **Kind**: macro; read by the worker, no SOURCES panel row
+- **Endpoints**: `https://api.imf.org/external/sdmx/2.1/data/IMF.STA,IMTS`
+- **Auth**: none — open API (SDMX 2.1, CSV answers)
+- **Coverage**: Goods exports FOB / imports CIF by partner for about 227 reporters: annual from 1948, monthly from 1971 (ECTR latest, history, concentration)
+- **Delay**: scheduled — updated about monthly; the latest month lags about three months (2026-M07 on 2026-12-03) (basis: docs)
+- **Revisions**: months are revised by the reporters; refetched daily (monthly) or weekly (annual)
+- **Automatic fallback**: none — none; a stale kv copy is served when a refresh fails
+- **Manual alternatives**: none
+- **Cache**: 1d `sources/imf_imts.py:TTL` (ttl); 7d `sources/imf_imts.py:ANNUAL_TTL` (ttl)
+- **Rate limits**: none documented
+- **Storage / export / ASK**: sqlite_cache / allowed / public — IMF copyright: free reuse with citation (imf.org/external/terms.htm)
+- **Declared exceptions**: none
+- **Declared gaps**: none
+- **Routes checked against ai_exposure**: `^/api/econ/trade/history$`, `^/api/econ/trade/latest$`, `^/api/econ/trade/concentration$`
+- **Fixtures**: none; older tests: test_ectr.py; gap: inline payloads in test_ectr.py
+- **Canary**: none — no canary yet
+- **Unverified**: nothing flagged
+
+## US Census (comércio de bens por país, country.xlsx) (`census_trade`)
+
+- **Kind**: macro; read by the worker, no SOURCES panel row
+- **Endpoints**: `https://www.census.gov/foreign-trade/balance/country.xlsx`
+- **Auth**: none — public workbook (the Census data API needs a key; this file does not)
+- **Coverage**: US goods imports and exports by partner country and group, monthly, USD million, 1985 onwards (ECTR latest)
+- **Delay**: scheduled — with the monthly FT-900 release, about five weeks after the month (basis: docs)
+- **Revisions**: the workbook is rewritten with each release (annual revisions in June); refetched daily
+- **Automatic fallback**: none — none; a stale kv copy is served when a refresh fails
+- **Manual alternatives**: none
+- **Cache**: 1d `sources/census_trade.py:TTL` (ttl)
+- **Rate limits**: none documented
+- **Storage / export / ASK**: sqlite_cache / allowed / public — US government work, public domain
+- **Declared exceptions**: none
+- **Declared gaps**: none
+- **Routes checked against ai_exposure**: `^/api/econ/trade/latest$`
+- **Fixtures**: none; older tests: test_ectr.py; gap: workbook built inside test_ectr.py
+- **Canary**: none — no canary yet
+- **Unverified**: nothing flagged
+
+## FXStreet (não oficial) (`fxstreet`)
+
+- **Kind**: calendar; read by the worker, no SOURCES panel row
+- **Endpoints**: `https://calendar-api.fxstreet.com/en/api/v1/eventDates/{from}/{to}`, `https://calendar-api.fxstreet.com/en/api/v1/events/{id}/historical`, `https://calendar-api.fxstreet.com/en/api/v1/events/{id}`, `https://www.fxstreet.com/economic-calendar`
+- **Auth**: none — unofficial endpoints of the fxstreet.com calendar page; answer only with the www.fxstreet.com Origin/Referer (401 without); no key
+- **Coverage**: Economic calendar of ~49 countries (EMU = euro area, UK), past and future weeks: actual, consensus, previous, revised, preliminary flag, reference period and type, 4-level volatility, unit and scale, category, tentative/all-day flags; per-indicator release history back to ~2013 with FXStreet's own standardised deviation (ratioDeviation)
+- **Delay**: realtime — actual values appear within minutes of the release (not measured) (basis: unverified)
+- **Revisions**: 'previous' stays the prior as first reported and 'revised' carries its revision by the release; the history keeps both per release
+- **Automatic fallback**: none — CAL with feeds=all merges the three feeds (globalcal.load): when one fails its rows are missing and the others' are shown; nothing is substituted
+- **Manual alternatives**: `tradingview`, `forexfactory`
+- **Cache**: 7d `sources/fxstreet_calendar.py:TTL_META` (ttl); 6h `sources/fxstreet_calendar.py:TTL_HISTORY` (ttl); calendar weeks cached in sqlite by globalcal.py with TradingView's rule (20 min current week, 3 h ahead, 24 h past)
+- **Rate limits**: none documented
+- **Storage / export / ASK**: sqlite_cache / personal_use / public — endpoints não oficiais — uso pessoal, não distribuir
+- **Declared exceptions**: none
+- **Declared gaps**: none
+- **Routes checked against ai_exposure**: `^/api/calendar$`, `^/api/calendar/event$`
+- **Fixtures**: none; older tests: test_ecocal.py; gap: inline payloads in test_ecocal.py (trimmed live answers of 2026-12-03)
+- **Canary**: none — no canary yet
+- **Unverified**: delay
+
+## University of Michigan Surveys of Consumers (`umich`)
+
+- **Kind**: macro; read by the worker, no SOURCES panel row
+- **Endpoints**: `https://www.sca.isr.umich.edu/files/tbmics.csv`, `https://data.sca.isr.umich.edu/data-archive/mine.php`, `https://data.sca.isr.umich.edu/subset/output.php`
+- **Auth**: none — public CSV files and the survey's own data-archive and subset forms (POST), no key
+- **Coverage**: US consumer sentiment (ICS, ICC, ICE) since 1952, 39 survey variables with every answer share monthly from 1978 (quarterly and yearly too), and their main statistic by region, age, income, gender and education (ECST)
+- **Delay**: scheduled — preliminary on the 2nd Friday of the month, final two weeks later; the data archive and the subsets 4 weeks after the final reading (embargo) (basis: docs)
+- **Revisions**: the preliminary month is replaced by the final reading; each refresh re-reads the whole table
+- **Automatic fallback**: none — none automatic; FRED's UMCSENT and MICH copies (one month later) are separate ECST rows
+- **Manual alternatives**: none
+- **Cache**: 12h `sources/umich.py:TTL` (ttl)
+- **Rate limits**: none documented
+- **Storage / export / ASK**: sqlite_and_raw_cache / personal_use / public — Surveys of Consumers agreement: internal, non-commercial use with the attribution, no redistribution
+- **Declared exceptions**: none
+- **Declared gaps**: none
+- **Routes checked against ai_exposure**: `^/api/econ/wes/table$`, `^/api/econ/wes/series$`
+- **Fixtures**: none; older tests: test_umich.py, test_wes.py; gap: parsers and fetchers covered by test_umich.py with real rows inline
+- **Canary**: none — no scheduled canary
+- **Unverified**: nothing flagged
+
+## federalreserve.gov (FOMC statements, minutes, speeches, testimony) (`fed_communications`)
+
+- **Kind**: news; read by the worker, no SOURCES panel row
+- **Endpoints**: `https://www.federalreserve.gov/feeds/press_monetary.xml`, `https://www.federalreserve.gov/feeds/speeches.xml`, `https://www.federalreserve.gov/feeds/testimony.xml`, `https://www.federalreserve.gov/json/ne-speeches.json`, `https://www.federalreserve.gov/json/ne-testimony.json`, `https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm`, `https://www.federalreserve.gov/monetarypolicy/fomchistorical{year}.htm`
+- **Auth**: none — public pages, RSS feeds and the JSON lists the site's own archive pages read
+- **Coverage**: FOMC statements and minutes (calendar page: about the last 5 years; yearly historical pages before that) and Board speeches and testimony since 2006 (RSS + JSON archive); the text of each page, scored by FEDS' hawkish/dovish lexicon (fedsent_lexicon.py)
+- **Delay**: scheduled — statements on the last day of an FOMC meeting, minutes three weeks later, speeches and testimony as delivered; lists re-read every 3 h (basis: code)
+- **Revisions**: a published document does not change: its text is kept for good; a new lexicon version re-scores the cached texts without downloading them again
+- **Automatic fallback**: none — stale list when a feed or page fails (named in errors); documents not downloaded yet stay pending (null score), never zero
+- **Manual alternatives**: none
+- **Cache**: 3h `sources/fedfeeds.py:TTL` (feeds and the FOMC calendar page); 12h `sources/fedfeeds.py:ARCHIVE_TTL` (JSON speech / testimony lists); 30d `sources/fedfeeds.py:HIST_TTL` (a closed year's FOMC historical page); 3650d `sources/fedfeeds.py:DOC_TTL` (document text); 20min `fedsent.py:HUB_CAL_TTL` (BECO calendar block); 3h `fedsent.py:HUB_NOWCAST_TTL` (BECO nowcast block); kv fedsent:list:* (lists), fedsent:doc:v1:<url> (text), fedsent:sum:<lexicon version>:<url> (scores), beco:* (hub blocks); the background download reads at most BACKFILL_WORKERS=3 pages at a time with a 0.25 s pause each
+- **Rate limits**: none documented
+- **Storage / export / ASK**: sqlite_cache / allowed / public — US federal government works, public domain
+- **Declared exceptions**: none
+- **Declared gaps**: none
+- **Routes checked against ai_exposure**: `^/api/econ/fedsent$`, `^/api/econ/fedsent/doc$`, `^/api/econ/beco$`
+- **Fixtures**: none; older tests: test_fedsent.py; gap: trimmed real pages inline in test_fedsent.py (calendar, historical, RSS, JSON, statement, minutes, speech)
+- **Canary**: none — no canary yet: FEDS shows each list's error and the pending count
+- **Unverified**: nothing flagged
+
 ## adsb.lol (`adsblol`)
 
 - **Kind**: alt; SOURCES panel connector
@@ -1292,7 +1607,7 @@ Fields marked *unverified* were written from provider documentation or memory, n
 - **Storage / export / ASK**: sqlite_cache / allowed / public — dados abertos MDIC
 - **Declared exceptions**: none
 - **Declared gaps**: none
-- **Routes checked against ai_exposure**: `^/api/alt/comex$`
+- **Routes checked against ai_exposure**: `^/api/alt/comex$`, `^/api/econ/trade/latest$`
 - **Fixtures**: none; older tests: test_altdata.py; gap: response shape taken from docs, not a live sample
 - **Canary**: none — host blocked from CI
 - **Unverified**: nothing flagged

@@ -19,7 +19,7 @@ from .net import SourceError, cached_file, get_json, now_iso
 from .sources import bcb
 
 IPEA = "Ipeadata"
-IPEA_API = "http://www.ipeadata.gov.br/api/odata4"
+IPEA_API = "https://www.ipeadata.gov.br/api/odata4"
 IMF = "IMF WEO"
 IMF_API = "https://www.imf.org/external/datamapper/api/v1"
 CKAN = "BCB dados abertos"

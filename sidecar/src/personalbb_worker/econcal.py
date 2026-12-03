@@ -18,7 +18,7 @@ every other country. Official rows stay authoritative.
 
 import urllib.parse
 from concurrent.futures import ThreadPoolExecutor
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 
 from . import config, fixtures, globalcal, store
 from .calendar_br import is_business_day
@@ -195,11 +195,22 @@ def _value(obs: list[dict], i: int, transform: str | None, unit: str) -> dict | 
     return {"value": v, "period": cur["date"], "unit": unit}
 
 
-def attach_values(events: list[dict], series: dict[str, dict], today: date) -> None:
-    """Fill prior/actual from the series observations (see module docstring)."""
+def attach_values(events: list[dict], series: dict[str, dict], today: date, now: datetime | None = None) -> None:
+    """Fill prior/actual from the series observations (see module docstring).
+
+    now (UTC): a US release dated today whose time `at` is still ahead counts as upcoming (prior = latest
+    observation, no actual) — before 08:30 ET the series still ends at the previous release. Without now,
+    rows are split by date only."""
+    now_iso = now.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ") if now else None
+
+    def released(e: dict) -> bool:
+        if e["date"] > today.isoformat():
+            return False
+        return not (now_iso and e["date"] == today.isoformat() and e.get("at") and e["at"] > now_iso)
+
     latest_past: dict[str, str] = {}
     for e in events:
-        if e["country"] == "US" and e["kind"] == "release" and e["date"] <= today.isoformat():
+        if e["country"] == "US" and e["kind"] == "release" and released(e):
             latest_past[e["key"]] = max(latest_past.get(e["key"], ""), e["date"])
     for e in events:
         s = series.get(e.get("series") or "")
@@ -224,7 +235,7 @@ def attach_values(events: list[dict], series: dict[str, dict], today: date) -> N
                 e["actual"] = {"value": after[0]["value"], "period": after[0]["date"], "unit": unit}
         elif e["country"] == "US":
             v = _value(obs, -1, e.get("transform"), unit)
-            if e["date"] > today.isoformat():
+            if not released(e):
                 e["prior"] = v
             elif e["date"] == latest_past.get(e["key"]):
                 e["actual"] = v
@@ -331,7 +342,39 @@ def _fixture_events(start: date, end: date) -> list[dict]:
     return out
 
 
+def _filters(q) -> tuple[int | None, set[str] | None]:
+    """relevance= minimum bars (1–4); category= comma list of globalcal.CATEGORY_NAMES ids."""
+    rel = None
+    if q.get("relevance"):
+        try:
+            rel = int(q["relevance"])
+        except ValueError:
+            rel = 0
+        if not 1 <= rel <= 4:
+            raise ValueError("relevance deve ser 1 a 4 / relevance must be 1 to 4")
+    cats = None
+    if q.get("category"):
+        cats = {c.strip().lower() for c in str(q["category"]).split(",") if c.strip()}
+        bad = sorted(cats - set(globalcal.CATEGORY_NAMES))
+        if bad:
+            raise ValueError(f"categoria desconhecida: {', '.join(bad)} (use {', '.join(globalcal.CATEGORY_NAMES)}) / "
+                             f"unknown category: {', '.join(bad)} (use {', '.join(globalcal.CATEGORY_NAMES)})")
+    return rel, cats
+
+
+def _finish(events: list[dict], rel: int | None, cats: set[str] | None) -> list[dict]:
+    globalcal.decorate(events)
+    return [e for e in events if (rel is None or e["relevance"] >= rel) and (cats is None or e["category"] in cats)]
+
+
 def h_calendar(q):
+    """Economic calendar: official BR/US rows plus the market feeds, one row per release.
+
+    q: from= / to= YYYY-MM-DD (≤ 200 days; default today-3 … today+21); region= ALL | BR | US | GLOBAL;
+    countries= comma list of ISO-2 codes or groups (EU, UK, G7, G20, EU27, EA, EM, BRICS, AMER, EUROPE, APAC, MEA,
+    WORLD; GLOBAL only); feeds= 0 | 1 (TradingView + ForexFactory) | all (+ FXStreet) | tv,ff,fxs; relevance= 1–4
+    (minimum bars); category= comma list (cb, auctions, inflation, labor, activity, consumption, housing, trade,
+    energy, fiscal, money, holiday, other)"""
     today = date.today()
     start = date.fromisoformat(q["from"]) if q.get("from") else today - timedelta(days=3)
     end = date.fromisoformat(q["to"]) if q.get("to") else today + timedelta(days=21)
@@ -341,18 +384,24 @@ def h_calendar(q):
     if region not in ("ALL", "BR", "US", "GLOBAL"):
         raise ValueError("region must be ALL, BR, US or GLOBAL")
     countries = globalcal.countries_for(region, q.get("countries") if region == "GLOBAL" else None)
-    feeds = region == "GLOBAL" or str(q.get("feeds") or "0") in ("1", "true")
+    feed_ids = globalcal.parse_feeds(q.get("feeds"), region)
+    feeds = bool(feed_ids)
+    rel, cats = _filters(q)
     official = "ALL" if {"BR", "US"} <= set(countries) else "BR" if "BR" in countries else "US" if "US" in countries else None
     if config.MODE == "fixtures":
-        events = [e for e in _fixture_events(start, end) if e["country"] in countries]
+        events = _finish([e for e in _fixture_events(start, end) if e["country"] in countries], rel, cats)
         return {"from": start.isoformat(), "to": end.isoformat(), "region": region, "countries": list(countries), "events": events,
                 "today": today.isoformat(), "sources": {fixtures.SOURCE: {"ingested_at": None, "stale": False, "error": None}},
-                "fixture": True}
+                "fixture": True, "feeds": list(feed_ids)}
     events, status = _load(official) if official else ([], {})
     lo, hi = _window()
     if official and (start < lo or end > hi):
-        status["janela"] = {"ingested_at": None, "stale": False,
-                            "error": f"eventos só entre {lo:%d/%m/%Y} e {hi:%d/%m/%Y} (janela buscada nas fontes) / events only between {lo:%d/%m/%Y} and {hi:%d/%m/%Y} (window fetched from the sources)"}
+        msg = (f"eventos oficiais só entre {lo:%d/%m/%Y} e {hi:%d/%m/%Y} (janela buscada nas fontes); fora dela, só os calendários "
+               f"de mercado / official events only between {lo:%d/%m/%Y} and {hi:%d/%m/%Y} (window fetched from the sources); "
+               f"outside it, the market calendars only")
+        status["janela"] = ({"ingested_at": None, "stale": False, "error": None, "note": msg} if feeds else
+                            {"ingested_at": None, "stale": False,
+                             "error": f"eventos só entre {lo:%d/%m/%Y} e {hi:%d/%m/%Y} (janela buscada nas fontes) / events only between {lo:%d/%m/%Y} and {hi:%d/%m/%Y} (window fetched from the sources)"})
     events = [e for e in events if start.isoformat() <= e["date"] <= end.isoformat()]
     # Values: one series fetch per id (cached by bcb/fred), Focus for the consensus.
     from .app import _series  # lazy: app imports this module
@@ -367,7 +416,7 @@ def h_calendar(q):
 
     with ThreadPoolExecutor(max_workers=4) as pool:
         series = dict(pool.map(fetch, ids))
-    attach_values(events, series, today)
+    attach_values(events, series, today, datetime.now(timezone.utc))
     if official in ("ALL", "BR") and any(e["date"] >= today.isoformat() and e["key"] in ("IPCA", "COPOM") for e in events):
         from . import focus
         try:
@@ -380,14 +429,15 @@ def h_calendar(q):
             copom = None
         attach_consensus(events, monthly, copom, today)
     if feeds:
-        events, market_status = globalcal.enrich(events, countries, start, end, today)
+        events, market_status = globalcal.enrich(events, countries, start, end, today, feed_ids)
         status.update(market_status)
     events.sort(key=lambda e: (e["date"], e["at"] or e["date"] + "T23:59:59Z", -e["importance"]))
     for e in events:
         e.pop("transform", None)
         e.pop("focus", None)
+    events = _finish(events, rel, cats)
     return {"from": start.isoformat(), "to": end.isoformat(), "region": region, "countries": list(countries), "events": events,
-            "today": today.isoformat(), "sources": status, "fixture": False}
+            "today": today.isoformat(), "sources": status, "fixture": False, "feeds": list(feed_ids)}
 
 
 ROUTES_GET = [

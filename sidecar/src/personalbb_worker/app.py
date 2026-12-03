@@ -909,6 +909,7 @@ ROUTE_MODULES = (
     "aiod",  # AIOD: automated security summary — template text (pt/en) over prices, peer group, index, estimates, lending, headlines; AI paragraph only on a click
     "regs",  # REGS: regulatory feeds, BI mirrors, press, subscriptions (docs/regs.md)
     "regs_brief",  # REGS: AI briefing note (POST /api/ai/regs/brief) and official document text (GET /api/regs/doc/<key>)
+    "wma", "ecfc", "ectr", "wes", "ecocal", "fedsent",  # WMA, ECFC, ECTR, ECST, ECO extras, FEDS (econ analyzers)
 )
 
 

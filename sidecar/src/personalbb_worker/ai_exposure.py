@@ -834,6 +834,51 @@ ROUTES: dict[str, dict[str, str]] = {
         r"^/api/pbq/examples/preview$": NEVER,
         r"^/api/pbq/apps$": PERSONAL,
     },
+    # Economics analyzers (econ worktree, 2026-12-03): public statistics, forecasts, trade and Fed texts; no parameter
+    # reads the ledger, a watch list or a saved definition. WMA: contributions to headline indicators — personal only
+    # for ds=US.SPEND once the PersonalBB Second Measure module (the user's imported, licensed panel feeds) is
+    # installed (PUBLIC_WHEN); every other dataset and the Census proxy are public
+    "wma": {
+        r"^/api/econ/wma$": PERSONAL,
+        r"^/api/econ/wma/datasets$": PUBLIC,
+    },
+    # ECFC: consensus of official and survey forecasts by country, recession probability, forecast history
+    "ecfc": {
+        r"^/api/econ/ecfc$": PUBLIC,
+        r"^/api/econ/ecfc/countries$": PUBLIC,
+        r"^/api/econ/ecfc/history$": PUBLIC,
+    },
+    # ECTR: goods trade (OECD IMTS/BIMTS, IMF IMTS, US Census, Comex Stat) and value added in trade (OECD TiVA)
+    "ectr": {
+        r"^/api/econ/trade/meta$": PUBLIC,
+        r"^/api/econ/trade/va$": PUBLIC,
+        r"^/api/econ/trade/vasectors$": PUBLIC,
+        r"^/api/econ/trade/latest$": PUBLIC,
+        r"^/api/econ/trade/history$": PUBLIC,
+        r"^/api/econ/trade/concentration$": PUBLIC,
+    },
+    # CAL (ECO): calendar region tree, built-in calendars and one event's release history (reads the SURP tables)
+    "ecocal": {
+        r"^/api/calendar/regions$": PUBLIC,
+        r"^/api/calendar/presets$": PUBLIC,
+        r"^/api/calendar/event$": PUBLIC,
+    },
+    # ECST (WES): per-country concept trees and tables of public statistics (UMich, FRED, BCB, Ipeadata, OECD, IMF, WB)
+    "wes": {
+        r"^/api/econ/wes/countries$": PUBLIC,
+        r"^/api/econ/wes/tree$": PUBLIC,
+        r"^/api/econ/wes/table$": PUBLIC,
+        r"^/api/econ/wes/search$": PUBLIC,
+        r"^/api/econ/wes/series$": PUBLIC,
+    },
+    # FEDS (lexicon scores of public federalreserve.gov texts) and BECO (Economics hub: public blocks only - Fed
+    # sentiment, IBC-Br nowcast, GDPNow, ECFC recession probability, CAL, SURP); backfill=1 is a job (SIDE_EFFECT_WHEN)
+    "fedsent": {
+        r"^/api/econ/fedsent$": PUBLIC,
+        r"^/api/econ/fedsent/doc$": PUBLIC,
+        r"^/api/econ/fedsent/lexicon$": PUBLIC,
+        r"^/api/econ/beco$": PUBLIC,
+    },
     # REG (OB-3.4, W5-4): y and x go through memorystats.load (public prices, SERIES ids, CALC expressions) — same
     # class as /api/mstats; no ledger or portfolio id is accepted
     "regression": {
@@ -1306,8 +1351,21 @@ def _funds2_public(q) -> bool:
     return funds2.portfolio_public(q)
 
 
+def _wma_public(q: dict, groups=()) -> bool:
+    """WMA reads public statistics, except US.SPEND when personalbb_worker.secondmeasure exists: its daily index is
+    built from the panel feeds the user imported (licensed data)."""
+    if str(q.get("ds") or "").strip().upper() != "US.SPEND":
+        return True
+    try:
+        import importlib.util
+        return importlib.util.find_spec(f"{__package__}.secondmeasure") is None
+    except (ImportError, ValueError):
+        return False
+
+
 PUBLIC_WHEN = {
     r"^/api/ntrd$": lambda q, g: not str(q.get("tickers") or "").strip(),
+    r"^/api/econ/wma$": _wma_public,
     **{route: _public_market_scope for route in ROUTES["fii"] if route.startswith(r"^/api/v2/fii/")},
     r"^/api/tesouro/indicators$": _public_market_scope,
     r"^/api/tesouro/history$": _public_market_scope,
@@ -1360,6 +1418,8 @@ PUBLIC_WHEN = {
 PUBLIC_WHEN_REASON = {
     r"^/api/ntrd$": ("NTRD com 'tickers' restringe as tendências a uma lista do W do usuário (dados pessoais, desativado em "
                      "ASK → Ajustes): use /api/ntrd sem tickers (feed inteiro) ou /api/ntrd/<TICKER>"),
+    r"^/api/econ/wma$": ("WMA US.SPEND lê o índice diário do PersonalBB Second Measure, feito dos feeds de painel que o "
+                         "usuário importou (dados licenciados, desativado em ASK → Ajustes): use os outros conjuntos"),
     r"^/api/nsig$": ("NSIG com 'tickers' restringe o ranking a uma lista do W do usuário (dados pessoais, desativado em "
                      "ASK → Ajustes): use /api/nsig sem tickers (feed inteiro) ou /api/nsig/<TICKER>"),
     r"^/api/gdelt/signals$": ("GDELT signals com 'tickers' consulta uma lista de acompanhamento do usuário (dados pessoais, "
@@ -1418,6 +1478,9 @@ SIDE_EFFECT_WHEN = {
     r"^/api/primer/([a-z0-9\-]+)$": lambda q, g: str(q.get("refresh") or "").strip() not in ("", "0"),
     # KRNS tone: backfill=1 starts the download of the bank's old statements into krns_reading (a job, not a read)
     r"^/api/krns/tone$": lambda q, g: str(q.get("backfill") or "").strip() not in ("", "0"),
+    # FEDS / BECO: backfill=1 starts the background download of the window's Fed documents (a job, not a read)
+    r"^/api/econ/fedsent$": lambda q, g: str(q.get("backfill") or "").strip() not in ("", "0"),
+    r"^/api/econ/beco$": lambda q, g: str(q.get("backfill") or "").strip() not in ("", "0"),
     r"^/api/forensic/([A-Za-z0-9.\-]+)$": lambda q, g: _forensic_side_effect(q),
     r"^/api/analyst$": lambda q, g: str(q.get("refresh") or "").strip() not in ("", "0"),
     # DCFMC (W5-1): refresh=1 is passed to dcf.calc (DCF/WACC rebuild past the caches)
@@ -1980,7 +2043,10 @@ KV: dict[str, str] = {
         "weather", "wei", "wirp", "yf",
         # BF wave caches of public data (BI, BNEF, COMM, CHART, COMP, DSET / LINE, FX screens, DS, TOP / FIRS)
         "bi:kd", "bi:peers", "bi:spot", "bi:pod", "bnef", "chart", "commcurve", "compfree", "dset", "line",
-        "fxfc", "fxq", "fxr", "fxi", "etfopt", "optus", "fts", "newspages:8k", "skpi")},
+        "fxfc", "fxq", "fxr", "fxi", "etfopt", "optus", "fts", "newspages:8k", "skpi",
+        # economics analyzers (WMA, ECFC, ECTR, ECST, FEDS, BECO): caches of public statistics, forecasts and Fed texts
+        "wma", "ecfc", "ectr", "wes", "fedsent", "beco")},
+    "wma:sm": PERSONAL,  # WMA US.SPEND panels built from the user's imported Second Measure panel feeds
 }
 
 

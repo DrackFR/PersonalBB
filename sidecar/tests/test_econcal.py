@@ -119,6 +119,24 @@ class EventTest(unittest.TestCase):
                         date(2026, 10, 28))
         self.assertEqual((p[0]["prior"]["value"], p[0]["prior"]["unit"]), (29.0, "Δ mil"))
 
+    def test_us_release_today_before_its_time_is_upcoming(self):
+        # Before 08:30 ET on the release day the series still ends at the previous period: the row must keep
+        # prior = latest observation (not the one before it) and get no actual; after the time it is released.
+        from datetime import datetime, timezone
+        obs = [{"date": "2026-08-01", "value": 100.0}, {"date": "2026-09-01", "value": 100.3}, {"date": "2026-10-01", "value": 100.5}]
+        s = {"FRED:CPIAUCSL": {"unit": "", "obs": obs}}
+        ev = C.fred_events({10: ["2026-10-14", "2026-11-13"]})
+        C.attach_values(ev, s, date(2026, 11, 13), datetime(2026, 11, 13, 11, 0, tzinfo=timezone.utc))
+        last, today = ev
+        self.assertIsNone(today["actual"])
+        self.assertEqual(today["prior"]["period"], "2026-10-01")
+        self.assertAlmostEqual(today["prior"]["value"], (100.5 / 100.3 - 1) * 100)
+        self.assertEqual(last["actual"]["period"], "2026-10-01")  # the previous occurrence is still the latest released
+        ev = C.fred_events({10: ["2026-10-14", "2026-11-13"]})
+        C.attach_values(ev, s, date(2026, 11, 13), datetime(2026, 11, 13, 14, 0, tzinfo=timezone.utc))
+        self.assertEqual(ev[1]["actual"]["period"], "2026-10-01")  # after 13:30 UTC: released (stale actual, filtered downstream)
+        self.assertIsNone(ev[0]["actual"])
+
 
 class HandlerTest(unittest.TestCase):
     def setUp(self):

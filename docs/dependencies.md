@@ -343,15 +343,16 @@ redrawing, and emoji flags do not render on Windows.
 
 | Asset | Version | Licence | Where | Size | Why it is there |
 |---|---|---|---|---|---|
-| flag-icons (github.com/lipis/flag-icons), 4×3 set | 7.6.0 (npm, published 2026-10-15) | MIT (`LICENSE` copied next to the files) | `apps/desktop/public/flags/<cc>.svg` | 39 SVGs, 200,248 bytes (+ LICENSE 1,087 bytes) | `design/marks.ts` `flag()`: CAL country column, CROSS matrix / fixings / converter, WEI index names, CENB section heads |
+| flag-icons (github.com/lipis/flag-icons), 4×3 set | 7.6.0 (npm, published 2026-10-15) | MIT (`LICENSE` copied next to the files) | `apps/desktop/public/flags/<cc>.svg` | 52 SVGs, 231,511 bytes (+ LICENSE 1,087 bytes) | `design/marks.ts` `flag()`: CAL (ecocal.ts) rows, Browse tree and typeahead, ECFC / ECST / WMA country lists, CROSS matrix / fixings / converter, WEI index names, CENB section heads |
 
 - **Tarball:** `flag-icons-7.6.0.tgz` from `npm pack flag-icons@7.6.0 --ignore-scripts` (registry
   `https://registry.npmjs.org/flag-icons/-/flag-icons-7.6.0.tgz`), SHA-256
   `99d6feb80562dcaa83700ef184094d7c7b6587cc216b3fab1546cb1643e611a9` (SHA-1 `79668a719f1ca591002ddda20dbe7e364bb96621`, equal
   to the registry's `dist.shasum`). Files taken from `package/flags/4x3/`, byte for byte; none contains script, event
   handlers or external references (checked).
-- **Codes (39):** ar au br ca ch cl cn co cz de dk es eu fr gb hk hu id il in is it jp kr mx my nl no nz ph pl ro se sg
-  th tr tw us za — the union of the economic-calendar countries (`tradingview_calendar.COUNTRIES`, BR/US official rows,
+- **Codes (52):** ae ar at au be br ca ch cl cn co cz de dk eg es eu fi fr gb gr hk hu id ie il in is it jp kr kw mx my nl no nz
+  ph pl pt ro ru sa se sg sk th tr tw us vn za (at be fi gr ie pt ru sk vn kw sa ae eg added 2026-12-03 from the same tarball for the
+  CAL region tree: rest of the euro area, RU, VN, Gulf / Egypt) — the union of the economic-calendar countries (`tradingview_calendar.COUNTRIES`, BR/US official rows,
   UK→gb), the CROSS currencies (PTAX and ECB lists in `fx.py`, mapped currency→country, EUR→eu), the WEI indices
   (`worldmarkets.GROUPS`) and CENB (br, us). `marks.ts` `FLAG_CODES` lists the same codes; any other code shows its two
   letters in a bordered box. Largest files: mx 84.8 kB, es 81.0 kB (coats of arms); the rest are under 7.2 kB.

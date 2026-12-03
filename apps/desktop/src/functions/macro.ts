@@ -4,8 +4,7 @@ import { LineSeries, type Time } from "lightweight-charts";
 import { api, apiContract, qs } from "../api";
 import { register } from "../command";
 import { date, num, signClass, t } from "../format";
-import { openMenu } from "../menus";
-import { load, save, settings } from "../state";
+import { load, save } from "../state";
 import type { View } from "../types";
 import { needsKeyCard } from "../needskey";
 import { el, emptyState, fill, loading, showError, sourceBadge, sparkline, table, tableExport, type Col } from "../ui";
@@ -183,7 +182,6 @@ const baseText = (b: number) => (b ? t("respostas dos últimos 5 dias úteis", "
 register({
   name: "FOCUS",
   title: ["Expectativas de mercado (Focus/BCB)", "Market expectations (BCB Focus)"],
-  aliases: ["ECFC"],
   usage: "FOCUS [COPOM | MENSAL [IPCA|IGPM|CAMBIO…] | <INDICADOR> [ANO]] [5D] [TODOS]",
   help: [
     "Pesquisa Focus do BCB (mediana das projeções de ~150 instituições). Sem argumentos: a tabela do Relatório Focus — para o ano corrente e o seguinte, mediana há 4 semanas, há 1 semana e hoje, comportamento semanal (▲ ▼ = e há quantas semanas), respondentes e a mediana só dos últimos 5 dias úteis; anos seguintes resumidos. TODOS inclui componentes do IPCA e do PIB. COPOM: Selic esperada em cada reunião, hoje e há 4 semanas, contra a meta atual. MENSAL: inflação mês a mês e inflação 12 meses à frente. <INDICADOR> [ANO] (IPCA, PIB, CAMBIO, SELIC, IGPM, CC, BC, IDP, DLSP, PRIM, NOM…): histórico diário da mediana, média, mínimo e máximo. 5D usa só as respostas dos últimos 5 dias úteis. 'Hoje' é a data da pesquisa: o BCB publica às segundas com dados até a sexta anterior.",
@@ -400,7 +398,6 @@ const delta = (x: number | null | undefined, kind: string, unit: string) =>
 register({
   name: "ECON",
   title: ["Estatísticas econômicas por país", "Economic statistics by country"],
-  aliases: ["ECST"],
   usage: "ECON [BR|US|<país>|MUNDO|EURO] · ECON <termos de busca>",
   help: [
     "Estatísticas por país: Brasil (≈30 séries do SGS/BCB — atividade, preços, juros, crédito e emprego, setor externo, fiscal), EUA (FRED, chave gratuita) e, para qualquer país ou agregado (ARG, China, Mundo, Zona do euro…), a tabela anual do World Economic Outlook do FMI com as projeções em itálico. Cada linha mostra último valor, período, variação contra o anterior e em 12 meses, e abre no SERIES ao clicar. Com outras palavras, busca séries no catálogo de dados abertos do BCB (SGS), no Ipeadata (~4 000 séries), no FRED (com chave) e nas fontes globais: Banco Mundial, DBnomics, Eurostat, OCDE, BIS, BLS, BEA e EIA (com chave), Tesouro dos EUA, CFTC e Yahoo Finance — ex.: ECON IPCA serviços, ECON policy rate, ECON gdp growth. A primeira busca baixa os catálogos (até ~25 s); depois ficam guardados uma semana.",
@@ -516,232 +513,6 @@ function renderSearch(v: View, d: any) {
   v.setExport(() => tableExport(`econ_busca`, d.results, cols));
   v.status({ source: "BCB · Ipeadata · FRED", base: `${d.results.length} ${t("séries", "series")}`, badge: d.fixture ? "fixture" : "fresh", badgeText: d.fixture ? "FIXTURE" : t("busca", "search") });
 }
-
-// ------------------------------------------------------------------ CAL
-const CAL_RANGES: [tail: string, pt: string, en: string, back: number, ahead: number][] = [
-  ["SEMANA", "Semana", "Week", 1, 7], ["2SEM", "2 semanas", "2 weeks", 3, 14], ["MES", "Mês", "Month", 3, 31], ["PASSADO", "Últimos 30 dias", "Last 30 days", 30, 0]];
-const CAL_IMP: [tail: string, pt: string, en: string, min: number][] = [["ALTA", "Alta", "High", 3], ["MEDIA", "Média+", "Medium+", 2], ["TODOS", "Todas", "All", 1]];
-/** Calendar day of an event in the terminal time zone (events without a published time keep their date). */
-const localDay = (e: any) => (e.at ? new Intl.DateTimeFormat("en-CA", { timeZone: settings.tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(e.at)) : e.date);
-const localTime = (e: any) => (e.at ? new Intl.DateTimeFormat("pt-BR", { timeZone: settings.tz, hour: "2-digit", minute: "2-digit" }).format(new Date(e.at)) : "—");
-const calVal = (x: any) => {
-  if (!x || x.value == null) return "—";
-  const a = Math.abs(x.value);
-  const n = x.unit?.startsWith("Δ") ? signed(x.value, a >= 100 ? 0 : 1) : num(x.value, a >= 1000 ? 0 : 2);
-  return `${n}${x.unit?.startsWith("%") ? "%" : x.scale ?? ""}`;
-};
-const calTip = (x: any, label: string) =>
-  (x ? `${label}: ${x.unit ?? ""}${x.scale ? ` ${x.scale}` : ""}${x.period ? ` · ${t("referência", "reference")} ${date(x.period)}` : ""}${x.source ? ` · ${x.source}${x.resp ? ` (${x.resp} resp., ${date(x.date)})` : ""}` : ""}` : undefined);
-const openEvent = (v: View, e: any) => (e.cmd ? v.run(e.cmd) : e.url ? window.open(e.url, "_blank", "noopener") : undefined);
-/** Countries typed after CAL (worker: globalcal.countries_for): GLOBAL rows from TradingView, ForexFactory as fallback. */
-const CAL_COUNTRIES = ["EU", "UK", "JP", "CN", "CA", "AU", "MX", "DE", "FR", "IT", "ES", "NL", "GB", "CH", "SE", "NO", "IN", "KR", "HK",
-                       "SG", "NZ", "ZA", "TR", "AR", "CL", "CO"];
-const CAL_CHIPS: [code: string, pt: string, en: string][] = [["EU", "Zona do euro", "Euro area"], ["UK", "Reino Unido", "UK"], ["JP", "Japão", "Japan"],
-  ["CN", "China", "China"], ["CA", "Canadá", "Canada"], ["AU", "Austrália", "Australia"], ["MX", "México", "Mexico"]];
-/** Importance toggles (reference 32): level, pt, en, ring class (red / orange / yellow). */
-const CAL_LEVELS: [level: number, pt: string, en: string, cls: string][] = [[3, "Alta", "High", "hi"], [2, "Média", "Med", "md"], [1, "Baixa", "Low", "lo"]];
-const isoToday = () => new Date().toISOString().slice(0, 10);
-const addDays = (iso: string, n: number) => new Date(Date.parse(iso + "T12:00:00Z") + n * 86400000).toISOString().slice(0, 10);
-const mondayOf = (iso: string) => addDays(iso, -((new Date(iso + "T12:00:00Z").getUTCDay() + 6) % 7));
-/** [from, to, pager step in days] of the window: the anchor week, or the old ranges (2 weeks, a month, the last 30 days). */
-function calWindow(range: string | undefined, base: string): [string, string, number] {
-  if (range === "2SEM") return [base, addDays(base, 13), 14];
-  if (range === "MES") return [base, addDays(base, 34), 35];
-  if (range === "PASSADO") return [addDays(base, -28), addDays(base, 6), 35];
-  return [base, addDays(base, 6), 7];
-}
-/** "2 – 6 November 2026" / "30 Nov – 4 Dec 2026" (the weekdays of the window). */
-function rangeLabel(from: string, to: string): string {
-  const end = new Date(to + "T12:00:00Z").getUTCDay() === 0 ? addDays(to, -2) : to;   // a Mon–Sun week reads Mon–Fri
-  const loc = settings.lang === "en" ? "en-GB" : "pt-BR";
-  const m = (iso: string, o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(loc, { ...o, timeZone: "UTC" }).format(new Date(iso + "T12:00:00Z"));
-  const d1 = Number(from.slice(8)), d2 = Number(end.slice(8));
-  if (from.slice(0, 7) === end.slice(0, 7)) return `${d1} – ${d2} ${m(end, { month: "long" })} ${end.slice(0, 4)}`;
-  return `${d1} ${m(from, { month: "short" }).replace(".", "")} – ${d2} ${m(end, { month: "short" }).replace(".", "")} ${end.slice(0, 4)}`;
-}
-/** Short name of the terminal time zone ("GMT-3", "CET"). */
-function tzShort(tz: string): string {
-  try {
-    return new Intl.DateTimeFormat("en-US", { timeZone: tz, timeZoneName: "short" }).formatToParts(new Date()).find((p) => p.type === "timeZoneName")?.value ?? tz;
-  } catch { return tz; }
-}
-
-register({
-  name: "CAL",
-  title: ["Calendário econômico", "Economic calendar"],
-  aliases: ["WECO", "ECO"],
-  usage: "CAL [BR|US|GLOBAL|EU|UK|JP|CN|CA|AU|MX|…] [SEMANA|2SEM|MES|PASSADO] [@AAAA-MM-DD] [ALTA|MEDIA|TODOS] [OFICIAL]",
-  examples: ["CAL GLOBAL", "CAL EU SEMANA", "CAL ALTA", "CAL US OFICIAL"],
-  help: [
-    "Agenda de divulgações e decisões, no fuso do terminal (:tz): Brasil — IBGE (calendário oficial: IPCA, IPCA-15, PIB, PNAD, PIM, PMC, PMS…), Copom (datas do comunicado anual do BCB; decisão a partir de 18h30, ata na terça seguinte às 8h) e Relatório Focus (1º dia útil da semana; horário não divulgado); EUA — BLS/BEA/Census/Fed pelas datas do FRED (chave gratuita) no horário padrão de cada órgão, e decisões do FOMC (14h ET). Anterior e atual vêm das séries SGS/FRED (pelo mês de referência no IBGE); consenso = mediana Focus (IPCA do mês, Selic da reunião) e, onde falta, a projeção do TradingView (calendário não oficial; ForexFactory como conferência e reserva — uso pessoal). As linhas oficiais prevalecem; o TradingView acrescenta as divulgações que as fontes oficiais não listam (ISM, núcleo do CPI…). CAL GLOBAL soma os demais países (zona do euro, Reino Unido, Japão, China…); CAL EU, CAL JP, CAL UK etc. filtram um país; OFICIAL desliga os calendários de mercado. « » mudam de semana (@AAAA-MM-DD = semana daquela data); Calendário mostra um dia por vez, Lista o período todo por dia. A coluna Fonte diz de onde veio cada linha. Clique num evento para o gráfico, a função relacionada ou a página da fonte.",
-    "Releases and decisions in the terminal time zone (:tz): Brazil — IBGE (official calendar: IPCA, IPCA-15, GDP, PNAD, industry, retail, services…), Copom (dates from the BCB's yearly Comunicado; decision from 18:30, minutes the following Tuesday at 08:00) and the Focus report (first business day of the week; time not published); US — BLS/BEA/Census/Fed via FRED release dates (free key) at each agency's standard time, and FOMC decisions (14:00 ET). Prior and actual come from the SGS/FRED series (by reference month for IBGE); consensus = Focus median (IPCA of the month, Selic at the meeting) and, where missing, TradingView's forecast (unofficial calendar; ForexFactory as cross-check and fallback — personal use). Official rows prevail; TradingView adds the releases the official sources do not list (ISM, core CPI…). CAL GLOBAL adds every other country (euro area, UK, Japan, China…); CAL EU, CAL JP, CAL UK etc. pick one; OFICIAL turns the market calendars off. « » page through weeks (@YYYY-MM-DD = the week of that date); Calendar shows one day at a time, List the whole period by day. The Source column says where each row came from. Click an event for its chart, related function or source page.",
-  ],
-  async render(v) {
-    const tails = v.ctx.tails;
-    const picked = tails.filter((x) => CAL_COUNTRIES.includes(x));
-    const region = picked.length || tails.includes("GLOBAL") ? "GLOBAL" : tails.includes("BR") ? "BR" : tails.includes("US") ? "US" : "ALL";
-    const official = tails.includes("OFICIAL") && region !== "GLOBAL";  // GLOBAL is the market calendars
-    const countries = picked.length ? [...picked, ...tails.filter((x) => x === "BR" || x === "US")] : [];
-    const placeGroup = ["BR", "US", "GLOBAL", ...CAL_COUNTRIES];
-    // Window: the week of the anchor (@YYYY-MM-DD tail, default this week) or the longer ranges of the old toolbar.
-    const range = CAL_RANGES.find((r) => tails.includes(r[0]));
-    const anchorTail = tails.find((x) => /^@\d{4}-\d{2}-\d{2}$/.test(x));
-    const base = mondayOf(anchorTail ? anchorTail.slice(1) : isoToday());
-    const [from, to, step] = calWindow(range?.[0], base);
-    const weekMode = !range || range[0] === "SEMANA";
-    const imp0 = CAL_IMP.find((r) => tails.includes(r[0])) ?? CAL_IMP[1];
-    const impOn = new Set<number>([1, 2, 3].filter((l) => l >= imp0[3]));
-    let view: "calendar" | "list" = weekMode ? load<"calendar" | "list">("pbb.cal.view", "calendar") : "list";
-    let day = "";
-    const goWeek = (n: number) => swap(v, tails.filter((x) => /^@\d{4}-\d{2}-\d{2}$/.test(x)), [`@${addDays(base, n * step)}`]);
-
-    // ---- row 1: week pager, weekday segments, time zone and the Calendar | List toggle
-    const pager = el("span", { class: "cal-pager" },
-      el("button", { class: "ibtn", title: t("Período anterior", "Previous period"), onclick: () => goWeek(-1) }, "«"),
-      el("span", { class: "cal-range" }, rangeLabel(from, to)),
-      el("button", { class: "ibtn", title: t("Próximo período", "Next period"), onclick: () => goWeek(1) }, "»"));
-    const daysBox = el("span", { class: "cal-days" });
-    const viewBox = el("span", { class: "cal-view" });
-    const tz = el("span", { class: "cap cal-tz", title: settings.tz }, tzShort(settings.tz));
-    // ---- row 2: countries, impact toggles, search, official-only and SURP
-    const sel = new Set<string>(region === "ALL" ? ["BR", "US"] : region === "BR" ? ["BR"] : region === "US" ? ["US"] : countries.length ? countries : ["GLOBAL"]);
-    const ctyBtn = el("button", { class: "btn cal-cty", title: t("Países do calendário", "Calendar countries") },
-      `${t("Países", "Countries")} (${sel.has("GLOBAL") ? t("todos", "all") : sel.size})`, el("span", { class: "cal-caret" }, "▾"));
-    const applyCountries = () => {
-      const s = [...sel];
-      if (s.includes("GLOBAL")) return swap(v, placeGroup, ["GLOBAL"]);
-      if (!s.length || (s.length === 2 && sel.has("BR") && sel.has("US"))) return swap(v, placeGroup, []);
-      if (s.length === 1 && (s[0] === "BR" || s[0] === "US")) return swap(v, placeGroup, s);
-      swap(v, placeGroup, s.filter((c) => c !== "GLOBAL"));
-    };
-    const ctyMenu = () => openMenu(ctyBtn, [
-      { label: t("Brasil + EUA (padrão)", "Brazil + US (default)"), run: () => swap(v, placeGroup, []) },
-      { label: t("Global (todos os países)", "Global (every country)"), run: () => swap(v, placeGroup, ["GLOBAL"]), checked: sel.has("GLOBAL") },
-      ...[["BR", "Brasil", "Brazil"], ["US", "EUA", "US"], ...CAL_CHIPS].map(([k, pt, en], i) => ({
-        label: `${k} · ${t(pt, en)}`, checked: sel.has(k), head: i === 0 ? t("Países (marque vários)", "Countries (pick several)") : undefined, sep: i === 0,
-        run: () => { sel.delete("GLOBAL"); if (sel.has(k)) sel.delete(k); else sel.add(k); ctyMenu(); } })),
-      { label: t("Aplicar", "Apply"), sep: true, run: applyCountries },
-    ], { plain: true });
-    ctyBtn.addEventListener("click", ctyMenu);
-    const impBtns = CAL_LEVELS.map(([lvl, pt, en, cls]) => {
-      const b = el("button", { class: "btn ghost cal-impt", "aria-pressed": String(impOn.has(lvl)), title: t("Mostrar/ocultar por importância", "Show/hide by importance") },
-        el("i", { class: `cal-ring ${cls}` }), t(pt, en));
-      b.addEventListener("click", () => { if (impOn.has(lvl)) impOn.delete(lvl); else impOn.add(lvl); b.setAttribute("aria-pressed", String(impOn.has(lvl))); });
-      return b;
-    });
-    const search = el("input", { class: "field cal-q", type: "search", placeholder: t("Buscar divulgações…", "Search releases…"), "aria-label": t("Buscar evento", "Search events") }) as HTMLInputElement;
-    const rangeSel = el("select", { class: "field", title: t("Período da lista", "List period"),
-        onchange: (e: Event) => { const k = (e.target as HTMLSelectElement).value; swap(v, [...CAL_RANGES.map((x) => x[0]), ...tails.filter((x) => x.startsWith("@"))], k === "SEMANA" ? [] : [k]); } },
-      ...CAL_RANGES.map((r) => el("option", { value: r[0], selected: (range?.[0] ?? "SEMANA") === r[0] }, t(r[1], r[2]))));
-    v.tool.replaceChildren(withBar(v, { title: t("Calendário econômico", "Economic Calendar"), cmds: [["ECON", t("Estatísticas", "Statistics")], ["SURP", t("Surpresas macro", "Macro surprises")], ["CENB", t("Bancos centrais", "Central banks")]] }, el("div", { class: "toolbar cal-tool" },
-      el("div", { class: "cal-row" }, pager, el("span", { class: "tb-sep" }), daysBox, el("span", { class: "tb-spacer" }), tz, viewBox),
-      el("div", { class: "cal-row" }, ctyBtn, ...impBtns, search, rangeSel, el("span", { class: "tb-spacer" }),
-        ...(region === "GLOBAL" ? [] : [chip(t("Só oficiais", "Official only"), official, () => swap(v, ["OFICIAL"], official ? [] : ["OFICIAL"]),
-          t("sem TradingView/ForexFactory: só IBGE, BCB, FRED e Fed", "without TradingView/ForexFactory: IBGE, BCB, FRED and Fed only"))]),
-        chip("SURP", false, () => v.run("SURP"), t("surpresas macro: consenso capturado antes da divulgação, histórico e reação dos ativos",
-          "macro surprises: consensus captured before the release, history and asset reaction"))))));
-    loading(v, region === "GLOBAL" && picked.length && !countries.some((c) => c === "BR" || c === "US") ? "TradingView / ForexFactory"
-      : official ? "IBGE / BCB / FRED / Fed" : "IBGE / BCB / FRED / Fed / TradingView / ForexFactory");
-    try {
-      const d = await api(`/api/calendar?${qs({ from, to, region: region === "ALL" ? undefined : region,
-                                                countries: countries.join(",") || undefined, feeds: official ? undefined : "1" })}`, { signal: v.signal });
-      const all: any[] = d.events;
-      const now = Date.now();
-      const today = localDay({ at: new Date().toISOString() });
-      const nextId = all.find((e: any) => e.at && new Date(e.at).getTime() >= now)?.id;
-      const wd = new Intl.DateTimeFormat(settings.lang === "en" ? "en-US" : "pt-BR", { weekday: "long", timeZone: "UTC" });
-      const wdShort = new Intl.DateTimeFormat(settings.lang === "en" ? "en-US" : "pt-BR", { weekday: "short", timeZone: "UTC" });
-      // Day buttons: the window's weekdays, plus a weekend day only when it has releases.
-      const withEvents = new Set(all.map(localDay));
-      const days = Array.from({ length: Math.round((Date.parse(to) - Date.parse(from)) / 86400000) + 1 }, (_, i) => addDays(from, i))
-        .filter((x) => { const w = new Date(x + "T12:00:00Z").getUTCDay(); return (w !== 0 && w !== 6) || withEvents.has(x); });
-      day = days.includes(today) ? today : days.find((x) => withEvents.has(x)) ?? days[0];
-      const box = el("div", { class: "cal-body" });
-      const notes = el("div", {});
-      const shown = () => all.filter((e: any) => impOn.has(Math.max(1, Math.min(3, e.importance))));
-      const drawDays = () => daysBox.replaceChildren(...(weekMode && view === "calendar"
-        ? [seg(days.map((x) => ({ label: `${wdShort.format(new Date(x + "T12:00:00Z")).replace(".", "")} ${Number(x.slice(8))}`, on: x === day,
-            title: date(x), run: () => { day = x; drawDays(); draw2(); } })))] : []));
-      const drawView = () => viewBox.replaceChildren(seg([
-        { label: t("Calendário", "Calendar"), on: view === "calendar", run: () => { if (!weekMode) return; view = "calendar"; save("pbb.cal.view", view); drawDays(); drawView(); draw2(); },
-          title: weekMode ? t("Um dia por vez", "One day at a time") : t("Só na visão semanal", "Week view only") },
-        { label: t("Lista", "List"), on: view === "list", run: () => { view = "list"; if (weekMode) save("pbb.cal.view", view); drawDays(); drawView(); draw2(); },
-          title: t("O período todo, agrupado por dia", "The whole period, grouped by day") }], "cal-vseg"));
-      const draw2 = () => {
-        const q = search.value.trim().toLowerCase();
-        const evs = shown().filter((e: any) => (view === "list" || localDay(e) === day)
-          && (!q || `${e.title[0]} ${e.title[1]} ${e.country} ${e.source ?? ""}`.toLowerCase().includes(q)));
-        const head = el("tr", {}, el("th", { class: "rn" }, ""), ...[t("Hora", "Time"), t("País", "Country"), t("Divulgação", "Release"), t("Período", "Period"),
-          t("Atual", "Actual"), t("Consenso", "Consensus"), t("Anterior", "Previous"), t("Fonte", "Source")].map((x, i) => el("th", { class: i >= 4 && i <= 6 ? "n" : "" }, x)));
-        const body: HTMLElement[] = [];
-        const trs: HTMLTableRowElement[] = [];
-        const perDay = new Map<string, number>();
-        for (const e of evs) perDay.set(localDay(e), (perDay.get(localDay(e)) ?? 0) + 1);
-        let lastDay = "";
-        for (const e of evs) {
-          const dd = localDay(e);
-          if (view === "list" && dd !== lastDay) {
-            lastDay = dd;
-            const n = perDay.get(dd) ?? 0;
-            body.push(el("tr", { class: `gh ${dd === today ? "cal-today" : ""}` }, el("td", { colspan: 9 },
-              `${wd.format(new Date(dd + "T12:00:00Z"))}, ${date(dd)}${dd === today ? ` — ${t("hoje", "today")}` : ""}`,
-              el("span", { class: "cal-n" }, `${n} ${n === 1 ? t("evento", "release") : t("eventos", "releases")}`))));
-          }
-          const atMs = e.at ? new Date(e.at).getTime() : null;
-          const past = atMs != null ? atMs < now : dd < today;
-          const live = atMs != null && atMs <= now && now - atMs < 60 * 60 * 1000;   // released within the last hour
-          const surprise = e.actual && e.consensus ? e.actual.value - e.consensus.value : null;
-          const lvl = Math.max(1, Math.min(3, e.importance));
-          const tr = el("tr", { class: `${e.cmd || e.url ? "go" : ""} ${past && !live ? "past" : ""} ${e.id === nextId ? "next" : ""}`,
-                                title: [e.detail, e.cmd ?? e.url].filter(Boolean).join(" · "), onclick: () => openEvent(v, e) },
-            el("td", { class: `cal-t ${live ? "live" : ""}`, title: live ? t("divulgado há menos de 1 hora", "released within the last hour")
-                : e.time_known ? undefined : t("horário não divulgado pela fonte", "time not published by the source") },
-              el("span", {}, `${e.id === nextId ? "▶ " : ""}${localTime(e)}`)),
-            el("td", { class: "cal-c" }, flagged(e.country)),
-            el("td", { class: "cal-r", title: `${t("importância", "importance")} ${e.importance}/3` }, el("i", { class: `cal-ring ${CAL_LEVELS[3 - lvl][3]}` }), t(e.title[0], e.title[1])),
-            el("td", { class: "muted" }, e.ref ?? ""),
-            el("td", { class: `n cal-a ${signClass(surprise)}`, title: calTip(e.actual, t("atual", "actual")) }, calVal(e.actual)),
-            el("td", { class: "n", title: [calTip(e.consensus, t("consenso", "consensus")), e.xcheck ? `ForexFactory: ${calVal(e.xcheck)}` : null].filter(Boolean).join(" · ") || undefined },
-              calVal(e.consensus)),
-            el("td", { class: "n cal-p", title: calTip(e.prior, t("anterior", "prior")) }, calVal(e.prior)),
-            el("td", { class: "muted" }, e.source));
-          trs.push(tr);
-          body.push(tr);
-        }
-        const tbl = el("table", { class: "grid lined mx cal" }, el("thead", {}, head), el("tbody", {}, ...body));
-        numbered(tbl, trs, (i) => openEvent(v, evs[i]));
-        fill(box, evs.length ? tbl : el("div", { class: "empty" }, view === "calendar"
-          ? t(`Nenhum evento em ${date(day)}`, `No events on ${date(day)}`) : t("Nenhum evento no período", "No events in this period")));
-        // List: open on today (its day row right under the sticky header; earlier days one scroll up).
-        const todayRow = tbl.querySelector<HTMLElement>("tr.cal-today");
-        if (view === "list" && todayRow) requestAnimationFrame(() => { v.body.scrollTop = tbl.offsetTop + todayRow.offsetTop - head.offsetHeight; });
-      };
-      impBtns.forEach((b) => b.addEventListener("click", draw2));
-      search.addEventListener("input", draw2);
-      drawDays();
-      drawView();
-      const errs = Object.entries(d.sources as Record<string, any>).filter(([, s]) => s.error);
-      fill(notes,
-        errs.length ? el("div", { class: "note" }, errs.map(([n, s]) => `${n}: ${s.error}`).join(" · ")) : null,
-        el("div", { class: "note" }, official
-          ? t(`Horários no fuso ${settings.tz}. ◉ importância (vermelho alta, laranja média, amarelo baixa). Anterior/atual: séries SGS/FRED; consenso: mediana Focus. Cor do "atual" = acima/abaixo do consenso.`,
-              `Times in ${settings.tz}. ◉ importance (red high, orange medium, yellow low). Prior/actual: SGS/FRED series; consensus: Focus median. "Actual" colour = above/below consensus.`)
-          : t(`Horários no fuso ${settings.tz}. ◉ importância (vermelho alta, laranja média, amarelo baixa). Linhas oficiais: séries SGS/FRED e mediana Focus; "+ TradingView" = consenso (ou valor) completado pelo calendário do TradingView. Demais linhas: TradingView, conferido com o ForexFactory (passe o mouse no consenso). Calendários de mercado não oficiais — uso pessoal. Cor do "atual" = acima/abaixo do consenso.`,
-              `Times in ${settings.tz}. ◉ importance (red high, orange medium, yellow low). Official rows: SGS/FRED series and Focus median; "+ TradingView" = consensus (or value) filled from TradingView's calendar. Other rows: TradingView, cross-checked with ForexFactory (hover the consensus). Unofficial market calendars — personal use. "Actual" colour = above/below consensus.`)));
-      fill(v.body, box, notes);
-      draw2();
-      v.setExport(() => ({ name: `calendario_${d.from}_${d.to}`, header: ["data_hora_utc", "data", "pais", "evento", "ref", "importancia", "anterior", "consenso", "atual", "unidade", "fonte"],
-        rows: shown().map((e: any) => [e.at, e.date, e.country, e.title[0], e.ref, e.importance, e.prior?.value, e.consensus?.value, e.actual?.value,
-                                       (e.actual ?? e.prior ?? e.consensus)?.unit, e.source]) }));
-      const srcs = Object.values(d.sources as Record<string, any>);
-      const first = srcs.map((s) => s.ingested_at).filter(Boolean).sort()[0];
-      v.status({ source: Object.keys(d.sources).join(" · "), ingested: first, base: `${shown().length} ${t("eventos", "events")} · ${settings.tz}`,
-                 ...(d.fixture ? { badge: "fixture" as const, badgeText: "FIXTURE" } : sourceBadge("", first, 60 * 24, srcs.some((s) => s.stale))) });
-    } catch (e) {
-      showError(v, e);
-    }
-  },
-});
 
 // ------------------------------------------------------------------ CURVE / YIELDS
 interface CurveLine { label: string; color: string; dash?: string; width?: number; dots?: boolean; points: [number, number][] }

@@ -10,7 +10,7 @@ Quotes, fundamentals, rates, macro, quant tools and an AI analyst, all in one de
 ![Tauri](https://img.shields.io/badge/Tauri-2-24C8DB?logo=tauri&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-UI-3178C6?logo=typescript&logoColor=white)
 ![Python](https://img.shields.io/badge/Python-3.11%2B%20·%20stdlib%20core%20%2B%20optional%20packs-3776AB?logo=python&logoColor=white)
-![Functions](https://img.shields.io/badge/functions-279-ff9800)
+![Functions](https://img.shields.io/badge/functions-285-ff9800)
 ![Tests](https://img.shields.io/badge/tests-3500%2B-2ea44f)
 ![Supabase](https://img.shields.io/badge/accounts-Supabase-3ECF8E?logo=supabase&logoColor=white)
 
@@ -68,7 +68,7 @@ Also: **Terminal** (amber on black, modern shapes), **Marinho** (navy) and **Esc
 
 ## 🧭 Functions
 
-279 functions, each opened by a mnemonic. Every one has `HELP <FN>`. Click a group to expand it.
+285 functions, each opened by a mnemonic. Every one has `HELP <FN>`. Click a group to expand it.
 
 <details open>
 <summary><b>📈 Markets and monitors</b></summary>
@@ -122,7 +122,12 @@ Also: **Terminal** (amber on black, modern shapes), **Marinho** (navy) and **Esc
 | Function | What it does |
 |---|---|
 | `MACRO` · `SERIES` · `ECON` · `CALC` · `VINT` | Indicator tiles; any SGS / FRED / Ipeadata / IMF / ECB series, plus World Bank `WB:`, DBnomics `DBN:`, Eurostat `ESTAT:`, OECD `OECD:`, BIS `BIS:`, BLS `BLS:`, BEA `BEA:`, EIA `EIA:`, US Treasury `FISCAL:`, CFTC COT `CFTC:` and Yahoo `YF:`; country statistics; a formula workbench over series; vintages and revisions |
-| `CAL` · `FOCUS` · `NOWC` · `CENB` | Economic calendar (official BR/US + global via TradingView/ForexFactory: `CAL GLOBAL`, `CAL EU`…), Focus expectations, IBC-Br nowcast, Copom/FOMC documents |
+| `CAL` (`ECO`, `WECO`) · `FOCUS` · `NOWC` · `CENB` | Economic calendars: agenda and weekly views of ~49 countries (official BR/US + TradingView, FXStreet, ForexFactory), regions and groups (`CAL G7`, `CAL EA`, `CAL US FR DE JP`), saved calendars, release alerts, CSV/TSV/.ics export, release-history drawer (survey, actual, prior, revised, surprise, z); Focus expectations, IBC-Br nowcast, Copom/FOMC documents |
+| `BECO` · `FEDS` | Economics hub (numbered function tiles with live mini figures, PersonalBB indicators, upcoming high-relevance releases, recent surprises) and Fed Sentiment Tracker (a transparent PersonalBB dictionary model, not an official measure, scoring FOMC statements, minutes, speeches and testimony; index with rolling mean and FOMC markers, per-document reader with hawkish/dovish cues, speakers, method page) |
+| `ECFC` (`ECOF`) | Economic forecasts by country, region or world: actuals and a median composite of free official and survey projections (IMF WEO, OECD EO, EC AMECO, ECB staff, Fed SEP, Philadelphia Fed SPF and Livingston, ECB SPF, BCB Focus / Top 5), estimates marked, per-contributor popups, recession probability, forecast evolution chart and headlines (`ECFC JPN`, `ECFC USA Q`) |
+| `WMA` (`ECAN`) | World Macroeconomic Analyzer: contributions of each component to CPI / HICP / IPCA, GDP, payrolls and US consumer spend, with the published headline line, drill-down tree, heat map, weights and transforms (MoM, YoY, QoQ, SAAR, 3M/3M, T3M) |
+| `ECTR` (`TRADE`, `WTRD`) | Trade flows: latest monthly goods trade with KPIs and top partners (OECD IMTS, US Census), bilateral history and partner rankings (IMF IMTS), concentration (HHI, top-N shares by partner or HS2, OECD BIMTS) and value added embedded in imports (OECD TiVA Sankey of value-added origin, exporter, exporting industry and importer; labelled MODEL) |
+| `ECST` (`WES`) | World Economic Statistics: per-country concept tree, tables by source (University of Michigan Surveys of Consumers, FRED, BCB SGS, Ipeadata, OECD, IMF, World Bank) with breakdown tabs (age, region, income, gender, education), transformations, frequency and range, docked chart of the selected rows, saved views |
 | `FCST` | Forecast any series or security: ETS / Holt-Winters, auto-ARIMA, Theta, ensemble, 80/95 % bands, rolling-origin back-test (`FCST SGS:433 12`, `FCST PETR4 20`) |
 | `CURVE` · `YIELDS` · `WIRP` · `SWAP` · `TERMP` | Yield curves (DI1, Tesouro, UST, ECB…), sovereign yields, implied Copom/FOMC path, swaps, term premium and Taylor rule |
 | `CYCL` · `INFL` · `LIQ` · `FLOW` · `CRED` | Business-cycle quadrant by country, inflation breakdown and breakevens, liquidity, investor and FX flow, credit spreads |
