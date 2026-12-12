@@ -218,7 +218,13 @@ def _load_daily(ticker):
         bar = {"date": row["date"], "close": adj}
         for key in ("open", "high", "low"):
             value = row.get(key)
-            bar[key] = float(value) * factor if techind.is_num(value) and value > 0 else None
+            if not (techind.is_num(value) and value > 0):
+                bar[key] = None
+            elif value == close:
+                # value * (adj / close) can round one ulp away from adj, leaving high < close (or low > close).
+                bar[key] = adj
+            else:
+                bar[key] = float(value) * factor
         bar["volume"] = row.get("volume")
         bars[row["date"]] = bar
     if not bars:
