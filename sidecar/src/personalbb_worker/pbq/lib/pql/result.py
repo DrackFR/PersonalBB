@@ -22,6 +22,7 @@ class ItemResult:
                  extra: list | None = None):
         self.name, self.kind, self._rows = name, kind, rows
         self.errors, self.meta, self.expression = errors, meta, expression
+        self._display_unit = ('', None)
         self.extra = list(extra or [])
 
     def rows(self) -> list[dict]:
@@ -42,7 +43,7 @@ class ItemResult:
         frame = frame.set_index("ID")
         frame.attrs.update({k: v for k, v in self.meta.items() if isinstance(v, _SIMPLE)})
         frame.attrs["errors"] = dict(self.errors)
-        return frame
+        return _with_units(frame, [self])
 
     def __repr__(self):
         err = f", {len(self.errors)} errors" if self.errors else ""
@@ -81,6 +82,12 @@ class Response(list):
         return f"<Response {len(self.ids)} ids: " + ", ".join(repr(r) for r in self) + ">"
 
 
+def _with_units(frame, items):
+    # attrs propagate through arithmetic (e.g. roe * 100), which would mislabel derived data.
+    object.__setattr__(frame, "_pbq_units", {r.name: r._display_unit for r in items})
+    return frame
+
+
 def combined_df(res):
     """All items of a Response side by side.
 
@@ -96,7 +103,7 @@ def combined_df(res):
         frames = [r.df()[[r.name]] for r in points]
         out = P.concat(frames, axis=1, join="outer")
         out.index.name = "ID"
-        return out
+        return _with_units(out, items)
     out = None
     for r in series:
         f = r.df().reset_index()[["ID", "DATE", r.name]]
@@ -104,4 +111,5 @@ def combined_df(res):
     for r in points:  # repeated on every date of the ID; an ID with no series row keeps one row with DATE = NaT
         f = r.df().reset_index()[["ID", r.name]]
         out = out.merge(f, on="ID", how="outer")
-    return out.sort_values(["ID", "DATE"], na_position="last").set_index("ID")
+    out = out.sort_values(["ID", "DATE"], na_position="last").set_index("ID")
+    return _with_units(out, items)

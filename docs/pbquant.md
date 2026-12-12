@@ -19,7 +19,7 @@ This file is the contract between the parts. Paths are relative to `sidecar/src/
 | Data library | `pbq/lib/pql/` | `import pql` in kernels: query the worker's data, results as pandas DataFrames |
 | Examples | `pbq/examples/` | `catalog.json` + one folder per example (`<id>/<notebook>.ipynb`, optional `preview.png`) |
 | Theme | `pbq/theme/` | `custom.css` and `overrides.json` for JupyterLab; `voila.html.j2`, the page template of published apps |
-| Kernel defaults | `pbq/lib/pbqkernel.py` | plotly templates that follow the PBQuant theme |
+| Kernel defaults | `pbq/lib/pbqkernel.py` | Financial DataFrame display and Plotly templates that follow the PBQuant theme |
 | Terminal | `apps/desktop/src/functions/pbquant.ts` | `BQNT` (open PBQuant Desktop, install card) and `BQAP` (apps hub, pin to Launchpad) |
 | Installer | `apps/setup/` | Option "Install PBQuant Desktop too", which installs the `analysis` and `pbquant` packs from the bundled wheelhouse |
 
@@ -309,3 +309,15 @@ Work from `outputs/PBQuant-lacunas-BQuant.md`, in the user's order:
      `credit-spread-map`, `fx-vol-cone` and `alt-data-signals`.
    - Published apps can be shared with named colleagues through the account. See [pbquant-sharing.md](pbquant-sharing.md);
      the server migration is not applied yet.
+
+## Financial tables
+
+New PBQuant kernels register an IPython HTML formatter for pandas DataFrames. Restart an existing kernel and rerun
+the cells to refresh saved output. Ordinary floating-point columns use Brazilian decimal and grouping separators.
+Direct PQL results also use catalogue units, including aliased fields. For example, a BRL market cap of
+569182000000 displays as `R$ 569,18 bi`, and ROE of 0.264867 displays as `26,49%`. Rates already expressed as
+percentages keep their scale. A mixed-currency column has no common currency symbol.
+
+Derived pandas frames use generic formatting to avoid carrying units through arbitrary calculations.
+For custom output use `df.style.format(...)` or set `display.float_format` in pandas. Plain text, numeric values,
+CSV exports and explicit `df.to_html()` calls are unchanged.

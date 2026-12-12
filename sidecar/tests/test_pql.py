@@ -689,6 +689,64 @@ class CalcTest(unittest.TestCase):
             pq.execute(pql.Request(pq.univ.members("IBOV").filter(pq.data.px_last(dates="-5d") > 1),
                                    pq.data.px_last()), TODAY)
 
+    def test_notebook_units(self):
+        from unittest.mock import patch
+        from pql.display import notebook_html
+
+        with patch.dict(POINT["AAA3"], RAT_V1=569182000000.0, RAT_R1=0.264867):
+            res = self.run_("get(cap=market_cap, profit=roe, pe_ratio) for(['AAA3','BBB4'])")
+        frame = res.df()
+        before = frame.to_csv()
+        html = notebook_html(frame)
+        self.assertIn("R$ 569,18 bi", html)
+        self.assertIn("26,49%", html)
+        self.assertIn("NaN", html)
+        self.assertIn("8,00", html)
+        self.assertIn("26,49%", notebook_html(res["profit"].df()))
+        self.assertEqual(frame.to_csv(), before)
+        self.assertEqual(frame.loc["AAA3", "profit"], 0.264867)
+        self.assertNotIn("%</td>", notebook_html(frame * 100))
+        with pandas.option_context("display.float_format", "{:.3f}".format):
+            self.assertEqual(notebook_html(frame), frame._repr_html_())
+
+    def test_notebook_currency_and_rates(self):
+        from pql.display import notebook_html
+
+        converted = self.run_("get(market_cap(currency='USD')) for(['AAA3'])")
+        self.assertIn("US$ ", notebook_html(converted.df()))
+        mixed = self.run_("get(market_cap) for(['AAA3', 'XYZ.US'])")
+        self.assertNotIn("R$", notebook_html(mixed.df()))
+        result = self.run_("get(px_last(dates=range(-10d,0d)), change=pct_chg(px_last(dates=range(-10d,0d))), "
+                           "market_cap) for(['AAA3'])")
+        html = notebook_html(result.df())
+        self.assertIn("R$ 20,00 bi", html)
+        self.assertIn(f"{result.df()['change'].iloc[0]:.2f}%".replace(".", ","), html)
+
+    def test_notebook_html_registration(self):
+        from unittest.mock import patch
+        import pbqkernel
+        try:
+            from IPython.core.formatters import DisplayFormatter
+        except ImportError:
+            self.skipTest("needs IPython")
+        formatter = DisplayFormatter()
+        with patch("IPython.get_ipython") as shell, patch.object(pbqkernel, "setup_plotly"):
+            shell.return_value.display_formatter = formatter
+            pbqkernel.setup()
+        frame = self.run_("get(market_cap) for(['AAA3'])").df()
+        output, _ = formatter.format(frame)
+        self.assertIn("R$ 20,00 bi", output["text/html"])
+        self.assertNotIn("R$", output["text/plain"])
+
+    def test_notebook_generic(self):
+        from pql.display import notebook_html
+
+        frame = pandas.DataFrame({"amount": [5.69182e11, 0.00000012], "text": ["<script>", "OK"]})
+        html = notebook_html(frame)
+        self.assertIn("569.182.000.000", html)
+        self.assertIn("0,00000012", html)
+        self.assertIn("&lt;script&gt;", html)
+
     def test_frames(self):
         r = self.run_("get(px_last(dates=range(-10d, 0d)), dividends(dates=-2y), pe_ratio, s=sector) "
                       "for(['AAA3', 'BBB4', 'CCC3'])")

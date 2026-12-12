@@ -1,7 +1,7 @@
 """Kernel-side defaults of PBQuant Desktop.
 
-Run once when a kernel starts, by the IPython startup file the worker writes (pbquant.prepare). Today it does one
-thing: plotly figures follow the PBQuant look instead of plotly's white page.
+Run once when a kernel starts, by the IPython startup file the worker writes (pbquant.prepare). Configures notebook tables
+and the default Plotly theme.
 
     plotly.io.templates["pbquant_dark"], ["pbquant_light"]   the two skins (overlays for plotly_dark / plotly_white)
     plotly.io.templates["pbquant"]                            the skin of the theme this kernel started under
@@ -155,4 +155,15 @@ def setup_plotly(which: str | None = None) -> str | None:
 
 
 def setup() -> None:
+    try:
+        from IPython import get_ipython
+        from pql.display import notebook_html
+    except ImportError:
+        pass
+    else:
+        shell = get_ipython()
+        if shell is not None:
+            html = shell.display_formatter.formatters["text/html"]
+            for module in ("pandas", "pandas.core.frame"):
+                html.for_type_by_name(module, "DataFrame", notebook_html)
     setup_plotly()

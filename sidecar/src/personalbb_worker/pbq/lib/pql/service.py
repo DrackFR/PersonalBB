@@ -8,6 +8,7 @@ from . import calc, catalog
 from .dates import DateRange
 from .errors import QueryError
 from .fetch import Fetcher
+from .display import display_unit
 from .model import DataItem, Func, ListUniverse, Request, RouteUniverse
 from .result import ItemResult, Response
 from .transport import HttpTransport
@@ -189,7 +190,9 @@ class Service:
             {k: _empty(v) for k, v in leaves.items()}
         results = []
         for label, e in bound:
-            results.append(self._result(label, e, data, ids))
+            result = self._result(label, e, data, ids)
+            result._display_unit = display_unit(e)
+            results.append(result)
         meta = {**umeta, "request": repr(request), "count": len(ids)}
         return Response(results, ids, meta)
 
