@@ -1,0 +1,29 @@
+/* BI VIEW (bisectorai.ts): the AI analyst view of an industry and its numbered data panel. Tokens only (design/tokens.css), both themes. */
+.sai .sai-ai { padding: 2px 0 6px; border-bottom: 1px solid var(--border); }
+.sai-meta { padding: 2px 0 4px; color: var(--text-muted); font-size: 11px; overflow-wrap: anywhere; }
+.sai-drop { color: var(--warn); }
+.sai-confirm, .sai-off { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 4px 6px; border: 1px solid var(--border); background: var(--bg-raised); font-size: 11.5px; }
+.sai-thesis { padding: 2px 0 4px; font-size: 12.5px; line-height: 1.45; }
+.sai-thesis p { margin: 0 0 3px; }
+.sai-grid { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 4px 16px; }
+@container (max-width: 640px) { .sai-grid { grid-template-columns: minmax(0, 1fr); } }
+.sai-sec { margin-top: 6px; min-width: 0; }
+.sai-h { padding: 2px 4px; background: var(--hdr); color: var(--text-primary); font-size: 11.5px; font-weight: 600; }
+.sai-dh { margin-top: 8px; }
+.sai-claim { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 6px; padding: 2px 2px; border-bottom: 1px solid var(--border-faint); line-height: 1.4; }
+.sai-txt { flex: 1 1 220px; min-width: 0; }
+.sai-dir { flex: none; width: 14px; color: var(--text-secondary); font-weight: 700; text-align: center; }
+.sai-dir.up, .sai-fill.up { color: var(--up); }
+.sai-dir.down, .sai-fill.down { color: var(--down); }
+.sai-date { flex: none; min-width: 64px; color: var(--bb-amber-text); font-variant-numeric: tabular-nums; }
+.sai-chips { display: inline-flex; flex-wrap: wrap; gap: 2px; }
+.sai-ref { min-width: 0; height: 16px; padding: 0 4px; font-size: 10px; line-height: 14px; }
+.sai-id { color: var(--text-muted); font-size: 10.5px; font-variant-numeric: tabular-nums; }
+.sai-sent { display: flex; align-items: center; gap: 6px; padding: 3px 2px; }
+.sai-bar { flex: 0 1 160px; height: 8px; border: 1px solid var(--border); background: var(--bg-panel); }
+.sai-fill { height: 100%; background: currentColor; color: var(--text-secondary); }
+.sai-stance { flex: none; }
+.sai-stance.cheap { color: var(--up); }
+.sai-stance.expensive { color: var(--down); }
+.sai-q { color: var(--text-secondary); font-style: italic; }
+.sai-row.sai-hl > td { background: var(--accent-soft); }

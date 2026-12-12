@@ -15,6 +15,7 @@ import { el, emptyState, fill, loading, showError, table, tableExport, toast, ty
 import { check, docDialog, field, input } from "./docdialog";
 import { canView, openDoc } from "./docview";
 import { titleCase } from "./ds-core";
+import { recordNse } from "./newsread-log";
 import { daysAgo, fbKey, nseQuery, nseSections, nseTails, parseNse, queryTokens, setFeedback, type NseOpts } from "./news-core";
 import { aiLine, alertDialog, FB_KEY, feedback, feedsDialog, isAbort, searches, searchItems, ThemesStrip, translateItems, type SearchState, type Theme } from "./newskit";
 import { newsPrefs, rankItems, shownTr, verdictOf } from "./newsai";
@@ -452,6 +453,7 @@ register({
   ],
   async render(v) {
     const { terms, opts: O } = parseNse(v.ctx.tails);
+    if (terms) recordNse(v.ctx.tails);
     const go = (q: string, o: Partial<NseOpts> = {}) => v.retail(nseTails(q, { ...O, ...o }));
     const low = terms.toLowerCase();
     let prefs = { ...newsPrefs(), min: 0 };

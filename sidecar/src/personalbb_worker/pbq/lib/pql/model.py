@@ -352,7 +352,7 @@ class Filtered(Universe):
 
     def resolve(self, svc):
         ids, meta = self.base.resolve(svc)
-        keep, errors = svc._filter_ids(ids, self.cond)
+        keep, errors = svc._filter_ids(ids, self.cond, meta)
         return keep, {**meta, "universe": repr(self), "filtered_out": len(ids) - len(keep), "filter_errors": errors}
 
 
@@ -366,6 +366,8 @@ class SetOp(Universe):
     def resolve(self, svc):
         a, ma = self.a.resolve(svc)
         b, mb = self.b.resolve(svc)
+        if ma.get("frozen") != mb.get("frozen"):
+            raise QueryError("Cannot mix different snapshots or current and historical universes")
         sb, sa = {x.upper() for x in b}, {x.upper() for x in a}
         if self.op == "union":
             out = a + [x for x in b if x.upper() not in sa]
@@ -373,7 +375,7 @@ class SetOp(Universe):
             out = [x for x in a if x.upper() in sb]
         else:
             out = [x for x in a if x.upper() not in sb]
-        return out, {"universe": repr(self), "parts": [ma, mb]}
+        return out, {"universe": repr(self), "parts": [ma, mb], **({"frozen": ma["frozen"]} if "frozen" in ma else {})}
 
 
 def as_universe(u) -> Universe:

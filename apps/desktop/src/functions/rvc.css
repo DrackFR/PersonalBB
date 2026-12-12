@@ -1,0 +1,29 @@
+/* RVC / RVH (rvc.ts). Controls and badges are the kit's; here only the layout and the SVG marks. Tokens only. */
+.rvc-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; width: 100%; }
+.rvc-pick { display: inline-flex; align-items: center; gap: 4px; color: var(--text-muted); font-size: var(--fs-sm); }
+.rvc-bar .rvc-add { width: 160px; text-transform: uppercase; }
+.rvc-wrap { display: flex; flex-direction: column; gap: var(--gap-desk); padding: 8px; min-width: 0; }
+.rvc-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 4px; }
+.rvc-stat { display: flex; flex-direction: column; padding: 4px 8px; border: 1px solid var(--border-faint); border-radius: var(--r-sm); }
+.rvc-stat span { color: var(--text-muted); font-size: var(--fs-xs); }
+.rvc-stat b { font-family: var(--mono); font-weight: 600; }
+.rvc-plot { min-width: 0; overflow: hidden; background: var(--chart-bg); border-radius: var(--r-sm); }
+.rvc-readout { min-height: 1.4em; color: var(--text-secondary); font-size: var(--fs-sm); }
+
+.rvc-svg { display: block; max-width: 100%; height: auto; font-size: var(--fs-xs); }
+.rvc-grid { stroke: var(--chart-grid); stroke-width: 1; }
+.rvc-tick { fill: var(--text-muted); font-family: var(--mono); }
+.rvc-axis { fill: var(--chart-axis); }
+.rvc-fit { fill: none; stroke: var(--chart-accent); stroke-width: 1.5; }
+.rvc-fit.log { stroke: var(--series-6); stroke-dasharray: 5 4; }
+.rvc-pt circle { fill: var(--series-4); fill-opacity: .45; stroke: var(--series-4); }
+.rvc-pt text { fill: var(--text-secondary); }
+.rvc-pt.out circle { fill-opacity: .1; stroke-dasharray: 3 2; }
+.rvc-pt.me circle { fill: var(--chart-accent); fill-opacity: .9; stroke: var(--text-primary); stroke-width: 1.5; }
+.rvc-pt.me text { fill: var(--text-primary); font-weight: 700; }
+.rvc-pt:is(:hover, :focus-visible) circle { stroke: var(--text-primary); stroke-width: 2; }
+.rvc-pt:focus { outline: none; }
+.rvc-col { fill: var(--series-4); fill-opacity: .55; }
+.rvc-med { stroke: var(--chart-axis); stroke-dasharray: 4 3; }
+.rvc-me { stroke: var(--chart-accent); stroke-width: 2; }
+.rvc-mark { fill: var(--text-primary); }

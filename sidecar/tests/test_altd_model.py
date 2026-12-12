@@ -367,7 +367,7 @@ class StatsTest(unittest.TestCase):
         out = m.kpi_stats([None, 0.1], [0.1, None], [0.1, 0.1])
         self.assertEqual(out, {"n": 0, "corr": None, "r2": None, "mae": None, "rmse": None, "bias": None,
                                "direction_hit": None, "n_direction": 0, "consensus_n": 0, "consensus_hit": None,
-                               "consensus_mae": None})
+                               "consensus_mae": None, "est_mae_cons": None})
         two = m.kpi_stats([0.1, 0.2], [0.1, 0.3])
         self.assertIsNone(two["corr"])                                     # 2 pairs: no correlation
         self.assertEqual((two["n"], two["direction_hit"]), (2, 1.0))

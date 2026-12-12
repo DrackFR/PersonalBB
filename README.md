@@ -10,7 +10,7 @@ Quotes, fundamentals, rates, macro, quant tools and an AI analyst, all in one de
 ![Tauri](https://img.shields.io/badge/Tauri-2-24C8DB?logo=tauri&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-UI-3178C6?logo=typescript&logoColor=white)
 ![Python](https://img.shields.io/badge/Python-3.11%2B%20·%20stdlib%20core%20%2B%20optional%20packs-3776AB?logo=python&logoColor=white)
-![Functions](https://img.shields.io/badge/functions-289-ff9800)
+![Functions](https://img.shields.io/badge/functions-405-ff9800)
 ![Tests](https://img.shields.io/badge/tests-3500%2B-2ea44f)
 ![Supabase](https://img.shields.io/badge/accounts-Supabase-3ECF8E?logo=supabase&logoColor=white)
 
@@ -68,15 +68,24 @@ Also: **Terminal** (amber on black, modern shapes), **Marinho** (navy) and **Esc
 
 ## 🧭 Functions
 
-289 functions, each opened by a mnemonic. Every one has `HELP <FN>`. Click a group to expand it.
+405 functions, each opened by a mnemonic. Every one has `HELP <FN>`. Click a group to expand it.
 
 <details open>
 <summary><b>📈 Markets and monitors</b></summary>
 
 | Function | What it does |
 |---|---|
+| `NRGP` · `CRKS` · `CARC` | Physical energy prices (EIA spot), refining cracks, hub spreads, coal and gas benchmarks, Brazilian pump prices |
+| `ELXN` · `SPRK` · `UOUT` · `LCOE` · `ISO` | Brazilian PLD and system, spark spreads, US power hubs, outages, generation cost |
+| `AGRI` · `CCAL` · `BARG` · `CRVP` | Agriculture fundamentals (WASDE with revisions, USDA PSD, CONAB, IBGE), crop calendar, US grain barge rates and Brazil freight, commodity relative value |
+| `FXFIX` · `BDXY` · `XNDF` | Central-bank fixings side by side, a computed dollar index, traded NDF and cross-currency basis |
 | `W` | Watchlists in the terminal's worksheet: 2-day and 60-day graphs, filled %1D, in-cell bars, relative-volume bars, d/xd flags, custom columns (right-click a header to remove, insert, sort or move), undo/redo, grouping by Top/Bottom, **sector** or your own groups |
 | `CHART` · `GPC` · `GPO` · `HS` · `GPTR` | Candles/line/OHLC/high-low/range distribution, intraday (1–90 min), comparisons (`VS CDI`, Base 100, total return), ratio/formula panes (`EXPR:`), indicators, drawings, replay, multi-timeframe, paper trading, `.pptx`/PDF slide export |
+| `HSN` · `HSP` · `SGP` · `MAE` · `LTEC` | Chart patterns found automatically on one security or across an index (head and shoulders, double/triple tops, triangles, wedges, flags, cup and handle) with target, invalidation and in-sample hit rate; normalised (base 100) and percentage spreads of two securities; statistical spread with OLS/TLS hedge ratio, z-score bands, half-life and ADF; moving-average envelope |
+| `IGOC` · `IGPF` · `IPTS` · `ITAS` · `PTPS` · `WLPR` · `KAOS` | Intraday Ichimoku, Fibonacci, parabolic SAR and stochastics; daily SAR and Williams %R; Hurst exponent |
+| `HSE` · `SGIP` · `ISGP` · `VAT` · `VBAR` · `GEDU` · `TDEF` | Intraday spreads (price, statistical, 30 days); volume at time and volume bars; study explanations, definitions and your default parameters |
+| `GFLD` · `MGR` · `GR` · `GRET` | Fields over time with ±1/2σ bands and percentile (`PETR4 GE`), several fields with bands, two fields or securities with ratio and spread, compared changes |
+| `IRR` · `SKEW` · `VCMP` · `MCCL` | Return rankings by sector, option skew term structure and smiles, implied vs realised volatility, McClellan oscillator |
 | `MAPS` | Global perspectives map: pipelines, maritime trade flows, chokepoints, industrial facilities, climate risk zones, geopolitics, spatial zone impact analysis, Table/Chart/News views and presentation export |
 | `GD` · `TEAR` | Graphic dashboard and one-page tear sheet |
 | `COT` · `HP` · `MOST` · `MMAP` | Quote table, historical prices, movers, intraday market map (sunburst by sector or region) |
@@ -99,8 +108,12 @@ Also: **Terminal** (amber on black, modern shapes), **Marinho** (navy) and **Esc
 
 | Function | What it does |
 |---|---|
+| `AGEX` | Which B3 companies depend on which commodity, and how (producer, processor, consumer, volume) |
 | `DESC` · `FIN` · `FLDS` | Company card; statements (annual/quarterly, as filed, point in time); field catalogue |
 | `TKRS` · `BFLD` | brapi v2 tickers: old codes resolved to current ones, renames, data coverage (also for the portfolio); brapi's field dictionary |
+| `KPI` · `GUID` · `COV` · `LITI` · `IFS` | Operating KPIs, guidance, covenants and contingencies the AI reads in each company's releases (every item quoted from the document), and the same KPIs across industry peers |
+| `DDM` · `PEBD` · `MRGC` · `PFP` | Dividend discount model, valuation bands, merger accretion/dilution, point and figure chart |
+| `RVC` · `RVH` · `MGF` | Relative value against peers (scatter with fit, residual and z-score; histogram with percentile); fundamentals over time beside peers (margins, growth, ROE/ROIC, leverage, TTM) |
 | `COMP` · `DCF` · `WACC` · `EST` · `ERN` | Peers, valuation (FCFF or residual income for banks), cost of capital, estimates and surprises, earnings calendar |
 | `DIV` · `DVDCAL` · `HDS` · `INS` · `MEMB` · `RELS` | Dividends, dividend calendar, shareholders, insider trades, index members, share classes / ADRs / BDRs / debt |
 | `SCREEN` · `SETOR` | Screen ~440 companies with formulas (`roe > 15% and dl_ebit < 2`); sector panel |
@@ -122,6 +135,18 @@ Also: **Terminal** (amber on black, modern shapes), **Marinho** (navy) and **Esc
 
 | Function | What it does |
 |---|---|
+| `CBRT` · `ECB` · `BOJ` · `BOE` · `BOC` · `RBA` · `PBOC` · `SNB` · `CBR` · `RBI` | Central banks: rate, CPI, target, real rate, balance sheet, reserves, meetings, releases |
+| `FOMS` (`FOMV`) | FOMC/Copom statement diff, votes and dissents, Fed projections and dot plot |
+| `FCI` · `CLI` (`LEAD`) · `IFMO` | Financial conditions, OECD leading indicators, activity surveys |
+| `COUN` (`EIU`) · `EMRV` (`MRV`, `EMKT`, `EMG`) | Country panel and EM/DM comparison |
+| `WFII` · `EQRP` | US portfolio flows by country (TIC); equity risk premiums (Damodaran) |
+| `SURV` · `CPFC` | Rate/inflation/GDP forecasts side by side; commodity price forecasts |
+| `RFR` · `BTMM` · `FWCM` · `GC3D` · `ICVS` · `ILBE` | Overnight RFRs and money markets, forward matrix, curve surface and comparisons, breakevens (US/BR) |
+| `COC` · `HZ1` · `ASW` · `PDH1` · `YLDH` | Bond carry and roll-down, duration/convexity, horizon scenarios, I/Z/asset-swap spreads, DI1 hedge, yield history |
+| `SOVM` · `WIR` · `DLIB` | Sovereign panel (yields, spreads, ratings, debt/GDP), Treasury futures, swap and futures conventions library |
+| `DOE` · `REFO` · `NRGZ` · `ECO10` | EIA weekly petroleum and gas storage against the 5-year range, rigs, refining, release calendar |
+| `CARX` · `EMIS` · `CDM` | EU carbon auction price, CO2 by country and sector, CDM projects |
+| `OPEC` · `BIOM` · `STORM` · `GCAS` · `UNTC` | OPEC production and required levels, biofuels, storms near energy assets, unit converter |
 | `MACRO` · `SERIES` · `ECON` · `CALC` · `VINT` | Indicator tiles; any SGS / FRED / Ipeadata / IMF / ECB series, plus World Bank `WB:`, DBnomics `DBN:`, Eurostat `ESTAT:`, OECD `OECD:`, BIS `BIS:`, BLS `BLS:`, BEA `BEA:`, EIA `EIA:`, US Treasury `FISCAL:`, CFTC COT `CFTC:` and Yahoo `YF:`; country statistics; a formula workbench over series; vintages and revisions |
 | `CAL` (`ECO`, `WECO`) · `FOCUS` · `NOWC` · `CENB` | Economic calendars: agenda and weekly views of ~49 countries (official BR/US + TradingView, FXStreet, ForexFactory), regions and groups (`CAL G7`, `CAL EA`, `CAL US FR DE JP`), saved calendars, release alerts, CSV/TSV/.ics export, release-history drawer (survey, actual, prior, revised, surprise, z); Focus expectations, IBC-Br nowcast, Copom/FOMC documents |
 | `BECO` · `FEDS` | Economics hub (numbered function tiles with live mini figures, PersonalBB indicators, upcoming high-relevance releases, recent surprises) and Fed Sentiment Tracker (a transparent PersonalBB dictionary model, not an official measure, scoring FOMC statements, minutes, speeches and testimony; index with rolling mean and FOMC markers, per-document reader with hawkish/dovish cues, speakers, method page) |
@@ -153,6 +178,7 @@ Also: **Terminal** (amber on black, modern shapes), **Marinho** (navy) and **Esc
 | `ALGO` · `LEAN` | Run QuantConnect LEAN Python algorithms (126 from the Fincept catalogue + your own in STATE/algos) on PersonalBB daily data: symbol substitution, fills, fees, QuantStats-style results |
 | `OPT` · `OBT` · `SI` | B3 options chains and Greeks, option-strategy back-test, short interest and securities lending |
 | `ANOM` · `DRAW` | Abnormal moves; a drawdown (stress) signal with its history |
+| `LAB` | Research lab, 28 local studies kept as versions (input, result and code hash): point-in-time universes and audited observations for PQL, experiments with a reserved sample, blind case studies, forecast calibration, expectation and credit models, physical-flow and document evidence, book and cost models, portfolio and risk decompositions, and a tested panel builder |
 | `REG` · `SDIAG` | Regression workbench on any securities, SERIES ids or CALC expressions (OLS/GLSAR, robust and HAC errors, DW/BG/BP/White/JB/VIF, rolling betas; needs the `analysis` pack); series diagnostics: distribution, normality, tails, memory (+ Shapiro–Wilk, Lilliefors, Anderson–Darling and distribution fits with the pack) |
 
 </details>
@@ -179,6 +205,7 @@ Also: **Terminal** (amber on black, modern shapes), **Marinho** (navy) and **Esc
 
 | Function | What it does |
 |---|---|
+| `REITP` · `REITBR` (`FIIREIT`) · `REITUS` | FIIs as listed real estate (Bloomberg's REIT convention): class, P/NAV, P/FFO, cap rate, vacancy, class percentiles; the sector by class, NTN-B spread, Brazil vs US REITs |
 | `FII` · `FIIS` · `FIIM` · `FUND` · `FUNDS` · `FHLD` · `FFLOW` | Real-estate and listed funds, CVM monthly reports, funds holding a stock, fund net flows |
 | `LOOK` · `FCOMP` · `CROWD` · `ICOMP` · `FSCR` | Portfolio look-through (funds and ETFs opened to the final assets, overlap, concentration), fund/ETF holdings with drill-down, fund money by company, index composition from the tracking ETF, fund screener (brapi v2) |
 | `REGS` | Regulatory intelligence: rules, proposals, consultations, guidance and enforcement from regulators, central banks, legislatures and standard setters (Brazil, Americas, EU, UK, APAC, global), top regulation news, policy spotlight, comment-deadline calendar, jurisdiction × policy-area tracker, searchable archive with facets, subscriptions, reader with ✦ AI briefing from the official text ([docs/regs.md](docs/regs.md)) |
@@ -186,8 +213,11 @@ Also: **Terminal** (amber on black, modern shapes), **Marinho** (navy) and **Esc
 | `BRIEF` (DAYB, MORN) | Morning brief: a daily edition in sections (Need to Know … Nice to Know) built without AI from the news stores, today's calendar, KRNS signals and quotes; hero, dual-axis charts, listen with the system voice, archive, optional AI rewrite |
 | `NTRD` (NT) | News Trends: tickers ranked by news reader activity, news sentiment, social sentiment (StockTwits), news volume, social volume and social velocity (ApeWisdom) over 1H–1W, with Δ Price, Δ AVAT, the most relevant headline and a 7-day chart; `@W` / tickers restrict it to a list |
 | `AIOD` | Automated security summary of a B3 or US stock: template text of the session against its peer group and the index, pre-market inside its window, related headlines, market insights (52-week/5/30-day moves, forward P/E, dividend yield, short interest or B3 lending) with linked functions; Save as Note / Send / Translate; optional AI paragraph |
-| `BI` · `BNEF` | Research by industry on public sources (158 feeds, key data, companies, events, podcasts); energy transition data and tools (OWID, Ember, ONS, CCEE, EIA outlooks) |
+| `BI` · `BNEF` | Research by industry on public sources (158 feeds, key data, companies, events, podcasts; `BI <industry> VIEW`: an on-click AI analyst view whose every item cites the public inputs); energy transition data and tools (OWID, Ember, ONS, CCEE, EIA outlooks) |
 | `NEWS` · `NSE` · `ALT` | Market news (official + press, topic filter, ✦ AI brief), full-text search of the local corpus, alternative data |
+| `NI` · `MCN` | Thematic news channels (36 channels answering Bloomberg's NI and N codes: energy, credit, private markets, ESG, transport…) classified by dictionary and, on a click, by AI over headlines and leads; your own channels |
+| `TNI` · `STNI` · `MNI` · `READ` · `NRR` | Ranked top stories and advanced search, stock top news, most-covered stories, companies and topics by press coverage, local reading history |
+| `NSEH` · `NZPD` · `TTS` · `GPMR` | Search history and operators, news preferences, narration with local voices, chart of the most-covered security |
 | `ASK` | AI research assistant (Claude): answers from the terminal's data with source chips, charts/tables in the answer, follow-up chips, awareness of the open panels, reusable workflows; opens functions for you |
 | `QL` · `NB` · `SNAP` · `XL` · `APIDOC` | Read-only SQL (✦ ask in plain language), notebooks, reproducible snapshots, Excel formulas, local API reference |
 | `BQNT` · `BQAP` | PBQuant Desktop: JupyterLab research environment in its own window, with the `pql` data library, an examples catalogue, projects with snapshots and notebooks published as apps; `BQAP` lists the apps and pins them to the Launchpad (optional `pbquant` pack, [docs/pbquant.md](docs/pbquant.md)) |

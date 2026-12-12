@@ -20,7 +20,7 @@ import {
 import { dataPage, keydataPage, searchPage, surveysPage } from "./bidata";
 import { chartsPage, homePage } from "./bihome";
 import { listenPage, myPage, pinRow, settingsPage } from "./bimy";
-import { companiesPage, coveragePage, dealsPage, directoryPage, eventsPage, morePage, newsPage, pollNow, reportsPage, researchPage, themesPage } from "./bipages";
+import { companiesPage, coveragePage, dealsPage, directoryPage, eventsPage, morePage, newsPage, pollNow, reportsPage, researchPage, themesPage, viewPage } from "./bipages";
 import { dock } from "./biplayer";
 import { openBrief, openReader } from "./bireader";
 import "./bi.css";
@@ -184,7 +184,7 @@ register({
     }
     v.subtitle([s.node ? L(s.node) : "", s.where.page === "research" ? optName(s.tax.views, s.where.view || "all") : s.where.page === "home" ? (s.node ? "" : t("Início", "Home")) : t(pd.pt, pd.en)].filter(Boolean).join(" › "));
     const build = { home: homePage, data: dataPage, companies: companiesPage, events: eventsPage, deals: dealsPage, themes: themesPage, directory: directoryPage, news: newsPage, keydata: keydataPage, research: researchPage,
-      reports: reportsPage, surveys: surveysPage, coverage: coveragePage, listen: listenPage, settings: settingsPage, my: myPage, more: morePage, search: searchPage, charts: chartsPage };
+      reports: reportsPage, surveys: surveysPage, coverage: coveragePage, listen: listenPage, settings: settingsPage, my: myPage, more: morePage, search: searchPage, charts: chartsPage, view: viewPage };
     const host = el("div", { class: `bi-host p-${s.where.page}` });
     fill(body, host);
     build[s.where.page](s, host);

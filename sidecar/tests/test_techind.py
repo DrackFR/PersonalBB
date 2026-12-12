@@ -146,6 +146,7 @@ _STUDY_CASES = {
     "typical_price": lambda a, h, lo, c, v: {"v": T.typical_price(h, lo, c)},
     "keltner": lambda a, h, lo, c, v: T.keltner(h, lo, c, a["n"], a["atrN"], a["k"]),
     "donchian": lambda a, h, lo, c, v: T.donchian(h, lo, a["n"]),
+    "envelope": lambda a, h, lo, c, v: T.envelope(c, a["n"], a["pct"]),
     "supertrend": lambda a, h, lo, c, v: T.supertrend(h, lo, c, a["n"], a["mult"]),
     "psar": lambda a, h, lo, c, v: T.psar(h, lo, a["step"], a["max"]),
     "cci": lambda a, h, lo, c, v: {"v": T.cci(h, lo, c, a["n"], a["c"])},

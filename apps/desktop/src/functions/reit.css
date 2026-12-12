@@ -1,0 +1,39 @@
+/* REITP · REITBR · REITUS (reit.ts, reitbr.ts). Layout only: controls, tables, tiles, badges and states are the kit's.
+   Tokens only, one rule set for both themes. */
+.reit { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding-bottom: 8px; }
+.reit a { color: var(--accent); }
+.reit a:hover { text-decoration: underline; }
+.reit-m { color: var(--text-muted); }
+.reit-scroll { min-width: 0; overflow-x: auto; }
+.reit table.grid { width: 100%; }
+
+/* computed or approximate values are italic (the tooltip says how) */
+.reit .kpi.calc .kpi-v, .reit td.reit-calc { font-style: italic; }
+.reit table.grid tr.reit-target td { background: var(--accent-soft); font-weight: 600; }
+.reit table.grid tr.reit-agg td { background: var(--bg-raised); color: var(--text-secondary); }
+
+.reit-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 6px var(--pad) 2px; }
+.reit-head .reit-tk { font-weight: 600; }
+.reit-head .reit-fl { color: var(--bb-amber-text); font-size: var(--fs-sm); }
+.reit-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 4px var(--pad); }
+
+.reit-chart { margin: 0; padding: 4px var(--pad) 6px; overflow-x: auto; }
+.reit-chart figcaption { color: var(--bb-amber-text); font-size: var(--fs-sm); }
+.reit-chart svg { display: block; max-width: 100%; height: auto; }
+.reit-chart text { fill: var(--text-muted); font-size: 9px; }
+.reit-chart .reit-gridline { stroke: var(--chart-grid); }
+.reit-chart .reit-zero { stroke: var(--border); }
+.reit-chart .reit-ref { stroke: var(--text-muted); stroke-dasharray: 3 3; }
+.reit-chart .reit-line { fill: none; stroke-width: 2; }
+.reit-chart .reit-hit { fill: transparent; }
+.reit-legend { display: flex; flex-wrap: wrap; gap: 10px; font-size: var(--fs-sm); color: var(--text-secondary); }
+.reit-legend i { display: inline-block; width: 8px; height: 8px; margin-right: 4px; border-radius: calc(2px * var(--r-on, 1)); }
+
+/* AI facts of the management report */
+.reit-facts { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.reit-facts ul { margin: 0; padding: 0 var(--pad) 0 calc(var(--pad) + 16px); }
+.reit-facts li { margin-bottom: 4px; }
+.reit-q { color: var(--text-muted); font-style: italic; overflow-wrap: anywhere; quotes: "“" "”"; }
+.reit table.grid tr.reit-qrow td { height: auto; padding-top: 0; white-space: normal; }
+.reit-acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.reit-foot { padding: 4px var(--pad); color: var(--text-muted); font-size: var(--fs-sm); }

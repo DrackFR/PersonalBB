@@ -1,0 +1,34 @@
+/* NI / MCN — thematic news channels (ni.ts). Tokens of design/tokens.css only: both themes. */
+.ni-line { display: flex; align-items: center; gap: 6px; padding: 3px 6px; background: var(--bg-topbar); border-bottom: 1px solid var(--border); }
+.ni-line .ni-q { flex: 1 1 260px; min-width: 160px; max-width: 520px; }
+.ni-ai { padding: 3px 8px; font-size: var(--fs-sm); color: var(--bb-amber-text); background: var(--bg-sunken); border-bottom: 1px solid var(--border-faint); }
+.ni-ai.off { color: var(--text-muted); }
+.ni-note { padding: 4px 8px; font-size: var(--fs-sm); color: var(--bb-on-yellow); background: var(--bb-yellow); }
+.ni-strip:empty { display: none; }
+.ni-confirm { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 5px 8px; font-size: var(--fs-sm); color: var(--text-primary);
+  background: var(--bg-raised); border-bottom: 1px solid var(--border); }
+.ni-confirm.off { color: var(--down); }
+.ni-code { color: var(--mnemonic); font-weight: 600; font-variant-numeric: tabular-nums; }
+.ni-mut { color: var(--text-muted); }
+.ni-small { font-size: var(--fs-xs); }
+.ni-src { color: var(--text-secondary); font-size: var(--fs-sm); }
+.ni-hl { color: var(--bb-amber-text); }
+.ni-aimark { color: var(--bb-cyan); font-weight: 700; }
+.ni-tk { color: var(--bb-cyan); font-size: var(--fs-sm); }
+.ni-foot { padding: 6px 8px; font-size: var(--fs-xs); color: var(--text-muted); }
+.ni-brief-host:empty { display: none; }
+.ni-brief { margin: 6px 8px; padding: 6px 10px; border: 1px solid var(--border); border-left: 3px solid var(--bb-amber); background: var(--bg-raised);
+  font-size: var(--fs); color: var(--text-primary); }
+.ni-brief.off { border-left-color: var(--down); color: var(--text-muted); }
+.ni-brief-h { display: flex; align-items: center; gap: 6px; font-weight: 600; color: var(--bb-amber-text); }
+.ni-brief-h .btn { margin-left: auto; }
+.ni-brief ul { margin: 4px 0; padding-left: 18px; }
+.ni-brief li { margin: 3px 0; line-height: 1.4; }
+.ni-cite { padding: 0 2px; border: 0; background: none; color: var(--bb-cyan); font-size: var(--fs-sm); cursor: pointer; }
+.ni-cite:hover { text-decoration: underline; }
+.ni-form { display: grid; gap: 5px; margin: 8px; padding-bottom: 8px; max-width: 760px; }
+.ni-form label { display: grid; grid-template-columns: 90px 1fr; align-items: center; gap: 6px; font-size: var(--fs-sm); color: var(--text-secondary); }
+.ni-lab { font-size: var(--fs-sm); color: var(--text-secondary); }
+.ni-chips { display: flex; flex-wrap: wrap; gap: 3px; }
+.ni-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.ni-acts { display: inline-flex; gap: 4px; }

@@ -1,0 +1,10 @@
+.pfp { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.pfp-head { padding: 4px 6px; flex: none; }
+.pfp-grid { flex: 1 1 auto; min-height: 220px; display: flex; align-items: flex-start; overflow-x: hidden; overflow-y: auto; background: var(--chart-bg); }
+.pfp-axis { flex: none; border-right: 1px solid var(--border); }
+.pfp-scroll { flex: 1 1 auto; min-width: 0; overflow-x: auto; overflow-y: hidden; }
+.pfp-grid svg { display: block; }
+.pfp-foot { flex: 0 1 auto; max-height: 32%; overflow: auto; }
+.pfp-lbl { display: inline-flex; align-items: center; gap: 4px; }
+.pfp-in { width: 62px; }
+.pfp-gap { width: 6px; }

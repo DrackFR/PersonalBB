@@ -10,6 +10,7 @@ import { settings } from "../state";
 import type { View } from "../types";
 import { closeMenu, menuAnchor, openMenu, type MenuItem } from "../menus";
 import { aiKeyCard } from "../shell/aiconnect";
+import { noteRead } from "./newsread-log";
 import { el, fill, toast } from "../ui";
 import { canView, openDoc } from "./docview";
 import type { Story } from "./news-core";
@@ -165,6 +166,7 @@ export function openStory(v: View, rows: any[], index: number, prefs: NewsPrefs)
   const articles = new Map<string, string | null>();
   function render(top: boolean) {
     const g = rows[i];
+    if (top) noteRead(g);
     const vd = verdictOf(g.key);
     const rv = rated(vd, prefs); // score and reason only while rating is on
     const focused = root.contains(document.activeElement);

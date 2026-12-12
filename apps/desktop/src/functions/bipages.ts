@@ -593,3 +593,7 @@ export async function pollNow(node: string): Promise<void> {
   const r = await post<any>("/api/bi/poll", node ? { node } : {});
   toast(r.started ? t("Coleta iniciada", "Collection started") : t(`Coleta já em andamento: ${r.status?.pt ?? ""}`, `Collection already running: ${r.status?.en ?? ""}`));
 }
+
+// ------------------------------------------------------------------ AI view of an industry (BI <INDUSTRY> VIEW): bisectorai.ts
+
+export { viewPage } from "./bisectorai";

@@ -177,6 +177,8 @@ CATALOGUE: dict[str, Obj] = {
     # tsmirror.py (PL-2) — the store mirror's own file STATE_DIR/tsmirror.sqlite (settings, outbox / remote list, log)
     **_on("memory", "tsmirror", "mirror_setting", "mirror_setting", "mirror_log"),
     **_on("memory", "tsmirror", "mirror_object", "mirror_object", "ix_mirror_object_path"),
+    # lab.py: the research lab's versions, in STATE_DIR/lab.sqlite (a file of its own; the assistant's SQL never opens it)
+    **_on("memory", "lab", "lab_blob", "lab_blob"), **_on("memory", "lab", "lab_run", "lab_run", "lab_run_project"),
     "nport_holdings": Obj("memory", "nport", "nport_holdings"),
     "nport_holding_ids": Obj("memory", "nport", "nport_holding_ids"),
     **_tables("pitshares", "pit_shares", "pit_fund", "pit_company", "pit_listing", "pit_loaded"),

@@ -19,6 +19,15 @@ Fields marked *unverified* were written from provider documentation or memory, n
 | id | source | auth | export | ASK | storage | fixtures | canary |
 |---|---|---|---|---|---|---|---|
 | `cvm` | CVM Dados Abertos | none | allowed | public | sqlite_and_raw_cache | cvm | cvm_cad |
+| `cbfeeds` | Feeds de imprensa dos bancos centrais *(no panel row)* | none | allowed | public | sqlite_cache | tests: test_cbank_panels.py | gap |
+| `fedsep` | Federal Reserve (projeções SEP) *(no panel row)* | none | allowed | public | sqlite_cache | tests: test_cbank_panels.py | gap |
+| `ifo` | ifo Institute (clima de negócios) *(no panel row)* | none | allowed | public | sqlite_cache | tests: test_country_panels.py | gap |
+| `damodaran_erp` | Damodaran Online (prêmio de risco) *(no panel row)* | none | personal_use | public | sqlite_and_raw_cache | tests: test_country_panels.py | gap |
+| `tic` | Tesouro dos EUA (TIC) *(no panel row)* | none | allowed | public | sqlite_cache | tests: test_flows_forecasts.py | gap |
+| `wbcmo` | Banco Mundial (Commodity Markets Outlook) *(no panel row)* | none | allowed | public | sqlite_and_raw_cache | tests: test_flows_forecasts.py | gap |
+| `rfr_feeds` | Overnight RFR administrators (NY Fed, ECB, BoE, BoJ, SNB, BoC) *(no panel row)* | none | allowed | public | sqlite_cache | tests: test_rfr.py | gap |
+| `energyfeeds` | Energia (EIA, ONS, ANP, NRC, NOAA, NASA, UNFCCC) *(no panel row)* | none | allowed | public | sqlite_and_raw_cache | tests: test_energyfeeds.py | gap |
+| `fnet` | B3 Fundos.NET (documentos de FIIs) *(no panel row)* | none | allowed | public | sqlite_cache | tests: test_fiidocs.py | gap |
 | `bcb` | Banco Central SGS | none | allowed | public | sqlite_cache | bcb | bcb_sgs |
 | `news` | Notícias Brasil | none | personal_use | personal | sqlite_cache | tests: test_newsfeed.py | news_rss |
 | `brapi` | brapi | key_optional | allowed | public | sqlite_and_raw_cache | tests: test_brapi_options_hist.py, test_comps_brapi_pro.py, test_market_sources.py | brapi |
@@ -144,6 +153,12 @@ Fields marked *unverified* were written from provider documentation or memory, n
 | `anatel_acessos` | ANATEL (Acessos Móveis e Banda Larga Fixa) *(no panel row)* | none | allowed | public | sqlite_cache | tests: test_sectorkpi.py | gap |
 | `anp_prod` | ANP (Produção de Petróleo e Gás por Campo/Concessionário) *(no panel row)* | none | allowed | public | sqlite_cache | tests: test_sectorkpi.py | gap |
 | `conab_safras` | CONAB (Série Histórica de Safras de Grãos) *(no panel row)* | none | allowed | public | sqlite_cache | tests: test_sectorkpi.py | gap |
+| `antt_siade` | ANTT SIADE (Produção Ferroviária por Origem e Destino) *(no panel row)* | none | allowed | never | none | tests: test_lab_data.py | gap |
+| `usda_wasde` | USDA WASDE (CSV mensal) e PSD de café, açúcar e carnes *(no panel row)* | none | allowed | public | sqlite_and_raw_cache | tests: test_agri.py | gap |
+| `conab_surveys` | CONAB (levantamentos de safra, balanço e preços por UF) *(no panel row)* | none | allowed | public | sqlite_and_raw_cache | tests: test_agri.py | gap |
+| `ibge_lspa` | IBGE SIDRA (LSPA, tabela 6588) *(no panel row)* | none | allowed | public | sqlite_cache | tests: test_agri.py | gap |
+| `usda_ams` | USDA AMS (Grain Transportation, agtransport.usda.gov) *(no panel row)* | none | allowed | public | sqlite_cache | tests: test_barge.py | gap |
+| `cbank_fixings` | Fixings de bancos centrais (BoC, Norges, Riksbank, NBP, BoE) *(no panel row)* | none | allowed | public | sqlite_cache | tests: test_fxfix.py | gap |
 | `openfigi` | OpenFIGI mapping API | key_optional | allowed | public | sqlite_cache | tests: test_dg4_ids.py | gap |
 | `gleif` | GLEIF API (LEI) *(no panel row)* | none | allowed | public | sqlite_cache | tests: test_dg4_ids.py | gap |
 | `cnpj_rf` | Receita Federal - Dados Abertos CNPJ *(no panel row)* | none | allowed | public | raw_file_cache | tests: test_dg4_cnpj.py | gap |
@@ -167,12 +182,12 @@ Fields marked *unverified* were written from provider documentation or memory, n
 - **Kind**: filings; SOURCES panel connector
 - **Endpoints**: `https://dados.cvm.gov.br/dados/CIA_ABERTA`, `https://dados.cvm.gov.br/dados`
 - **Auth**: none — open data, no credential
-- **Coverage**: Listed companies: registry, tickers (FCA), DFP/ITR statements (CON), IPE filings, corporate-events form; investment funds (daily reports, portfolios)
+- **Coverage**: Listed companies: registry, tickers (FCA), DFP/ITR statements (CON), IPE filings, corporate-events form; investment funds (daily reports, portfolios); FII quarterly informe (results, buildings, assets) and monthly balance lines
 - **Delay**: scheduled — files are republished by CVM; a filing shows once CVM's next export contains it (lag not measured) (basis: unverified)
 - **Revisions**: VERSAO column: every resubmission is stored as its own version; periods() uses the highest version and sets restated when any column's versao > 1 (code)
 - **Automatic fallback**: none — none: CVM is the only open source for DFP/ITR; the UI reports the failure
 - **Manual alternatives**: none
-- **Cache**: 15min `sources/ipe_feed.py:TTL` (ttl); 12h `sources/cvm_funds.py:LISTING_TTL` (ttl); yearly DFP/ITR zips: 1 day for the current and previous year, 30 days older (cvm._doc_zip, inline); cadastro 7 days; parsed facts live in sqlite (fundamental_fact)
+- **Cache**: 15min `sources/ipe_feed.py:TTL` (ttl); 12h `sources/cvm_funds.py:LISTING_TTL` (ttl); 1d `sources/cvm_fii_trim.py:TTL` (ttl); yearly DFP/ITR zips: 1 day for the current and previous year, 30 days older (cvm._doc_zip, inline); cadastro 7 days; parsed facts live in sqlite (fundamental_fact)
 - **Rate limits**: none documented
 - **Storage / export / ASK**: sqlite_and_raw_cache / allowed / public — ODbL: cite the source (connectors licence)
 - **Declared exceptions**: none
@@ -181,6 +196,186 @@ Fields marked *unverified* were written from provider documentation or memory, n
 - **Fixtures**: `cvm` (success, empty, revision, error)
 - **Canary**: `cvm_cad`
 - **Unverified**: delay
+
+## Feeds de imprensa dos bancos centrais (`cbfeeds`)
+
+- **Kind**: news; read by the worker, no SOURCES panel row
+- **Endpoints**: `https://www.federalreserve.gov/feeds/press_monetary.xml`, `https://www.ecb.europa.eu/rss/press.html`, `https://www.bankofengland.co.uk/rss/news`, `https://www.boj.or.jp/en/rss/whatsnew.xml`, `https://www.bankofcanada.ca/content_type/press-releases/feed/`, `https://www.snb.ch/public/en/rss/pressrel`, `https://www.rba.gov.au/rss/rss-cb-media-releases.xml`, `https://www.cbr.ru/rss/RssPress`, `https://www.rbi.org.in/pressreleases_rss.xml`
+- **Auth**: none — public RSS feeds
+- **Coverage**: title, link and date of each central bank's monetary policy releases (no PBoC feed)
+- **Delay**: irregular — published with the release (basis: code)
+- **Revisions**: the list is replaced on each read
+- **Automatic fallback**: none — none: the panel links the bank's page
+- **Manual alternatives**: none
+- **Cache**: 1h `sources/cbfeeds.py:TTL` (ttl)
+- **Rate limits**: none documented
+- **Storage / export / ASK**: sqlite_cache / allowed / public — titles and links only
+- **Declared exceptions**: none
+- **Declared gaps**: none
+- **Routes checked against ai_exposure**: `^/api/cbrt/([A-Za-z]+)$`
+- **Fixtures**: none; older tests: test_cbank_panels.py; gap: inline RSS in test_cbank_panels.py
+- **Canary**: none — no canary yet
+- **Unverified**: nothing flagged
+
+## Federal Reserve (projeções SEP) (`fedsep`)
+
+- **Kind**: macro; read by the worker, no SOURCES panel row
+- **Endpoints**: `https://www.federalreserve.gov/monetarypolicy/fomcprojtabl`
+- **Auth**: none — public page
+- **Coverage**: FOMC Summary of Economic Projections: medians, ranges and the dot plot of the latest round
+- **Delay**: scheduled — four times a year with the FOMC statement (basis: docs)
+- **Revisions**: a published round does not change
+- **Automatic fallback**: none — none
+- **Manual alternatives**: none
+- **Cache**: 30d `sources/fedsep.py:TTL` (ttl)
+- **Rate limits**: none documented
+- **Storage / export / ASK**: sqlite_cache / allowed / public — US government work
+- **Declared exceptions**: none
+- **Declared gaps**: none
+- **Routes checked against ai_exposure**: `^/api/foms/dots$`
+- **Fixtures**: none; older tests: test_cbank_panels.py; gap: inline page in test_cbank_panels.py
+- **Canary**: none — no canary yet
+- **Unverified**: nothing flagged
+
+## ifo Institute (clima de negócios) (`ifo`)
+
+- **Kind**: macro; read by the worker, no SOURCES panel row
+- **Endpoints**: `https://www.ifo.de/sites/default/files/secure/timeseries/gsk-e-{ym}.xlsx`
+- **Auth**: none — public spreadsheet
+- **Coverage**: ifo Business Climate Germany: climate, situation and expectations, monthly since 2005
+- **Delay**: scheduled — monthly, late in the reference month (basis: docs)
+- **Revisions**: the file is replaced whole each month
+- **Automatic fallback**: none — none: an older monthly file is used when the current one is not published
+- **Manual alternatives**: none
+- **Cache**: 12h `sources/ifo.py:TTL` (ttl)
+- **Rate limits**: none documented
+- **Storage / export / ASK**: sqlite_cache / allowed / public — attribution: ifo Institute
+- **Declared exceptions**: none
+- **Declared gaps**: none
+- **Routes checked against ai_exposure**: `^/api/bizsurvey$`
+- **Fixtures**: none; older tests: test_country_panels.py; gap: cells built in test_country_panels.py
+- **Canary**: none — no canary yet
+- **Unverified**: nothing flagged
+
+## Damodaran Online (prêmio de risco) (`damodaran_erp`)
+
+- **Kind**: macro; read by the worker, no SOURCES panel row
+- **Endpoints**: `https://pages.stern.nyu.edu/~adamodar/New_Home_Page/datafile/histimpl.html`
+- **Auth**: none — public spreadsheet and page
+- **Coverage**: equity and country risk premium per country and the implied S&P 500 premium per year since 1960
+- **Delay**: scheduled — updated once or twice a year (basis: code)
+- **Revisions**: the files are replaced whole
+- **Automatic fallback**: none — none: a stale copy is used when the refresh fails
+- **Manual alternatives**: none
+- **Cache**: 7d `sources/damodaran.py:TTL` (ttl)
+- **Rate limits**: none documented
+- **Storage / export / ASK**: sqlite_and_raw_cache / personal_use / public — dados públicos de Aswath Damodaran (NYU Stern) — uso pessoal, citar a fonte
+- **Declared exceptions**: none
+- **Declared gaps**: none
+- **Routes checked against ai_exposure**: `^/api/eqrp$`
+- **Fixtures**: none; older tests: test_country_panels.py; gap: cells and page built in test_country_panels.py
+- **Canary**: none — none of its own: the damodaran check covers the shared spreadsheet
+- **Unverified**: nothing flagged
+
+## Tesouro dos EUA (TIC) (`tic`)
+
+- **Kind**: macro; read by the worker, no SOURCES panel row
+- **Endpoints**: `https://ticdata.treasury.gov/resource-center/data-chart-center/tic/Documents`
+- **Auth**: none — public text files
+- **Coverage**: foreign holders of Treasuries and long-term portfolio positions and flows by country, monthly
+- **Delay**: scheduled — about two months after the reference month (basis: docs)
+- **Revisions**: the files are replaced whole and revise earlier months
+- **Automatic fallback**: none — none
+- **Manual alternatives**: none
+- **Cache**: 1d `sources/tic.py:TTL` (ttl)
+- **Rate limits**: none documented
+- **Storage / export / ASK**: sqlite_cache / allowed / public — US government work
+- **Declared exceptions**: none
+- **Declared gaps**: none
+- **Routes checked against ai_exposure**: `^/api/wfii$`, `^/api/wfii/country$`
+- **Fixtures**: none; older tests: test_flows_forecasts.py; gap: inline tables in test_flows_forecasts.py
+- **Canary**: none — no canary yet
+- **Unverified**: nothing flagged
+
+## Banco Mundial (Commodity Markets Outlook) (`wbcmo`)
+
+- **Kind**: macro; read by the worker, no SOURCES panel row
+- **Endpoints**: `https://www.worldbank.org/en/research/commodity-markets`
+- **Auth**: none — public PDF
+- **Coverage**: annual price forecasts of about 46 commodities and 16 indexes, with the previous round
+- **Delay**: scheduled — April and October (basis: code)
+- **Revisions**: each round replaces the table; the previous round's figures are kept in it
+- **Automatic fallback**: none — none
+- **Manual alternatives**: none
+- **Cache**: 7d `sources/wbcmo.py:TTL` (ttl)
+- **Rate limits**: none documented
+- **Storage / export / ASK**: sqlite_and_raw_cache / allowed / public — CC BY 4.0
+- **Declared exceptions**: none
+- **Declared gaps**: none
+- **Routes checked against ai_exposure**: `^/api/cpfc$`
+- **Fixtures**: none; older tests: test_flows_forecasts.py; gap: positioned text built in test_flows_forecasts.py
+- **Canary**: none — no canary yet
+- **Unverified**: nothing flagged
+
+## Overnight RFR administrators (NY Fed, ECB, BoE, BoJ, SNB, BoC) (`rfr_feeds`)
+
+- **Kind**: market_data; read by the worker, no SOURCES panel row
+- **Endpoints**: `https://markets.newyorkfed.org/api/rates/`, `https://data-api.ecb.europa.eu/service/data/`, `https://www.bankofengland.co.uk/boeapps/database/`, `https://www.stat-search.boj.or.jp/api/v1/`, `https://data.snb.ch/api/cube/`, `https://www.bankofcanada.ca/valet/`
+- **Auth**: none — keyless public APIs
+- **Coverage**: SOFR/EFFR/OBFR/TGCR/BGCR/SOFR averages, €STR + DFR, SONIA + Bank Rate, TONA, SARON + SNB rate, CORRA + target, CA 2Y/10Y
+- **Delay**: eod — daily fixing (basis: unverified)
+- **Revisions**: fixings can be republished the same day
+- **Automatic fallback**: none — no automatic fallback
+- **Manual alternatives**: `fred`
+- **Cache**: 3h `rfr.py:TTL` (ttl)
+- **Rate limits**: none documented
+- **Storage / export / ASK**: sqlite_cache / allowed / public — dados públicos
+- **Declared exceptions**: none
+- **Declared gaps**: none
+- **Routes checked against ai_exposure**: `^/api/rfr$`, `^/api/rfr/history$`, `^/api/rfr/mm$`
+- **Fixtures**: none; older tests: test_rfr.py; gap: parsers tested on trimmed samples; routes in fixtures mode
+- **Canary**: none — no canary yet
+- **Unverified**: delay
+
+## Energia (EIA, ONS, ANP, NRC, NOAA, NASA, UNFCCC) (`energyfeeds`)
+
+- **Kind**: alt; read by the worker, no SOURCES panel row
+- **Endpoints**: `https://www.eia.gov/dnav/`, `https://www.eia.gov/electricity/wholesale/`, `https://www.eia.gov/totalenergy/data/browser/csv.php`, `https://ons-aws-prod-opendata.s3.amazonaws.com/dataset/`, `https://www.gov.br/anp/pt-br/centrais-de-conteudo/dados-abertos/`, `https://www.nrc.gov/reading-rm/doc-collections/event-status/reactor-status/`, `https://www.nhc.noaa.gov/CurrentStorms.json`, `https://eonet.gsfc.nasa.gov/api/v3/events`, `https://cdm.unfccc.int/Statistics/Public/files/`
+- **Auth**: none — public files
+- **Coverage**: energy spot prices, weekly petroleum and gas statistics, ICE power hubs, reactor status, cyclones and natural events, ONS CVU and interruptions, ANP refining and biofuels, CDM projects (NRGP, DOE, ELXN, CARX, OPEC, BIOM, STORM)
+- **Delay**: scheduled — each publisher's release calendar, from 30 min (NHC) to monthly (basis: code)
+- **Revisions**: files are replaced whole: the cache takes the revised history
+- **Automatic fallback**: none — none; the last cached answer is served marked stale
+- **Manual alternatives**: none
+- **Cache**: none declared; TTLs inline in energyfeeds.py (30 min to 7 days)
+- **Rate limits**: none documented
+- **Storage / export / ASK**: sqlite_and_raw_cache / allowed / public — dados públicos de órgãos oficiais
+- **Declared exceptions**: none
+- **Declared gaps**: none
+- **Routes checked against ai_exposure**: `^/api/nrgp/spot$`, `^/api/doe/petroleum$`, `^/api/elxn/outages$`, `^/api/storm$`
+- **Fixtures**: none; older tests: test_energyfeeds.py; gap: fixtures mode and workbooks built inside test_energyfeeds.py
+- **Canary**: none — no canary yet
+- **Unverified**: nothing flagged
+
+## B3 Fundos.NET (documentos de FIIs) (`fnet`)
+
+- **Kind**: filings; read by the worker, no SOURCES panel row
+- **Endpoints**: `https://fnet.bmfbovespa.com.br/fnet/publico/`
+- **Auth**: none — public endpoints the fnet web page itself calls; no key
+- **Coverage**: documents a listed fund files, by CNPJ: management reports, material facts, notices, structured informes
+- **Delay**: irregular — as the administrator files them (unverified) (basis: unverified)
+- **Revisions**: a replaced or cancelled document changes status and is left out of the list (unverified)
+- **Automatic fallback**: none — a failed refresh keeps the last listing, marked stale
+- **Manual alternatives**: none
+- **Cache**: 6h `fiidocs.py:LIST_TTL` (ttl); 7d `fiidocs.py:ID_TTL` (ttl)
+- **Rate limits**: none documented
+- **Storage / export / ASK**: sqlite_cache / allowed / public — public regulatory filings
+- **Declared exceptions**: none
+- **Declared gaps**: none
+- **Routes checked against ai_exposure**: `^/api/fiidocs/([A-Za-z0-9]{5,7})$`
+- **Fixtures**: none; older tests: test_fiidocs.py; gap: listing parser and provider shape covered by test_fiidocs.py, no 4-case fixture yet
+- **Canary**: none — no canary yet
+- **Unverified**: delay, revision
 
 ## Banco Central SGS (`bcb`)
 
@@ -2679,6 +2874,126 @@ Fields marked *unverified* were written from provider documentation or memory, n
 - **Declared gaps**: none
 - **Routes checked against ai_exposure**: `^/api/skpi$`, `^/api/skpi/([A-Za-z0-9._\-]+)$`, `^/api/series/([A-Za-z0-9:%_.\-]+)$`
 - **Fixtures**: none; older tests: test_sectorkpi.py; gap: covered by fixture file in test_sectorkpi.py
+- **Canary**: none — no canary yet
+- **Unverified**: nothing flagged
+
+## ANTT SIADE (Produção Ferroviária por Origem e Destino) (`antt_siade`)
+
+- **Kind**: alt; read by the worker, no SOURCES panel row
+- **Endpoints**: `https://dados.antt.gov.br/dataset/438a5184-09db-49a3-88c8-0bad418b4409`
+- **Auth**: none — public open-data CSV, no key
+- **Coverage**: Rail cargo of one year (the 2026 file) by month, railway, product, origin and destination station, in tonnes and TKU. Read only on the import click of LAB 07; other years are pasted by the user
+- **Delay**: scheduled — monthly file of the regulator; its publication lag was not measured (basis: unverified)
+- **Revisions**: none kept: every import downloads the whole file again; a LAB version the user saves keeps the text it used
+- **Automatic fallback**: none — no fallback and no cache: when ANTT does not answer the import fails and the user pastes the CSV
+- **Manual alternatives**: none
+- **Cache**: none declared
+- **Rate limits**: none documented; code gaps `ANTT SIADE` 1.0s
+- **Storage / export / ASK**: none / allowed / never — dados abertos ANTT; the text goes to the LAB 07 form and is kept only inside a version the user saves (lab.sqlite)
+- **Declared exceptions**: none
+- **Declared gaps**: none
+- **Routes checked against ai_exposure**: `^/api/lab$`
+- **Fixtures**: none; older tests: test_lab_data.py; gap: LAB 07 is tested on a local SIADE sample; the download itself has no fixture
+- **Canary**: none — no canary yet
+- **Unverified**: delay
+
+## USDA WASDE (CSV mensal) e PSD de café, açúcar e carnes (`usda_wasde`)
+
+- **Kind**: macro; read by the worker, no SOURCES panel row
+- **Endpoints**: `https://www.usda.gov/sites/default/files/documents`, `https://apps.fas.usda.gov/psdonline/downloads`
+- **Auth**: none — public files
+- **Coverage**: World and US supply and demand from each WASDE report; PSD coffee, sugar, livestock and cotton by country (AGRI)
+- **Delay**: scheduled — monthly, on the WASDE release day (basis: docs)
+- **Revisions**: one file per report, so revisions are the difference between two files; PSD files are replaced whole
+- **Automatic fallback**: none — stale kvcache copy when unreachable
+- **Manual alternatives**: none
+- **Cache**: 6h `sources/usda_wasde.py:TTL_LATEST` (ttl); 3d `sources/usda_wasde.py:PSD_TTL` (ttl)
+- **Rate limits**: none documented
+- **Storage / export / ASK**: sqlite_and_raw_cache / allowed / public — domínio público (governo dos EUA)
+- **Declared exceptions**: none
+- **Declared gaps**: none
+- **Routes checked against ai_exposure**: `^/api/agri/([A-Z]+)/balance$`
+- **Fixtures**: none; older tests: test_agri.py; gap: trimmed CSV rows inline in the test
+- **Canary**: none — no canary yet
+- **Unverified**: nothing flagged
+
+## CONAB (levantamentos de safra, balanço e preços por UF) (`conab_surveys`)
+
+- **Kind**: alt; read by the worker, no SOURCES panel row
+- **Endpoints**: `https://portaldeinformacoes.conab.gov.br/downloads/arquivos`
+- **Auth**: none — public open-data text files, no key
+- **Coverage**: Brazil grain, coffee and cane surveys by state, supply and demand balance, last 12 months of prices by state (AGRI)
+- **Delay**: scheduled — monthly crop surveys (coffee and cane a few times a year) (basis: code)
+- **Revisions**: each survey is kept in the file; the price file holds the last 12 months
+- **Automatic fallback**: none — stale kvcache copy when unreachable
+- **Manual alternatives**: none
+- **Cache**: 1d `sources/conab_surveys.py:TTL` (ttl)
+- **Rate limits**: none documented
+- **Storage / export / ASK**: sqlite_and_raw_cache / allowed / public — dados abertos CONAB
+- **Declared exceptions**: none
+- **Declared gaps**: none
+- **Routes checked against ai_exposure**: `^/api/agri/([A-Z]+)/brazil$`, `^/api/agri/([A-Z]+)/market$`
+- **Fixtures**: none; older tests: test_agri.py; gap: trimmed rows inline in the test
+- **Canary**: none — no canary yet
+- **Unverified**: nothing flagged
+
+## IBGE SIDRA (LSPA, tabela 6588) (`ibge_lspa`)
+
+- **Kind**: macro; read by the worker, no SOURCES panel row
+- **Endpoints**: `https://apisidra.ibge.gov.br/values`
+- **Auth**: none — public API, no key
+- **Coverage**: Monthly estimate of Brazil's crop: production, planted and harvested area of the main crops (AGRI)
+- **Delay**: scheduled — monthly, about five weeks after the reference month (basis: code)
+- **Revisions**: each month revises the year's estimate; the last 13 months are read
+- **Automatic fallback**: none — stale kvcache copy when unreachable
+- **Manual alternatives**: none
+- **Cache**: 1d `sources/sidra_lspa.py:TTL` (ttl)
+- **Rate limits**: none documented
+- **Storage / export / ASK**: sqlite_cache / allowed / public — dados públicos IBGE
+- **Declared exceptions**: none
+- **Declared gaps**: none
+- **Routes checked against ai_exposure**: `^/api/agri/([A-Z]+)/brazil$`
+- **Fixtures**: none; older tests: test_agri.py; gap: trimmed rows inline in the test
+- **Canary**: none — no canary yet
+- **Unverified**: nothing flagged
+
+## USDA AMS (Grain Transportation, agtransport.usda.gov) (`usda_ams`)
+
+- **Kind**: alt; read by the worker, no SOURCES panel row
+- **Endpoints**: `https://agtransport.usda.gov/resource`
+- **Auth**: none — public Socrata API, no app token
+- **Coverage**: US grain barge rates and quotes, cash grain basis, Brazil soybean ocean and truck freight (BARG)
+- **Delay**: scheduled — weekly (barge, basis), monthly (truck) and quarterly (ocean) report data (basis: docs)
+- **Revisions**: refetch replaces the history
+- **Automatic fallback**: none — stale kvcache copy when unreachable
+- **Manual alternatives**: none
+- **Cache**: 12h `sources/ams_transport.py:TTL` (ttl)
+- **Rate limits**: none documented
+- **Storage / export / ASK**: sqlite_cache / allowed / public — dados abertos do governo dos EUA; a base física é coletada pela AMS na GeoGrain
+- **Declared exceptions**: none
+- **Declared gaps**: none
+- **Routes checked against ai_exposure**: `^/api/barg$`, `^/api/barg/basis$`, `^/api/barg/brazil$`
+- **Fixtures**: none; older tests: test_barge.py; gap: synthetic rows in fixtures mode, trimmed rows in the test
+- **Canary**: none — no canary yet
+- **Unverified**: nothing flagged
+
+## Fixings de bancos centrais (BoC, Norges, Riksbank, NBP, BoE) (`cbank_fixings`)
+
+- **Kind**: macro; read by the worker, no SOURCES panel row
+- **Endpoints**: `https://www.bankofcanada.ca/valet/observations/group/FX_RATES_DAILY/json`, `https://data.norges-bank.no/api/data/EXR`, `https://api.riksbank.se/swea/v1/Observations/Latest/ByGroup/130`, `https://api.nbp.pl/api/exchangerates/tables/A`, `https://www.bankofengland.co.uk/boeapps/database/`
+- **Auth**: none — public APIs, no key (the Fed H.10 series go through the FRED entry)
+- **Coverage**: Daily reference rates of each central bank against its own currency (FXFIX)
+- **Delay**: eod — published on the business day, at each bank's hour; Riksbank latest day only (basis: docs)
+- **Revisions**: refetch replaces the window
+- **Automatic fallback**: none — a source that fails is reported and left out of the matrix
+- **Manual alternatives**: none
+- **Cache**: 6h `sources/cbank_fixings.py:TTL` (ttl)
+- **Rate limits**: none documented
+- **Storage / export / ASK**: sqlite_cache / allowed / public — estatísticas públicas dos bancos centrais, com atribuição
+- **Declared exceptions**: none
+- **Declared gaps**: none
+- **Routes checked against ai_exposure**: `^/api/fxfix$`, `^/api/fxfix/pair$`
+- **Fixtures**: none; older tests: test_fxfix.py; gap: synthetic rates in fixtures mode, trimmed samples in the test
 - **Canary**: none — no canary yet
 - **Unverified**: nothing flagged
 

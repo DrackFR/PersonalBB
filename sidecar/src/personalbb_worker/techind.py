@@ -306,6 +306,13 @@ def donchian(high: Series, low: Series, n: int = 20) -> dict[str, Series]:
     return {"upper": upper, "mid": mid, "lower": lower}
 
 
+def envelope(close: Series, n: int = 20, pct: float = 2.5) -> dict[str, Series]:
+    """Moving-average envelope (Bloomberg MAE): mid = SMA(close, n), bands = mid * (1 +/- pct / 100)."""
+    mid, f = sma(close, n), pct / 100
+    return {"upper": [None if m is None else m * (1 + f) for m in mid], "mid": mid,
+            "lower": [None if m is None else m * (1 - f) for m in mid]}
+
+
 def supertrend(high: Series, low: Series, close: Series, n: int = 10, mult: float = 3) -> dict[str, Series]:
     """Supertrend (the usual TradingView form, first bar counted as a down trend) -> {line, up, down, trend}."""
     if (r := _rs("supertrend", high, low, close, n, mult)) is not None:
@@ -876,6 +883,8 @@ STUDIES: list[dict] = [
        [_p("n", 20, 1, 500), _p("atrN", 10, 1, 500), _p("k", 2, 0.1, 10, False)], ("upper", "mid", "lower"), 19, "keltner"),
     _s("DC", "Donchian", "Donchian", "overlay", "price", False, False, [_p("n", 20, 1, 500)], ("upper", "mid", "lower"), 19,
        "donchian"),
+    _s("MAE", "Envelope", "Envelope", "overlay", "price", False, False, [_p("n", 20, 1, 500), _p("pct", 2.5, 0.1, 50, False)],
+       ("upper", "mid", "lower"), 19, "envelope"),
     _s("SUPERT", "Supertrend", "Supertrend", "overlay", "price", False, False,
        [_p("n", 10, 1, 500), _p("mult", 3, 0.1, 20, False)], ("line", "up", "down", "trend"), 9, "supertrend"),
     _s("PSAR", "SAR parabólico", "Parabolic SAR", "overlay", "price", False, False,
@@ -1020,6 +1029,13 @@ _TEXT = {
         'LEAN DonchianChannel: same (current value = middle)',
         (('n', 'Períodos', 'Periods'),),
         (('upper', 'Superior', 'Upper', 'line'), ('mid', 'Meio', 'Middle', 'line'), ('lower', 'Inferior', 'Lower', 'line'))),
+    'MAE': (
+        'Envelope de média móvel: MM 20 ± 2,5 %',
+        'Moving-average envelope: MA 20 ± 2.5 %',
+        'Moving-average envelope (Bloomberg MAE): SMA(n) × (1 ± pct/100)',
+        'LEAN has no envelope indicator: SMA(n) scaled by 1 ± pct/100',
+        (('n', 'Períodos', 'Periods'), ('pct', 'Distância (%)', 'Distance (%)')),
+        (('upper', 'Superior', 'Upper', 'line'), ('mid', 'Média', 'Middle', 'line'), ('lower', 'Inferior', 'Lower', 'line'))),
     'SUPERT': (
         'Supertrend 10, 3 × ATR: verde em alta, vermelho em baixa',
         'Supertrend 10, 3 × ATR: green up, red down',
@@ -1189,6 +1205,7 @@ _RUN = {
     "ATR": lambda h, lo, c, v, p, k, pr, fc: {"atr": atr(h, lo, c, p["n"])},
     "KC": lambda h, lo, c, v, p, k, pr, fc: keltner(h, lo, c, p["n"], p["atrN"], p["k"]),
     "DC": lambda h, lo, c, v, p, k, pr, fc: donchian(h, lo, p["n"]),
+    "MAE": lambda h, lo, c, v, p, k, pr, fc: envelope(c, p["n"], p["pct"]),
     "SUPERT": lambda h, lo, c, v, p, k, pr, fc: supertrend(h, lo, c, p["n"], p["mult"]),
     "PSAR": lambda h, lo, c, v, p, k, pr, fc: psar(h, lo, p["step"], p["max"]),
     "KAMA": lambda h, lo, c, v, p, k, pr, fc: {"kama": kama(c, p["n"], p["fast"], p["slow"])},

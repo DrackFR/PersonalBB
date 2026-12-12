@@ -111,9 +111,16 @@ class UnivNamespace:
             cnpjs = cnpjs.replace(";", ",").split(",")
         return ListUniverse(["".join(ch for ch in str(c) if ch.isdigit()) for c in cnpjs], "funds")
 
-    def members(self, index: str = "IBOV") -> RouteUniverse:
+    def members(self, index: str = "IBOV", *, asof=None, basis="official", version=None, observations=None) -> RouteUniverse:
         """Members of a B3 index today (B3 'carteira do dia'): IBOV, IBXX, IBXL, SMLL, IDIV, IFIX…"""
         code = str(index).strip().upper().lstrip("^")
+        if asof is not None:
+            from .frozen import Snapshot
+            opts = dict(asof=str(asof), basis=basis, version=version, observations=observations)
+            args = (code, *((k, v) for k, v in opts.items() if v is not None))
+            return Snapshot("members", args, "/api/lab", dict(action="snapshot", index=code, **opts), "rows", "ticker")
+        if basis != "official" or version is not None or observations is not None:
+            raise QueryError("Historical members require asof")
         return RouteUniverse("members", (code,), f"/api/members/{code}", {}, "rows", "ticker")
 
     def tesouro(self, kind: str | None = None, indexer: str | None = None) -> RouteUniverse:
@@ -171,6 +178,23 @@ class Service:
         from .parser import parse
         return parse(self, text)
 
+    def lab(self, tool, input, project="Geral", save=False):
+        """Run a local LAB tool. LAB 03 always records attempts in the specified family."""
+        if str(tool).zfill(2) == "03":
+            input = dict(input, origin="PBQuant")
+        return self.transport.post("/api/lab", dict(action="run", tool=tool, input=input,
+                                                     project=project, save=save), self.timeout)
+
+    def open_holdout(self, version):
+        """Record another opening of the frozen LAB 03 experiment."""
+        return self.transport.post("/api/lab", dict(action="holdout", tool="03", id=version), self.timeout)
+
+    def _fetch(self, leaves, ids, meta, today=None):
+        if "frozen" in meta:
+            from .frozen import fetch
+            return fetch(leaves, ids, meta["frozen"])
+        return Fetcher(self, today).run(list(leaves.values()), ids)
+
     def execute(self, request, today: date | None = None) -> Response:
         """Run a Request (or a query string) and return a Response."""
         if isinstance(request, str):
@@ -186,7 +210,7 @@ class Service:
             for leaf in e.leaves():
                 leaf.mode()  # validates dates= against the item
                 leaves.setdefault(leaf.key(), leaf)
-        data = Fetcher(self, today).run(list(leaves.values()), ids) if ids else \
+        data = self._fetch(leaves, ids, umeta, today) if ids else \
             {k: _empty(v) for k, v in leaves.items()}
         results = []
         for label, e in bound:
@@ -212,7 +236,7 @@ class Service:
             metas.append(d.meta)
         return ItemResult(label, kind, rows, errors, {"expression": repr(e), "items": metas}, repr(e))
 
-    def _filter_ids(self, ids: list, cond) -> tuple[list, dict]:
+    def _filter_ids(self, ids: list, cond, meta) -> tuple[list, dict]:
         """Ids where the point condition is true (filter conditions keep their items' own parameters)."""
         if not ids:
             return [], {}
@@ -224,7 +248,7 @@ class Service:
         leaves = {}
         for leaf in e.leaves():
             leaves.setdefault(leaf.key(), leaf)
-        data = Fetcher(self).run(list(leaves.values()), ids)
+        data = self._fetch(leaves, ids, meta)
         value = calc.evaluate(e, data)
         keep = set()
         for sid, v in value.items():

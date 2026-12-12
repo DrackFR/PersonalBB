@@ -115,7 +115,8 @@ register({
             { label: t("US$ (valor de mercado e EV)", "US$ (market cap and EV)"), checked: tails.includes("USD"), run: () => { if (!tails.includes("USD")) word("USD"); } }])]),
         el("label", { class: "fa-lbl" }, t("Colunas", "Columns")), pickField(t("Escolher", "Choose"), columns));
       v.tool.replaceChildren(withBar(v, { sec, title: t("Comparáveis", "Comparable Companies"), refresh: () => void load(true),
-        fns: [["FIN", t("Análise financeira", "Financial analysis")], ["DCF", t("Fluxo de caixa descontado", "Discounted cash flow")], ["WACC", "WACC"], ["DESC", t("Descrição", "Description")]] },
+        fns: [["FIN", t("Análise financeira", "Financial analysis")], ["DCF", t("Fluxo de caixa descontado", "Discounted cash flow")], ["WACC", "WACC"], ["DESC", t("Descrição", "Description")],
+          ...(/^[A-Z]{4}11$/.test(sec) ? [["REITP", t("Perfil FII e pares da classe", "FII profile and class peers")] as [string, string]] : [])] },
         el("div", { class: "fa-stack" }, row, chips)));
     };
 

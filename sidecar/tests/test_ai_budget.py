@@ -846,7 +846,13 @@ class NoBypass(Base):
                                  "splc_extract",  # SPLC: the reading of the filings on a company's first open
                                  "brief_edition",  # BRIEF: the optional AI rewrite of an edition (click, or scheduled with content=ai)
                                  "aiod_note",  # AIOD: the on-click AI paragraph over the summary's numbered sentences
-                                 "regs_brief"})  # REGS: the on-click briefing note of one regulatory item
+                                 "regs_brief",  # REGS: the on-click briefing note of one regulatory item
+                                 "lab_designer",  # LAB 25: a panel draft from a typed request, on click with consent
+                                 "kpi_extract",  # KPI/GUID/COV/LITI: one reading per company document, first open or click
+                                 "kpi_figures",  # KPI: the opt-in reading of a PDF's charts and maps, on click
+                                 "sector_view",
+                                 "news_themes",  # NI: one opt-in batch of unclassified headlines, on click
+                                 "news_theme_brief"})  # NI/MCN: the on-click channel digest  # BI VIEW: the on-click AI analyst view of an industry
 
 
 class AskBetweenSteps(Base):

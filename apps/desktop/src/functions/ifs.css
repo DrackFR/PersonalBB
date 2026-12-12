@@ -1,0 +1,53 @@
+/* IFS (ifs.ts): industry statistics read by AI. Layout only; controls, tables, sections and messages are the kit's
+   (.btn, .chip, .field, table.grid, .sect, .empty, .err). Tokens only, one rule set for both themes. */
+.ifs { display: flex; flex-direction: column; gap: var(--gap-desk); padding: 8px; min-width: 0; }
+.ifs-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.ifs-lbl { color: var(--text-muted); font-size: var(--fs-sm); }
+.ifs .field.ifs-tk { width: 150px; text-transform: uppercase; }
+.ifs-out { display: flex; flex-direction: column; gap: var(--gap-desk); min-width: 0; }
+
+.ifs-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; font-size: var(--fs-lg); }
+.ifs-cov { margin-left: auto; color: var(--text-secondary); font-size: var(--fs); }
+.ifs-card { display: flex; flex-direction: column; min-width: 0; border: 1px solid var(--border); background: var(--bg-panel); }
+.ifs-scroll { overflow: auto; max-height: 60vh; }
+.ifs-main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--gap-desk); align-items: start; }
+.ifs-col2 { display: flex; flex-direction: column; gap: var(--gap-desk); min-width: 0; }
+@container (max-width: 980px) { .ifs-main { grid-template-columns: minmax(0, 1fr); } }
+
+.ifs-tbl th.ifs-col { cursor: pointer; vertical-align: bottom; line-height: 1.2; white-space: normal; min-width: 92px; }
+.ifs-tbl th.ifs-col.on { box-shadow: inset 0 -2px 0 var(--accent); color: var(--text-primary); }
+.ifs-tbl td { vertical-align: top; }
+.ifs-u { color: var(--text-muted); font-size: var(--fs-xs); }
+.ifs-p { color: var(--text-muted); font-size: var(--fs-xs); }
+td.ifs-cell { cursor: help; }
+td.ifs-cell .ifs-p { display: block; }
+td.ifs-cell.on { background: var(--accent-soft); }
+td.ifs-cell:focus-visible { outline: 1px solid var(--focus); outline-offset: -1px; }
+td.ifs-miss { color: var(--text-faint); }
+tr.ifs-me > td:first-child { box-shadow: inset 2px 0 0 var(--accent); }
+.ifs-ctry { color: var(--text-secondary); font-size: var(--fs-xs); }
+.ifs-tk-link { padding: 0; border: 0; background: none; color: var(--bb-cyan); font: inherit; font-weight: 600; cursor: pointer; }
+.ifs-tk-link:hover { text-decoration: underline; }
+
+.ifs-quote { margin: 0; padding: 6px 8px; border-top: 1px solid var(--border-strong); background: var(--bg-sunken); }
+.ifs-quote blockquote { margin: 4px 0; padding-left: 8px; border-left: 2px solid var(--bb-amber); color: var(--text-primary); font-family: var(--font-prose); line-height: 1.4; }
+.ifs-src { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; color: var(--text-muted); font-size: var(--fs-sm); overflow-wrap: anywhere; }
+
+.ifs-bars { display: flex; flex-direction: column; gap: 3px; padding: 6px 8px; }
+.ifs-brow { display: grid; grid-template-columns: 70px minmax(0, 1fr) auto 56px; align-items: center; gap: 6px; font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
+.ifs-track { height: 12px; background: var(--bg-sunken); }
+.ifs-fill { height: 100%; background: var(--accent-fill); }
+.ifs-fill.neg { background: var(--down); }
+.ifs-brow.me .ifs-fill { background: var(--bb-amber); }
+
+.ifs-jobbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 8px 0; }
+.ifs .btn.ai:not(:disabled) { color: var(--accent); }
+.ifs-note { padding: 4px 8px; color: var(--text-muted); font-size: var(--fs-sm); line-height: 1.4; }
+.ifs-warn { padding: 4px 8px; color: var(--bb-amber-text); font-size: var(--fs-sm); }
+.ifs-job { display: flex; flex-direction: column; gap: 4px; padding: 4px 8px 8px; font-size: var(--fs-sm); }
+.ifs-prog { width: 100%; height: 6px; accent-color: var(--accent-fill); }
+.ifs-items { display: flex; flex-direction: column; gap: 1px; margin: 0; padding: 0; list-style: none; overflow-wrap: anywhere; }
+.ifs-items .o-read b, .ifs-items .o-cached b { color: var(--up); }
+.ifs-items .o-error b { color: var(--down); }
+.ifs-items .o-skipped b, .ifs-items .o-pending b { color: var(--text-muted); }
+.ifs-items .o-running b { color: var(--accent); }

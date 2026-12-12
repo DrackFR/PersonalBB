@@ -447,7 +447,7 @@ register({
         const pts = (d?.bars ?? []).filter((b) => b.close != null).slice(-66).map((b) => ({ date: b.date, close: b.close as number }));
         const open = cmd(31, () => v.run(`${yahooEsc(sym)} CHART 6M`));
         fill(chartBox, sect(31, base === "USD" ? t("Índice do dólar dos EUA", "U.S. Dollar Index") : `${pairOf(base, "USD").join("")} ${t("à vista", "spot")}`, { label: base === "USD" ? "DXY" : "GP", run: open },
-          base === "USD" ? el("span", { class: "fxip-note", title: t("Índice do dólar da ICE (DXY), do Yahoo Finance; o BDXY não tem fonte gratuita.", "ICE dollar index (DXY), from Yahoo Finance; BDXY has no free source.") }, "ICE") : null, popMark(open, "GP")),
+          base === "USD" ? el("span", { class: "fxip-note", title: t("Índice do dólar da ICE (DXY), do Yahoo Finance; o índice calculado aqui fica em BDXY.", "ICE dollar index (DXY), from Yahoo Finance; a computed index is in BDXY.") }, "ICE") : null, popMark(open, "GP")),
           priceChart(v, base === "USD" ? "DXY Index" : pairOf(base, "USD").join(""), pts, base === "USD" ? 2 : 4));
       };
       const load3m = async (c: string) => {

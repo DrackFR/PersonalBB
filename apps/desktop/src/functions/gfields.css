@@ -1,0 +1,58 @@
+.gf-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pad);
+}
+
+.gf-chart {
+  flex: none;
+  height: 300px;
+}
+
+.gf-chart.gf-low {
+  height: 180px;
+}
+
+.gf-other {
+  width: 14em;
+  text-transform: uppercase;
+}
+
+.gf-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: var(--pad);
+}
+
+.gf-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border: 1px solid var(--border);
+  background: var(--bg-panel);
+}
+
+.gf-card header {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--pad);
+  padding: 2px var(--pad);
+  font-size: var(--fs-sm);
+  color: var(--text-secondary);
+}
+
+.gf-card header b {
+  color: var(--text-primary);
+}
+
+.gf-open {
+  cursor: pointer;
+}
+
+.gf-open:hover {
+  text-decoration: underline;
+}
+
+.gf-small {
+  height: 190px;
+}

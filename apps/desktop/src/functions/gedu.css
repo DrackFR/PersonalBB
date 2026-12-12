@@ -1,0 +1,30 @@
+/* GEDU / TDEF (gedu.ts): study list, detail and mini chart. Tokens only. */
+.gedu { display: flex; height: 100%; min-height: 0; }
+.gedu-list { display: flex; flex-direction: column; flex: 0 0 200px; min-height: 0; overflow: auto; padding: 4px; border-right: 1px solid var(--border); gap: 1px; }
+.gedu-list h3 { margin: 6px 4px 2px; font-size: var(--fs-xs); font-weight: 500; text-transform: uppercase; color: var(--text-muted); }
+.gedu-item { display: flex; gap: 8px; align-items: baseline; flex: none; padding: 2px 6px; border: 0; border-radius: var(--r-md); background: transparent; color: var(--text-secondary); font: inherit; font-size: var(--fs-sm); text-align: left; cursor: pointer; }
+.gedu-item[hidden] { display: none; }
+.gedu-item b { min-width: 8ch; font-weight: 500; color: var(--text-primary); }
+.gedu-item span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gedu-item:hover { background: var(--bg-hover); }
+.gedu-item.on, .gedu-item.on b { background: var(--accent-fill); color: var(--on-accent); }
+.gedu-detail { flex: 1 1 auto; min-width: 0; overflow: auto; padding: 6px var(--pad) 12px; line-height: 1.45; }
+.gedu-detail h2 { margin: 2px 0 2px; font-size: var(--fs-lg); font-weight: 500; }
+.gedu-detail h3 { margin: 10px 0 2px; font-size: var(--fs-xs); font-weight: 500; text-transform: uppercase; color: var(--text-muted); }
+.gedu-detail p { margin: 0 0 4px; max-width: 80ch; }
+.gedu-lead { color: var(--text-secondary); }
+.gedu-legend { display: flex; flex-wrap: wrap; gap: 0 14px; margin: 8px 0 4px; font-size: var(--fs-xs); color: var(--text-secondary); }
+.gedu-legend > span::before { content: "■ "; color: var(--gedu-key); }
+.gedu-chart { height: 300px; border: 1px solid var(--border); border-radius: var(--r-md); overflow: hidden; }
+.gedu-note { margin-top: 4px; font-size: var(--fs-xs); color: var(--text-muted); }
+.gedu-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
+.gedu-detail table.grid { max-width: 640px; }
+.gedu-detail .field.num { width: 9ch; }
+.gedu-sec { width: 12ch; text-transform: uppercase; }
+.gedu-profile { display: flex; flex-direction: column; gap: 1px; max-width: 420px; margin-bottom: 6px; font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
+.gedu-profile > div { display: flex; align-items: center; gap: 6px; }
+.gedu-profile > div > span:first-child { width: 9ch; text-align: right; color: var(--text-muted); }
+.gedu-track { flex: 1; height: 7px; }
+.gedu-track i { display: block; height: 100%; background: var(--chart-volume); }
+.gedu-track i.va { background: var(--series-4); }
+.gedu-track i.poc { background: var(--series-2); }

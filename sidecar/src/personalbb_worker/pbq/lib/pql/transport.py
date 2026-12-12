@@ -52,6 +52,14 @@ class HttpTransport:
         url = f"{self.url}{path}" + (f"?{query_s}" if query_s else "")
         req = urllib.request.Request(url, headers={"Accept": "application/json",
                                                    "User-Agent": "pql/1 (PersonalBB notebook library)"})
+        return self._request(path, req, timeout)
+
+    def post(self, path, body, timeout=None):
+        req = urllib.request.Request(self.url + path, data=json.dumps(body, allow_nan=False).encode(),
+                                     headers={"Content-Type": "application/json"})
+        return self._request(path, req, timeout)
+
+    def _request(self, path, req, timeout):
         t = self.timeout if timeout is None else timeout
         try:
             with urllib.request.urlopen(req, timeout=t) as resp:

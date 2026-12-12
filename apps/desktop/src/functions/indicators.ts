@@ -369,6 +369,12 @@ export function donchian(high: Series, low: Series, n = 20): Bands {
   return { upper, mid: upper.map((u, i) => { const l = lower[i]; return u == null || l == null ? null : (u + l) / 2; }), lower };
 }
 
+/** Moving-average envelope (Bloomberg MAE): the n-bar simple average of the close and that average ± pct %. */
+export function envelope(close: Series, n = 20, pct = 2.5): Bands {
+  const mid = sma(close, n), f = pct / 100;
+  return { upper: mid.map((m) => (m == null ? null : m * (1 + f))), mid, lower: mid.map((m) => (m == null ? null : m * (1 - f))) };
+}
+
 /** Supertrend (Olivier Seban; the common TradingView form): bands (h + l)/2 ± mult·ATR(n) (Wilder), the upper band
  *  only falls and the lower only rises while the previous close stays inside them; the trend turns up when the close
  *  crosses above the upper band and down when it crosses below the lower one; the first bar counts as a down trend.

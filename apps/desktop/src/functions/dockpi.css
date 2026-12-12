@@ -1,0 +1,50 @@
+/* KPI · GUID · COV · CL (dockpi.ts). Layout only: controls, tables, badges, tiles and states are the kit's. Tokens
+   only, one rule set for both themes. */
+.dkp { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding-bottom: 8px; container-type: inline-size; }
+.dkp a { color: var(--accent); }
+.dkp a:hover { text-decoration: underline; }
+.dkp .up { color: var(--up); }
+.dkp .down { color: var(--down); }
+.dkp-m { color: var(--text-muted); }
+.dkp-warn { color: var(--warn); }
+.dkp-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 8px 0; }
+.dkp-lbl { color: var(--bb-amber-text); font-size: var(--fs-sm); }
+.dkp .field.dkp-tk { width: 150px; text-transform: uppercase; }
+.dkp-fill { flex: 1; }
+.dkp-info { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 18px; padding: 0 8px; }
+.dkp-tabs .fa-tabs { display: flex; overflow-x: auto; }
+.dkp-out { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.dkp-out > :is(.note, .err) { margin-bottom: 0; }
+.dkp-acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+
+/* grids: each fact followed by its quoted sentence */
+.dkp-scroll { min-width: 0; overflow-x: auto; }
+.dkp table.grid { width: 100%; }
+.dkp table.dkp-facts tr.dkp-fact td { border-bottom: 0; vertical-align: top; }
+.dkp table.grid tr.dkp-qrow td { height: auto; padding-top: 0; padding-bottom: 4px; white-space: normal; }
+.dkp table.grid tr.dkp-group td { background: var(--bg-raised); color: var(--bb-amber-text); font-weight: 600; }
+.dkp .dkp-wrap { display: inline-block; max-width: 60ch; white-space: normal; }
+.dkp-q { color: var(--text-muted); font-style: italic; overflow-wrap: anywhere; quotes: "“" "”"; }
+.dkp-src { white-space: nowrap; }
+.dkp table.dkp-kpis th:first-child { width: 28px; }
+.dkp table.grid .dkp-exp { width: 18px; padding: 0; }
+.dkp-spark { display: block; }
+.dkp-spark polyline { fill: none; stroke: var(--accent); stroke-width: 1.3; }
+.dkp-spark circle { fill: var(--accent); }
+.dkp-spark circle.dkp-hollow { fill: var(--bg-panel); stroke: var(--accent); stroke-width: 1; }
+.dkp table.dkp-docs td.dkp-title { max-width: 46ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* figure pass: the row under a document (state, confirmation, progress), and the Figures tab */
+.dkp-figs { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.dkp-figs > .skeleton { align-self: stretch; padding: 0; }
+.dkp-figs > :is(.note, .err) { max-width: 100ch; margin: 0; white-space: normal; }
+.dkp table.dkp-figtable td { height: auto; vertical-align: top; }
+.dkp-figtext { display: block; color: var(--text-muted); }
+
+/* summary */
+.dkp-tile { min-width: 0; }
+.dkp-tile .kpi-v small { color: var(--text-muted); font-size: var(--fs-sm); }
+.dkp-tile .dkp-clamp { display: -webkit-box; overflow: hidden; font-size: var(--fs-sm); line-height: 1.35; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
+.dkp-takes { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0 8px 0 26px; line-height: 1.4; }
+.dkp-cite { font-size: var(--fs-sm); }
+.dkp-foot { display: flex; flex-direction: column; gap: 2px; padding: 6px 8px 0; border-top: 1px solid var(--border-faint); color: var(--text-muted); font-size: var(--fs-sm); }

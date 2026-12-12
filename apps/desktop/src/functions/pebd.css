@@ -1,0 +1,13 @@
+.pebd-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pad);
+}
+
+.pebd-chart {
+  height: 320px;
+}
+
+.pebd-warn {
+  color: var(--warn);
+}

@@ -1,0 +1,8 @@
+/* HSN / HSP / SGP (hsx.ts): stat strip, legend and the multi-pane chart. Tokens only. */
+.hsx { display: flex; flex-direction: column; gap: 6px; height: 100%; min-height: 0; padding: 6px var(--pad); }
+.hsx-strip.scr-strip { padding: 0; white-space: normal; }
+.hsx-legend { display: flex; flex-wrap: wrap; gap: 0 14px; font-size: var(--fs-xs); color: var(--text-secondary); }
+.hsx-legend > span::before { content: "■ "; color: var(--hsx-key); }
+.hsx-chart { flex: 1 1 auto; min-height: 340px; border: 1px solid var(--border); border-radius: var(--r-md); overflow: hidden; }
+.hsx-note { font-size: var(--fs-xs); color: var(--text-muted); }
+.hsx-ticker { width: 11ch; text-transform: uppercase; }

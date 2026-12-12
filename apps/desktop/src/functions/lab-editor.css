@@ -1,0 +1,25 @@
+.labe { min-width: 0; color: var(--text-secondary); }
+.labe .labe-strip { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 5px 0; }
+.labe .labe-strip strong { color: var(--bb-amber-text); overflow-wrap: anywhere; }
+.labe .labe-scalars { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(156px, 100%), 1fr)); gap: 6px; }
+.labe .labe-scalars label { display: grid; gap: 2px; align-content: start; overflow-wrap: anywhere; }
+.labe :is(input, select, textarea, button) { box-sizing: border-box; color: var(--text-primary); font: inherit;
+  background: var(--bg-sunken); border: 1px solid var(--border-strong); padding: 3px 5px; min-width: 0; }
+.labe :is(input, select, textarea) { width: 100%; }
+.labe button { cursor: pointer; color: var(--info); background: var(--bg-raised); }
+.labe button:enabled:hover { background: var(--bg-hover); }
+.labe button:disabled { color: var(--text-muted); cursor: default; }
+.labe :is(input, select, textarea, button):focus-visible { outline: 1px solid var(--accent); outline-offset: -1px; }
+.labe .labe-issue { color: var(--down); overflow-wrap: anywhere; }
+.labe [aria-invalid=true] { border-color: var(--down); }
+.labe textarea { resize: vertical; vertical-align: top; }
+.labe .labe-json { height: 48vh; white-space: pre; }
+.labe .labe-array { min-width: 0; margin-top: 10px; border-top: 1px solid var(--border); }
+.labe .labe-scroll { overflow: auto; max-height: 42vh; }
+.labe table { border-collapse: separate; border-spacing: 0; width: 100%; }
+.labe table :is(th, td) { text-align: left; padding: 1px 2px; white-space: nowrap; }
+.labe table th { position: sticky; top: 0; z-index: 1; background: var(--hdr); color: var(--hdr-text); padding: 3px; }
+.labe table td:first-child button { margin-left: 4px; }
+.labe table input { min-width: 14ch; }
+.labe table select { min-width: 9ch; }
+.labe table textarea { min-width: 28ch; }

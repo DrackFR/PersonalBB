@@ -65,7 +65,7 @@ def template(pattern: str, names: list[str]) -> tuple[str, str]:
         name = names[k] if k < len(names) else f"p{k + 1}"
         lit = re.sub(r"\\(.)", r"\1", p[last:a])
         alt = body.split("|")[0] if re.fullmatch(r"[\w.|-]+", body) else None  # literal choice like (comunicado|ata)
-        sample = next((s for s in (EXAMPLE.get(name), alt, "PETR4", "1", "x", "a1", "00000000000191") if s and _fits(body, s)), name)
+        sample = next((s for s in (EXAMPLE.get(name), alt, "PETR4", "HGLG11", "SOJA", "1", "x", "a1", "00000000000191") if s and _fits(body, s)), name)
         tpl += [lit, "{" + name + "}"]
         ex += [lit, sample]
         last = b

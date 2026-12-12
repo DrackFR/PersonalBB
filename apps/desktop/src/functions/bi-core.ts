@@ -36,7 +36,7 @@ export interface MyBi { pins: Pin[]; saved: Item[]; prefs: Prefs }
 // ------------------------------------------------------------------ pages and command tails
 
 export type PageId = "home" | "data" | "companies" | "events" | "deals" | "themes" | "directory" | "news" | "keydata" | "research" | "reports" | "surveys" | "coverage" | "listen" | "settings" | "my"
-  | "more" | "search" | "charts";
+  | "more" | "search" | "charts" | "view";
 export interface PageDef { id: PageId; tails: string[]; pt: string; en: string; /** node: only under an industry; home: only without one */ scope: "both" | "node" | "home" }
 export const PAGES: PageDef[] = [
   { id: "home", tails: ["HOME"], pt: "Início", en: "Home", scope: "both" },
@@ -58,12 +58,13 @@ export const PAGES: PageDef[] = [
   { id: "my", tails: ["MY", "MYBI"], pt: "My BI", en: "My BI", scope: "home" },
   { id: "more", tails: ["MORE"], pt: "Coleções", en: "Collections", scope: "home" },
   { id: "search", tails: ["SEARCH"], pt: "Busca", en: "Search", scope: "home" },
+  { id: "view", tails: ["VIEW", "VISAO"], pt: "Visão IA", en: "AI View", scope: "node" }, // sectorai.py, bisectorai.ts
 ];
 /** Tails that open the research list on one collection. */
 export const VIEW_TAILS: Record<string, string> = { FEATURED: "featured", BEST: "best", DEEP: "deep", MARQUE: "marque", LATEST: "all", SAVED: "saved" };
 const VIEW_OF = Object.fromEntries(Object.entries(VIEW_TAILS).map(([k, v]) => [v, k]));
 /** Tabs of an industry dashboard, in order. */
-export const NODE_PAGES: PageId[] = ["home", "data", "companies", "events", "deals", "themes", "directory", "news"];
+export const NODE_PAGES: PageId[] = ["home", "data", "companies", "events", "deals", "themes", "directory", "news", "view"];
 
 export interface Where { /** taxonomy id, "" = all of BI */ node: string; page: PageId; view: string; arg: string[] }
 export const HOME: Where = { node: "", page: "home", view: "", arg: [] };

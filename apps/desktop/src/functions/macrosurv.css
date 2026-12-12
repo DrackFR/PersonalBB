@@ -1,0 +1,35 @@
+/* CBRT, FOMS, FCI, CLI, COUN, EMRV, WFII, EQRP, SURV, CPFC (macrosurv.ts). Layout only: controls, tables, tiles and
+   states are the kit's. Tokens only, one rule set for both themes. */
+.ms { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding-bottom: 8px; }
+.ms a { color: var(--accent); }
+.ms a:hover { text-decoration: underline; }
+.ms .up { color: var(--up); }
+.ms .down { color: var(--down); }
+.ms-m { color: var(--text-muted); }
+.ms-warn { color: var(--warn); }
+.ms-calc .kpi-v, .ms td.ms-calc, .ms span.ms-calc { font-style: italic; }
+.ms-sect { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 8px 0; }
+.ms-scroll { min-width: 0; overflow-x: auto; }
+.ms table.grid th:first-child, .ms table.grid td:first-child { white-space: nowrap; }
+.ms-src { margin: 4px 8px; padding: 0; list-style: none; color: var(--text-secondary); font-size: var(--fs-sm); }
+.ms-src li { line-height: 1.5; }
+.ms-charts { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 8px; padding: 0 8px; }
+.ms-chart { min-width: 0; margin: 0; padding: 6px 8px; border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--bg-panel); }
+.ms-chart figcaption { color: var(--text-muted); font-size: var(--fs-sm); }
+.ms-chart svg { display: block; width: 100%; height: 90px; }
+.ms-chart polyline { fill: none; stroke: var(--accent); stroke-width: 1.4; vector-effect: non-scaling-stroke; }
+.ms-axis { display: flex; justify-content: space-between; gap: 6px; color: var(--text-muted); font-size: var(--fs-xs); }
+.ms-links { margin: 0; padding: 0 8px; list-style: none; }
+.ms-links li { line-height: 1.6; overflow-wrap: anywhere; }
+
+/* statement comparison: one sentence per block, the mark of its kind at the left */
+.ms-diff { display: flex; flex-direction: column; gap: 4px; padding: 0 8px; max-width: 100ch; line-height: 1.55; }
+.ms-s { padding: 3px 8px; border-left: 2px solid transparent; }
+.ms-s.added { border-left-color: var(--up); background: var(--up-soft); }
+.ms-s.removed { border-left-color: var(--down); background: var(--down-soft); text-decoration: line-through; }
+.ms-s.changed { border-left-color: var(--warn); }
+.ms-s ins { background: var(--up-soft); color: var(--up); text-decoration: none; }
+.ms-s del { background: var(--down-soft); color: var(--down); }
+.ms-was { margin-top: 2px; color: var(--text-muted); font-size: var(--fs-sm); }
+.ms-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 8px 0; }
+.ms-group td { background: var(--bg-raised); color: var(--text-secondary); font-weight: 600; }

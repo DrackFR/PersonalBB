@@ -3,7 +3,7 @@
 import "./search.css";
 import "../design/classic/search.css";
 import { api } from "../api";
-import { hasFullHelp, loadHelp, looksLikeTicker, lookup, macroId, parse, QUALIFIERS, registry, secLabel, withMarket } from "../command";
+import { hasFullHelp, loadHelp, looksLikeTicker, lookup, macroId, parse, QUALIFIERS, registry, secLabel, TICKER_MNEMONICS, withMarket, yellowKeyed } from "../command";
 import { t } from "../format";
 import { history, load, save, settings } from "../state";
 import type { FnDef } from "../types";
@@ -553,7 +553,7 @@ export function installSearch(input: HTMLInputElement, host: SearchHost, opts: {
     const [, marketTokens] = withMarket(words[0], words[1]);
     const securityTokens = 1 + marketTokens + Number(QUALIFIERS.has(words[1 + marketTokens] ?? ""));
     const typedTicker = raw.split(/\s+/, 1)[0];
-    const securityPrefix = !!prefix && looksLikeTicker(words[0]) && !lookup(words[0]) &&
+    const securityPrefix = !!prefix && looksLikeTicker(words[0]) && (!lookup(words[0]) || yellowKeyed(words[0], words[1])) &&
       words.length === securityTokens + 1 && (/\d|[.\-]/.test(words[0]) || marketTokens > 0 || !!macroId(words[0]) || /^[A-Z]{1,5}$/.test(typedTicker));
     const context = partialSec || securityPrefix;
     const term = context ? last : raw;
@@ -622,7 +622,13 @@ export function installSearch(input: HTMLInputElement, host: SearchHost, opts: {
     const docs = cmdRow ? [] : documentRows(raw);
     const docKey = norm(raw);
     let curSecs: SecHit[] = [];
-    const compose = (secs: SecHit[]) => {
+    const compose = (found: SecHit[]) => {
+      // A function code that is also a ticker ("OIL"): the function runs on Enter, as on the terminal; the security
+      // with the same code is always offered below it, with its market, so picking it opens "OIL US"
+      const secs = !q.includes(" ") && TICKER_MNEMONICS.has(q) && !found.some((s) => norm(s.ticker) === norm(`${q}.US`))
+        ? [{ ticker: `${q}.US`, desc: t(`Ativo dos EUA com o código ${q}`, `US security with the code ${q}`),
+             desc_en: `US security with the code ${q}` } as SecHit, ...found]
+        : found;
       curSecs = secs;
       const more: Row[] = secs.length > SEC_LIMIT && !moreSecs
         ? [{ section: "sec", more: true, value: "", key: "", main: t("Mais ativos…", "More Securities...") }] : [];

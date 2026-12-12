@@ -1,0 +1,45 @@
+.irr-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pad);
+}
+
+.irr-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--pad) 16px;
+  padding: 2px var(--pad);
+  color: var(--text-secondary);
+}
+
+.irr-head .up {
+  color: var(--up);
+}
+
+.irr-head .down {
+  color: var(--down);
+}
+
+.irr-basis {
+  color: var(--text-muted);
+}
+
+.irr-cols {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(480px, 1fr));
+  gap: var(--pad);
+}
+
+.irr-cols section {
+  min-width: 0;
+  overflow-x: auto;
+}
+
+.irr-name {
+  display: inline-block;
+  max-width: 18em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
+}

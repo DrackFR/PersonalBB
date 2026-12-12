@@ -13,6 +13,7 @@ import { t } from "../format";
 import { el } from "../ui";
 import { adx, atr, bollinger, ema, futureTimes, ichimoku, macd, obv, rsi, sma, stochastic, volumeProfile, vwap, type Series } from "./indicators";
 import { matchKeys, serProps, studyGiven } from "./chart-core";
+import { savedDefaults } from "./studydefaults";
 import { REGISTRY_STUDY_DEFS, STUDIES, legSegments, pivotPeriods, studyById, studyParams, type PivotUnit, type StudyColor, type StudyEntry, type StudyOutput } from "./studyregistry";
 
 export type StudyDef = {
@@ -74,7 +75,7 @@ export function paramsOf(tails: string[], k: string): Record<string, number> {
   const entry = studyById(k), defs = STUDY_DEFS[k]?.params ?? {};
   if (!entry) return defs;
   const keys = entry.params.map((p) => p.key);
-  return { ...defs, ...studyParams(entry, { ...matchKeys(defs, keys), ...matchKeys(studyGiven(tails, k), keys) }) };
+  return { ...defs, ...studyParams(entry, { ...matchKeys(defs, keys), ...matchKeys(savedDefaults(k), keys), ...matchKeys(studyGiven(tails, k), keys) }) };
 }
 /** True when a study reads open / high / low or volume: it cannot run on a close-only series (an added field). */
 export const needsBars = (k: string) => { const n = studyById(k)?.needs; return k === "VAP" || k === "GARCH" || !!n && (n.hlc || n.volume); };

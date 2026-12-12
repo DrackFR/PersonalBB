@@ -8,6 +8,7 @@ import { kpiTile, ownCard, ownCards, ownHead, segOf } from "./ownkit";
 import "./ownership.css";
 import { renderIncomePortfolio } from "./tesouro";
 import { fundStart, looksLikeFund } from "./fundpick";
+import { renderReitProfile } from "./reit";
 
 type Kind = "price" | "multiple" | "pct" | "money" | "count";
 interface Metric { key: string; pt: string; en: string; kind: Kind; value: number | null; basis: "provided" | "computed" | null; note: string | null }
@@ -101,6 +102,7 @@ const FII_TABS: [string, string, string, string, (v: View, d: any) => void][] = 
   ["HIST", "Histórico", "History", "/history", renderHistory],
   ["CART", "Carteira", "Portfolio", "/portfolio", renderPortfolio],
   ["INF", "Informes", "Filings", "/reports", renderReports],
+  ["REIT", "REIT", "REIT", "", () => {}],   // drawn by reit.ts (REITP profile)
 ];
 
 register({
@@ -108,7 +110,7 @@ register({
   title: ["Fundo imobiliário", "Real-estate fund (FII)"],
   needsSecurity: true,
   examples: ["HGLG11 FII", "KNRI11 FII", "MXRF11 FII", "DEMO11 FII", "FIIS"],
-  usage: "<TICKER> FII [RES|HIST|CART|INF]   ex.: HGLG11 FII HIST",
+  usage: "<TICKER> FII [RES|HIST|CART|INF|REIT]   ex.: HGLG11 FII HIST",
   help: [
     "Ficha detalhada de FII com dados da brapi Pro (requer BRAPI_TOKEN): cadastro (CNPJ, segmento de atuação, tipo papel/tijolo/híbrido/FoF, gestão, administrador), indicadores mensais da brapi (VP/cota, P/VP, DY 12m e 1m, cotistas, cotas, patrimônio, ativo total), vacância física do último informe trimestral, gráfico dos rendimentos mensais (24 meses, por data-com; amortizações em laranja, nunca somadas ao yield) e pares do mesmo segmento. Calculado aqui e mostrado em itálico: DY 12m = soma dos rendimentos dos 12 meses completos anteriores ÷ última cotação; P/VP = cotação ÷ VP/cota; consistência = meses pagos/12, média, desvio-padrão e coeficiente de variação. Abas: HIST = série mensal de P/VP, DY 12m e VP/cota (com mínimo, máximo, média, percentil e CAGR do VP calculados aqui), vacância trimestral e retorno 12m de preço e total (fechamento ajustado); CART = carteira do último informe trimestral (alocação por classe de ativo, CRIs, cotas de FIIs, terrenos, direitos, concentração dos 5 maiores) e histórico da alocação; INF = informes mensais da CVM (composição do ativo e do passivo, alavancagem e liquidez calculadas), informes anuais e demonstrações auditadas (DFIN) com link para o documento no fnet. Dados ausentes ficam em branco, nunca zero. Clique num par para abri-lo.",
     "Detailed FII (Brazilian REIT) sheet on brapi Pro data (needs BRAPI_TOKEN): registry (CNPJ, segment, paper/brick/hybrid/FoF type, management, administrator), brapi's monthly indicators (NAV/unit, P/NAV, 12m and 1m yield, unitholders, units, net assets, total assets), physical vacancy from the latest quarterly report, a monthly distributions chart (24 months, by last-cum date; amortizations in orange, never counted as yield) and same-segment peers. Computed in-house and shown in italics: 12m yield = distributions over the 12 complete months before this one ÷ latest price; P/NAV = price ÷ NAV/unit; consistency = months paid/12, mean, standard deviation and coefficient of variation. Tabs: HIST = monthly P/NAV, 12m yield and NAV/unit series (min, max, mean, percentile and NAV CAGR computed in-house), quarterly vacancy and 12m price and total return (adjusted close); CART = portfolio from the latest quarterly report (allocation by asset class, CRIs, FII holdings, land, rights, top-5 concentration) and allocation history; INF = monthly CVM reports (asset and liability breakdown, computed leverage and liquidity), annual reports and audited statements (DFIN) linking to the fnet document. Missing data is blank, never zero. Click a peer to open it.",
@@ -118,6 +120,14 @@ register({
     const tab = FII_TABS.find(([k]) => v.ctx.tails.includes(k)) ?? FII_TABS[0];
     const [key, , , path, draw] = tab;
     if (!looksLikeFund(v.ctx.security)) return fundStart(v, { fn: "FII", what: ["um fundo imobiliário", "a real-estate fund"], list: "FIIS", listLabel: ["Lista de FIIs", "FII list"], examples: ["HGLG11", "KNRI11", "MXRF11"] });
+    if (key === "REIT") {
+      v.tool.replaceChildren(
+        segOf(FII_TABS.map(([k, pt, en]) => ({ label: t(pt, en), on: k === key,
+          run: () => v.retail([...v.ctx.tails.filter((x) => !FII_TABS.some(([kk]) => kk === x)), k]) }))),
+        el("span", { class: "tb-spacer" }),
+        el("button", { class: "btn", onclick: () => v.run("FIIS") }, t("Lista FIIs", "FII list")));
+      return renderReitProfile(v, v.ctx.security!);
+    }
     const start = el("input", { type: "date", class: "field", "aria-label": t("Data inicial", "Start date") }) as HTMLInputElement;
     const end = el("input", { type: "date", class: "field", "aria-label": t("Data final ou referência", "End or reference date") }) as HTMLInputElement;
     const filedBy = el("input", { type: "date", class: "field", "aria-label": t("Entregue até", "Filed by") }) as HTMLInputElement;

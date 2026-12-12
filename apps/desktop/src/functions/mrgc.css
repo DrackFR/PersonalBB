@@ -1,0 +1,26 @@
+/* MRGC (mrgc.ts): layout only; controls, tables, cards and tiles are the kit's. Tokens only, one rule set for both
+   themes (the sensitivity heat is set inline from --up / --down). */
+.mrgc { display: flex; flex-direction: column; gap: var(--gap-desk); padding: 8px; container-type: inline-size; }
+.mrgc-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.mrgc-bar label { display: flex; align-items: center; gap: 6px; color: var(--text-muted); }
+.mrgc .field.mrgc-tk { width: 130px; text-transform: uppercase; }
+.mrgc-form, .mrgc-main { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--gap-desk); align-items: start; }
+.mrgc-form:empty { display: none; }
+.mrgc-out { display: flex; flex-direction: column; gap: var(--gap-desk); min-width: 0; }
+.mrgc-out[aria-busy="true"] { opacity: .6; }
+.mrgc-kpis { padding: 0; }
+.mrgc .field.mrgc-in { width: 100%; max-width: 120px; }
+.mrgc-why { margin-left: 2px; color: var(--warn); cursor: help; }
+.mrgc-as { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 4px 12px; }
+.mrgc-as label { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.mrgc-as label .mrgc-in { flex: none; width: 76px; }
+.mrgc-as .mrgc-chk { justify-content: flex-start; }
+.mrgc-note { margin: 4px 0; color: var(--text-muted); font-size: var(--fs-sm); overflow-wrap: anywhere; }
+.mrgc-note.warn { color: var(--warn); }
+.mrgc-su { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--gap-desk); align-items: start; }
+.mrgc-total td { border-top: 1px solid var(--border-strong); font-weight: 600; }
+.mrgc-scroll { overflow-x: auto; }
+.mrgc-heat td { color: var(--text-primary); }
+.mrgc-notes { display: flex; flex-direction: column; gap: 2px; margin: 0; padding-left: 18px; color: var(--text-secondary); font-size: var(--fs-sm); }
+@container (max-width: 900px) { .mrgc-form, .mrgc-main { grid-template-columns: minmax(0, 1fr); } }
+@container (max-width: 520px) { .mrgc-su { grid-template-columns: minmax(0, 1fr); } }

@@ -915,7 +915,33 @@ ROUTE_MODULES = (
     "wma", "ecfc", "ectr", "wes", "ecocal", "fedsent",  # WMA, ECFC, ECTR, ECST, ECO extras, FEDS (econ analyzers)
     "spend",  # SMF panels: category spending panels (Census/FRED, CARTS, Visa, Stone, PMC, Pix, NY Fed EHI) (/api/spend/*)
     "smfeeds",  # SMF: PersonalBB Second Measure, licensed panel feeds (own SQLite state/smf/panel.sqlite) (/api/smf/*)
+    "lab",  # Versioned research runs, private POST API
     "altd",  # ALTD: alternative data per company: datasets, QTD, KPI correlation, trend, inflection (docs/altd.md)
+    "dockpi",  # KPI, GUID, COV, CL: operating KPIs, guidance, covenants and contingencies read by the AI in releases (docs/dockpi.md)
+    "ddm",  # DDM: three-stage dividend discount model
+    "pebd",  # PEBD: P/E, P/B, EV/EBITDA, P/S bands
+    "pfp",  # PFP: point and figure chart
+    "mrgc",  # MRGC: merger simulation, accretion / dilution
+    "kpisector",  # IFS: industry KPI table across TradingView peers from dockpi's AI readings; POST starts the sector reading job
+    "hsx",  # HSN/HSP/SGP: normalised, percentage and statistical (hedge-ratio, z-score) spreads of two securities
+    "rvc",  # RVC/RVH: relative value scatter and histogram on COMP's peers
+    "mgf",  # MGF: graph financials, fundamentals over time with peers
+    "newsthemes",  # NI/MCN: thematic news channels (dictionary, opt-in AI batches) and the user's custom channels
+    "newsread",  # TNI/STNI/MNI/READ/NRR/NZPD/NSEH/GPMR: top stories by press coverage, reading and search history
+    "sectorai",  # BI VIEW: AI analyst view per industry over public inputs, each item citing them; POST generates on click
+    "gfields",  # GFLD/MGR/RG/GR/GRET: fields over time with bands, pairs and compared changes
+    "irr",  # IRR: return rankings of an index, market or W list
+    "volskew",  # SKEW/VCMP: skew term structure and smiles; implied vs realised volatility
+    "hsxi",  # HSE/SGIP/ISGP: intraday spreads of two securities
+    "volat",  # VAT/VBAR: volume at time and volume bars by interval
+    "chartpat",  # LTEC/CTEC: chart patterns on one security and across an index (scan job)
+    "fiireit",  # FIIs as listed real estate / REITs: classes, FFO, cap rate, spread vs NTN-B (docs/fiireit.md)
+    "reitus",  # US listed REITs under the FII metric contract (docs/reitus.md)
+    "fiidocs",  # FII documents on B3 Fundos.NET for the AI reader (docs/fiidocs.md)
+    "agri", "barge", "commrv", "commexp", "fxfix",  # AGRI/CCAL, BARG, CRVP, AGEX, FXFIX/BDXY/XNDF
+    "rfr", "fwcm", "ilbe", "coc", "sovm", "dlib",  # RFR/BTMM, FWCM/GC3D/ICVS, ILBE, COC/HZ1/ASW/PDH1/YLDH, SOVM/WIR, DLIB
+    "cbpanel", "fomsdiff", "fcicli", "countrypanel", "eqrp", "wfii", "survfc", "cpfc",  # central banks, conditions, countries, forecasts
+    "energyprices", "energystats", "powermarket", "carbonmarket", "opecmarket", "biofuels", "stormwatch",  # energy screens (docs/energy.md)
 )
 
 

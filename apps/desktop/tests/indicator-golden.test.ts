@@ -15,7 +15,7 @@ import { atr, bollinger, ema, macd, rsi, sma, stdev, trueRange, type Series } fr
 // Study library (OB-3.1) and its registry (OB-3.2): studyregistry.ts imports "./indicators" without the extension, so
 // the resolver hook of resolve-ts.mjs is installed first and the registry is imported dynamically.
 import {
-  accDist, aroon, chaikinOsc, cci, cmf, donchian, kama, keltner, kst, mfi, pivots, ppo, psar, roc, stochRsi, supertrend, trix,
+  accDist, aroon, chaikinOsc, cci, cmf, donchian, envelope, kama, keltner, kst, mfi, pivots, ppo, psar, roc, stochRsi, supertrend, trix,
   typicalPrice, vortex, williamsR,
 } from "../src/functions/indicators.ts";
 await import("./resolve-ts.mjs");
@@ -139,6 +139,8 @@ function cases(b: Bars): Case[] {
     const keys = group ? c.map((_, i) => Math.floor(i / group)) : null;
     out.push({ fn: "pivots", args: { group, fib, first }, out: { ...pivots(h, l, c, keys, !!fib, pivotStart(first)) } });
   }
+  // ---- MAE (appended): moving-average envelope
+  for (const [n, pct] of [[20, 2.5], [5, 10]]) out.push({ fn: "envelope", args: { n, pct }, out: { ...envelope(c, n, pct) } });
   return out;
 }
 
@@ -164,7 +166,7 @@ function runs(b: Bars): Run[] {
   const extra: [string, Record<string, number>, number][] = [
     ["PSAR", { step: 0.3, max: 0.05 }, 0], ["MA", { n1: 5, n2: 10, n3: 30 }, 0], ["CCI", { n: 10, c: 0.02 }, 0],
     ["KC", { n: 10, atrN: 5, k: 1.5 }, 0], ["STOCHRSI", { rsiN: 7, n: 9, k: 1, d: 2 }, 0],
-    ["PIVOT", {}, 1], ["FIBPIV", {}, 2],
+    ["PIVOT", {}, 1], ["FIBPIV", {}, 2], ["MAE", { n: 7, pct: 4 }, 0],
   ];
   for (const [id, params, first] of extra) {
     const s = STUDIES.find((e) => e.id === id)!;

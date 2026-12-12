@@ -1,0 +1,11 @@
+/* DDM (ddm.ts): layout only; fields, tables, KPIs and section strips are the kit's. Tokens only, both themes. */
+.ddm-warn { margin: 0 4px 4px; padding: 4px 8px 4px 24px; border: 1px solid var(--warn); color: var(--warn); font-size: var(--fs-sm); }
+.ddm-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 6px; padding: 6px var(--pad); align-items: start; }
+.ddm-field { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.ddm-field > span { color: var(--bb-amber-text); font-size: var(--fs-sm); }
+.ddm-field > .field { width: 100%; }
+.ddm-field > small { color: var(--text-muted); font-size: var(--fs-xs); overflow-wrap: anywhere; }
+.ddm-field > .ddm-edited { font-weight: 700; }
+.ddm-reset { align-self: center; justify-self: start; }
+.ddm-scroll { overflow-x: auto; }
+table.grid.ddm-sens td.ddm-base { background: var(--accent-soft); font-weight: 700; }

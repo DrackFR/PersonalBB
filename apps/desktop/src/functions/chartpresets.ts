@@ -287,6 +287,20 @@ register({
 });
 
 register({
+  name: "MAE",
+  title: ["Envelope de média móvel", "Moving-average envelope"],
+  needsSecurity: true,
+  tails: ["1M", "3M", "6M", "1Y", "2Y", "5Y", "10Y", "MAX", "DAILY", "WEEKLY", "MONTHLY", "CANDLE", "LINE", "BARS", "RSI", "MACD"],
+  usage: "<TICKER> MAE [período] [estudos]",
+  examples: ["PETR4 MAE", "AAPL.US MAE 2Y WEEKLY"],
+  help: [
+    "Envelope de média móvel: o gráfico do ativo com a média simples de 20 barras e duas bandas a ±2,5 % dela. Períodos e distância mudam no painel de estudos do gráfico (estudo MAE); o mesmo estudo entra em qualquer CHART com a palavra MAE.",
+    "Moving-average envelope: the security's chart with the 20-bar simple average and two bands ±2.5 % from it. Periods and distance change in the chart's study panel (study MAE); the same study goes on any CHART with the word MAE.",
+  ],
+  render(v) { v.run(chartLine(v.ctx.security ?? "", withDefaults(["CANDLE", "SHOWVOL", "MAE"], v.ctx.tails))); },
+});
+
+register({
   name: "GPTR",
   title: ["Retorno total", "Total return chart"],
   needsSecurity: true,

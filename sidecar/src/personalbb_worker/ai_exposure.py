@@ -930,6 +930,149 @@ ROUTES: dict[str, dict[str, str]] = {
         r"^/api/aipanel/([0-9a-f]{16})/versions$": NEVER,
         r"^/api/aipanel/draft/([0-9a-f]{16})/([0-9a-f]{16})/data$": NEVER,  # AF-4: a draft read from its conversation
     },
+    # LAB: the research lab's catalogue; its versions (forecasts, experiments, blind cases) are the user's own work
+    "lab": {
+        r"^/api/lab$": NEVER,
+    },
+    # KPI / GUID / COV / CL: facts the AI read in a company's public releases, each quoted from the document. The
+    # company route is public data about the ticker asked for; the industry route lists every company the user read.
+    "dockpi": {
+        r"^/api/dockpi/industry$": PERSONAL,
+        r"^/api/dockpi/([A-Za-z0-9._^=\-]+)$": PUBLIC,
+    },
+    # IFS: one operating-KPI table across a company's TradingView industry peers, from the AI readings dockpi stored
+    # (which peers the user chose to read) and the reading job's state; never calls the model
+    "kpisector": {
+        r"^/api/kpisector/([A-Za-z0-9._\-]+)$": PERSONAL,
+    },
+    "ddm": {r"^/api/ddm/([A-Za-z0-9._^=\-]+)$": PUBLIC},
+    "pebd": {r"^/api/pebd/([A-Za-z0-9._^=\-]+)$": PUBLIC},
+    "pfp": {r"^/api/pfp/([A-Za-z0-9._^=\-]+)$": PUBLIC},
+    "mrgc": {r"^/api/mrgc/([A-Za-z0-9._^=\-]+)/([A-Za-z0-9._^=\-]+)$": PUBLIC},
+    # LTEC (chart patterns): public prices of a typed ticker; the scan lists only a public index portfolio (B3 /
+    # TradingView members), never a W list; no table or kv written (the job only fills the public price caches, as TSCR)
+    "chartpat": {
+        r"^/api/chartpat/types$": PUBLIC,
+        r"^/api/chartpat/scan$": PUBLIC,
+        r"^/api/chartpat/([A-Za-z0-9._^=\-]+)$": PUBLIC,
+    },
+    # FII as REIT (fiireit): public brapi + CVM data of every FII; reitus: public SEC/TradingView data of US REITs;
+    # fiidocs: the public fnet listing of a fund and the facts the AI read from it (dockpi's company route is public too)
+    "fiireit": {
+        r"^/api/fiireit/classes$": PUBLIC,
+        r"^/api/fiireit/universe$": PUBLIC,
+        r"^/api/fiireit/sectors$": PUBLIC,
+        r"^/api/fiireit/spread$": PUBLIC,
+        r"^/api/fiireit/([A-Za-z]{4}\d{2}[A-Za-z]?)$": PUBLIC,
+    },
+    "reitus": {
+        r"^/api/reitus/universe$": PUBLIC,
+        r"^/api/reitus/sectors$": PUBLIC,
+        r"^/api/reitus/compare$": PUBLIC,
+        r"^/api/reitus/([A-Za-z0-9.\-]{1,10})$": PUBLIC,
+    },
+    "fiidocs": {r"^/api/fiidocs/([A-Za-z0-9]{5,7})$": PUBLIC},
+    # Agriculture, barge freight, commodity ratios, B3 commodity exposure (a fixed public map), central-bank fixings
+    "agri": {r"^/api/agri$": PUBLIC, r"^/api/agri/calendar$": PUBLIC, r"^/api/agri/([A-Z]+)/balance$": PUBLIC,
+             r"^/api/agri/([A-Z]+)/brazil$": PUBLIC, r"^/api/agri/([A-Z]+)/market$": PUBLIC},
+    "barge": {r"^/api/barg$": PUBLIC, r"^/api/barg/basis$": PUBLIC, r"^/api/barg/brazil$": PUBLIC},
+    "commrv": {r"^/api/crvp$": PUBLIC},
+    "commexp": {r"^/api/agex$": PUBLIC},
+    "fxfix": {r"^/api/fxfix$": PUBLIC, r"^/api/fxfix/pair$": PUBLIC, r"^/api/fxfix/index$": PUBLIC, r"^/api/fxfix/ndf$": PUBLIC},
+    # Free rates (RFR, BTMM, FWCM, GC3D, ICVS, ILBE, COC, SOVM, WIR, DLIB): public fixings, curves and conventions
+    "rfr": {r"^/api/rfr$": PUBLIC, r"^/api/rfr/history$": PUBLIC, r"^/api/rfr/mm$": PUBLIC},
+    "fwcm": {r"^/api/fwcm$": PUBLIC, r"^/api/fwcm/surface$": PUBLIC, r"^/api/fwcm/compare$": PUBLIC},
+    "ilbe": {r"^/api/ilbe$": PUBLIC},
+    "coc": {r"^/api/coc$": PUBLIC, r"^/api/coc/history$": PUBLIC},
+    "sovm": {r"^/api/sovm$": PUBLIC, r"^/api/sovm/history$": PUBLIC, r"^/api/sovm/futures$": PUBLIC},
+    "dlib": {r"^/api/dlib$": PUBLIC},
+    # Central banks (CBRT…), FOMC diff/votes/dots, conditions, countries, ERP, TIC flows, surveys, commodity forecasts:
+    # public statistics and releases only
+    "cbpanel": {
+        r"^/api/cbrt$": PUBLIC,
+        r"^/api/cbrt/([A-Za-z]+)$": PUBLIC,
+    },
+    "fomsdiff": {
+        r"^/api/foms$": PUBLIC,
+        r"^/api/foms/diff$": PUBLIC,
+        r"^/api/foms/votes$": PUBLIC,
+        r"^/api/foms/dots$": PUBLIC,
+    },
+    "fcicli": {
+        r"^/api/fci$": PUBLIC,
+        r"^/api/cli$": PUBLIC,
+        r"^/api/bizsurvey$": PUBLIC,
+    },
+    "countrypanel": {
+        r"^/api/coun$": PUBLIC,
+        r"^/api/coun/([^/]{2,40})$": PUBLIC,
+        r"^/api/emrv$": PUBLIC,
+    },
+    "eqrp": {
+        r"^/api/eqrp$": PUBLIC,
+    },
+    "wfii": {
+        r"^/api/wfii$": PUBLIC,
+        r"^/api/wfii/country$": PUBLIC,
+    },
+    "survfc": {
+        r"^/api/surv$": PUBLIC,
+    },
+    "cpfc": {
+        r"^/api/cpfc$": PUBLIC,
+    },
+    # Energy screens (NRGP, DOE, ELXN, CARX, OPEC, BIOM, STORM): public files of official publishers only
+    "energyprices": {r"^/api/nrgp/spot$": PUBLIC, r"^/api/nrgp/history$": PUBLIC, r"^/api/nrgp/cracks$": PUBLIC,
+                     r"^/api/nrgp/spreads$": PUBLIC, r"^/api/nrgp/global$": PUBLIC, r"^/api/nrgp/brazil$": PUBLIC},
+    "energystats": {r"^/api/doe/petroleum$": PUBLIC, r"^/api/doe/series$": PUBLIC, r"^/api/doe/gas$": PUBLIC,
+                    r"^/api/doe/rigs$": PUBLIC, r"^/api/doe/refining$": PUBLIC, r"^/api/doe/calendar$": PUBLIC},
+    "powermarket": {r"^/api/elxn/br$": PUBLIC, r"^/api/elxn/spark$": PUBLIC, r"^/api/elxn/us$": PUBLIC,
+                    r"^/api/elxn/outages$": PUBLIC, r"^/api/elxn/lcoe$": PUBLIC},
+    "carbonmarket": {r"^/api/carx/price$": PUBLIC, r"^/api/carx/countries$": PUBLIC, r"^/api/carx/cdm$": PUBLIC},
+    "opecmarket": {r"^/api/opec$": PUBLIC},
+    "biofuels": {r"^/api/biom$": PUBLIC},
+    "stormwatch": {r"^/api/storm$": PUBLIC},
+    # NI: thematic channels over the public feeds; MCN custom channels are the user's own definitions
+    "newsthemes": {
+        r"^/api/newsthemes$": PUBLIC,  # lists custom channels only when personal data is allowed (history_free)
+        r"^/api/newsthemes/custom$": PERSONAL,
+        r"^/api/newsthemes/custom/([A-Z0-9]{1,10})$": PERSONAL,
+        r"^/api/newsthemes/([A-Z][A-Z0-9]{0,11})$": PUBLIC,
+    },
+    # TNI/MNI/NRR/GPMR rank public feeds by press coverage; reading and search history are the user's own
+    "newsread": {
+        r"^/api/newsread/top$": PERSONAL,  # public without tickers (PUBLIC_WHEN)
+        r"^/api/newsread/stocks$": PUBLIC,
+        r"^/api/newsread/rank$": PUBLIC,
+        r"^/api/newsread/gpmr$": PUBLIC,
+        r"^/api/newsread/reads$": PERSONAL,
+        r"^/api/newsread/searches$": PERSONAL,
+    },
+    # BI VIEW: the data panel and cached AI view include the user's dockpi readings of the node's companies
+    "sectorai": {r"^/api/sectorai/([A-Za-z0-9_]+)$": PERSONAL},
+    # GFLD/MGR/GR/GRET: public company data for the tickers in the query
+    "gfields": {
+        r"^/api/gfields$": PUBLIC,
+        r"^/api/gfields/([A-Za-z0-9._^=\-]+)$": PUBLIC,
+        r"^/api/gfields/([A-Za-z0-9._^=\-]+)/pair$": PUBLIC,
+        r"^/api/gret$": PUBLIC,
+    },
+    # IRR: tickers= is the user's W list (public without it, PUBLIC_WHEN)
+    "irr": {r"^/api/irr$": PERSONAL, r"^/api/irr/universes$": PUBLIC},
+    # SKEW: same option data as IVS / OPTUS; VCMP: B3 IV history exists only for the names the user watches
+    "volskew": {
+        r"^/api/skew/([A-Za-z0-9._^=\-]+)$": PUBLIC,
+        r"^/api/vcmp/([A-Za-z0-9._^=\-]+)$": PERSONAL,
+    },
+    "hsxi": {r"^/api/hsxi/([A-Za-z0-9._^=\-]+)/([A-Za-z0-9._^=\-]+)$": PUBLIC},
+    "volat": {r"^/api/volat/([A-Za-z0-9._^=\-]+)$": PUBLIC},
+    "mgf": {r"^/api/mgf/([A-Za-z0-9._^=\-]+)$": PUBLIC},
+    "hsx": {r"^/api/hsx/([A-Za-z0-9._^=\-]+)/([A-Za-z0-9._^=\-]+)$": PUBLIC},
+    # RVC/RVH: public peers (industry/sector or a typed list that is not stored), like COMP and compfree
+    "rvc": {
+        r"^/api/rvc/([A-Za-z0-9._^=\-]+)$": PUBLIC,
+        r"^/api/rvh/([A-Za-z0-9._^=\-]+)$": PUBLIC,
+    },
     # ASK memory (AF-5.1): the user's own notes — reach the model only as the system prompt's memory block
     "aimemory": {
         r"^/api/ai/memory$": NEVER,
@@ -1412,7 +1555,16 @@ def _xl_bds_public(q: dict, groups=()) -> bool:
     return fields != ["ECO_WMA"] or _wma_public(q, groups)
 
 
+def _vcmp_public(q: dict, g: tuple) -> bool:
+    from . import ivhist, markets
+    names = [str(g[0]), str(q.get("vs") or "")]
+    return all(n.upper() in ivhist.INDICES or markets.route(n) is not None for n in names if n.strip())
+
+
 PUBLIC_WHEN = {
+    r"^/api/irr$": lambda q, g: not str(q.get("tickers") or "").strip(),
+    r"^/api/vcmp/([A-Za-z0-9._^=\-]+)$": _vcmp_public,
+    r"^/api/newsread/top$": lambda q, g: not str(q.get("tickers") or q.get("ticker") or "").strip(),
     r"^/api/ntrd$": lambda q, g: not str(q.get("tickers") or "").strip(),
     r"^/api/econ/wma$": _wma_public,
     r"^/api/xl/bds$": _xl_bds_public,
@@ -1466,6 +1618,7 @@ PUBLIC_WHEN = {
 
 # Refusal text for a PUBLIC_WHEN route whose predicate failed, when the default one does not fit.
 PUBLIC_WHEN_REASON = {
+    r"^/api/newsread/top$": "newsread/top com 'tickers' restringe a uma lista escolhida pelo usuário (dado pessoal): use sem tickers",
     r"^/api/ntrd$": ("NTRD com 'tickers' restringe as tendências a uma lista do W do usuário (dados pessoais, desativado em "
                      "ASK → Ajustes): use /api/ntrd sem tickers (feed inteiro) ou /api/ntrd/<TICKER>"),
     r"^/api/econ/wma$": ("WMA US.SPEND lê o índice diário do PersonalBB Second Measure, feito dos feeds de painel que o "
@@ -1488,6 +1641,16 @@ PUBLIC_WHEN_REASON = {
 
 # Queries that turn a readable route into a job with side effects (paid upstream calls, writes): refused always.
 SIDE_EFFECT_WHEN = {
+    # ILBE BR: each call downloads up to 8 missing B3 swap files
+    r"^/api/ilbe$": lambda q, g: str(q.get("region") or "").strip().upper() == "BR",
+    # FII as REIT: refresh=1 re-downloads the brapi list and CVM files; fill=1 makes up to 6 paid brapi calls
+    **{p: (lambda q, g: str(q.get("refresh") or "").strip() not in ("", "0"))
+       for p in (r"^/api/fiireit/classes$", r"^/api/fiireit/universe$", r"^/api/fiireit/([A-Za-z]{4}\d{2}[A-Za-z]?)$",
+                 r"^/api/reitus/universe$", r"^/api/reitus/([A-Za-z0-9.\-]{1,10})$")},
+    **{p: (lambda q, g: any(str(q.get(k) or "").strip() not in ("", "0") for k in ("refresh", "fill")))
+       for p in (r"^/api/fiireit/sectors$", r"^/api/fiireit/spread$")},
+    # LTEC: refresh=1 forces a new scan job (up to 100 price downloads)
+    r"^/api/chartpat/scan$": lambda q, g: str(q.get("refresh") or "").strip() not in ("", "0"),
     # NTRD: poll=1 starts the StockTwits poller; refresh=1 forces upstream calls
     r"^/api/ntrd$": lambda q, g: str(q.get("poll") or "").strip() not in ("", "0") or str(q.get("refresh") or "").strip() not in ("", "0"),
     # AIOD: refresh=1 rebuilds the summary past its 5-minute cache
@@ -2089,6 +2252,16 @@ KV: dict[str, str] = {
     "secm": PERSONAL, "govc": PERSONAL, "co2": PERSONAL,
     # SPLC: chains, AI readings, name resolutions and XBRL readings keyed by the companies the user opened
     "splc": PERSONAL,
+    # KPI / GUID / COV / CL / IFS: the AI readings of the documents of the companies the user opened (dockpi.py)
+    "dockpi": PERSONAL,
+    "sectorai": PERSONAL,
+    # FII as REIT: parsed public CVM FII informes and brapi history batches of every fund (not chosen by the user)
+    "cvmtrim": PUBLIC, "fiireit": PUBLIC,
+    # US REITs and FII documents: cached per REIT / fund the user opened
+    "reitus": PERSONAL, "fiidocs": PERSONAL,
+    "rfr": PUBLIC, "fwcm": PUBLIC, "sovm": PUBLIC,  # free rates: caches of public fixings and curves
+    "nrg": PUBLIC,  # energy screens' caches of public files (sources/energyfeeds.py)
+    "newsthemes:custom": PERSONAL,  # MCN: the user's custom news channels  # BI VIEW: cached AI views and daily multiples snapshots, built with the user's KPI readings
     # ALTD: the user's mapping overrides (altd:map:<SEC>) and the 8-K read marks of the tickers opened (altd:kpi8k:);
     # its signal caches are keyed by the articles, search terms, domains and apps of the companies opened or mapped
     # (like secm / co2). The App Store charts too (appstores:chart:<cc>:<chart>:<genre>): the daily capture adds the

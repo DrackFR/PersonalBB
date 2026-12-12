@@ -1,0 +1,40 @@
+/* Energy screens (energykit.ts). Controls, tables and badges are the kit's; here only layout and chart marks. Tokens only. */
+.nrg-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; width: 100%; }
+.nrg-bar label { display: inline-flex; align-items: center; gap: 4px; color: var(--text-muted); font-size: var(--fs-sm); }
+.nrg-wrap { display: flex; flex-direction: column; gap: var(--gap-desk); padding: 8px; min-width: 0; }
+.nrg-sec { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.nrg-sec h3 { margin: 4px 0 0; color: var(--text-secondary); font-size: var(--fs-sm); font-weight: 600; }
+.nrg-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: var(--gap-desk); align-items: start; }
+.nrg-scroll { min-width: 0; overflow-x: auto; }
+.nrg-scroll.tall { max-height: 420px; overflow-y: auto; }
+.nrg-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 4px; }
+.nrg-stat { display: flex; flex-direction: column; min-width: 0; padding: 4px 8px; border: 1px solid var(--border-faint); border-radius: var(--r-sm); }
+.nrg-stat span, .nrg-stat small { color: var(--text-muted); font-size: var(--fs-xs); }
+.nrg-stat b { font-family: var(--mono); font-weight: 600; }
+.nrg-notes { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.nrg-notes .note { flex-basis: 100%; margin: 0; }
+.nrg-note { color: var(--text-muted); font-size: var(--fs-sm); line-height: 1.45; }
+.nrg-note a { color: inherit; }
+.nrg-up { color: var(--up); }
+.nrg-down { color: var(--down); }
+.nrg-mute { color: var(--text-muted); }
+/* computed or approximate figures are italic, as elsewhere in the terminal */
+.nrg-calc { font-style: italic; }
+
+.nrg-chartwrap { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.nrg-chartbox { min-width: 0; overflow: hidden; background: var(--chart-bg); border-radius: var(--r-sm); }
+.nrg-chart { display: block; font-size: var(--fs-xs); }
+.nrg-chart .grid { stroke: var(--chart-grid); stroke-width: 1; }
+.nrg-chart .tick { fill: var(--text-muted); font-family: var(--mono); }
+.nrg-chart .line { fill: none; stroke-width: 1.4; }
+.nrg-chart .band { fill: var(--chart-area); stroke: var(--chart-grid); }
+.nrg-chart .cross { stroke: var(--chart-axis); stroke-dasharray: 3 3; }
+.nrg-legend { display: flex; flex-wrap: wrap; gap: 10px; color: var(--text-secondary); font-size: var(--fs-sm); }
+.nrg-legend i { display: inline-block; width: 12px; height: 2px; margin-right: 4px; vertical-align: middle; }
+.nrg-legend i.band { height: 9px; background: var(--chart-area); border: 1px solid var(--chart-grid); }
+.nrg-readout { display: flex; flex-wrap: wrap; gap: 10px; min-height: 1.4em; color: var(--text-secondary); font-family: var(--mono); font-size: var(--fs-sm); }
+
+/* unit converter (untc.ts) */
+.nrg-conv { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; }
+.nrg-conv label { display: flex; flex-direction: column; gap: 2px; color: var(--text-muted); font-size: var(--fs-xs); }
+.nrg-conv input { width: 150px; }

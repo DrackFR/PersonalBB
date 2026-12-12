@@ -1,0 +1,43 @@
+"""OPEC: estimate, required production and compliance (opecmarket.py)."""
+import _isolation  # noqa: F401  (first: pins the state and data dirs to a temp folder)
+
+import socket
+import unittest
+from unittest import mock
+
+from personalbb_worker import config, opecmarket as O
+
+
+class Math(unittest.TestCase):
+    def test_estimate_stops_before_the_forecast(self):
+        s = {"2026-10": 9.0, "2026-11": 9.5, "2026-12": 10.0}
+        self.assertEqual(O.last_actual(s, "2026-12"), ("2026-11", 9.5))
+        self.assertEqual(O.last_actual(s, None), ("2026-12", 10.0))
+        self.assertEqual(O.last_actual({}, None), (None, None))
+
+    def test_gap_uses_the_quota_month_or_the_newest_estimate(self):
+        series = {"copr_sa": {"2025-11": 9.0, "2026-11": 9.5, "2026-12": 10.6}, "copr_ve": {"2026-11": 1.0, "2026-12": 1.1},
+                  "copr_rs": {"2026-11": 9.1}}
+        jodi = {"SA|CRUDEOIL|INDPROD": {"2026-08": 9000.0, "2026-09": 9200.0}}
+        rows = {r["id"]: r for r in O.country_rows(series, "2026-12", jodi)}
+        sa = rows["SA"]
+        self.assertEqual((sa["mbd"], sa["y_mbd"], sa["jodi_month"], sa["jodi_mbd"]), (9.5, 0.5, "2026-09", 9.2))
+        self.assertAlmostEqual(sa["gap_mbd"], 10.6 - 10.478)
+        self.assertIsNone(rows["VE"]["quota_mbd"])
+        self.assertIsNone(rows["VE"]["gap_mbd"])
+        self.assertEqual(sa["quota_estimate_month"], "2026-12")
+        self.assertEqual(rows["RU"]["quota_estimate_month"], "2026-11")   # no December estimate: the newest, labelled
+        self.assertAlmostEqual(rows["RU"]["gap_mbd"], 9.1 - 9.949)
+        self.assertEqual([r["id"] for r in O.country_rows(series, "2026-12", jodi)], ["SA", "VE", "RU"])
+
+    def test_route_offline(self):
+        with mock.patch.object(config, "MODE", "fixtures"), \
+                mock.patch.object(socket.socket, "connect", side_effect=AssertionError("network used")):
+            got = O.h_opec({})
+        self.assertTrue(got["fixture"] and got["totals"] and got["countries"])
+        self.assertEqual(got["quota"]["month"], "2026-12")
+        self.assertNotIn("kbd", got["quota"])
+
+
+if __name__ == "__main__":
+    unittest.main()

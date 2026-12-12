@@ -1,0 +1,51 @@
+/* LAB: the list of the 28 studies at the left, the open study at the right. Tokens only (both themes). */
+.lab28 { display: grid; grid-template-columns: minmax(150px, 230px) minmax(0, 1fr); height: 100%; min-height: 0;
+  color: var(--text-secondary); font-size: var(--fs); }
+.lab28 > aside { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--border-strong); background: var(--bg-panel); }
+.lab28 > aside > .field { margin: 4px; }
+.lab28 > aside > nav { flex: 1; min-height: 0; overflow: auto; }
+.lab28 .lab28-item { display: block; width: 100%; height: var(--h-row); padding: 0 6px; border: 0; background: none; color: var(--bb-amber-text);
+  font: inherit; text-align: left; white-space: pre; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+.lab28 .lab28-item:hover { background: var(--bg-hover); }
+.lab28 .lab28-item:focus-visible { outline: 1px solid var(--focus); outline-offset: -1px; }
+.lab28 .lab28-item[aria-current="true"] { background: var(--accent-soft); color: var(--text-primary); box-shadow: inset 2px 0 0 var(--accent); }
+
+.lab28-main { min-width: 0; min-height: 0; overflow: auto; padding: 0 8px 14px; }
+.lab28-main > .sect { position: sticky; top: 0; z-index: 2; margin: 0 -8px 4px; white-space: pre; }
+.lab28-main section > * + * { margin-top: 6px; }
+.lab28-main p { margin: 4px 0; max-width: 110ch; line-height: 1.4; }
+.lab28-main small { color: var(--text-muted); font-size: var(--fs-sm); }
+.lab28-main label { display: inline-flex; align-items: center; gap: 4px; color: var(--text-secondary); }
+.lab28-main b { color: var(--text-primary); font-weight: 600; }
+.lab28-main textarea:not(.labe textarea) { display: block; box-sizing: border-box; width: min(100%, 90ch); min-height: 64px; margin: 4px 0;
+  padding: 4px 5px; border: 1px solid var(--field-border); border-radius: var(--r-sm); background: var(--field-bg); color: var(--field-text);
+  font: inherit; resize: vertical; }
+.lab28-main [inert] { opacity: .55; }
+
+.lab28-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
+.lab28-line > details { flex: 1 1 100%; }
+.lab28-msg { min-height: 16px; padding: 2px 0; color: var(--warn); overflow-wrap: anywhere; }
+.lab28-msg:empty { visibility: hidden; }
+
+.lab28-main details { border: 1px solid var(--border); background: var(--bg-panel); }
+.lab28-main details > summary { padding: 2px 6px; color: var(--text-primary); cursor: pointer; user-select: none; }
+.lab28-main details > summary:hover { background: var(--bg-hover); }
+.lab28-main details[open] > summary { border-bottom: 1px solid var(--border); }
+.lab28-main details > :not(summary) { margin: 6px; }
+.lab28-main pre { max-height: 40vh; margin: 4px 0; padding: 6px; overflow: auto; border: 1px solid var(--border); background: var(--bg-sunken);
+  color: var(--text-primary); font-size: var(--fs-sm); white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.lab28-results { margin-top: 8px; }
+.lab28-results .sect { margin-top: 8px; }
+.lab28-summary { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(150px, 100%), 1fr)); gap: 1px; margin: 6px 0;
+  border: 1px solid var(--border); background: var(--border); }
+.lab28-summary:empty { display: none; }
+.lab28-summary > div { min-width: 0; padding: 3px 6px; background: var(--bg-panel); }
+.lab28-summary > div > small { display: block; color: var(--bb-amber-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lab28-summary > div > div { color: var(--text-primary); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.lab28-summary > .lab28-wide { grid-column: 1 / -1; }
+.lab28-scroll { max-height: 46vh; overflow: auto; border: 1px solid var(--border); }
+.lab28-scroll table.grid th { position: sticky; top: 0; z-index: 1; }
+.lab28-scroll table.grid td { max-width: 46ch; overflow: hidden; text-overflow: ellipsis; }
+.lab28-scroll table.grid tbody tr { cursor: pointer; }
+.lab28-scroll table.grid tbody tr:focus-visible { outline: 1px solid var(--focus); outline-offset: -1px; }

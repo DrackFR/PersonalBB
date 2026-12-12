@@ -21,6 +21,22 @@ export type Pic = "line" | "area" | "candles" | "bars" | "table" | "heat" | "sca
   | "people" | "waterfall" | "bands" | "volhist" | "phase" | "regime" | "quotes" | "quadrant" | "cone" | "lanes";
 
 export const FN_CATS: Readonly<Record<string, readonly [Cat, Pic]>> = {
+  AGRI: ["market", "table"], CCAL: ["market", "calendar"], BARG: ["market", "line"], CRVP: ["market", "bands"],
+  AGEX: ["company", "table"], FXFIX: ["macro", "matrix"], BDXY: ["macro", "line"], XNDF: ["macro", "table"],
+  RFR: ["macro", "table"], BTMM: ["macro", "table"], ILBE: ["macro", "curve"], FWCM: ["macro", "heat"], GC3D: ["macro", "heat"],
+  ICVS: ["macro", "curve"], COC: ["macro", "table"], HZ1: ["macro", "heat"], ASW: ["macro", "table"], PDH1: ["macro", "table"],
+  YLDH: ["macro", "line"], SOVM: ["macro", "table"], WIR: ["macro", "table"], DLIB: ["macro", "table"],
+  REITP: ["company", "table"], REITBR: ["market", "bars"], REITUS: ["market", "bars"],
+  CBRT: ["macro", "table"], ECB: ["macro", "big"], BOE: ["macro", "big"], BOC: ["macro", "big"], RBA: ["macro", "big"], BOJ: ["macro", "big"], PBOC: ["macro", "big"], SNB: ["macro", "big"],
+  CBR: ["macro", "big"], RBI: ["macro", "big"], FOMS: ["macro", "doc"], FCI: ["macro", "line"], CLI: ["macro", "table"],
+  IFMO: ["macro", "table"], COUN: ["macro", "grid"], EMRV: ["macro", "table"], WFII: ["macro", "bars"],
+  EQRP: ["macro", "table"], SURV: ["macro", "table"], CPFC: ["macro", "table"],
+  NRGP: ["market", "table"], CRKS: ["market", "line"], CARC: ["market", "line"],
+  DOE: ["macro", "bands"], REFO: ["macro", "bands"], NRGZ: ["macro", "bands"], ECO10: ["macro", "calendar"],
+  ELXN: ["market", "line"], SPRK: ["market", "table"], UOUT: ["market", "area"], LCOE: ["macro", "line"], ISO: ["market", "table"],
+  CARX: ["macro", "line"], EMIS: ["macro", "table"], CDM: ["macro", "bars"], OPEC: ["macro", "line"], BIOM: ["macro", "line"],
+  STORM: ["macro", "map"], GCAS: ["macro", "map"], UNTC: ["tools", "table"],
+  LAB: ["quant", "matrix"],
   // Mercado: monitors, movers, listed instruments, commodities
   W: ["market", "table"], WLIB: ["market", "list"], WSL: ["market", "list"], MKT: ["market", "grid"], GICS: ["market", "bars"],
   MOST: ["market", "bars"], WEI: ["market", "table"], MMAP: ["market", "tree"], IMAP: ["market", "tree"], GMM: ["market", "heat"],
@@ -32,14 +48,14 @@ export const FN_CATS: Readonly<Record<string, readonly [Cat, Pic]>> = {
   FUND: ["market", "big"], FUNDS: ["market", "list"], FFLOW: ["market", "bars"], MEMB: ["market", "donut"], HP: ["market", "table"],
   COT: ["market", "quotes"], CIX: ["market", "line"], HOME: ["market", "grid"],
   // Gráficos
-  CHART: ["charts", "candles"], G: ["charts", "grid"], GPC: ["charts", "candles"], GPO: ["charts", "bars"], HS: ["charts", "bars"], GPTR: ["charts", "candles"],
+  CHART: ["charts", "candles"], G: ["charts", "grid"], GPC: ["charts", "candles"], GPO: ["charts", "bars"], HS: ["charts", "bars"], MAE: ["charts", "bands"], GPTR: ["charts", "candles"],
   SERIES: ["charts", "line"], CGRID: ["charts", "grid"], GD: ["charts", "area"],
   SEAS: ["charts", "bars"], TRA: ["charts", "line"], FQ: ["charts", "big"],
   // Empresa: fundamentals, filings, holders, valuation
   DESC: ["company", "doc"], FIN: ["company", "table"], DIV: ["company", "bars"], DOCS: ["company", "doc"], COMP: ["company", "table"],
   EST: ["company", "bars"], EE: ["company", "bars"], EEG: ["company", "line"], EM: ["company", "matrix"], ANR: ["company", "bars"],
   MODL: ["company", "table"], ERN: ["company", "calendar"], ERNM: ["company", "cone"], INS: ["company", "list"], HDS: ["company", "donut"],
-  HDSI: ["company", "donut"], FHLD: ["company", "list"], FHLDU: ["company", "list"], WACC: ["company", "big"], DCF: ["company", "waterfall"], DCFMC: ["company", "hist"],
+  HDSI: ["company", "donut"], FHLD: ["company", "list"], FHLDU: ["company", "list"], WACC: ["company", "big"], DCF: ["company", "waterfall"], DCFMC: ["company", "hist"], DDM: ["company", "waterfall"], PEBD: ["company", "bands"], PFP: ["charts", "grid"], MRGC: ["company", "table"], KPI: ["company", "table"], GUID: ["company", "cone"], COV: ["company", "gauge"], LITI: ["company", "list"], IFS: ["company", "table"], HSN: ["charts", "line"], HSP: ["charts", "line"], SGP: ["charts", "bands"], RVC: ["company", "scatter"], RVH: ["company", "hist"], MGF: ["company", "line"], LTEC: ["charts", "candles"], NI: ["news", "list"], MCN: ["news", "list"], TNI: ["news", "news"], STNI: ["news", "list"], MNI: ["news", "bars"], READ: ["news", "list"], NRR: ["news", "bars"], NZPD: ["news", "doc"], NSEH: ["news", "clock"], TTS: ["news", "chat"], GPMR: ["charts", "candles"], IGOC: ["charts", "candles"], IGPF: ["charts", "candles"], IPTS: ["charts", "candles"], ITAS: ["charts", "candles"], PTPS: ["charts", "candles"], WLPR: ["charts", "candles"], KAOS: ["quant", "volhist"], HSE: ["charts", "line"], SGIP: ["charts", "bands"], ISGP: ["charts", "line"], VAT: ["charts", "bars"], VBAR: ["charts", "bars"], GEDU: ["charts", "doc"], TDEF: ["charts", "doc"], GFLD: ["company", "bands"], MGR: ["company", "bands"], GR: ["charts", "line"], GRET: ["charts", "line"], IRR: ["market", "bars"], SKEW: ["quant", "curve"], VCMP: ["quant", "bands"], MCCL: ["market", "area"],
   FFLD: ["company", "bands"], SCORE: ["company", "gauge"], RELS: ["company", "tree"], SI: ["company", "area"], SCREEN: ["company", "table"],
   GEQS: ["company", "table"], XSCR: ["company", "table"], DVDCAL: ["company", "calendar"], RATG: ["company", "list"], MNA: ["company", "list"],
   TEAR: ["company", "doc"], CACS: ["company", "calendar"], MGMT: ["company", "people"], FH: ["company", "table"], SETOR: ["company", "bars"], TRNS: ["company", "doc"], THEMIS: ["company", "gauge"], SKPI: ["company", "bars"], ALTD: ["company", "line"],
@@ -100,7 +116,7 @@ export const catLabel = (c: Cat): [string, string] => { const x = CATS.find(([k]
 /** Screens of one family, closer to each other than the rest of their category. */
 export const FN_FAMILY: readonly (readonly string[])[] = [
   ["RMS", "RMSI", "RMST", "NOTE", "UDF", "TESE", "DS"],
-  ["FXIP", "FXFC", "FXFM", "FRD", "ALLQ", "FXCA", "WCR", "DMMV", "OVML", "CRPR", "CROSS", "USD", "SDRV"],
+  ["FXIP", "FXFC", "FXFM", "FRD", "ALLQ", "FXCA", "WCR", "DMMV", "OVML", "CRPR", "CROSS", "USD", "SDRV", "FXFIX", "BDXY", "XNDF"],
   ["COMM", "CT", "CCRV", "CFVL", "LINE", "DSET", "GLCO", "CFTC", "COTR", "FUT", "BNEF", "FUTOPT"],
   ["BI", "BNEF", "DS", "DOCV", "TOP", "FIRS", "NSE"], ["TOP", "FIRS", "BRIEF", "NEWS", "BI", "NSIG", "NTRD", "ATTN", "AIOD", "DS", "TV"],
   ["W", "WLIB", "WSL", "CGRID", "COT", "MOST"], ["WEI", "MOST", "IMAP", "MMAP", "GMM", "GICS", "MKT", "BRDTH"],
@@ -108,7 +124,7 @@ export const FN_FAMILY: readonly (readonly string[])[] = [
   ["FEDS", "CENB", "WIRP", "CAL", "BECO"], ["BECO", "ECFC", "WMA", "ECTR", "ECST", "FEDS", "CAL", "ECON", "SURP"],
   ["PORT", "ALOC", "PERF", "RISK", "TEV", "ATTR", "ATTD", "EXPO", "FRSK", "SCEN", "POPT", "LEDGER"], ["PERP", "DOM", "TAS", "MT5", "CRYPTO", "DEFI", "PRED", "DVOL"],
   ["OPTUS", "VXC", "OPT", "OPTA", "OSTR", "IVS", "DVOL"], ["XSCR", "GEQS", "SCREEN", "TSCR", "DELPHI"],
-  ["CHART", "G", "GPC", "GPO", "HS", "GPTR", "CGRID", "SEAS", "HP", "GD"], ["EE", "EEG", "EM", "EST", "ANR", "MODL", "ERN"], ["IB", "ALRT", "SALT", "NEWS"],
+  ["FII", "FIIS", "FIIM", "REITP", "REITBR", "REITUS"], ["RFR", "BTMM", "FWCM", "GC3D", "ICVS", "ILBE"], ["COC", "HZ1", "ASW", "PDH1", "YLDH"], ["SOVM", "WIR", "DLIB"], ["CHART", "G", "GPC", "GPO", "HS", "HSN", "HSP", "SGP", "GPTR", "MAE", "IGOC", "IGPF", "IPTS", "ITAS", "PTPS", "WLPR", "HSE", "SGIP", "ISGP", "VAT", "VBAR", "GEDU", "TDEF", "CGRID", "SEAS", "HP", "GD"], ["EE", "EEG", "EM", "EST", "ANR", "MODL", "ERN"], ["IB", "ALRT", "SALT", "NEWS"],
   ["IDS", "CNPJ", "RELS", "MGMT", "HDS", "GOVC", "CO2", "SPLC", "MAPS"],
   ["BT", "RBT", "BTST", "HYPO", "PORTOPT", "VTGT"],
   ["YASQ", "BOND", "SWPM", "SWAP", "CDSW", "CRED", "DEB"], ["OVMX", "OVML"], ["DDIS", "RATG", "DOCS", "TBLX"],

@@ -16,7 +16,7 @@ from dataclasses import dataclass, field
 from . import ai_exposure, config, store
 from .net import get_bytes, now_iso
 
-HOSTS = {"www.rad.cvm.gov.br": "CVM", "rad.cvm.gov.br": "CVM", "www.sec.gov": "SEC EDGAR", "sec.gov": "SEC EDGAR",
+HOSTS = {"www.rad.cvm.gov.br": "CVM", "rad.cvm.gov.br": "CVM", "fnet.bmfbovespa.com.br": "B3 Fundos.NET", "www.sec.gov": "SEC EDGAR", "sec.gov": "SEC EDGAR",
          "www.bcb.gov.br": "Banco Central do Brasil", "www.federalreserve.gov": "Federal Reserve",
          "www.ecb.europa.eu": "ECB", "www.bankofengland.co.uk": "Bank of England", "www.boj.or.jp": "Bank of Japan",
          # REGS: official documents of the regulators it follows (net source "Regulatory feeds": the REGS switch in
@@ -78,6 +78,9 @@ def _download(url: str, src: str) -> bytes:
         from .sources.edgar import _headers  # SEC requires a contact User-Agent
         headers = _headers()
     data = get_bytes(url, src, timeout=90, headers=headers)
+    if src == "B3 Fundos.NET":
+        from .sources import fnet
+        data = fnet.unwrap(data)
     if len(data) > MAX_BYTES:
         raise ValueError(f"documento grande demais ({len(data) // 1_048_576} MB) / document too large ({len(data) // 1_048_576} MB)")
     return data

@@ -36,7 +36,15 @@ report and of other filers' passages naming it, cheapest model, started by the s
 cached per set of filings), `brief_edition` (BRIEF's AI rewrite of a morning-brief edition: on a click, or the scheduled
 build when Customize → Text = AI; never on opening, never in a test/dev profile unless PERSONALBB_TEST_AI=1), `aiod_note`
 (AIOD's AI paragraph over the summary's numbered sentences, on click only, cached per facts and language),
-`regs_brief` (REGS briefing note of one regulatory item, on click, cached per item, language and basis text) and
+`regs_brief` (REGS briefing note of one regulatory item, on click, cached per item, language and basis text),
+`news_themes` (NI: one opt-in batch on a click, at most 40 stories, headline and lead only, to the cheapest model with
+a closed schema, 400 a day, every story sent once and cached), `news_theme_brief` (NI/MCN: a 3–5 bullet channel digest
+citing item ids, on click only, cached per channel, language and story set), `sector_view` (BI <industry> VIEW: one call to the cheapest model, effort low, 6,000 output tokens, only on a click after
+the cost ceiling is shown, `estimate: 1` sends nothing; cached per node and language until Atualizar), `kpi_figures` (KPI: the opt-in reading of the charts, maps and infographics of one PDF, on a click, the whole PDF
+sent to the cheapest model, about 2,600 tokens a page at most, cost ceiling shown before the click), `kpi_extract` (KPI / GUID / COV / CL / IFS: one reading of one company document by the cheapest model, started by the
+screen on the first open of a company with nothing read and afterwards on a click, IFS reads up to 12 peers on one click;
+stored per document and never repeated unless asked), `lab_designer` (LAB 25's panel draft from a typed request and an optional picture: one call on a click after the
+consent box, cheapest model, the answer may only pick fields of the local catalogue) and
 `doc_translate` (DOCV's translation of a document's paragraphs, on click;
 `test_callers_of_the_model_are_the_known_features` fails
 when a new one appears). `count_tokens` and the SOURCES key test spend no tokens and reserve nothing. The MCP bridge makes no

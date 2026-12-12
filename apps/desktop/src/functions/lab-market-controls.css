@@ -1,0 +1,17 @@
+.lab28 .lm-controls {
+  display: grid;
+  gap: 6px;
+  padding: 9px;
+  border: 1px solid var(--border);
+  font-size: 12px;
+  color: var(--text-secondary);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.lab28 .lm-controls .lm-row { display: flex; align-items: center; gap: 6px 12px; flex-wrap: wrap; }
+.lab28 .lm-controls input[type=range] { flex: 1 1 110px; min-width: 95px; accent-color: var(--accent); }
+.lab28 .lm-controls input[type=checkbox] { width: auto; height: auto; vertical-align: middle; }
+.lab28 .lm-controls input:not([type]) { max-width: 175px; }
+.lab28 .lm-controls :disabled { opacity: .58; }
+.lab28 .lm-controls .lm-clock, .lab28 .lm-controls .lm-detail { font-variant-numeric: tabular-nums; }
+.lab28 .lm-controls .lm-clock { color: var(--text-primary); }

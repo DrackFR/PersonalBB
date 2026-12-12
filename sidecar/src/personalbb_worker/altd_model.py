@@ -625,6 +625,7 @@ def kpi_stats(reported, est, consensus=None) -> dict:
                 continue
             cn += 1
             chits += (de > 0) == (dr > 0)
+        out["est_mae_cons"] = math.fsum(abs(es[i] - rep[i]) for i in trip) / len(trip) if trip else None
         out["consensus_n"] = len(trip)
         out["consensus_hit"] = chits / cn if cn else None
         out["consensus_mae"] = math.fsum(abs(cons[i] - rep[i]) for i in trip) / len(trip) if trip else None

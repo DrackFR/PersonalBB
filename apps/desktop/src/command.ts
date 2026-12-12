@@ -3,10 +3,22 @@
 // Qualifiers are original generic names (EQ FX FUT IDX FUND BOND MACRO), not Bloomberg yellow keys.
 import { t } from "./format";
 import { settings } from "./state";
+import { biReitCommand } from "./functions/reit-bi";
 import type { Ctx, FnDef } from "./types";
 
 export const registry = new Map<string, FnDef>();
 export const QUALIFIERS = new Set(["EQ", "EQUITY", "FX", "FUT", "IDX", "FUND", "BOND", "MACRO"]);  // EQUITY: the F8 yellow key
+/** Function codes (names or aliases) that are also listed tickers. As on the Bloomberg terminal, the word alone runs the
+ *  function ("OIL" -> NRGP); with a market or yellow key after it, it is the security ("OIL US", "OIL US EQUITY DES",
+ *  "OIL.US"). The search list offers the security next to the function (shell/search.ts). */
+export const TICKER_MNEMONICS: ReadonlySet<string> = new Set([
+  "OIL", "COAL", "BTU", "LNG", "ICE", "VOLT", "BOIL", "RIG", "STRM",      // energy
+  "BOE", "BOC", "RBA",                                                    // central banks
+  "OIS", "SW", "SS", "CG", "CRV", "CMX", "FPA", "MSM", "BBT",             // rates
+]);
+/** True when `next` names a market or a yellow key ("US", "BZ", "EQUITY", "CMDTY"…) after a ticker-like function code. */
+export const yellowKeyed = (word: string, next?: string): boolean =>
+  TICKER_MNEMONICS.has(word) && next !== undefined && (Object.prototype.hasOwnProperty.call(MARKETS, next) || QUALIFIERS.has(next));
 /** Commands that act on the shell rather than rendering in a panel. */
 export const SHELL = new Set(["LAYOUT", "GROUP", "PIN", "CLEAR", "BACK", "NEW", "CLOSE", "TEMPLATE", "TPL", "MODELO"]);  // TEMPLATE/TPL/MODELO: workspace templates (wstemplates.ts)
 /** A shell word, except TPL followed by a market word ("TPL US DES": the security TPL, not the template command). */
@@ -237,9 +249,15 @@ export function parse(input: string, current?: Ctx): Parsed {
   if (docLink && lookup("DOCV")) return { kind: "fn", ctx: { fn: "DOCV", tails: [docLink] }, explicitSecurity: false };
   const tokens = raw.toUpperCase().split(/\s+/);
   if (isShell(tokens)) return { kind: "shell", name: tokens[0], args: tokens.slice(1) };
+  // Bloomberg Intelligence REIT codes open the REIT panels (functions/reit-bi.ts)
+  if (tokens[0] === "BI") {
+    const reit = biReitCommand(tokens.slice(1).join(" "));
+    if (reit && lookup(reit.split(" ")[0])) return parse(reit, current);
+  }
 
   // An alias typed while aliases are off still runs its function ("DES PETR4" -> "DESC PETR4").
-  const first = lookup(tokens[0]) ?? (aliasLookup(tokens[0]) && (tokens.length === 1 || looksLikeTicker(tokens[1])) ? aliasLookup(tokens[0]) : undefined);
+  const first = yellowKeyed(tokens[0], tokens[1]) ? undefined
+    : lookup(tokens[0]) ?? (aliasLookup(tokens[0]) && (tokens.length === 1 || looksLikeTicker(tokens[1])) ? aliasLookup(tokens[0]) : undefined);
   if (first) {
     let rest = tokens.slice(1);
     let security: string | undefined;
@@ -256,12 +274,15 @@ export function parse(input: string, current?: Ctx): Parsed {
   }
 
   // security-first form
-  const [security, used] = withMarket(tokens[0], tokens[1]);
+  let [security, used] = withMarket(tokens[0], tokens[1]);
+  // "OIL EQUITY": a function code typed with only the yellow key is the US listing (the composite, as on the terminal)
+  if (!used && TICKER_MNEMONICS.has(tokens[0]) && QUALIFIERS.has(tokens[1] ?? "")) security = `${tokens[0]}.US`;
   let rest = tokens.slice(1 + used);
   if (rest.length && QUALIFIERS.has(rest[0])) rest = rest.slice(1);
   let fn: FnDef | undefined;
   if (rest.length) {
-    fn = lookup(rest[0]) ?? aliasLookup(rest[0]);  // PETR4 DES -> PETR4 DESC (an alias runs even with aliases off)
+    // PETR4 DES -> PETR4 DESC (an alias runs even with aliases off); PETR4 GE -> GFLD only after a security (GE is a ticker)
+    fn = lookup(rest[0]) ?? aliasLookup(rest[0]) ?? (rest[0] === "GE" ? lookup("GFLD") : undefined);
     if (!fn) {
       const near = closeMatch(rest[0]);
       if (near) {

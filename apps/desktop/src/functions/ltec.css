@@ -1,0 +1,20 @@
+/* LTEC / CTEC (chart pattern search): the chart, the selected pattern's strip, the patterns / scan tables and the
+   definitions pages. Tokens only, one rule set for both themes; up / down colours come from screen.css's scr-up /
+   scr-down; the chart's own colours are read with cssVar() in ltec.ts and repainted on a theme change. */
+.ltec-page { display: flex; flex-direction: column; min-height: 100%; }
+.ltec-main { height: 100%; }
+.ltec-chart { flex: 0 0 auto; height: 340px; min-height: 220px; margin: 0 var(--pad); border: 1px solid var(--border-faint);
+  background: var(--chart-bg); }
+.ltec-info .scr-strip { padding: 2px var(--pad); }
+.ltec-tbl { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 4px 0 0; }
+.ltec-tbl tr { cursor: pointer; }
+.ltec-sel td { background: var(--bg-hover); }
+.ltec-sel td:first-child { box-shadow: inset 2px 0 0 var(--accent); }
+.ltec-none td { color: var(--text-muted); }
+.ltec-forming { color: var(--text-secondary); }
+.ltec-hit { font-weight: 500; }
+.ltec-notes { display: flex; flex-wrap: wrap; gap: 0 14px; padding: 0 var(--pad) 4px; font-size: var(--fs-sm); color: var(--text-secondary); }
+.ltec-note { margin: 4px var(--pad); font-size: var(--fs-sm); color: var(--text-secondary); line-height: 1.4; }
+.ltec-list { margin: 4px var(--pad) 8px; padding-left: 18px; font-size: var(--fs-sm); color: var(--text-secondary); line-height: 1.4; }
+.ltec-strip .scr-strip { padding: 2px var(--pad); }
+.ltec-progress { display: block; width: calc(100% - 2 * var(--pad)); height: 4px; margin: 2px var(--pad) 4px; accent-color: var(--accent); }

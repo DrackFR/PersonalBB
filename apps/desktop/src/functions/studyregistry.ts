@@ -8,7 +8,7 @@
 //
 // Ids are persisted (panel layouts store the tails): never rename one; add new ids instead.
 import {
-  accDist, adx, aroon, atr, bollinger, chaikinOsc, cci, cmf, donchian, ema, ichimoku, kama, keltner, kst, macd, mfi, obv,
+  accDist, adx, aroon, atr, bollinger, chaikinOsc, cci, cmf, donchian, ema, envelope, ichimoku, kama, keltner, kst, macd, mfi, obv,
   pivots, ppo, psar, roc, rsi, sma, stochRsi, stochastic, supertrend, trix, vortex, vwap, williamsR, type PivotStart, type Series,
 } from "./indicators";
 
@@ -208,6 +208,13 @@ export const STUDIES: StudyEntry[] = [
     warmup: (p) => p.n - 1, ref: "Donchian: n-bar high/low including the current bar",
     algo: "LEAN DonchianChannel: same (current value = middle)", py: "donchian",
     compute: (x, p) => donchian(x.high, x.low, p.n) },
+  { id: "MAE", label: "Envelope", pt: "Envelope de média móvel: MM 20 ± 2,5 %", en: "Moving-average envelope: MA 20 ± 2.5 %", tag: "MAE",
+    group: "overlay", pane: "price", needs: CLOSE,
+    params: [N(20), P("pct", "Distância (%)", "Distance (%)", 2.5, 0.1, 50, false)],
+    outputs: [O("upper", "Superior", "Upper", "line", "violet"), O("mid", "Média", "Middle", "line", "violet", { dashed: true }), O("lower", "Inferior", "Lower", "line", "violet")],
+    warmup: (p) => p.n - 1, ref: "Moving-average envelope (Bloomberg MAE): SMA(n) × (1 ± pct/100)",
+    algo: "LEAN has no envelope indicator: SMA(n) scaled by 1 ± pct/100", py: "envelope",
+    compute: (x, p) => envelope(x.close, p.n, p.pct) },
   { id: "SUPERT", label: "Supertrend", pt: "Supertrend 10, 3 × ATR: verde em alta, vermelho em baixa", en: "Supertrend 10, 3 × ATR: green up, red down", tag: "ST",
     group: "overlay", pane: "price", needs: HLC,
     params: [N(10), P("mult", "Múltiplo do ATR", "ATR multiple", 3, 0.1, 20, false)],
