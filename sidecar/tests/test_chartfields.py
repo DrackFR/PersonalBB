@@ -187,6 +187,31 @@ class EstimateTest(unittest.TestCase):
         with self.assertRaises(LookupError):
             cf.est_series(self.VIEW, {"days": {}}, "eps", "2BF")
 
+    def test_forward_ev_ebitda_scales_by_the_sales_ratio(self):
+        evx = [("2026-01-01", 6.0), ("2026-02-01", 8.0)]
+        ps_ttm = [("2026-01-01", 2.0)]
+        ps_fwd = [("2025-12-31", 1.0), ("2026-01-15", 1.6), ("2026-02-10", 1.8), ("2026-02-11", -1.0)]
+        out = cf.forward_ev_ebitda(evx, ps_fwd, ps_ttm)
+        # before the first 12M value: nothing; then 6 × 1.6 / 2 and 8 × 1.8 / 2; a negative forward P/S: nothing
+        self.assertEqual([(d, round(v, 6)) for d, v in out], [("2026-01-15", 4.8), ("2026-02-10", 7.2)])
+        self.assertEqual(cf.forward_ev_ebitda([("2026-01-01", -3.0)], ps_fwd, ps_ttm), [])
+
+    def test_forward_pb_retains_the_unpaid_earnings(self):
+        pb, pe_fwd = [("2026-01-01", 2.0)], [("2026-01-02", 10.0), ("2026-01-03", 10.0), ("2026-01-04", -5.0)]
+        # payout = 5% × 10 = 50%: book grows by EPS/BVPS × 0.5 = (2/10) × 0.5 = 10% -> 2 / 1.1
+        out = cf.forward_pb(pb, pe_fwd, [("2026-01-02", 5.0)], [("2026-01-02", 10.0)])
+        self.assertAlmostEqual(out[0][1], 2 / 1.1)
+        self.assertEqual(len(out), 2)  # the loss day gives no point
+        # no dividend yield: the 25% minimum payout -> book grows by 0.2 × 0.75
+        self.assertAlmostEqual(cf.forward_pb(pb, pe_fwd[:1], [], [])[0][1], 2 / 1.15)
+        # a payout above 100% is capped: book does not shrink
+        self.assertAlmostEqual(cf.forward_pb(pb, pe_fwd[:1], [("2026-01-01", 20.0)], [("2026-01-01", 10.0)])[0][1], 2.0)
+
+    def test_the_derived_forward_fields_are_listed_for_equities(self):
+        for code in cf.DERIVED_FORWARD:
+            self.assertEqual(cf.FIELDS[code]["group"], "est")
+            self.assertEqual(cf.FIELDS[code]["kinds"], cf.EQ)
+
     def test_target_history(self):
         h = [{"date": "2025-01-10", "firm": "A", "target": 100.0}, {"date": "2025-02-01", "firm": "B", "target": 200.0},
              {"date": "2025-03-01", "firm": "A", "target": 140.0}, {"date": "2025-03-02", "firm": "C", "target": None}]

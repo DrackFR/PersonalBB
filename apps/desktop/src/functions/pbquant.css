@@ -52,3 +52,21 @@ table.grid.pbq-list tr.sel { background: var(--bg-active); }
 .pbq-appcard p { margin: 0; }
 .pbq-empty p { margin: 0 0 8px; }
 .pbq-empty .btn { margin-top: 4px; }
+
+/* Sharing (docs/pbquant-sharing.md): Share button and form under an app row, "Shared with you" section */
+.pbq-row .pbq-sharebtn { align-self: center; margin-left: 8px; white-space: nowrap; }
+.pbq-share { display: flex; flex-direction: column; gap: 6px; margin-top: -6px; padding: 10px 12px; border: 1px solid var(--border); border-top: 0; background: var(--bg-raised); }
+.pbq-share-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.pbq-share-row input { flex: 1 1 260px; min-width: 0; }
+.pbq-share-who { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 0; padding: 0; list-style: none; color: var(--text-secondary); font-size: var(--fs-sm); }
+.pbq-share-msg { color: var(--text-secondary); font-size: var(--fs-sm); line-height: 1.4; }
+.pbq-share-msg .neg { color: var(--down); }
+.pbq-share-msg .warn { color: var(--warn); }
+.pbq-share-note { margin: 0; color: var(--text-muted); font-size: var(--fs-sm); line-height: 1.4; }
+.pbq-share-off { margin: 4px var(--pad) 12px; }
+.pbq-inbox { padding: 4px 0 12px; }
+.pbq-inbox-h { margin: 8px var(--pad) 0; color: var(--text-primary); font-size: var(--fs-md); font-weight: 500; }
+.pbq-inbox > .pbq-date { margin: 6px var(--pad); }
+.pbq-inrow { flex-wrap: wrap; }
+.pbq-inrow .pbq-static { cursor: default; }
+.pbq-inrow .pbq-acts { align-self: center; }

@@ -45,6 +45,10 @@ class PrepareTest(unittest.TestCase):
         self.assertEqual(json.loads((tpl / "conf.json").read_text(encoding="utf-8")), {"base_template": "lab"})
         self.assertEqual((tpl / "index.html.j2").read_bytes(), (pbquant.THEME_DIR / "voila.html.j2").read_bytes())
         self.assertEqual((tpl / "static" / "pbquant.css").read_bytes(), (pbquant.THEME_DIR / "custom.css").read_bytes())
+        # the browser half of pql.ui, the same file the JupyterLab extension loads (docs/pbquant-lists.md)
+        widgets_js = pbquant.THEME_DIR / "labextension" / "static" / "pbqwidgets.js"
+        self.assertEqual((tpl / "static" / "pbqwidgets.js").read_bytes(), widgets_js.read_bytes())
+        self.assertEqual((j / "data" / "labextensions" / "pbquant" / "static" / "pbqwidgets.js").read_bytes(), widgets_js.read_bytes())
         startup = (j / "ipython" / "profile_default" / "startup" / "00-pbquant.py").read_text(encoding="utf-8")
         compile(startup, "00-pbquant.py", "exec")
         self.assertIn("pbqkernel", startup)

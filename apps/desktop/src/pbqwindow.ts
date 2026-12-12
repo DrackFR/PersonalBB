@@ -120,7 +120,7 @@ async function focusTauri(w: Win) {
 async function createTauri(label: string, url: string, spec: OpenSpec): Promise<boolean> {
   const { WebviewWindow } = await import("@tauri-apps/api/webviewWindow");
   const make = () => new Promise<boolean>((ok) => {
-    const win = new WebviewWindow(label, { url, title: windowTitle(spec), ...windowSize(spec), center: true, decorations: true, resizable: true });
+    const win = new WebviewWindow(label, { url, title: windowTitle(spec), ...windowSize(spec), dragDropEnabled: false, center: true, decorations: true, resizable: true });
     void win.once("tauri://created", () => ok(true));
     void win.once("tauri://error", () => ok(false));
   });

@@ -828,6 +828,7 @@ ROUTE_MODULES = (
     "xbrlscreen",  # XSCR: SEC XBRL frames cross-sectional screen (W5-2)
     "admission",  # C13: /api/admission — lanes, download cap and job queues (diagnostics)
     "retstats",  # HRH return distribution, STAT return / risk statistics
+    "fisearch",  # SRCH fixed-income search, COMB bond comparables (PBQuant × BQuant gaps)
     "orderbook",  # DOM market depth, TAS time & sales: Hyperliquid l2Book / recentTrades (DEMO3 = FIXTURE book)
     "logos",  # /api/logo/<ticker>: brapi company logo for the UI marks (cached image, never for ASK)
     "livetv",  # TV: what a saved YouTube channel is broadcasting now (/api/tv/resolve)
@@ -896,6 +897,7 @@ ROUTE_MODULES = (
     "portview",  # PORT Visão geral / HOME Carteira hoje: cached look-through, events, news, currency, income, derivatives
     "pbquant",  # BQNT / BQAP: PBQuant Desktop — the Jupyter server from the pbquant pack (docs/pbquant.md)
     "pbq_projects",  # PBQuant Desktop: projects, snapshots, examples catalogue, published apps (docs/pbquant.md)
+    "pbq_share",  # PBQuant apps shared with named colleagues through the account (docs/pbquant-sharing.md)
     "tev", "optask", "scengrid",  # TEV active risk (PBB-BR1 factor model), POPT optimization tasks, SCEN historical grid
     "bt_engine",  # BT <GO>: composable multi-factor backtesting, optimizer, Pareto frontier and Monte Carlo engine
     "geomap",  # MAPS <GO>: Global Perspectives geospatial infrastructure, trade flows, risk zones and spatial analysis

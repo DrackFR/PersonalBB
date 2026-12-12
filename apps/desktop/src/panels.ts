@@ -37,6 +37,7 @@ import { recentSecurities } from "./shell/recents";
 import { downloadXlsx, joined, metaLines, panelData, printPanel } from "./shell/panelexport";
 import "./shell/psec.css";
 import { pickFunction } from "./fnpicker";
+import { caption, listMenuItems, mayHoldList, readList, startListDrag, type PbbList } from "./listdrag";
 import type { SnapshotPayload } from "./functions/tools";
 import { canAskAbout, explainPanel, fxRedo, fxReopen, fxUndo } from "./panelfx";
 import { ClosedStack, LAYOUT_HISTORY_LIMIT, LayoutHistory, layoutSig, type LayoutSnap } from "./panelfx-core";
@@ -63,6 +64,8 @@ const shortLabel = (sec: string) => secLabel(sec).replace(/ (Equity|Crypto|Index
 
 /** Panel-only glyphs (the top bar's svgIcon set has no chevrons, kebab or prompt): same 16-unit grid and stroke. */
 const PANEL_ICONS: Record<string, string> = {
+  // the list handle (View.setList, listdrag.ts): three rows with a grip
+  list: '<path d="M6.5 4.5h7M6.5 8h7M6.5 11.5h7"/><path d="M2.5 3.5v1.2M2.5 7.4v1.2M2.5 11.3v1.2" stroke-width="1.8"/>',
   back: '<path d="M9.8 3.8L5.6 8l4.2 4.2"/>',
   fwd: '<path d="M6.2 3.8L10.4 8l-4.2 4.2"/>',
   more: '<circle cx="8" cy="3.6" r="1.1" fill="currentColor" stroke="none"/><circle cx="8" cy="8" r="1.1" fill="currentColor" stroke="none"/>' +
@@ -237,6 +240,9 @@ class Panel {
   abort: AbortController | null = null;
   disposers: (() => void)[] = [];
   exporter: (() => ExportData) | null = null;
+  /** The list the screen shows (View.setList): the title line's list handle drags it. */
+  lister: (() => PbbList | null) | null = null;
+  listBtn: HTMLElement;
   exportManifests: unknown[] = [];  // C12: declared with setExport, sent by SNAP
   lastStatus: StatusInfo | null = null;
   /** Some answer on screen is the last good copy (api.ts bindView): the status line shows a stale badge. */
@@ -299,6 +305,22 @@ class Panel {
       pIcon("menu", 12), el("span", { class: "opts-t" }));
     this.gearBtn = iconBtn("gear", (b) => this.gear?.fn(b), "pgear");
     this.gearBtn.hidden = true;
+    // The list handle: drag it onto another panel or into PBQuant; a click shows the same choices as a menu.
+    this.listBtn = el("button", { type: "button", class: "pib plist", draggable: "true", hidden: true, "data-tauri-drag-region": "false",
+      onclick: (e: Event) => {
+        e.stopPropagation();
+        const list = this.lister?.();
+        if (!list?.items.length) return void toast(t("A lista está vazia", "The list is empty"));
+        openMenu(e.currentTarget as HTMLElement, listMenuItems(list, { here: (cmd) => this.mgr.run(cmd, this), dropped: false }), { plain: true });
+      },
+      ondragstart: (e: DragEvent) => {
+        e.stopPropagation();
+        const list = this.lister?.();
+        if (!list?.items.length) { e.preventDefault(); return; }
+        this.mgr.dragList = this;
+        startListDrag(e, list);
+      },
+      ondragend: () => { this.mgr.dragList = null; } }, pIcon("list"));
     const navBtn = (cls: string, icon: string, run: () => void) =>
       el("button", { type: "button", class: `pnav ${cls}`, onclick: (e: Event) => { e.stopPropagation(); run(); } }, pIcon(icon, 13));
     // Command line of this panel: what is typed here runs here (the top bar's line runs in the active panel).
@@ -348,6 +370,7 @@ class Panel {
       el("span", { class: "pright" },
         this.tquoteEl,
         el("span", { class: "tools" },
+          this.listBtn,
           this.optsBtn,
           mgr.solo && !mgr.lp ? null : iconBtn("popout", () => void (mgr.lp ? this.mgr.toTerminal() : this.mgr.detach(this)), "ppop"),
           this.maxBtn,
@@ -419,7 +442,8 @@ class Panel {
     // Drops: a tab dragged from another panel moves here; a security (W row, ticker chip…) loads into this panel.
     this.root.addEventListener("dragover", (e) => {
       const tab = this.mgr.dragTab;
-      if (tab ? tab.panel !== this : e.dataTransfer?.types.includes(TICKER_DRAG)) {
+      const types = e.dataTransfer?.types ?? [];
+      if (tab ? tab.panel !== this : types.includes(TICKER_DRAG) || (mayHoldList(types) && this.mgr.dragList !== this)) {
         e.preventDefault();
         this.root.classList.add("pdrop");
       }
@@ -432,7 +456,21 @@ class Panel {
         e.preventDefault();
         return this.mgr.dropTab(this);
       }
-      const sec = e.dataTransfer?.getData(TICKER_DRAG);
+      const dt = e.dataTransfer;
+      // A whole list (another panel's list handle, a PBQuant grid): what to do with it is asked in a menu.
+      const list = dt && mayHoldList(dt.types) ? readList(dt.types, (k) => dt.getData(k), false) : null;
+      if (list && list.items.length > 1) {
+        e.preventDefault();
+        if (this.mgr.dragList === this) return;
+        this.mgr.activate(this);
+        const at = el("span", { style: { position: "fixed", left: `${e.clientX}px`, top: `${e.clientY}px`, width: "0", height: "0" } });
+        document.body.append(at);
+        openMenu(at, listMenuItems(list, { here: (cmd) => this.mgr.run(cmd, this), load: (id) => this.mgr.dropSecurity(this, id), dropped: true }), { plain: true });
+        setTimeout(() => at.remove(), 0);
+        toast(t(`Lista recebida: ${caption(list)}`, `List received: ${caption(list)}`), 2000);
+        return;
+      }
+      const sec = dt?.getData(TICKER_DRAG) || (list?.items.length === 1 ? list.items[0].id : "");
       if (sec) {
         e.preventDefault();
         this.mgr.dropSecurity(this, sec);
@@ -1246,6 +1284,8 @@ class Panel {
     this.disposers = [];
     this.exporter = null;
     this.exportManifests = [];
+    this.lister = null;
+    this.paintList();
     this.lastStatus = null;
     this.staleInfo = null;
     this.gear = null;
@@ -1254,6 +1294,14 @@ class Panel {
     this.headEl.replaceChildren();
     this.headEl.hidden = true;
     this.root.classList.remove("has-sechead");
+  }
+
+  /** Show the list handle while the screen has declared a list (its title says how many items, read when drawn). */
+  paintList() {
+    const list = this.lister?.() ?? null;
+    this.listBtn.hidden = !list;
+    this.listBtn.title = list ? `${caption(list)} — ${t("arraste para outro painel ou para o PBQuant; clique para opções", "drag onto another panel or into PBQuant; click for options")}` : "";
+    this.listBtn.setAttribute("aria-label", t("Lista: arrastar ou opções", "List: drag or options"));
   }
 
   destroy() {
@@ -1312,6 +1360,7 @@ class Panel {
         else toast(t("Painel sem grupo — defina um grupo (A–F) para vincular", "Panel has no group — set one (A–F) to link"));
       },
       setExport: (fn, o) => { this.exporter = fn; this.exportManifests = exportManifests(o); },
+      setList: (fn) => { if (!signal.aborted) { this.lister = fn; this.paintList(); } },
       exportCsv: () => this.exportCsv(),
       onDispose: (fn) => { this.disposers.push(fn); },
       every: viewRefresh(this.root, signal),
@@ -2156,6 +2205,8 @@ export class PanelManager {
   // ---------------------------------------------------------------- dragging tabs and securities
   /** The tab being dragged (same window only). */
   dragTab: { panel: Panel; index: number; dropped: boolean } | null = null;
+  /** The panel whose list handle is being dragged (its own drop is ignored). */
+  dragList: Panel | null = null;
 
   /** A dragged tab dropped on a panel: reordered in its own strip, else moved to that panel (`at` = strip position;
    *  dropped on the body it goes last). Moving a panel's only tab closes that panel, as in the terminal. */

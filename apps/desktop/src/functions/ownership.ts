@@ -1,4 +1,5 @@
 // HDS (shareholders: CVM FRE / SEC 13D-13G), MEMB (B3 index members and weights) and WACC (cost of capital).
+import { listOf } from "../listdrag";
 import { api, apiContract, qs } from "../api";
 import { register } from "../command";
 import { big, date, num, pct, t } from "../format";
@@ -210,6 +211,7 @@ function renderMembers(v: View, d: any, bySector: boolean) {
   v.subtitle(`${d.name} (${d.index})`);
   const rows: any[] = d.rows ?? [];
   if (!rows.length) return emptyState(v, "Carteira vazia", "Empty portfolio", ["MEMB IBOV"]);
+  v.setList?.(() => listOf("MEMB", t(`Membros ${d.index}`, `${d.index} members`), rows, (r) => r.ticker, "equity", (r) => r.company ?? r.name));
   const tickerLink = (x: string) => el("a", { href: "#", class: "own-name", title: t("Carregar no grupo de painéis", "Load into the panel group"),
                                               onclick: (e: Event) => { e.preventDefault(); e.stopPropagation(); v.link(x); } }, x);
   const cols: Col<any>[] = [

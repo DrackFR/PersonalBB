@@ -212,6 +212,33 @@ def run(expr: str, year: int, policy: str = "exclude", sort: str | None = None, 
         key = sort.lstrip("-")
         sign = -1 if sort.startswith("-") else 1
         results.sort(key=lambda r: (r.get(key) is None, sign * (r.get(key) or 0)))
+    shown = results[:limit]
+    # Tickers of each company (the list handle of EQS drags them; docs/pbquant-lists.md): the main one first.
+    listed = tickers_by_cvm()
+    for r in shown:
+        ts = listed.get(str(r["cd_cvm"]), [])
+        r["ticker"], r["tickers"] = (ts[0] if ts else None), ts
     return {"year": year, "expr": expr, "policy": policy, "universe": len(companies), "excluded_missing": excluded,
-            "matches": len(results), "coverage": coverage, "results": results[:limit],
+            "matches": len(results), "coverage": coverage, "results": shown,
             "metrics": sorted(known)}
+
+
+def _ticker_rank(ticker: str) -> tuple:
+    """Which ticker stands for a company: units (11) first, then preferred (4), common (3), the rest; then by name."""
+    m = re.search(r"(\d+)$", ticker)
+    order = {"11": 0, "4": 1, "3": 2}.get(m.group(1) if m else "", 3)
+    return (order, ticker)
+
+
+def tickers_by_cvm() -> dict[str, list[str]]:
+    """{cd_cvm: [tickers, main one first]} from the security table (empty when it has no CVM codes yet)."""
+    out: dict[str, list[str]] = {}
+    try:
+        rows = store.rows("SELECT ticker, cd_cvm FROM security WHERE cd_cvm IS NOT NULL AND cd_cvm != ''")
+    except Exception:  # noqa: BLE001 - an old database without the column: no tickers, the screen still works
+        return out
+    for r in rows:
+        tk = str(r.get("ticker") or "")
+        if tk and tk not in out.setdefault(str(r["cd_cvm"]), []):
+            out[str(r["cd_cvm"])].append(tk)
+    return {k: sorted(v, key=_ticker_rank) for k, v in out.items()}

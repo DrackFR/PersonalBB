@@ -13,12 +13,17 @@ DataFrame or a calculation is needed.
     pql.combined_df(res)
     pq.execute("get(px_last, pe_ratio) for(members('IBOV'))")
 
+Interactive pieces (list fields that take lists dragged from the terminal, grids, clickable matrices and charts):
+pql.ui (docs/pbquant-lists.md); lists of ids: pql.lists; z-scores and sector aggregates of multiples: pql.relval;
+Brazilian bond metrics and pair matrices: pql.bonds.
+
 Reference: docs/pql.md. Help: pql.describe("px_last"), pql.search("dividend"), help(pq.data.px_last).
 """
 
 from __future__ import annotations
 
 from . import catalog as _catalog
+from . import bonds, lists, relval, ui
 from .dates import DateRange
 from .errors import PandasMissing, PQLError, QueryError, WorkerNotRunning
 from .model import Request, Universe
@@ -28,7 +33,7 @@ from .transport import HttpTransport, base_url
 
 __version__ = "1.0.0"
 __all__ = ["Service", "Request", "Response", "ItemResult", "Universe", "DateRange", "combined_df", "describe",
-           "search", "catalog_data", "PQLError", "WorkerNotRunning", "QueryError", "PandasMissing", "HttpTransport",
+           "search", "catalog_data", "bonds", "lists", "relval", "ui", "PQLError", "WorkerNotRunning", "QueryError", "PandasMissing", "HttpTransport",
            "base_url"]
 
 

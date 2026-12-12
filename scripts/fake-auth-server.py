@@ -137,6 +137,7 @@ class FakeAuth:
         self.vaults: dict[str, dict] = {}       # lower(username) -> {"check", "items": {name: blob}}
         self.settings: dict[str, dict] = {}     # lower(username) -> {name: {"blob", "updated_at", "updated_device"}}
         self.data: dict[str, dict] = {}         # lower(username) -> {"meta", "blobs", "versions"} (pbb_data_*)
+        self.shares: dict[str, dict] = {}       # share id -> shared PBQuant app (pbb_share_*)
         self.release = {"version": None, "url": None, "notes": None, "published_at": None}
         self._lock = threading.Lock()
 
@@ -652,6 +653,120 @@ class FakeAuth:
         self.data.pop(u["username"].lower(), None)
         self._log(p_username, p_device, "data_purge", True)
         return {"ok": True}
+
+    # ------------------------------------------------------------ shared PBQuant apps (20261212120000_pbb_app_share)
+
+    SHARE_MAX, SHARE_BODY, SHARE_TOTAL, SHARE_TO = 20, 12582912, 60 * 1024 * 1024, 50
+
+    def _share_recipients(self, owner: dict, names) -> tuple[list[str], list[str]]:
+        if not isinstance(names, list):
+            raise RpcError(400, "22023", "recipients must be a list of usernames")
+        if len(names) > self.SHARE_TO:
+            raise RpcError(400, "22023", "at most 50 recipients")
+        ids, unknown = [], []
+        for n in names:
+            u = self._user(n) if isinstance(n, str) and re.match(r"^[A-Za-z0-9._-]{3,32}$", n) else None
+            if not u or u["disabled"]:
+                unknown.append(n if isinstance(n, str) else "")
+            elif u is not owner and u["username"].lower() not in ids:
+                ids.append(u["username"].lower())
+        return ids, unknown
+
+    def _share_recipients_json(self, s: dict) -> list:
+        return [{"username": self.users[k]["username"], "display": self.users[k]["display_name"],
+                 "fetched_version": t["fetched_version"], "fetched_at": iso(t["fetched_at"])}
+                for k, t in sorted(s["to"].items())]
+
+    def pbb_share_put(self, p_username, p_device, p_token, p_share, p_title, p_description, p_notebook, p_body,
+                      p_sha256, p_bytes, p_recipients):
+        u = self._session(p_username, p_device, p_token)
+        me = u["username"].lower()
+        ids, unknown = self._share_recipients(u, p_recipients)
+        if unknown:
+            self._log(p_username, p_device, "share_put", False, "unknown_recipient")
+            return {"ok": False, "code": "unknown_recipient", "unknown": unknown,
+                    "error": "usuário(s) não encontrado(s) / user(s) not found: " + ", ".join(unknown)}
+        if not ids:
+            return {"ok": False, "code": "no_recipient", "error": "escolha pelo menos um colega / choose at least one colleague"}
+        shares = self.shares
+        if p_share is not None and (p_share not in shares or shares[p_share]["owner"] != me):
+            self._log(p_username, p_device, "share_put", False, "not_found")
+            return {"ok": False, "code": "not_found", "error": "compartilhamento não encontrado / share not found"}
+        mine = [s for s in shares.values() if s["owner"] == me]
+        if p_share is None and len(mine) >= self.SHARE_MAX:
+            return {"ok": False, "code": "quota", "error": "limite de 20 apps compartilhados / limit of 20 shared apps"}
+        used = sum(len(s["body"]) for s in mine if s["id"] != p_share)
+        if used + len(p_body or "") > self.SHARE_TOTAL:
+            return {"ok": False, "code": "quota", "error": "limite de 60 MB em apps compartilhados / 60 MB limit for shared apps"}
+        if not (isinstance(p_title, str) and 1 <= len(p_title) <= 120 and isinstance(p_notebook, str)
+                and 1 <= len(p_notebook) <= 200 and isinstance(p_body, str) and 16 <= len(p_body) <= self.SHARE_BODY
+                and isinstance(p_sha256, str) and re.match(r"^[0-9a-f]{64}$", p_sha256)
+                and isinstance(p_bytes, int) and 1 <= p_bytes <= 9437184 and len(p_description or "") <= 2000):
+            raise RpcError(400, "23514", "new row violates check constraint")
+        now = self.clock()
+        if p_share is None:
+            sid = "%s-%s-%s-%s-%s" % tuple(secrets.token_hex(n) for n in (4, 2, 2, 2, 6))
+            s = shares[sid] = {"id": sid, "owner": me, "version": 1, "created_at": now, "to": {}}
+        else:
+            s = shares[p_share]
+            s["version"] += 1
+            s["to"] = {k: t for k, t in s["to"].items() if k in ids}
+        s.update(title=p_title, description=p_description or "", notebook=p_notebook, body=p_body, sha256=p_sha256,
+                 bytes=p_bytes, updated_at=now)
+        for k in ids:
+            s["to"].setdefault(k, {"added_at": now, "fetched_version": None, "fetched_at": None})
+        self._log(p_username, p_device, "share_put", True, s["id"])
+        return {"ok": True, "id": s["id"], "version": s["version"], "recipients": self._share_recipients_json(s)}
+
+    def pbb_share_list(self, p_username, p_device, p_token):
+        me = self._session(p_username, p_device, p_token)["username"].lower()
+        shares = sorted(self.shares.values(), key=lambda s: s["updated_at"], reverse=True)
+        mine = [{"id": s["id"], "title": s["title"], "description": s["description"], "notebook": s["notebook"],
+                 "bytes": s["bytes"], "version": s["version"], "created_at": iso(s["created_at"]),
+                 "updated_at": iso(s["updated_at"]), "recipients": self._share_recipients_json(s)}
+                for s in shares if s["owner"] == me]
+        inbox = [{"id": s["id"], "owner": self.users[s["owner"]]["username"],
+                  "owner_display": self.users[s["owner"]]["display_name"], "title": s["title"],
+                  "description": s["description"], "notebook": s["notebook"], "bytes": s["bytes"], "sha256": s["sha256"],
+                  "version": s["version"], "updated_at": iso(s["updated_at"]), "added_at": iso(s["to"][me]["added_at"]),
+                  "fetched_version": s["to"][me]["fetched_version"]}
+                 for s in shares if me in s["to"] and not self.users[s["owner"]]["disabled"]]
+        return {"ok": True, "mine": mine, "inbox": inbox}
+
+    def pbb_share_get(self, p_username, p_device, p_token, p_share):
+        me = self._session(p_username, p_device, p_token)["username"].lower()
+        s = self.shares.get(p_share)
+        if not s or self.users[s["owner"]]["disabled"] or (s["owner"] != me and me not in s["to"]):
+            self._log(p_username, p_device, "share_get", False, "not_found")
+            return {"ok": False, "code": "not_found", "error": "compartilhamento não encontrado / share not found"}
+        if me in s["to"]:
+            s["to"][me].update(fetched_version=s["version"], fetched_at=self.clock())
+        self._log(p_username, p_device, "share_get", True, s["id"])
+        o = self.users[s["owner"]]
+        return {"ok": True, "id": s["id"], "owner": o["username"], "owner_display": o["display_name"],
+                "title": s["title"], "description": s["description"], "notebook": s["notebook"], "body": s["body"],
+                "sha256": s["sha256"], "bytes": s["bytes"], "version": s["version"], "updated_at": iso(s["updated_at"])}
+
+    def pbb_share_revoke(self, p_username, p_device, p_token, p_share, p_recipients=None):
+        u = self._session(p_username, p_device, p_token)
+        me = u["username"].lower()
+        shares = self.shares
+        s = shares.get(p_share)
+        if s and s["owner"] == me:
+            if p_recipients is None:
+                del shares[p_share]
+                self._log(p_username, p_device, "share_delete", True, p_share)
+                return {"ok": True, "deleted": True}
+            ids, _ = self._share_recipients(u, p_recipients)
+            for k in ids:
+                s["to"].pop(k, None)
+            self._log(p_username, p_device, "share_revoke", True, p_share)
+            return {"ok": True, "deleted": False, "recipients": self._share_recipients_json(s)}
+        if not s or me not in s["to"]:
+            return {"ok": False, "code": "not_found", "error": "compartilhamento não encontrado / share not found"}
+        del s["to"][me]
+        self._log(p_username, p_device, "share_leave", True, p_share)
+        return {"ok": True, "deleted": False, "left": True}
 
     def pbb_app_info(self):
         r = self.release

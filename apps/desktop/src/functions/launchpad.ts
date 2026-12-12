@@ -1,6 +1,7 @@
 // Launchpad-style components: W (monitor/worksheet), GD (graphic dashboard),
 // CN (security news) and NEWS (market-wide filings feed with alert rows).
 // W styles (volume bars, tick arrow, flags, grouped view) live in monitor.css.
+import { listOf } from "../listdrag";
 import { api, post, qs } from "../api";
 import type { PriceBarV1, PricesV1 } from "../contracts.gen";
 import { macroId, register, secLabel, withMarket } from "../command";
@@ -793,6 +794,11 @@ register({
     // list again first — a rename is followed, a deleted list refuses the action and the panel goes back to
     // the main list (re-showing '@<deleted>' would quietly create an empty list of that name).
     const current = (): string | null => (id === MAIN ? MAIN : resolveListId(id));
+    // The list handle drags the list as it is when the drag starts (rows added or removed since are followed).
+    v.setList?.(() => {
+      const cur = current();
+      return cur ? listOf("W", `W ${listLabel(cur)}`, watchLists()[cur] ?? [], (x: string) => x, "equity") : null;
+    });
     const gone = () => {
       toast(t(`A lista ${name} não existe mais (excluída em outro painel)`, `List ${name} no longer exists (deleted in another panel)`));
       go(MAIN);

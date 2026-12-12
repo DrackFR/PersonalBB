@@ -286,6 +286,8 @@ def search(q: str = "", active_only: bool = True, index: str | None = None) -> d
         else:
             hits = [r for r in rows if r["code"].startswith(term[:4])]
             how = "prefix"
+    elif re.match(r"^BR[A-Z0-9]{9}\d$", term):  # an ISIN (BRPETRDBS0A1): the series with that ISIN, even if matured
+        hits, how = [r for r in rows if (r.get("isin") or "").upper() == term], "isin"
     elif re.sub(r"\D", "", term) and len(re.sub(r"\D", "", term)) == 14:
         hits, how = [r for r in rows if r["cnpj"] == re.sub(r"\D", "", term)], "cnpj"
     elif term:
@@ -298,7 +300,7 @@ def search(q: str = "", active_only: bool = True, index: str | None = None) -> d
             how = "name"
     else:
         hits = rows
-    if active_only and how != "code":
+    if active_only and how not in ("code", "isin"):
         hits = [r for r in hits if r["active"]]
     if index:
         ix = _norm(index)
@@ -446,7 +448,7 @@ def start_poller(interval: float = 6 * 3600) -> None:
 # ------------------------------------------------------------------ routes
 
 def h_deb_search(q):
-    """q: q= (issuer name, debenture code, B3 share ticker or CNPJ), all=1 (include matured/cancelled), index=DI|IPCA|..."""
+    """q: q= (issuer name, debenture code, ISIN, B3 share ticker or CNPJ), all=1 (include matured/cancelled), index=DI|IPCA|..."""
     return search(q.get("q") or "", q.get("all") != "1", q.get("index") or None)
 
 

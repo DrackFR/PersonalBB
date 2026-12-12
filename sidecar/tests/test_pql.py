@@ -198,7 +198,10 @@ class CatalogTest(unittest.TestCase):
                     sid = {"/api/fflow/fund/{id}": "00000000000000", "/api/deb/{id}": "PETR16"}.get(spec["path"], "PETR4")
                     path = re.sub(r"\{(\w+)\}", lambda m: sid if m.group(1) == "id" else samples[m.group(1)], spec["path"])
                 self.assertTrue(any(p.match(path) for p in patterns), f"{e['name']}: no worker route for {path}")
-                if spec.get("query", {}).get("fld"):
+                if spec.get("query", {}).get("fld") and spec.get("path", "").startswith("/api/chart/hist/"):
+                    from personalbb_worker import chartfields
+                    self.assertIn(spec["query"]["fld"], chartfields.FIELDS, e["name"])
+                elif spec.get("query", {}).get("fld"):
                     self.assertTrue(by_id[spec["query"]["fld"]]["bds"], e["name"])
         items = catalog.items()
         self.assertEqual(items["tot_return"]["params"][0]["values"], list(totalreturn.PERIODS))

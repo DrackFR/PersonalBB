@@ -83,6 +83,8 @@ export const NEXT_STEPS: Readonly<Record<string, readonly string[]>> = {
   FLOW: ["LIQ", "USD"],
   LIQ: ["FLOW"],
   DEB: ["CRED", "CURVE"],
+  SRCH: ["COMB", "DEB", "TD"],
+  COMB: ["DEB", "SRCH", "CRED"],
   CRED: ["DEB", "CURVE"],
   SDRV: ["SWAP", "CURVE", "AUCT"],
   CRPR: ["CRED", "YIELDS", "FXIP"],

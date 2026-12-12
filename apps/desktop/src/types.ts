@@ -48,6 +48,10 @@ export interface View {
   /** The table Excel / CSV / SNAP export; `manifests`: the C12 execution manifest(s) of the answer(s) that table
    *  comes from (body.manifest), sent with a SNAP snapshot (docs/manifests.md). */
   setExport(fn: () => ExportData, opts?: { manifests?: unknown[] }): void;
+  /** The list of securities the screen shows (EQS results, a W list, index members, bonds found…): the panel's title
+   *  line gets the list handle, which drags the whole list onto another panel or into PBQuant (listdrag.ts). Read when
+   *  the drag starts; return null while there is nothing to drag. Panels only. */
+  setList?(fn: () => import("./listdrag-core").PbbList | null): void;
   /** Downloads the table set with setExport as CSV (the panel menu's Export CSV), for an in-screen button. */
   exportCsv?(): void;
   onDispose(fn: () => void): void;

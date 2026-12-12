@@ -37,6 +37,13 @@
    ]
   },
   {
+   "id": "valuation_history",
+   "label": [
+    "Múltiplos: histórico e projeções",
+    "Multiples: history and forward"
+   ]
+  },
+  {
    "id": "dividends",
    "label": [
     "Proventos",
@@ -2064,6 +2071,869 @@
    "unit": "text",
    "applies_to": "B3 stocks (brapi Pro key required)",
    "provider": "brapi Pro (needs a brapi key), as COMP"
+  },
+  {
+   "name": "pe_fwd",
+   "title": [
+    "P/L projetado",
+    "Forward P/E"
+   ],
+   "description": [
+    "Preço ÷ LPA estimado no horizonte tenor (1BF = 12 meses à frente), série diária. Onde não há consenso, o worker usa o modelo implícito (LPA de 12 meses × crescimento) e o diz em meta['method'].",
+    "Price ÷ estimated EPS over the tenor horizon (1BF = 12 months forward), daily series. Without a consensus the worker uses its implied model (trailing EPS × growth) and says so in meta['method']."
+   ],
+   "category": "valuation_history",
+   "kind": "point",
+   "params": [
+    {
+     "name": "dates",
+     "default": null,
+     "description": [
+      "Janela da série: range(início, fim) com datas ISO ou relativas (-90d, -6m, -1y, -5y, 0d). Sem dates o item devolve o valor mais recente de cada ação.",
+      "Window of the history: range(start, end) with ISO or relative dates (-90d, -6m, -1y, -5y, 0d). Without dates the item returns each stock's latest value."
+     ]
+    },
+    {
+     "name": "fill",
+     "default": "na",
+     "values": [
+      "prev",
+      "na"
+     ],
+     "description": [
+      "prev repete o último valor de cada título nas datas em que outro título do universo tem dado; na deixa só as datas observadas.",
+      "prev repeats each security's last value on dates where another security of the universe has data; na keeps only observed dates."
+     ]
+    },
+    {
+     "name": "per",
+     "default": "D",
+     "values": [
+      "D",
+      "W",
+      "M",
+      "Q",
+      "Y"
+     ],
+     "description": [
+      "Periodicidade: D diária, W semanal, M mensal, Q trimestral, Y anual (último valor do período; nos preços: abertura = primeira, máxima, mínima, volume = soma).",
+      "Periodicity: D daily, W weekly, M monthly, Q quarterly, Y yearly (last value of the period; for prices: open = first, high = max, low = min, volume = sum)."
+     ]
+    },
+    {
+     "name": "tenor",
+     "default": "1BF",
+     "values": [
+      "1BF",
+      "1FY",
+      "2FY"
+     ],
+     "description": [
+      "Horizonte da estimativa: 1BF = 12 meses à frente (blend dos dois próximos exercícios, ponderado pelo tempo), 1FY = exercício corrente, 2FY = o seguinte.",
+      "Estimate horizon: 1BF = 12 months forward (time-weighted blend of the next two fiscal years), 1FY = current fiscal year, 2FY = the next one."
+     ]
+    }
+   ],
+   "example": "pq.data.pe_fwd(dates=pq.func.range('-3y', '0d'), tenor='1BF')",
+   "source": {
+    "point": {
+     "adapter": "json",
+     "path": "/api/chart/hist/{id}",
+     "query": {
+      "fld": "BE051",
+      "tenor": "{tenor}"
+     },
+     "value": "points.-1.value"
+    },
+    "history": {
+     "adapter": "json",
+     "path": "/api/chart/hist/{id}",
+     "query": {
+      "fld": "BE051",
+      "tenor": "{tenor}"
+     },
+     "start": "start",
+     "rows": "points",
+     "date": "date",
+     "value": "value"
+    }
+   },
+   "history": true,
+   "unit": "multiple",
+   "applies_to": "B3 and US stocks",
+   "provider": "third-party consensus (Yahoo) + the app's own consensus snapshots + PersonalBB's implied model where the consensus is missing, as GP / FA (BEst)"
+  },
+  {
+   "name": "ps_fwd",
+   "title": [
+    "P/Vendas projetado",
+    "Forward P/Sales"
+   ],
+   "description": [
+    "Valor de mercado ÷ receita estimada no horizonte tenor, série diária.",
+    "Market cap ÷ estimated revenue over the tenor horizon, daily series."
+   ],
+   "category": "valuation_history",
+   "kind": "point",
+   "params": [
+    {
+     "name": "dates",
+     "default": null,
+     "description": [
+      "Janela da série: range(início, fim) com datas ISO ou relativas (-90d, -6m, -1y, -5y, 0d). Sem dates o item devolve o valor mais recente de cada ação.",
+      "Window of the history: range(start, end) with ISO or relative dates (-90d, -6m, -1y, -5y, 0d). Without dates the item returns each stock's latest value."
+     ]
+    },
+    {
+     "name": "fill",
+     "default": "na",
+     "values": [
+      "prev",
+      "na"
+     ],
+     "description": [
+      "prev repete o último valor de cada título nas datas em que outro título do universo tem dado; na deixa só as datas observadas.",
+      "prev repeats each security's last value on dates where another security of the universe has data; na keeps only observed dates."
+     ]
+    },
+    {
+     "name": "per",
+     "default": "D",
+     "values": [
+      "D",
+      "W",
+      "M",
+      "Q",
+      "Y"
+     ],
+     "description": [
+      "Periodicidade: D diária, W semanal, M mensal, Q trimestral, Y anual (último valor do período; nos preços: abertura = primeira, máxima, mínima, volume = soma).",
+      "Periodicity: D daily, W weekly, M monthly, Q quarterly, Y yearly (last value of the period; for prices: open = first, high = max, low = min, volume = sum)."
+     ]
+    },
+    {
+     "name": "tenor",
+     "default": "1BF",
+     "values": [
+      "1BF",
+      "1FY",
+      "2FY"
+     ],
+     "description": [
+      "Horizonte da estimativa: 1BF = 12 meses à frente (blend dos dois próximos exercícios, ponderado pelo tempo), 1FY = exercício corrente, 2FY = o seguinte.",
+      "Estimate horizon: 1BF = 12 months forward (time-weighted blend of the next two fiscal years), 1FY = current fiscal year, 2FY = the next one."
+     ]
+    }
+   ],
+   "example": "pq.data.ps_fwd(dates=pq.func.range('-3y', '0d'))",
+   "source": {
+    "point": {
+     "adapter": "json",
+     "path": "/api/chart/hist/{id}",
+     "query": {
+      "fld": "BE055",
+      "tenor": "{tenor}"
+     },
+     "value": "points.-1.value"
+    },
+    "history": {
+     "adapter": "json",
+     "path": "/api/chart/hist/{id}",
+     "query": {
+      "fld": "BE055",
+      "tenor": "{tenor}"
+     },
+     "start": "start",
+     "rows": "points",
+     "date": "date",
+     "value": "value"
+    }
+   },
+   "history": true,
+   "unit": "multiple",
+   "applies_to": "B3 and US stocks",
+   "provider": "third-party consensus (Yahoo) + the app's own consensus snapshots + PersonalBB's implied model where the consensus is missing, as GP / FA (BEst)"
+  },
+  {
+   "name": "ev_ebitda_fwd",
+   "title": [
+    "EV/EBITDA projetado",
+    "Forward EV/EBITDA"
+   ],
+   "description": [
+    "Modelo: EV/EBITDA de 12 meses × (P/Vendas projetado ÷ P/Vendas de 12 meses), isto é, margem EBITDA constante e o crescimento de receita do consenso. Nenhuma fonte gratuita publica EBITDA estimado; meta['method'] descreve o cálculo.",
+    "Model: trailing EV/EBITDA × (forward P/Sales ÷ trailing P/Sales), i.e. a constant EBITDA margin and the consensus revenue growth. No free source publishes estimated EBITDA; meta['method'] describes the calculation."
+   ],
+   "category": "valuation_history",
+   "kind": "point",
+   "params": [
+    {
+     "name": "dates",
+     "default": null,
+     "description": [
+      "Janela da série: range(início, fim) com datas ISO ou relativas (-90d, -6m, -1y, -5y, 0d). Sem dates o item devolve o valor mais recente de cada ação.",
+      "Window of the history: range(start, end) with ISO or relative dates (-90d, -6m, -1y, -5y, 0d). Without dates the item returns each stock's latest value."
+     ]
+    },
+    {
+     "name": "fill",
+     "default": "na",
+     "values": [
+      "prev",
+      "na"
+     ],
+     "description": [
+      "prev repete o último valor de cada título nas datas em que outro título do universo tem dado; na deixa só as datas observadas.",
+      "prev repeats each security's last value on dates where another security of the universe has data; na keeps only observed dates."
+     ]
+    },
+    {
+     "name": "per",
+     "default": "D",
+     "values": [
+      "D",
+      "W",
+      "M",
+      "Q",
+      "Y"
+     ],
+     "description": [
+      "Periodicidade: D diária, W semanal, M mensal, Q trimestral, Y anual (último valor do período; nos preços: abertura = primeira, máxima, mínima, volume = soma).",
+      "Periodicity: D daily, W weekly, M monthly, Q quarterly, Y yearly (last value of the period; for prices: open = first, high = max, low = min, volume = sum)."
+     ]
+    },
+    {
+     "name": "tenor",
+     "default": "1BF",
+     "values": [
+      "1BF",
+      "1FY",
+      "2FY"
+     ],
+     "description": [
+      "Horizonte da estimativa: 1BF = 12 meses à frente (blend dos dois próximos exercícios, ponderado pelo tempo), 1FY = exercício corrente, 2FY = o seguinte.",
+      "Estimate horizon: 1BF = 12 months forward (time-weighted blend of the next two fiscal years), 1FY = current fiscal year, 2FY = the next one."
+     ]
+    }
+   ],
+   "example": "pq.data.ev_ebitda_fwd(dates=pq.func.range('-3y', '0d'))",
+   "source": {
+    "point": {
+     "adapter": "json",
+     "path": "/api/chart/hist/{id}",
+     "query": {
+      "fld": "BEST_EV_TO_EBITDA",
+      "tenor": "{tenor}"
+     },
+     "value": "points.-1.value"
+    },
+    "history": {
+     "adapter": "json",
+     "path": "/api/chart/hist/{id}",
+     "query": {
+      "fld": "BEST_EV_TO_EBITDA",
+      "tenor": "{tenor}"
+     },
+     "start": "start",
+     "rows": "points",
+     "date": "date",
+     "value": "value"
+    }
+   },
+   "history": true,
+   "unit": "multiple",
+   "applies_to": "B3 and US stocks",
+   "provider": "PersonalBB model on third-party consensus (Yahoo) + the app's own consensus snapshots + PersonalBB's implied model where the consensus is missing, as GP / FA (BEst)"
+  },
+  {
+   "name": "pb_fwd",
+   "title": [
+    "P/VP projetado",
+    "Forward P/B"
+   ],
+   "description": [
+    "Modelo: o patrimônio cresce pelo lucro estimado retido, P/VP ÷ (1 + P/VP ÷ P/L projetado × (1 − payout)); payout = dividend yield × P/L de 12 meses (25% quando faltar). meta['method'] descreve o cálculo.",
+    "Model: book value grows by the retained estimated earnings, P/B ÷ (1 + P/B ÷ forward P/E × (1 − payout)); payout = dividend yield × trailing P/E (25% when missing). meta['method'] describes the calculation."
+   ],
+   "category": "valuation_history",
+   "kind": "point",
+   "params": [
+    {
+     "name": "dates",
+     "default": null,
+     "description": [
+      "Janela da série: range(início, fim) com datas ISO ou relativas (-90d, -6m, -1y, -5y, 0d). Sem dates o item devolve o valor mais recente de cada ação.",
+      "Window of the history: range(start, end) with ISO or relative dates (-90d, -6m, -1y, -5y, 0d). Without dates the item returns each stock's latest value."
+     ]
+    },
+    {
+     "name": "fill",
+     "default": "na",
+     "values": [
+      "prev",
+      "na"
+     ],
+     "description": [
+      "prev repete o último valor de cada título nas datas em que outro título do universo tem dado; na deixa só as datas observadas.",
+      "prev repeats each security's last value on dates where another security of the universe has data; na keeps only observed dates."
+     ]
+    },
+    {
+     "name": "per",
+     "default": "D",
+     "values": [
+      "D",
+      "W",
+      "M",
+      "Q",
+      "Y"
+     ],
+     "description": [
+      "Periodicidade: D diária, W semanal, M mensal, Q trimestral, Y anual (último valor do período; nos preços: abertura = primeira, máxima, mínima, volume = soma).",
+      "Periodicity: D daily, W weekly, M monthly, Q quarterly, Y yearly (last value of the period; for prices: open = first, high = max, low = min, volume = sum)."
+     ]
+    },
+    {
+     "name": "tenor",
+     "default": "1BF",
+     "values": [
+      "1BF",
+      "1FY",
+      "2FY"
+     ],
+     "description": [
+      "Horizonte da estimativa: 1BF = 12 meses à frente (blend dos dois próximos exercícios, ponderado pelo tempo), 1FY = exercício corrente, 2FY = o seguinte.",
+      "Estimate horizon: 1BF = 12 months forward (time-weighted blend of the next two fiscal years), 1FY = current fiscal year, 2FY = the next one."
+     ]
+    }
+   ],
+   "example": "pq.data.pb_fwd(dates=pq.func.range('-3y', '0d'))",
+   "source": {
+    "point": {
+     "adapter": "json",
+     "path": "/api/chart/hist/{id}",
+     "query": {
+      "fld": "BEST_PX_BPS",
+      "tenor": "{tenor}"
+     },
+     "value": "points.-1.value"
+    },
+    "history": {
+     "adapter": "json",
+     "path": "/api/chart/hist/{id}",
+     "query": {
+      "fld": "BEST_PX_BPS",
+      "tenor": "{tenor}"
+     },
+     "start": "start",
+     "rows": "points",
+     "date": "date",
+     "value": "value"
+    }
+   },
+   "history": true,
+   "unit": "multiple",
+   "applies_to": "B3 and US stocks",
+   "provider": "PersonalBB model on third-party consensus (Yahoo) + the app's own consensus snapshots + PersonalBB's implied model where the consensus is missing, as GP / FA (BEst)"
+  },
+  {
+   "name": "eps_fwd",
+   "title": [
+    "LPA projetado",
+    "Forward EPS"
+   ],
+   "description": [
+    "LPA estimado no horizonte tenor (consenso ou modelo implícito), em degraus a cada revisão.",
+    "Estimated EPS over the tenor horizon (consensus or implied model), stepping at each revision."
+   ],
+   "category": "valuation_history",
+   "kind": "point",
+   "params": [
+    {
+     "name": "dates",
+     "default": null,
+     "description": [
+      "Janela da série: range(início, fim) com datas ISO ou relativas (-90d, -6m, -1y, -5y, 0d). Sem dates o item devolve o valor mais recente de cada ação.",
+      "Window of the history: range(start, end) with ISO or relative dates (-90d, -6m, -1y, -5y, 0d). Without dates the item returns each stock's latest value."
+     ]
+    },
+    {
+     "name": "fill",
+     "default": "na",
+     "values": [
+      "prev",
+      "na"
+     ],
+     "description": [
+      "prev repete o último valor de cada título nas datas em que outro título do universo tem dado; na deixa só as datas observadas.",
+      "prev repeats each security's last value on dates where another security of the universe has data; na keeps only observed dates."
+     ]
+    },
+    {
+     "name": "per",
+     "default": "D",
+     "values": [
+      "D",
+      "W",
+      "M",
+      "Q",
+      "Y"
+     ],
+     "description": [
+      "Periodicidade: D diária, W semanal, M mensal, Q trimestral, Y anual (último valor do período; nos preços: abertura = primeira, máxima, mínima, volume = soma).",
+      "Periodicity: D daily, W weekly, M monthly, Q quarterly, Y yearly (last value of the period; for prices: open = first, high = max, low = min, volume = sum)."
+     ]
+    },
+    {
+     "name": "tenor",
+     "default": "1BF",
+     "values": [
+      "1BF",
+      "1FY",
+      "2FY"
+     ],
+     "description": [
+      "Horizonte da estimativa: 1BF = 12 meses à frente (blend dos dois próximos exercícios, ponderado pelo tempo), 1FY = exercício corrente, 2FY = o seguinte.",
+      "Estimate horizon: 1BF = 12 months forward (time-weighted blend of the next two fiscal years), 1FY = current fiscal year, 2FY = the next one."
+     ]
+    },
+    {
+     "name": "currency",
+     "default": null,
+     "values": [
+      "BRL",
+      "USD",
+      "EUR"
+     ],
+     "description": [
+      "Converte valores monetários para BRL, USD ou EUR pela PTAX (BCB) de cada data. Sem currency, a moeda do próprio título.",
+      "Converts money values to BRL, USD or EUR at the PTAX rate (BCB) of each date. Without currency, the security's own currency."
+     ]
+    }
+   ],
+   "example": "pq.data.eps_fwd(dates=pq.func.range('-3y', '0d'))",
+   "source": {
+    "point": {
+     "adapter": "json",
+     "path": "/api/chart/hist/{id}",
+     "query": {
+      "fld": "BE008",
+      "tenor": "{tenor}"
+     },
+     "value": "points.-1.value"
+    },
+    "history": {
+     "adapter": "json",
+     "path": "/api/chart/hist/{id}",
+     "query": {
+      "fld": "BE008",
+      "tenor": "{tenor}"
+     },
+     "start": "start",
+     "rows": "points",
+     "date": "date",
+     "value": "value"
+    }
+   },
+   "history": true,
+   "unit": "currency per share",
+   "applies_to": "B3 and US stocks",
+   "provider": "third-party consensus (Yahoo) + the app's own consensus snapshots + PersonalBB's implied model where the consensus is missing, as GP / FA (BEst)",
+   "money": true
+  },
+  {
+   "name": "pe_ttm",
+   "title": [
+    "P/L diário (12 meses)",
+    "Daily trailing P/E"
+   ],
+   "description": [
+    "Preço diário ÷ LPA dos últimos 12 meses conhecido na data (ponto no tempo). Também para índices B3 (IBOV, setoriais): P/L agregado dos membros.",
+    "Daily price ÷ the trailing 12-month EPS known on that date (point in time). Also for B3 indices (IBOV, sector indices): the members' aggregate P/E."
+   ],
+   "category": "valuation_history",
+   "kind": "point",
+   "params": [
+    {
+     "name": "dates",
+     "default": null,
+     "description": [
+      "Janela da série: range(início, fim) com datas ISO ou relativas (-90d, -6m, -1y, -5y, 0d). Sem dates o item devolve o valor mais recente de cada ação.",
+      "Window of the history: range(start, end) with ISO or relative dates (-90d, -6m, -1y, -5y, 0d). Without dates the item returns each stock's latest value."
+     ]
+    },
+    {
+     "name": "fill",
+     "default": "na",
+     "values": [
+      "prev",
+      "na"
+     ],
+     "description": [
+      "prev repete o último valor de cada título nas datas em que outro título do universo tem dado; na deixa só as datas observadas.",
+      "prev repeats each security's last value on dates where another security of the universe has data; na keeps only observed dates."
+     ]
+    },
+    {
+     "name": "per",
+     "default": "D",
+     "values": [
+      "D",
+      "W",
+      "M",
+      "Q",
+      "Y"
+     ],
+     "description": [
+      "Periodicidade: D diária, W semanal, M mensal, Q trimestral, Y anual (último valor do período; nos preços: abertura = primeira, máxima, mínima, volume = soma).",
+      "Periodicity: D daily, W weekly, M monthly, Q quarterly, Y yearly (last value of the period; for prices: open = first, high = max, low = min, volume = sum)."
+     ]
+    }
+   ],
+   "example": "pq.data.pe_ttm(dates=pq.func.range('-3y', '0d'))",
+   "source": {
+    "point": {
+     "adapter": "json",
+     "path": "/api/chart/hist/{id}",
+     "query": {
+      "fld": "PE_RATIO"
+     },
+     "value": "points.-1.value"
+    },
+    "history": {
+     "adapter": "json",
+     "path": "/api/chart/hist/{id}",
+     "query": {
+      "fld": "PE_RATIO"
+     },
+     "start": "start",
+     "rows": "points",
+     "date": "date",
+     "value": "value"
+    }
+   },
+   "history": true,
+   "unit": "multiple",
+   "applies_to": "B3 and US stocks, B3 indices",
+   "provider": "B3 + CVM DFP/ITR point in time × daily price, as GP / FA"
+  },
+  {
+   "name": "pb_mrq",
+   "title": [
+    "P/VP diário",
+    "Daily P/B"
+   ],
+   "description": [
+    "Valor de mercado diário ÷ patrimônio líquido do último balanço conhecido na data.",
+    "Daily market cap ÷ the equity of the latest balance sheet known on that date."
+   ],
+   "category": "valuation_history",
+   "kind": "point",
+   "params": [
+    {
+     "name": "dates",
+     "default": null,
+     "description": [
+      "Janela da série: range(início, fim) com datas ISO ou relativas (-90d, -6m, -1y, -5y, 0d). Sem dates o item devolve o valor mais recente de cada ação.",
+      "Window of the history: range(start, end) with ISO or relative dates (-90d, -6m, -1y, -5y, 0d). Without dates the item returns each stock's latest value."
+     ]
+    },
+    {
+     "name": "fill",
+     "default": "na",
+     "values": [
+      "prev",
+      "na"
+     ],
+     "description": [
+      "prev repete o último valor de cada título nas datas em que outro título do universo tem dado; na deixa só as datas observadas.",
+      "prev repeats each security's last value on dates where another security of the universe has data; na keeps only observed dates."
+     ]
+    },
+    {
+     "name": "per",
+     "default": "D",
+     "values": [
+      "D",
+      "W",
+      "M",
+      "Q",
+      "Y"
+     ],
+     "description": [
+      "Periodicidade: D diária, W semanal, M mensal, Q trimestral, Y anual (último valor do período; nos preços: abertura = primeira, máxima, mínima, volume = soma).",
+      "Periodicity: D daily, W weekly, M monthly, Q quarterly, Y yearly (last value of the period; for prices: open = first, high = max, low = min, volume = sum)."
+     ]
+    }
+   ],
+   "example": "pq.data.pb_mrq(dates=pq.func.range('-3y', '0d'))",
+   "source": {
+    "point": {
+     "adapter": "json",
+     "path": "/api/chart/hist/{id}",
+     "query": {
+      "fld": "PX_TO_BOOK_RATIO"
+     },
+     "value": "points.-1.value"
+    },
+    "history": {
+     "adapter": "json",
+     "path": "/api/chart/hist/{id}",
+     "query": {
+      "fld": "PX_TO_BOOK_RATIO"
+     },
+     "start": "start",
+     "rows": "points",
+     "date": "date",
+     "value": "value"
+    }
+   },
+   "history": true,
+   "unit": "multiple",
+   "applies_to": "B3 and US stocks",
+   "provider": "B3 + CVM DFP/ITR point in time × daily price, as GP / FA"
+  },
+  {
+   "name": "ps_ttm",
+   "title": [
+    "P/Vendas diário (12 meses)",
+    "Daily trailing P/Sales"
+   ],
+   "description": [
+    "Valor de mercado diário ÷ receita dos últimos 12 meses conhecida na data.",
+    "Daily market cap ÷ trailing 12-month revenue known on that date."
+   ],
+   "category": "valuation_history",
+   "kind": "point",
+   "params": [
+    {
+     "name": "dates",
+     "default": null,
+     "description": [
+      "Janela da série: range(início, fim) com datas ISO ou relativas (-90d, -6m, -1y, -5y, 0d). Sem dates o item devolve o valor mais recente de cada ação.",
+      "Window of the history: range(start, end) with ISO or relative dates (-90d, -6m, -1y, -5y, 0d). Without dates the item returns each stock's latest value."
+     ]
+    },
+    {
+     "name": "fill",
+     "default": "na",
+     "values": [
+      "prev",
+      "na"
+     ],
+     "description": [
+      "prev repete o último valor de cada título nas datas em que outro título do universo tem dado; na deixa só as datas observadas.",
+      "prev repeats each security's last value on dates where another security of the universe has data; na keeps only observed dates."
+     ]
+    },
+    {
+     "name": "per",
+     "default": "D",
+     "values": [
+      "D",
+      "W",
+      "M",
+      "Q",
+      "Y"
+     ],
+     "description": [
+      "Periodicidade: D diária, W semanal, M mensal, Q trimestral, Y anual (último valor do período; nos preços: abertura = primeira, máxima, mínima, volume = soma).",
+      "Periodicity: D daily, W weekly, M monthly, Q quarterly, Y yearly (last value of the period; for prices: open = first, high = max, low = min, volume = sum)."
+     ]
+    }
+   ],
+   "example": "pq.data.ps_ttm(dates=pq.func.range('-3y', '0d'))",
+   "source": {
+    "point": {
+     "adapter": "json",
+     "path": "/api/chart/hist/{id}",
+     "query": {
+      "fld": "PX_TO_SALES_RATIO"
+     },
+     "value": "points.-1.value"
+    },
+    "history": {
+     "adapter": "json",
+     "path": "/api/chart/hist/{id}",
+     "query": {
+      "fld": "PX_TO_SALES_RATIO"
+     },
+     "start": "start",
+     "rows": "points",
+     "date": "date",
+     "value": "value"
+    }
+   },
+   "history": true,
+   "unit": "multiple",
+   "applies_to": "B3 and US stocks",
+   "provider": "B3 + CVM DFP/ITR point in time × daily price, as GP / FA"
+  },
+  {
+   "name": "ev_ebitda_ttm",
+   "title": [
+    "EV/EBITDA diário (12 meses)",
+    "Daily trailing EV/EBITDA"
+   ],
+   "description": [
+    "Valor da firma diário (valor de mercado + dívida líquida do último balanço) ÷ EBITDA dos últimos 12 meses.",
+    "Daily enterprise value (market cap + net debt of the latest balance sheet) ÷ trailing 12-month EBITDA."
+   ],
+   "category": "valuation_history",
+   "kind": "point",
+   "params": [
+    {
+     "name": "dates",
+     "default": null,
+     "description": [
+      "Janela da série: range(início, fim) com datas ISO ou relativas (-90d, -6m, -1y, -5y, 0d). Sem dates o item devolve o valor mais recente de cada ação.",
+      "Window of the history: range(start, end) with ISO or relative dates (-90d, -6m, -1y, -5y, 0d). Without dates the item returns each stock's latest value."
+     ]
+    },
+    {
+     "name": "fill",
+     "default": "na",
+     "values": [
+      "prev",
+      "na"
+     ],
+     "description": [
+      "prev repete o último valor de cada título nas datas em que outro título do universo tem dado; na deixa só as datas observadas.",
+      "prev repeats each security's last value on dates where another security of the universe has data; na keeps only observed dates."
+     ]
+    },
+    {
+     "name": "per",
+     "default": "D",
+     "values": [
+      "D",
+      "W",
+      "M",
+      "Q",
+      "Y"
+     ],
+     "description": [
+      "Periodicidade: D diária, W semanal, M mensal, Q trimestral, Y anual (último valor do período; nos preços: abertura = primeira, máxima, mínima, volume = soma).",
+      "Periodicity: D daily, W weekly, M monthly, Q quarterly, Y yearly (last value of the period; for prices: open = first, high = max, low = min, volume = sum)."
+     ]
+    }
+   ],
+   "example": "pq.data.ev_ebitda_ttm(dates=pq.func.range('-3y', '0d'))",
+   "source": {
+    "point": {
+     "adapter": "json",
+     "path": "/api/chart/hist/{id}",
+     "query": {
+      "fld": "EV_TO_T12M_EBITDA"
+     },
+     "value": "points.-1.value"
+    },
+    "history": {
+     "adapter": "json",
+     "path": "/api/chart/hist/{id}",
+     "query": {
+      "fld": "EV_TO_T12M_EBITDA"
+     },
+     "start": "start",
+     "rows": "points",
+     "date": "date",
+     "value": "value"
+    }
+   },
+   "history": true,
+   "unit": "multiple",
+   "applies_to": "B3 and US stocks",
+   "provider": "B3 + CVM DFP/ITR point in time × daily price, as GP / FA"
+  },
+  {
+   "name": "mkt_cap_daily",
+   "title": [
+    "Valor de mercado diário",
+    "Daily market cap"
+   ],
+   "description": [
+    "Preço diário × ações conhecidas na data. Use como peso no agregado setorial ponderado por valor de mercado.",
+    "Daily price × shares known on that date. Use it as the weight of a market-cap-weighted sector aggregate."
+   ],
+   "category": "valuation_history",
+   "kind": "point",
+   "params": [
+    {
+     "name": "dates",
+     "default": null,
+     "description": [
+      "Janela da série: range(início, fim) com datas ISO ou relativas (-90d, -6m, -1y, -5y, 0d). Sem dates o item devolve o valor mais recente de cada ação.",
+      "Window of the history: range(start, end) with ISO or relative dates (-90d, -6m, -1y, -5y, 0d). Without dates the item returns each stock's latest value."
+     ]
+    },
+    {
+     "name": "fill",
+     "default": "na",
+     "values": [
+      "prev",
+      "na"
+     ],
+     "description": [
+      "prev repete o último valor de cada título nas datas em que outro título do universo tem dado; na deixa só as datas observadas.",
+      "prev repeats each security's last value on dates where another security of the universe has data; na keeps only observed dates."
+     ]
+    },
+    {
+     "name": "per",
+     "default": "D",
+     "values": [
+      "D",
+      "W",
+      "M",
+      "Q",
+      "Y"
+     ],
+     "description": [
+      "Periodicidade: D diária, W semanal, M mensal, Q trimestral, Y anual (último valor do período; nos preços: abertura = primeira, máxima, mínima, volume = soma).",
+      "Periodicity: D daily, W weekly, M monthly, Q quarterly, Y yearly (last value of the period; for prices: open = first, high = max, low = min, volume = sum)."
+     ]
+    },
+    {
+     "name": "currency",
+     "default": null,
+     "values": [
+      "BRL",
+      "USD",
+      "EUR"
+     ],
+     "description": [
+      "Converte valores monetários para BRL, USD ou EUR pela PTAX (BCB) de cada data. Sem currency, a moeda do próprio título.",
+      "Converts money values to BRL, USD or EUR at the PTAX rate (BCB) of each date. Without currency, the security's own currency."
+     ]
+    }
+   ],
+   "example": "pq.data.mkt_cap_daily(dates=pq.func.range('-3y', '0d'))",
+   "source": {
+    "point": {
+     "adapter": "json",
+     "path": "/api/chart/hist/{id}",
+     "query": {
+      "fld": "CUR_MKT_CAP"
+     },
+     "value": "points.-1.value"
+    },
+    "history": {
+     "adapter": "json",
+     "path": "/api/chart/hist/{id}",
+     "query": {
+      "fld": "CUR_MKT_CAP"
+     },
+     "start": "start",
+     "rows": "points",
+     "date": "date",
+     "value": "value"
+    }
+   },
+   "history": true,
+   "unit": "currency",
+   "applies_to": "B3 and US stocks",
+   "provider": "B3 + CVM DFP/ITR point in time × daily price, as GP / FA",
+   "money": true
   },
   {
    "name": "dvd_yield_12m",
@@ -6376,6 +7246,144 @@
    },
    "history": true,
    "unit": "business days",
+   "applies_to": "debenture codes (PETR16…)",
+   "provider": "SND / brapi (terms), ANBIMA (indicative rates), B3 BDI (trades), as DEB"
+  },
+  {
+   "name": "deb_ntnb_ref",
+   "title": [
+    "NTN-B de referência",
+    "Reference NTN-B"
+   ],
+   "description": [
+    "Vencimento da NTN-B que a ANBIMA usa como referência para a debênture (debêntures IPCA+). Com dates, a série diária (a referência pode mudar).",
+    "Maturity of the NTN-B ANBIMA uses as the debenture's reference (IPCA+ debentures). With dates, the daily series (the reference may change)."
+   ],
+   "category": "debentures",
+   "kind": "point",
+   "params": [
+    {
+     "name": "dates",
+     "default": null,
+     "description": [
+      "Janela da série: range(início, fim) com datas ISO ou relativas (-90d, -6m, -1y, 0d). Sem dates o item devolve um valor por título.",
+      "Window of the history: range(start, end) with ISO or relative dates (-90d, -6m, -1y, 0d). Without dates the item returns one value per security."
+     ]
+    },
+    {
+     "name": "fill",
+     "default": "na",
+     "values": [
+      "prev",
+      "na"
+     ],
+     "description": [
+      "prev repete o último valor de cada título nas datas em que outro título do universo tem dado; na deixa só as datas observadas.",
+      "prev repeats each security's last value on dates where another security of the universe has data; na keeps only observed dates."
+     ]
+    },
+    {
+     "name": "per",
+     "default": "D",
+     "values": [
+      "D",
+      "W",
+      "M",
+      "Q",
+      "Y"
+     ],
+     "description": [
+      "Periodicidade: D diária, W semanal, M mensal, Q trimestral, Y anual (último valor do período; nos preços: abertura = primeira, máxima, mínima, volume = soma).",
+      "Periodicity: D daily, W weekly, M monthly, Q quarterly, Y yearly (last value of the period; for prices: open = first, high = max, low = min, volume = sum)."
+     ]
+    }
+   ],
+   "example": "pq.data.deb_ntnb_ref()",
+   "source": {
+    "point": {
+     "adapter": "json",
+     "path": "/api/deb/{id}",
+     "value": "anbima.-1.ntnb_ref"
+    },
+    "history": {
+     "adapter": "json",
+     "path": "/api/deb/{id}",
+     "rows": "anbima",
+     "date": "date",
+     "value": "ntnb_ref"
+    }
+   },
+   "history": true,
+   "unit": "date",
+   "applies_to": "debenture codes (PETR16…)",
+   "provider": "SND / brapi (terms), ANBIMA (indicative rates), B3 BDI (trades), as DEB"
+  },
+  {
+   "name": "deb_anbima_label",
+   "title": [
+    "Indexador (ANBIMA)",
+    "Indexer (ANBIMA)"
+   ],
+   "description": [
+    "Indexador e taxa de emissão como a ANBIMA publica (\"IPCA + 6,5%\", \"DI + 1,2%\", \"105% do DI\"): diz se a taxa indicativa é taxa real, spread sobre o DI ou percentual do DI.",
+    "Indexer and issue rate as ANBIMA publishes them (\"IPCA + 6,5%\", \"DI + 1,2%\", \"105% do DI\"): tells whether the indicative rate is a real rate, a spread over DI or a percentage of DI."
+   ],
+   "category": "debentures",
+   "kind": "point",
+   "params": [
+    {
+     "name": "dates",
+     "default": null,
+     "description": [
+      "Janela da série: range(início, fim) com datas ISO ou relativas (-90d, -6m, -1y, 0d). Sem dates o item devolve um valor por título.",
+      "Window of the history: range(start, end) with ISO or relative dates (-90d, -6m, -1y, 0d). Without dates the item returns one value per security."
+     ]
+    },
+    {
+     "name": "fill",
+     "default": "na",
+     "values": [
+      "prev",
+      "na"
+     ],
+     "description": [
+      "prev repete o último valor de cada título nas datas em que outro título do universo tem dado; na deixa só as datas observadas.",
+      "prev repeats each security's last value on dates where another security of the universe has data; na keeps only observed dates."
+     ]
+    },
+    {
+     "name": "per",
+     "default": "D",
+     "values": [
+      "D",
+      "W",
+      "M",
+      "Q",
+      "Y"
+     ],
+     "description": [
+      "Periodicidade: D diária, W semanal, M mensal, Q trimestral, Y anual (último valor do período; nos preços: abertura = primeira, máxima, mínima, volume = soma).",
+      "Periodicity: D daily, W weekly, M monthly, Q quarterly, Y yearly (last value of the period; for prices: open = first, high = max, low = min, volume = sum)."
+     ]
+    }
+   ],
+   "example": "pq.data.deb_anbima_label()",
+   "source": {
+    "point": {
+     "adapter": "json",
+     "path": "/api/deb/{id}",
+     "value": "anbima.-1.index_label"
+    },
+    "history": {
+     "adapter": "json",
+     "path": "/api/deb/{id}",
+     "rows": "anbima",
+     "date": "date",
+     "value": "index_label"
+    }
+   },
+   "history": true,
+   "unit": "text",
    "applies_to": "debenture codes (PETR16…)",
    "provider": "SND / brapi (terms), ANBIMA (indicative rates), B3 BDI (trades), as DEB"
   },

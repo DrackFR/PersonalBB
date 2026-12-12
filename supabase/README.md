@@ -34,6 +34,7 @@ same columns, indexes and constraints (see *Checking for drift*).
 | 20261102180357 | `pbb_auth_v2` | **Accounts v2, not applied yet.** See below. |
 | 20261123180000 | `pbb_data_sync` | **Not applied yet.** Personal data backup and sync (`docs/cloud-sync.md`): `data_meta` (key tag, head, recovery wrap), `data_blob` (encrypted content-addressed blocks), `data_version` + `data_ref` (encrypted manifests); `pbb_data_state/init/missing/put/commit/get/blobs/set_recovery/recovery/purge`; retention in `pbb.data_retain` (head, 5 newest, 14 daily, 6 monthly, side copies 30 days, 150 MB). Tests: `DataSync` in `tests/test_auth_sql.py`. |
 | 20261127120000 | `pbb_tsmirror` | **Not applied.** Remote copy of the time-series store (PL-2): `ts_config`, `ts_account`, `ts_object`, `pbb_ts_*`, service-role-only `pbb_ts_authorize` / `pbb_ts_purged` for the Edge Function `functions/pbb-tsstore`. Spec, go-live steps and rollback: [`docs/tsstore-mirror.md`](../docs/tsstore-mirror.md); tests `tests/test_tsmirror_sql.py`. |
+| 20261212120000 | `pbb_app_share` | **Not applied.** PBQuant apps shared with named colleagues (`docs/pbquant-sharing.md`): `app_share` (the project archive of a published app, base64, with its SHA-256 and version) and `app_share_to` (recipients, with the version each fetched); `pbb_share_put/list/get/revoke`. Access by the caller's session only (owner or listed recipient); not end-to-end encrypted. Limits per owner: 20 shares, 9 MB each, 60 MB in all, 50 recipients. Tests: `tests/test_appshare_sql.py`. |
 
 ### `pbb_auth_v2`
 

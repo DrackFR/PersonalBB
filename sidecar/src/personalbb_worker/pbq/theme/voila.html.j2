@@ -48,6 +48,9 @@
     } catch (e) { /* storage blocked: the default font */ }
   })();
   </script>
+  {#- The browser half of pql.ui (list drops from the terminal, clickable grids and charts): the same file JupyterLab
+      loads from the PBQuant extension, copied here by pbquant.prepare. -#}
+  {{ resources.include_js("static/pbqwidgets.js") }}
 {%- endblock notebook_css -%}
 
 {#- nbconvert's lab template imports mermaid from a CDN when a notebook has a diagram: left out. -#}

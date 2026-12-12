@@ -63,7 +63,7 @@ export const FN_CATS: Readonly<Record<string, readonly [Cat, Pic]>> = {
   // Juros, câmbio e macro
   MACRO: ["macro", "line"], CURVE: ["macro", "curve"], YIELDS: ["macro", "bars"], FOCUS: ["macro", "line"], ECON: ["macro", "table"],
   CAL: ["macro", "calendar"], CALC: ["macro", "code"], WIRP: ["macro", "bars"], SWAP: ["macro", "curve"], CENB: ["macro", "big"],
-  VINT: ["macro", "bands"], BOND: ["macro", "curve"], TD: ["macro", "curve"], DEB: ["macro", "table"], AUCT: ["macro", "table"],
+  VINT: ["macro", "bands"], BOND: ["macro", "curve"], TD: ["macro", "curve"], DEB: ["macro", "table"], SRCH: ["macro", "table"], COMB: ["macro", "table"], AUCT: ["macro", "table"],
   CYCL: ["macro", "quadrant"], INFL: ["macro", "heat"], SURP: ["macro", "bars"], NOWC: ["macro", "line"], TERMP: ["macro", "curve"],
   CRED: ["macro", "bars"], CRPR: ["macro", "list"], USD: ["macro", "line"], LIQ: ["macro", "area"], FLOW: ["macro", "bars"],
   CROSS: ["macro", "matrix"], FXIP: ["macro", "grid"], FXFC: ["macro", "table"], FXFM: ["macro", "cone"], FRD: ["macro", "table"],
@@ -104,7 +104,7 @@ export const FN_FAMILY: readonly (readonly string[])[] = [
   ["COMM", "CT", "CCRV", "CFVL", "LINE", "DSET", "GLCO", "CFTC", "COTR", "FUT", "BNEF", "FUTOPT"],
   ["BI", "BNEF", "DS", "DOCV", "TOP", "FIRS", "NSE"], ["TOP", "FIRS", "BRIEF", "NEWS", "BI", "NSIG", "NTRD", "ATTN", "AIOD", "DS", "TV"],
   ["W", "WLIB", "WSL", "CGRID", "COT", "MOST"], ["WEI", "MOST", "IMAP", "MMAP", "GMM", "GICS", "MKT", "BRDTH"],
-  ["SDRV", "SWAP", "CURVE", "AUCT", "CRED", "DEB"], ["CAL", "ECON", "FOCUS", "SURP", "NOWC", "INFL"],
+  ["SDRV", "SWAP", "CURVE", "AUCT", "CRED", "DEB", "SRCH", "COMB"], ["CAL", "ECON", "FOCUS", "SURP", "NOWC", "INFL"],
   ["FEDS", "CENB", "WIRP", "CAL", "BECO"], ["BECO", "ECFC", "WMA", "ECTR", "ECST", "FEDS", "CAL", "ECON", "SURP"],
   ["PORT", "ALOC", "PERF", "RISK", "TEV", "ATTR", "ATTD", "EXPO", "FRSK", "SCEN", "POPT", "LEDGER"], ["PERP", "DOM", "TAS", "MT5", "CRYPTO", "DEFI", "PRED", "DVOL"],
   ["OPTUS", "VXC", "OPT", "OPTA", "OSTR", "IVS", "DVOL"], ["XSCR", "GEQS", "SCREEN", "TSCR", "DELPHI"],

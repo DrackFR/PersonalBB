@@ -10,7 +10,7 @@ Quotes, fundamentals, rates, macro, quant tools and an AI analyst, all in one de
 ![Tauri](https://img.shields.io/badge/Tauri-2-24C8DB?logo=tauri&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-UI-3178C6?logo=typescript&logoColor=white)
 ![Python](https://img.shields.io/badge/Python-3.11%2B%20·%20stdlib%20core%20%2B%20optional%20packs-3776AB?logo=python&logoColor=white)
-![Functions](https://img.shields.io/badge/functions-287-ff9800)
+![Functions](https://img.shields.io/badge/functions-289-ff9800)
 ![Tests](https://img.shields.io/badge/tests-3500%2B-2ea44f)
 ![Supabase](https://img.shields.io/badge/accounts-Supabase-3ECF8E?logo=supabase&logoColor=white)
 
@@ -68,7 +68,7 @@ Also: **Terminal** (amber on black, modern shapes), **Marinho** (navy) and **Esc
 
 ## 🧭 Functions
 
-287 functions, each opened by a mnemonic. Every one has `HELP <FN>`. Click a group to expand it.
+289 functions, each opened by a mnemonic. Every one has `HELP <FN>`. Click a group to expand it.
 
 <details open>
 <summary><b>📈 Markets and monitors</b></summary>
@@ -135,6 +135,7 @@ Also: **Terminal** (amber on black, modern shapes), **Marinho** (navy) and **Esc
 | `CYCL` · `INFL` · `LIQ` · `FLOW` · `CRED` | Business-cycle quadrant by country, inflation breakdown and breakevens, liquidity, investor and FX flow, credit spreads |
 | `BANKS` / `FEDM` / `TRACE` | BCB bank peers and credit, New York Fed markets, FINRA bond volumes and breadth |
 | `BOND` · `TD` · `DEB` · `FUT` | DU/252 bond pricing, Tesouro Direto, debentures and CRI/CRA, B3 futures (DI1, DOL, WIN…) |
+| `SRCH` · `COMB` | Fixed-income search with autocomplete (indexer, years to maturity, 12.431, ANBIMA rate, CVM sector, issuer, ISIN, Tesouro) and a bond's comparables (same issuer, same indexer and similar duration) with the range, mean, std and z of the rate differential over the local ANBIMA history; both results drag onto a PBQuant notebook |
 | `FUTOPT` | B3 futures options chain, Greeks, implied volatility and open interest (DI1, DOL, IND) |
 | `YASQ` · `CDSW` · `SWPM` · `OVMX` | QuantLib pack: bond theoretical value off DI1/UST (debentures DI+/%CDI/IPCA+, Z-spread, callable OAS), ISDA CDS, DI × pré / SOFR swaps, barrier/digital/Asian/American options |
 

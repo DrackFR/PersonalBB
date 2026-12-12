@@ -181,6 +181,26 @@ Parameters shared by many items:
 | `analyst_count` | point | — | count | Analysts covering the stock (third-party, via brapi). |
 | `recommendation` | point | — | text | Consensus recommendation (third-party, via brapi). |
 
+### Valuation history and projections
+
+Daily series for one stock (or a B3 index, for `pe_ttm`). They are the same fields as the chart (GP / FA). They are
+meant for z-scores against the stock's own history, its sector and its index (`pql.relval`, the Equity Fundamental
+Value example). Point = last value; with `dates`, the series. `tenor`: `1BF` (12 months forward, default), `1FY`, `2FY`.
+`meta['method']` says when a value comes from the worker's model instead of the consensus.
+
+| Item | Kind | Parameters | Unit | What |
+|---|---|---|---|---|
+| `pe_fwd` | point + history | `dates`, `fill`, `per`, `tenor` | multiple | Price ÷ estimated EPS. The consensus is Yahoo's plus the app's own snapshots; without a consensus, the implied model (trailing EPS × growth). |
+| `ps_fwd` | point + history | `dates`, `fill`, `per`, `tenor` | multiple | Market cap ÷ estimated revenue. |
+| `ev_ebitda_fwd` | point + history | `dates`, `fill`, `per`, `tenor` | multiple | Model: trailing EV/EBITDA × (forward P/Sales ÷ trailing P/Sales). No free source publishes estimated EBITDA. |
+| `pb_fwd` | point + history | `dates`, `fill`, `per`, `tenor` | multiple | Model: price ÷ book value a year ahead (book per share + estimated EPS × (1 − payout); payout from the 12-month dividend yield, else 25%). |
+| `eps_fwd` | point + history | `dates`, `fill`, `per`, `tenor`, `currency` | currency per share | Estimated EPS, stepping at each revision. |
+| `pe_ttm` | point + history | `dates`, `fill`, `per` | multiple | Price ÷ trailing 12-month EPS known on the date (point in time). For B3 indices: the members' aggregate P/E. |
+| `pb_mrq` | point + history | `dates`, `fill`, `per` | multiple | Price ÷ book value per share of the last quarter known on the date. |
+| `ps_ttm` | point + history | `dates`, `fill`, `per` | multiple | Market cap ÷ trailing 12-month revenue. |
+| `ev_ebitda_ttm` | point + history | `dates`, `fill`, `per` | multiple | Enterprise value ÷ trailing 12-month EBITDA. |
+| `mkt_cap_daily` | point + history | `dates`, `fill`, `per`, `currency` | currency | Daily price × shares known on the date: the weight of a market-cap-weighted sector aggregate (`pql.relval.cap_weighted`). |
+
 ### Distributions
 
 | Item | Kind | Parameters | Unit | What |
@@ -385,6 +405,8 @@ land on `main`; until then read them with the `pbb` client.
 | `deb_pu` | point + history | `dates`, `fill`, `per` | BRL | Indicative unit price of the day (ANBIMA). With dates, the history: ANBIMA keeps only the last 5 business days online; every day read is stored by the worker, so the history grows while DEB is used. |
 | `deb_pct_par` | point + history | `dates`, `fill`, `per` | percent | Indicative price as % of par (ANBIMA). With dates, the history: ANBIMA keeps only the last 5 business days online; every day read is stored by the worker, so the history grows while DEB is used. |
 | `deb_duration` | point + history | `dates`, `fill`, `per` | business days | Duration in business days (ANBIMA). With dates, the history: ANBIMA keeps only the last 5 business days online; every day read is stored by the worker, so the history grows while DEB is used. |
+| `deb_ntnb_ref` | point + history | `dates`, `fill`, `per` | text | NTN-B ANBIMA uses as the reference for the bond (IPCA+ debentures); with `pql.bonds.ntnb_symbols` it gives the spread over the government bond. |
+| `deb_anbima_label` | point + history | `dates`, `fill`, `per` | text (e.g. IPCA + 6,50%) | ANBIMA's coupon label of the day; `pql.bonds.indexer` reads it as ipca / di_spread / di_pct / pre / igpm. |
 | `deb_trade_price` | series | `dates`, `fill`, `per` | BRL | Average traded price per day in B3's OTC trade records (up to ~540 days). |
 | `deb_trade_close` | series | `dates`, `fill`, `per` | BRL | Closing traded price per day in B3's OTC trade records (up to ~540 days). |
 | `deb_trade_volume` | series | `dates`, `fill`, `per` | BRL | Traded volume per day in B3's OTC trade records (up to ~540 days). |
@@ -555,6 +577,17 @@ The parser is a hand-written tokenizer and recursive-descent parser; it never ca
 
 Partial failures never abort a request: a security that fails (unknown ticker, no data in the window, an item that
 does not apply to it, a provider error) gets an entry in that item's `errors` and the other securities are returned.
+
+## Lists, interactive widgets and relative value
+
+Notebooks and published apps can use more than items:
+
+- `pql.lists` reads lists of ids (pasted, or dragged from the terminal).
+- `pql.ui` holds the widgets: `ListField`, `Grid`, `Matrix` and `PlotPane`, plus `link` (outputs that follow a selection).
+- `pql.relval` computes z-scores, std bands, days outside a band, a weighted z and cap-weighted sector multiples.
+- `pql.bonds` builds bond lists and computes indexers, NTN-B spreads, pair matrices and coverage.
+
+All four are documented in [pbquant-lists.md](pbquant-lists.md).
 
 ## How requests reach the worker
 

@@ -320,6 +320,11 @@ async function renderHub(v: View): Promise<void> {
   }
   root.append(msg);
   root.append(apps.length ? appList(apps, ctl, openApp) : emptyHub(ctl));
+  // Share with colleagues / shared with you (docs/pbquant-sharing.md): loaded after the list, never blocks it
+  void import("../pbq-share").then(({ mountSharing }) => mountSharing(v, root, apps, {
+    openApp, pin: (a) => void pinApp(a), reload: () => v.retail([]),
+    openProject: (pid) => void ctl.open({ target: "project", id: pid, title: pid }, t(`o projeto “${pid}”`, `the project “${pid}”`)),
+  }));
 }
 
 function emptyHub(ctl: ReturnType<typeof openController>): HTMLElement {
@@ -337,7 +342,7 @@ function appList(apps: PbqApp[], ctl: ReturnType<typeof openController>, openApp
       el("span", { class: "pbq-title" }, a.title),
       el("span", { class: "pbq-desc" }, a.description || t("Sem descrição.", "No description.")),
       el("span", { class: "pbq-date" }, a.published_at ? t(`Publicado em ${stampText(a.published_at)} UTC`, `Published ${stampText(a.published_at)} UTC`) : "")));
-    return el("li", { class: "pbq-row" }, open, pinButton(a));
+    return el("li", { class: "pbq-row", "data-app": a.id }, open, pinButton(a));
   }));
 }
 

@@ -97,6 +97,102 @@
    "level": "advanced"
   },
   {
+   "id": "equity-fundamental-value",
+   "title": [
+    "Valor relativo fundamentalista",
+    "Fundamental relative value"
+   ],
+   "asset_class": "equity",
+   "workflow": "security_selection",
+   "summary": [
+    "Múltiplos projetados (P/L, EV/EBITDA, P/VP, P/Vendas) de cada ação contra a própria história, o setor e o índice, com z ponderado e gráficos ligados à grade.",
+    "Forward multiples (P/E, EV/EBITDA, P/B, P/Sales) of each stock against its own history, its sector and the index, with a weighted z and charts linked to the grid."
+   ],
+   "description": [
+    "Arraste uma lista do terminal (EQS, W, MEMB, PORT) ou carregue os maiores membros de um índice, escolha o múltiplo, o horizonte da estimativa, a referência setorial (pares da lista ou índice setorial por dicionário), o índice, a janela, a data final, os pesos e o limiar, e clique em **Executar**. A grade mostra setor, valor de mercado, múltiplo, razões contra o setor e o índice, os três z-scores coloridos, o z ponderado e os dias fora da faixa; ao escolher uma linha, três gráficos mostram o múltiplo e as duas razões com média, faixas de ±1 e ±2 desvios e a distribuição ao lado.",
+    "Drag a list from the terminal (EQS, W, MEMB, PORT) or load an index's largest members, pick the multiple, the estimate horizon, the sector reference (peers in the list or a sector index from a dictionary), the index, the window, the end date, the weights and the threshold, and click **Executar** (Run). The grid shows sector, market cap, multiple, ratios to the sector and the index, the three coloured z-scores, the weighted z and the days outside the band; picking a row draws three charts of the multiple and both ratios with mean, ±1 and ±2 standard-deviation bands and the distribution alongside."
+   ],
+   "results": [
+    [
+     "Grade interativa com z-scores coloridos e z ponderado",
+     "Interactive grid with coloured z-scores and a weighted z"
+    ],
+    [
+     "Três gráficos ligados à linha escolhida, com faixas e distribuição",
+     "Three charts linked to the chosen row, with bands and distribution"
+    ],
+    [
+     "Lista filtrada que volta para o terminal com a alça ⠿",
+     "Filtered list that goes back to the terminal with the ⠿ handle"
+    ]
+   ],
+   "features": [
+    [
+     "Itens de valuation do `pql` com horizonte (`pe_fwd`, `ev_ebitda_fwd`, `pb_fwd`, `ps_fwd`)",
+     "`pql` valuation items with a horizon (`pe_fwd`, `ev_ebitda_fwd`, `pb_fwd`, `ps_fwd`)"
+    ],
+    [
+     "`pql.relval`: agregado setorial ponderado por valor de mercado, z ponderado, dias fora da faixa",
+     "`pql.relval`: market-cap-weighted sector aggregate, weighted z, days outside the band"
+    ],
+    [
+     "`pql.ui.ListField` e `pql.ui.Grid.link` (arrastar do terminal, grade ligada a gráficos)",
+     "`pql.ui.ListField` and `pql.ui.Grid.link` (drag from the terminal, grid linked to charts)"
+    ]
+   ],
+   "notebook": "equity-fundamental-value.ipynb",
+   "preview": "preview.png",
+   "level": "advanced"
+  },
+  {
+   "id": "peer-multiples",
+   "title": [
+    "Comparação de múltiplos com os pares",
+    "Peer multiples comparison"
+   ],
+   "asset_class": "equity",
+   "workflow": "security_selection",
+   "summary": [
+    "Uma ação contra os pares do subsetor ou setor da B3: múltiplos de 12 meses e projetados, mediana, percentil e prêmio ou desconto.",
+    "A stock against its B3 subsector or sector peers: trailing and forward multiples, median, percentile and premium or discount."
+   ],
+   "description": [
+    "Escolha a ação, o índice onde procurar os pares, o nível (subsetor ou setor), o número de pares e os múltiplos e clique em **Executar**. Os pares são os de porte mais parecido, uma classe por empresa. A grade de resumo traz mediana, quartis, percentil e prêmio; ao escolher um múltiplo aparecem o box plot e o ranking; a tabela dos pares mostra tudo colorido contra a mediana. EV/EBITDA e P/VP projetados são modelos.",
+    "Pick the stock, the index to draw peers from, the level (subsector or sector), the number of peers and the multiples and click **Executar** (Run). Peers are the closest in size, one share class per company. The summary grid has median, quartiles, percentile and premium; picking a multiple draws the box plot and the ranking; the peer table colours everything against the median. Forward EV/EBITDA and P/B are models."
+   ],
+   "results": [
+    [
+     "Resumo por múltiplo com mediana, quartis, percentil e prêmio",
+     "Per-multiple summary with median, quartiles, percentile and premium"
+    ],
+    [
+     "Box plot e ranking do múltiplo escolhido",
+     "Box plot and ranking of the chosen multiple"
+    ],
+    [
+     "Tabela dos pares que volta para o terminal",
+     "Peer table that goes back to the terminal"
+    ]
+   ],
+   "features": [
+    [
+     "Grupo de pares por `b3_subsector` / `b3_sector` e valor de mercado",
+     "Peer group by `b3_subsector` / `b3_sector` and market cap"
+    ],
+    [
+     "Itens de valuation do `pql`, de 12 meses e projetados",
+     "`pql` valuation items, trailing and forward"
+    ],
+    [
+     "Duas grades `pql.ui`, uma ligada a gráficos",
+     "Two `pql.ui` grids, one linked to charts"
+    ]
+   ],
+   "notebook": "peer-multiples.ipynb",
+   "preview": "preview.png",
+   "level": "intermediate"
+  },
+  {
    "id": "equity-screen",
    "title": [
     "Triagem de ações por múltiplos e qualidade",
@@ -141,6 +237,54 @@
     ]
    ],
    "notebook": "equity-screen.ipynb",
+   "preview": "preview.png",
+   "level": "intermediate"
+  },
+  {
+   "id": "analyst-estimates",
+   "title": [
+    "Consenso de analistas e revisões",
+    "Analyst consensus and revisions"
+   ],
+   "asset_class": "equity",
+   "workflow": "security_selection",
+   "summary": [
+    "Preço-alvo, potencial, número de analistas, recomendação, LPA e P/L projetados de uma lista de ações, com a revisão do LPA em 30 e 90 dias.",
+    "Target price, upside, analyst count, recommendation, forward EPS and P/E for a list of stocks, with the 30- and 90-day revision of forward EPS."
+   ],
+   "description": [
+    "Arraste uma lista do terminal ou carregue os maiores membros de um índice, escolha o horizonte (1FY, 2FY ou 12 meses) e o período e clique em **Executar**. A grade mostra o consenso de hoje e as revisões; um gráfico compara as revisões da lista e três gráficos seguem a linha escolhida (preço e preço-alvo, LPA projetado, P/L projetado). É o consenso de terceiros: não há fonte gratuita por corretora, e preço-alvo e recomendação precisam de uma chave brapi Pro.",
+    "Drag a list from the terminal or load an index's largest members, pick the horizon (1FY, 2FY or 12 months) and the period and click **Executar** (Run). The grid shows today's consensus and the revisions; one chart compares revisions across the list and three follow the selected row (price and target, forward EPS, forward P/E). It is the third-party consensus: there is no free per-broker source, and target price and recommendation need a brapi Pro key."
+   ],
+   "results": [
+    [
+     "Grade do consenso com potencial e revisões coloridos",
+     "Consensus grid with coloured upside and revisions"
+    ],
+    [
+     "Histórico das revisões do LPA projetado em degraus",
+     "Step history of forward EPS revisions"
+    ],
+    [
+     "Preço contra o preço-alvo médio e histórico do P/L projetado",
+     "Price against the mean target and forward P/E history"
+    ]
+   ],
+   "features": [
+    [
+     "Itens de estimativas do `pql` (`target_price`, `analyst_count`, `eps_fwd`, `pe_fwd`)",
+     "`pql` estimate items (`target_price`, `analyst_count`, `eps_fwd`, `pe_fwd`)"
+    ],
+    [
+     "`pql.ui.ListField` e `pql.ui.Grid.link`",
+     "`pql.ui.ListField` and `pql.ui.Grid.link`"
+    ],
+    [
+     "Funciona sem chave: o que falta é explicado abaixo da grade",
+     "Works without a key: what is missing is explained below the grid"
+    ]
+   ],
+   "notebook": "analyst-estimates.ipynb",
    "preview": "preview.png",
    "level": "intermediate"
   },
@@ -193,6 +337,102 @@
    "level": "intermediate"
   },
   {
+   "id": "bond-pair-rv",
+   "title": [
+    "Valor relativo entre pares de títulos",
+    "Bond pair relative value"
+   ],
+   "asset_class": "fixed_income",
+   "workflow": "security_selection",
+   "summary": [
+    "Matriz de todos os pares de uma lista de debêntures e títulos do Tesouro: diferencial A − B de taxa, spread sobre a NTN-B, PU ou % do par, atual ou em z-score, com checagem de cobertura e gráficos do par clicado.",
+    "Matrix of every pair in a list of debentures and Tesouro bonds: the A − B differential of rate, spread over the NTN-B, price or % of par, latest or as a z-score, with a coverage check and charts of the clicked pair."
+   ],
+   "description": [
+    "Monte a lista por emissor, indexador e prazo, arraste uma lista do terminal ou cole códigos, ISINs e símbolos do Tesouro (cada um é identificado antes do cálculo). Escolha a métrica (taxa indicativa ANBIMA, spread sobre o benchmark, PU, % do par, duration ou preço negociado na B3), a janela e o mínimo de datas em comum e clique em **Executar**. A matriz mostra o diferencial atual ou o seu z-score; ao clicar numa célula, os gráficos mostram A, B e o diferencial com faixas de desvio e o z-score móvel. Como a ANBIMA publica só os últimos 5 dias úteis, o histórico cresce enquanto o worker lê os arquivos diários, e cada par é checado antes do z-score.",
+    "Build the list by issuer, indexer and maturity, drag a list from the terminal or paste codes, ISINs and Tesouro symbols (each one is identified before the calculation). Pick the metric (ANBIMA indicative rate, spread to benchmark, price, % of par, duration or B3 traded price), the window and the minimum of common dates and click **Executar** (Run). The matrix shows the latest differential or its z-score; clicking a cell charts A, B and the differential with deviation bands and the rolling z-score. Since ANBIMA publishes only the last 5 business days, the history grows while the worker reads the daily files, and every pair is checked before its z-score."
+   ],
+   "results": [
+    [
+     "Matriz de pares clicável (diferencial ou z-score)",
+     "Clickable pair matrix (differential or z-score)"
+    ],
+    [
+     "Gráficos do par: A, B, diferencial com faixas e z-score móvel",
+     "Pair charts: A, B, differential with bands and rolling z-score"
+    ],
+    [
+     "Tabela de cobertura por título e aviso dos pares sem histórico suficiente",
+     "Coverage table per bond and a note on pairs without enough history"
+    ]
+   ],
+   "features": [
+    [
+     "`pql.bonds`: métricas de renda fixa no Brasil, NTN-B de referência, spread, matriz de pares com cobertura",
+     "`pql.bonds`: Brazilian fixed-income metrics, reference NTN-B, spread, pair matrix with coverage"
+    ],
+    [
+     "Identificação de códigos, ISINs e símbolos do Tesouro antes do cálculo (`pql.ui.ListField`)",
+     "Identification of codes, ISINs and Tesouro symbols before the calculation (`pql.ui.ListField`)"
+    ],
+    [
+     "`pql.ui.Matrix.link`: matriz clicável ligada a gráficos",
+     "`pql.ui.Matrix.link`: clickable matrix linked to charts"
+    ]
+   ],
+   "notebook": "bond-pair-rv.ipynb",
+   "preview": "preview.png",
+   "level": "advanced"
+  },
+  {
+   "id": "credit-spread-map",
+   "title": [
+    "Mapa de spreads de crédito",
+    "Credit spread map"
+   ],
+   "asset_class": "fixed_income",
+   "workflow": "security_selection",
+   "summary": [
+    "Debêntures em um mapa de taxa ou spread × duration, com curva ajustada por indexador e o resíduo barato/caro de cada título.",
+    "Debentures on a rate or spread × duration map, with a fitted curve per indexer and each bond's rich/cheap residual."
+   ],
+   "description": [
+    "Filtra debêntures por emissor, indexador e prazo, calcula o spread sobre a NTN-B de referência (IPCA+) ou usa o spread sobre o DI (DI+) e desenha cada título com a bolha proporcional ao saldo em mercado. Ajusta uma curva logarítmica, linear ou quadrática por indexador, ordena os títulos pelo resíduo (barato primeiro) e liga a tabela ao gráfico. Usa a última taxa indicativa da ANBIMA disponível; não há classificação setorial gratuita dos emissores.",
+    "Filters debentures by issuer, indexer and maturity, computes the spread over the reference NTN-B (IPCA+) or uses the spread over DI (DI+) and draws each bond with a bubble proportional to the amount outstanding. It fits a logarithmic, linear or quadratic curve per indexer, sorts the bonds by residual (cheap first) and links the grid to the chart. It uses the latest ANBIMA indicative rate available; there is no free sector classification of the issuers."
+   ],
+   "results": [
+    [
+     "Mapa de spread × duration com curvas por indexador",
+     "Spread × duration map with a curve per indexer"
+    ],
+    [
+     "Tabela barato/caro com resíduo e z",
+     "Rich/cheap grid with residual and z"
+    ],
+    [
+     "Clique na linha ou no ponto destaca o título",
+     "Clicking a row or a point highlights the bond"
+    ]
+   ],
+   "features": [
+    [
+     "`pql.bonds`: busca, indexador, NTN-B de referência e spread",
+     "`pql.bonds`: search, indexer, reference NTN-B and spread"
+    ],
+    [
+     "Itens `deb_*` e `td_buy_rate`",
+     "`deb_*` items and `td_buy_rate`"
+    ],
+    [
+     "Mínimos quadrados por indexador e gráfico clicável (`pql.ui.PlotPane`)",
+     "Least squares per indexer and a clickable chart (`pql.ui.PlotPane`)"
+    ]
+   ],
+   "notebook": "credit-spread-map.ipynb",
+   "preview": "preview.png",
+   "level": "intermediate"
+  },
+  {
    "id": "di-curve-forwards",
    "title": [
     "Curva de DI e taxas a termo",
@@ -237,6 +477,54 @@
     ]
    ],
    "notebook": "di-curve-forwards.ipynb",
+   "preview": "preview.png",
+   "level": "intermediate"
+  },
+  {
+   "id": "credit-score",
+   "title": [
+    "Pontuação de crédito fundamentalista",
+    "Fundamental credit score"
+   ],
+   "asset_class": "fixed_income",
+   "workflow": "risk_management",
+   "summary": [
+    "Pontuação transparente de 0 a 100 (alavancagem, margens, liquidez, rentabilidade e porte) com pesos que você move. Não é um rating.",
+    "A transparent 0 to 100 score (leverage, margins, liquidity, profitability and size) with weights you move. Not a rating."
+   ],
+   "description": [
+    "Arraste uma lista ou carregue um índice e clique em **Executar**. Cada indicador das demonstrações vira um percentil dentro do universo, cinco pilares são ponderados pelos controles deslizantes e a grade ordena as empresas; a linha escolhida mostra o radar dos pilares, o percentil de cada indicador e a posição no ranking. Não é rating: não há cobertura de juros, vencimentos nem garantias.",
+    "Drag a list or load an index and click **Executar** (Run). Each ratio from the statements becomes a percentile within the universe, five pillars are weighted by sliders and the grid ranks the companies; the selected row shows the pillar radar, each ratio's percentile and the place in the ranking. It is not a rating: no interest coverage, maturities or collateral."
+   ],
+   "results": [
+    [
+     "Grade com pontuação, quintil e pilares coloridos",
+     "Grid with score, quintile and coloured pillars"
+    ],
+    [
+     "Radar dos pilares e percentil de cada indicador",
+     "Pillar radar and each ratio's percentile"
+    ],
+    [
+     "Ranking do universo que muda na hora com os pesos",
+     "Universe ranking that changes instantly with the weights"
+    ]
+   ],
+   "features": [
+    [
+     "Fundamentos do `pql` (CVM), sem chave de API",
+     "`pql` fundamentals (CVM), no API key"
+    ],
+    [
+     "Controles deslizantes que recalculam sem baixar dados",
+     "Sliders that recompute without downloading"
+    ],
+    [
+     "Tratamento de prejuízo, patrimônio negativo e financeiras",
+     "Handling of losses, negative equity and financial firms"
+    ]
+   ],
+   "notebook": "credit-score.ipynb",
    "preview": "preview.png",
    "level": "intermediate"
   },
@@ -289,6 +577,54 @@
    "level": "beginner"
   },
   {
+   "id": "alt-data-signals",
+   "title": [
+    "Dados alternativos: o tom do Fed",
+    "Alternative data: the Fed's tone"
+   ],
+   "asset_class": "macro",
+   "workflow": null,
+   "summary": [
+    "Testa se o tom dos textos do Fed (índice FEDS) explica a variação dos juros americanos, com estudo de evento e teste de embaralhamento.",
+    "Tests whether the tone of Fed texts (the FEDS index) explains moves in US yields, with an event study and a shuffle test."
+   ],
+   "description": [
+    "Lê a nota de cada comunicado, ata, discurso e depoimento do Federal Reserve, mostra o índice ao lado do juro de 2 ou 10 anos e, para cada documento, compara a surpresa de tom com a variação do juro nos dias seguintes: correlação, acerto do sinal e p de um teste de embaralhamento. O índice só conta os documentos já lidos (abra a função FEDS antes). Dados alternativos por empresa (tráfego, aplicativos, buscas, cartões) ainda não chegam ao pql.",
+    "Reads the score of every Federal Reserve statement, minutes, speech and testimony, charts the index next to the 2 or 10 year yield and, for each document, compares the surprise in tone with the yield move over the following days: correlation, hit rate and the p of a shuffle test. The index counts only documents already read (open FEDS first). Company-level alternative data (traffic, apps, searches, card panels) does not reach pql yet."
+   ],
+   "results": [
+    [
+     "Índice de tom ao lado do juro",
+     "Tone index next to the yield"
+    ],
+    [
+     "Estudo de evento com correlação, acerto e p",
+     "Event study with correlation, hit rate and p"
+    ],
+    [
+     "Tabela de documentos ligada ao gráfico",
+     "Document grid linked to the chart"
+    ]
+   ],
+   "features": [
+    [
+     "Item `eco_fedsent` e séries `FRED:`",
+     "`eco_fedsent` item and `FRED:` series"
+    ],
+    [
+     "Surpresa sem olhar o futuro e teste de embaralhamento com semente",
+     "Surprise without look-ahead and a seeded shuffle test"
+    ],
+    [
+     "Grade e gráfico clicáveis (`pql.ui`)",
+     "Clickable grid and chart (`pql.ui`)"
+    ]
+   ],
+   "notebook": "alt-data-signals.ipynb",
+   "preview": "preview.png",
+   "level": "advanced"
+  },
+  {
    "id": "fx-ptax-volatility",
    "title": [
     "Câmbio: volatilidade e correlações",
@@ -333,6 +669,54 @@
     ]
    ],
    "notebook": "fx-ptax-volatility.ipynb",
+   "preview": "preview.png",
+   "level": "intermediate"
+  },
+  {
+   "id": "fx-vol-cone",
+   "title": [
+    "Câmbio: cone de volatilidade",
+    "FX: volatility cone"
+   ],
+   "asset_class": "fx",
+   "workflow": "risk_management",
+   "summary": [
+    "A volatilidade realizada de hoje, por horizonte, contra a faixa em que ela esteve no período escolhido, pela PTAX.",
+    "Today's realised volatility by horizon against the range it has covered in the chosen period, from PTAX rates."
+   ],
+   "description": [
+    "Para o dólar, o euro e outras moedas contra o real, calcula a volatilidade anualizada em janelas de 10, 21, 63, 126 e 252 dias úteis e mostra mínimo, percentis 10, 25, 50, 75 e 90 e máximo do período (1, 3, 5 ou 10 anos), o valor de hoje e o seu percentil, a comparação com uma segunda moeda e a história de um horizonte. É volatilidade realizada, não implícita.",
+    "For the dollar, the euro and other currencies against the real, computes annualised volatility over 10, 21, 63, 126 and 252 business day windows and shows the minimum, the 10th, 25th, 50th, 75th and 90th percentiles and the maximum over the period (1, 3, 5 or 10 years), today's value and its percentile, a comparison with a second currency and the history of one horizon. It is realised, not implied, volatility."
+   ],
+   "results": [
+    [
+     "Gráfico do cone com o valor de hoje",
+     "Cone chart with today's value"
+    ],
+    [
+     "Tabela de percentis por horizonte",
+     "Percentile table by horizon"
+    ],
+    [
+     "História da volatilidade de um horizonte",
+     "History of one horizon's volatility"
+    ]
+   ],
+   "features": [
+    [
+     "Séries `PTAX:<moeda>`",
+     "`PTAX:<currency>` series"
+    ],
+    [
+     "Janelas móveis de vários horizontes e quantis",
+     "Rolling windows over several horizons and quantiles"
+    ],
+    [
+     "Faixas preenchidas em Plotly",
+     "Filled bands in Plotly"
+    ]
+   ],
+   "notebook": "fx-vol-cone.ipynb",
    "preview": "preview.png",
    "level": "intermediate"
   },
@@ -477,6 +861,54 @@
     ]
    ],
    "notebook": "portfolio-construction.ipynb",
+   "preview": "preview.png",
+   "level": "advanced"
+  },
+  {
+   "id": "index-replication",
+   "title": [
+    "Replicação de um índice com poucas ações",
+    "Index replication with few stocks"
+   ],
+   "asset_class": "portfolio",
+   "workflow": "portfolio_construction",
+   "summary": [
+    "Réplica de um índice da B3 com as N maiores ações: pesos do índice, neutros por setor ou de mínimo tracking error, com teste fora da amostra.",
+    "Replicate a B3 index with its top N names: index, sector-neutral or minimum-tracking-error weights, with an out-of-sample test."
+   ],
+   "description": [
+    "Escolha o índice, a janela e o número de ações e clique em **Executar**. O caderno baixa os preços, monta a réplica e mostra tracking error, diferença de retorno, correlação e beta (janela inteira, estimação e teste), o retorno acumulado, os pesos ativos e o tracking error contra o número de ações. A carteira de hoje é aplicada ao passado, porque não há composições históricas gratuitas.",
+    "Pick the index, the window and the number of stocks and click **Executar** (Run). The notebook downloads prices, builds the replica and shows tracking error, tracking difference, correlation and beta (whole window, estimation and test), cumulative returns, active weights and tracking error against the number of stocks. Today's portfolio is applied to the past, as there are no free historical compositions."
+   ],
+   "results": [
+    [
+     "Tracking error e diferença de retorno dentro e fora da amostra",
+     "In- and out-of-sample tracking error and tracking difference"
+    ],
+    [
+     "Retorno acumulado, pesos ativos e curva por número de ações",
+     "Cumulative returns, active weights and a curve by number of stocks"
+    ],
+    [
+     "Lista das ações da réplica para o terminal",
+     "The replica's stock list for the terminal"
+    ]
+   ],
+   "features": [
+    [
+     "Carteira do dia da B3 (`index_weight`, `b3_sector`) e históricos de preço",
+     "B3's portfolio of the day (`index_weight`, `b3_sector`) and price histories"
+    ],
+    [
+     "Otimização de mínimo tracking error com `numpy`, sem biblioteca extra",
+     "Minimum-tracking-error optimisation with `numpy`, no extra library"
+    ],
+    [
+     "Controles que recalculam sem baixar de novo",
+     "Controls that recompute without downloading again"
+    ]
+   ],
+   "notebook": "index-replication.ipynb",
    "preview": "preview.png",
    "level": "advanced"
   },

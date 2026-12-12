@@ -285,3 +285,27 @@ method of a JupyterLab mime model; plotly's renderer calls it after drawing and 
 (the figure rendered anyway). The block `html_head_js_logs` of `theme/voila.html.j2` gives those objects the method:
 it wraps `JSON.parse` only while the page still has `script[type="application/vnd.voila.cell-output+json"]` tags and
 puts the native function back afterwards. Deleting the block only brings the console error back.
+
+## BQuant gaps: lists, linked grids, relative value, SRCH/COMB, sharing (2026-12-12)
+
+Work from `outputs/PBQuant-lacunas-BQuant.md`, in the user's order:
+
+1. **Lists by drag and drop.** Lists travel between the terminal and notebooks (`text/pbb-list`). List handles sit on
+   EQS, W, MEMB, PORT, DEB, SRCH and COMB, and `pql.ui.ListField` takes them. See [pbquant-lists.md](pbquant-lists.md).
+2. **Interactive grid and linked charts.** `pql.ui.Grid`, `Matrix`, `PlotPane` and `link`, reusable in any notebook or
+   published app. No new dependency.
+3. **Fundamental Equity Relative Value.**
+   - The example `equity-fundamental-value`.
+   - The new items `pe_fwd`, `ps_fwd`, `ev_ebitda_fwd`, `pb_fwd`, `eps_fwd`, `pe_ttm`, `pb_mrq`, `ps_ttm`,
+     `ev_ebitda_ttm` and `mkt_cap_daily` ([pql.md](pql.md)).
+   - `pql.relval`.
+4. **Bond Pair Relative Value.**
+   - The example `bond-pair-rv`, with `pql.bonds` and the items `deb_ntnb_ref` and `deb_anbima_label`.
+   - The coverage of each pair is checked before any z is computed, because the ANBIMA history grows only from local
+     collection.
+5. **SRCH and COMB.** Fixed-income search with autocomplete, and bond comparables (`fisearch.py`, `functions/fisearch.ts`).
+6. **Catalogue and sharing.**
+   - Seven more examples: `analyst-estimates`, `peer-multiples`, `credit-score`, `index-replication`,
+     `credit-spread-map`, `fx-vol-cone` and `alt-data-signals`.
+   - Published apps can be shared with named colleagues through the account. See [pbquant-sharing.md](pbquant-sharing.md);
+     the server migration is not applied yet.

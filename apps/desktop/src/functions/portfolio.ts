@@ -2,6 +2,7 @@
 // share (PORT, EXPO, SCEN, RISK, ATTR, TRA, PERF, BTST, FACT, PORTOPT): the suite's page tabs, the left "navigator"
 // with the report definition, grouped table headers, KPI cards and theme-following chart colours
 // (docs/ui-design-system.md, references 3, 4 and 5). Styles: portfolio2.css.
+import { listOf } from "../listdrag";
 import "./portfolio2.css";
 import type { IChartApi, ISeriesApi, SeriesType } from "lightweight-charts";
 import { apiContract, post } from "../api";
@@ -416,6 +417,8 @@ register({
         if (c) perfCell.classList.add(c);
       }).catch(() => { perfCell.firstElementChild!.textContent = "PERF »"; });
       const open = d.positions.filter((p: any) => Math.abs(p.qty) > 1e-9 || p.realized || p.income);
+      v.setList?.(() => listOf("PORT", t("Carteira (posições abertas)", "Portfolio (open positions)"),
+        open.filter((p: any) => Math.abs(p.qty) > 1e-9), (p: any) => p.ticker, "mixed"));
       const fv = (cls: string, ...c: (HTMLElement | string)[]) => el("span", { class: `pf-fact-v ${cls}`.trim() }, ...c);
       const shown = shownCols("PORT", cols);
       sh.show(el("div", { class: "pf-page" },

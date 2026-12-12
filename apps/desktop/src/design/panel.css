@@ -123,6 +123,13 @@ body.winbar #app { height: auto; }
 .ptitle .pib.on { color: var(--text-primary); }
 .ptitle .pib:focus-visible { outline: 1px solid var(--focus); outline-offset: -1px; }
 .ptitle .pib.pclose:hover { color: var(--on-heat); background: var(--heat-down); }
+/* the list handle (View.setList): drags the screen's whole list; accent while the panel is active */
+.ptitle .pib.plist { width: 24px; cursor: grab; }
+.panel.active > .ptitle .pib.plist { color: var(--accent); }
+.ptitle .pib.plist:active { cursor: grabbing; }
+/* the label that follows the pointer while a list is dragged (listdrag.ts) */
+.ldrag-ghost { position: fixed; left: -1000px; top: -1000px; padding: 3px 8px; border: 1px solid var(--accent); background: var(--bg-raised);
+  color: var(--text-primary); font-size: var(--fs-sm, 12px); white-space: nowrap; }
 /* ≡ Options: quiet grey, brighter while the pointer is over it */
 .ptitle .pib.opts { gap: 4px; width: auto; padding: 0 7px; color: var(--text-secondary); font: inherit; }
 .ptitle .pib.opts:is(:hover, :focus-visible, .open) { background: var(--bg-active); color: var(--text-primary); }

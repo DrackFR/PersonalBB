@@ -117,6 +117,12 @@ _F = [
     ("BE008", ("BEst EPS", "BEst EPS"), ("BEst LPA (consenso)", "BEst EPS"), "est", "px", "step", EQ, False),
     ("BEST_SALES", ("BEst Sales", "BEst Sales"), ("BEst receita (consenso)", "BEst Sales"), "est", "money", "step", EQ, False),
     ("BE055", ("BEst P/S", "BEst P/S"), ("BEst P/Vendas (consenso)", "BEst P/S"), "est", "x", "daily", EQ, False),
+    # Projected EV/EBITDA and P/B (PBQuant equity relative value, 2026-12-12): no free consensus has EBITDA or book
+    # estimates, so both are models built from the series above (derived_forward; method in every answer).
+    ("BEST_EV_TO_EBITDA", ("EV/EBITDA proj.", "Fwd EV/EBITDA"), ("EV/EBITDA projetado (modelo: margem EBITDA 12M × receita de consenso)",
+                                                                 "Forward EV/EBITDA (model: 12M EBITDA margin × consensus sales)"), "est", "x", "daily", EQ, False),
+    ("BEST_PX_BPS", ("P/VP proj.", "Fwd P/B"), ("P/VP projetado (modelo: VPA + LPA de consenso × retenção)",
+                                                 "Forward P/B (model: book/share + consensus EPS × retention)"), "est", "x", "daily", EQ, False),
     ("BE090", ("BEst Target", "BEst Target"), ("BEst preço-alvo", "BEst Target Price"), "est", "px", "step", EQ, False),
     ("SHORT_INT", ("Short int", "Short Int"), ("Posição vendida (B3: saldo emprestado)", "Short Interest (B3: securities on loan)"), "own", "qty", "step", ("B3", "B3X", "US"), False),
     ("SHORT_INT_RATIO", ("Dias cobrir", "SI Ratio"), ("Dias para cobrir", "Short Interest Ratio (days to cover)"), "own", "x", "step", ("US",), False),
@@ -1040,6 +1046,74 @@ def estimate_field(code: str, sid: str, start: str, tenor: str) -> dict:
     return _out(code, sid, rows, f"{src} + {px['source']}", tenors=tenors, tenor=tenor, note=note, method=method, pit=True, ingested=fetched)
 
 
+DERIVED_FORWARD = ("BEST_EV_TO_EBITDA", "BEST_PX_BPS")
+DEFAULT_PAYOUT = 0.25  # Brazil's minimum mandatory dividend (Lei 6.404, art. 202) when the 12M payout is unknown
+
+
+def _rows_of(ans: dict) -> list[tuple[str, float]]:
+    return [(p["date"], p["value"]) for p in ans.get("points") or [] if p.get("value") is not None]
+
+
+def forward_ev_ebitda(ev_ebitda_ttm, ps_fwd, ps_ttm) -> list[tuple[str, float]]:
+    """EV/EBITDA on the consensus sales with today's 12M EBITDA margin: EV/EBITDA(12M) × sales(12M) ÷ sales(fwd), and
+    sales(12M) ÷ sales(fwd) = P/S(fwd) ÷ P/S(12M). Dated by the forward series; a negative EBITDA gives no point. Pure."""
+    evx, pst = AsOf(list(ev_ebitda_ttm)), AsOf(list(ps_ttm))
+    out = []
+    for d, f in ps_fwd:
+        a, c = evx(d), pst(d)
+        if a and a > 0 and f and f > 0 and c and c > 0:
+            out.append((d, a * f / c))
+    return out
+
+
+def forward_pb(pb, pe_fwd, dy_pct, pe_ttm, default_payout: float = DEFAULT_PAYOUT) -> list[tuple[str, float]]:
+    """P/B on the book a year ahead: book(fwd) = book + EPS(fwd) × (1 − payout), so
+    P/B(fwd) = P/B ÷ (1 + P/B ÷ P/E(fwd) × (1 − payout)); payout = DY(12M) × P/E(12M) (dividends ÷ earnings), capped to
+    0..1, or `default_payout` when the company has no dividend yield or no positive earnings. Dated by the forward P/E;
+    a negative forward P/E (a loss) gives no point. Pure."""
+    pbx, dyx, pet = AsOf(list(pb)), AsOf(list(dy_pct)), AsOf(list(pe_ttm))
+    out = []
+    for d, pf in pe_fwd:
+        b = pbx(d)
+        if not (b and b > 0 and pf and pf > 0):
+            continue
+        dy, pe = dyx(d), pet(d)
+        payout = min(1.0, max(0.0, dy / 100 * pe)) if dy is not None and pe and pe > 0 else default_payout
+        out.append((d, b / (1 + b / pf * (1 - payout))))
+    return out
+
+
+def derived_forward(code: str, kind: str, sid: str, start: str, tenor: str) -> dict:
+    """BEST_EV_TO_EBITDA / BEST_PX_BPS from the other fields' answers (each may come from CVM, SEC or Yahoo)."""
+    q = {"start": start, "tenor": tenor}
+    if code == "BEST_EV_TO_EBITDA":
+        fwd = hist(sid, {**q, "fld": "BE055"})
+        evx, pst = (statement_field(c, kind, sid, start) for c in ("EV_TO_T12M_EBITDA", "PX_TO_SALES_RATIO"))
+        rows = forward_ev_ebitda(_rows_of(evx), _rows_of(fwd), _rows_of(pst))
+        method = msg("modelo: EV/EBITDA 12M × P/Vendas projetado ÷ P/Vendas 12M (margem EBITDA de 12 meses aplicada à receita de consenso)",
+                     "model: 12M EV/EBITDA × forward P/S ÷ 12M P/S (12-month EBITDA margin applied to consensus sales)")
+        parts = (evx, fwd, pst)
+    else:
+        fwd = hist(sid, {**q, "fld": "BE051"})
+        pb, pet = (statement_field(c, kind, sid, start) for c in ("PX_TO_BOOK_RATIO", "PE_RATIO"))
+        try:
+            dy = _rows_of(_dividend_yield(sid, kind, start))
+        except (LookupError, SourceError):
+            dy = []
+        rows = forward_pb(_rows_of(pb), _rows_of(fwd), dy, _rows_of(pet))
+        method = msg(f"modelo: VPA + LPA de consenso × (1 − payout de 12 meses; {DEFAULT_PAYOUT:.0%} sem proventos ou lucro)",
+                     f"model: book/share + consensus EPS × (1 − 12-month payout; {DEFAULT_PAYOUT:.0%} without dividends or earnings)")
+        parts = (pb, fwd, pet)
+    if not rows:
+        raise LookupError(_both(f"{sid}: sem dados para {FIELDS[code]['name'][0]} (estimativa ou demonstrações ausentes)",
+                                f"{sid}: no data for {FIELDS[code]['name'][1]} (estimates or statements missing)"))
+    loading = next((p.get("loading") for p in parts if p.get("loading")), None)
+    sources = " + ".join(dict.fromkeys(str(p.get("source")) for p in parts if p.get("source")))
+    return _out(code, sid, rows, sources, tenors=fwd.get("tenors"), tenor=fwd.get("tenor"), note=fwd.get("note"), method=method,
+                pit=all(p.get("pit") for p in parts), loading=loading,
+                ingested=max(str(p.get("ingested_at") or "") for p in parts) or None)
+
+
 def _cap_shares(res: dict) -> float | None:
     from . import eeg
     p = res.get("price") or {}
@@ -1234,6 +1308,8 @@ def hist(raw: str, q: dict) -> dict:
         return index_pe(sid, start) if kind == "INDEX" else statement_field(code, kind, sid, start)
     if code == "BE090":
         return target_field(sid, start)
+    if code in DERIVED_FORWARD:
+        return derived_forward(code, kind, sid, start, str(q.get("tenor") or ""))
     if f["group"] == "est":
         return estimate_field(code, sid, start, str(q.get("tenor") or ""))
     if code == "EQY_DVD_YLD_12M":

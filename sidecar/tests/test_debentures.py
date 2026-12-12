@@ -145,6 +145,9 @@ class SearchTest(unittest.TestCase):
             self.assertEqual(deb.search("petrobras")["match"], "name")
             self.assertEqual(deb.search("PETR36")["match"], "code")      # an exact code always shows
             self.assertEqual(deb.search("", index="DI")["count"], 1)
+            d = deb.search("brpetrdbs0b4")                                 # an ISIN finds its series
+            self.assertEqual((d["match"], [r["code"] for r in d["rows"]]), ("isin", ["PETR17"]))
+            self.assertEqual(deb.search("BRXXXXDBS0B4")["count"], 0)
 
 
 if __name__ == "__main__":

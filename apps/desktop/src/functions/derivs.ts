@@ -1,5 +1,6 @@
 // OBT (option back-test on real B3 premiums or a model), HIVG (implied vs realised vol), SI (short interest / securities lending),
 // RELS (related securities / capital structure) and DEB (debentures, CRI/CRA trades).
+import { listOf } from "../listdrag";
 import { LineSeries, type IChartApi, type Time } from "lightweight-charts";
 import { renderIncomePortfolio } from "./tesouro";
 import { api, qs } from "../api";
@@ -698,6 +699,7 @@ register({
 function renderDebList(v: View, d: any) {
   const rows: any[] = d.rows ?? [];
   if (!rows.length) return emptyState(v, "Nenhuma debênture encontrada", "No debenture found", d.q ? [`DEB ${d.q} ALL`] : []);
+  v.setList?.(() => listOf("DEB", `DEB ${d.q ?? ""}`.trim(), rows, (r) => r.code, "bond", (r) => r.issuer));
   const cols: Col<any>[] = [
     { key: "code", label: t("Código", "Code"), width: "70px" },
     { key: "issuer", label: t("Emissor", "Issuer"), title: (r) => `${r.issuer} · CNPJ ${r.cnpj ?? "—"}` },

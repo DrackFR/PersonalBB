@@ -229,6 +229,11 @@ def prepare(port: int) -> None:
         shutil.copyfile(css, tpl / "static" / "pbquant.css")
     else:
         (tpl / "static" / "pbquant.css").write_text("", encoding="utf-8")
+    widgets_js = THEME_DIR / "labextension" / "static" / "pbqwidgets.js"
+    if widgets_js.is_file():
+        shutil.copyfile(widgets_js, tpl / "static" / "pbqwidgets.js")
+    else:
+        (tpl / "static" / "pbqwidgets.js").write_text("", encoding="utf-8")
     # Kernel defaults (plotly skin): IPython runs the files of <IPYTHONDIR>/profile_default/startup at kernel start.
     startup = j / "ipython" / "profile_default" / "startup"
     startup.mkdir(parents=True, exist_ok=True)

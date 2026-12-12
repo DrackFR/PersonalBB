@@ -326,6 +326,11 @@ ROUTES: dict[str, dict[str, str]] = {
         r"^/api/deb$": PUBLIC,
         r"^/api/deb/([A-Za-z0-9]+)$": PUBLIC,
     },
+    "fisearch": {
+        r"^/api/srch$": PUBLIC,
+        r"^/api/srch/suggest$": PUBLIC,
+        r"^/api/comb/([A-Za-z0-9]+)$": PUBLIC,
+    },
     "vintages": {
         r"^/api/vint$": PUBLIC,
         r"^/api/vint/([A-Za-z0-9:%_.\-]+)/asof$": PUBLIC,
@@ -833,6 +838,10 @@ ROUTES: dict[str, dict[str, str]] = {
         r"^/api/pbq/examples$": PUBLIC,
         r"^/api/pbq/examples/preview$": NEVER,
         r"^/api/pbq/apps$": PERSONAL,
+    },
+    # Shared PBQuant apps: account data (colleagues' usernames, who fetched what), read from the accounts server
+    "pbq_share": {
+        r"^/api/pbq/shares$": NEVER,
     },
     # Economics analyzers (econ worktree, 2026-12-03): public statistics, forecasts, trade and Fed texts; no parameter
     # reads the ledger, a watch list or a saved definition. WMA: contributions to headline indicators — personal only

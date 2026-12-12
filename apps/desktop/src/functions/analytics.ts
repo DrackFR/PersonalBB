@@ -1,4 +1,5 @@
 // BOND (Tesouro DU/252 engine) and SCREEN (CVM fundamentals screener).
+import { listOf } from "../listdrag";
 import { api, qs } from "../api";
 import { register } from "../command";
 import { date, big, num, pct, t } from "../format";
@@ -204,6 +205,7 @@ register({
         const rows = d.results.map((r: any) => ({ ...r, ...r.metrics, lastPrice: r.quote?.lastPrice, marketCap: r.quote?.marketCap }));
         v.body.replaceChildren(el("div", { class: "note" }, `${rows.length} / ${d.pagination.total} | brapi`),
           table(rows, cols, { sortable: true, onRow: (r) => v.run(`${r.symbol} DESC`) }));
+        v.setList?.(() => listOf("EQS", t("EQS — triagem de mercado", "EQS — market screen"), rows, (r: any) => r.symbol, "equity", (r: any) => r.name));
       } catch (e) {
         showError(v, e);
       }
@@ -220,6 +222,7 @@ register({
         const ratio = (m: string) => /margem|roe|roa/.test(m);
         const cols: Col<any>[] = [
           { key: "name", label: t("Companhia", "Company") },
+          { key: "ticker", label: "Ticker", fmt: (x: string | null) => x ?? "—" },
           { key: "cd_cvm", label: "CVM", num: true },
           ...show.map((m) => ({ key: m, label: SCREEN_LABELS[m] ? t(SCREEN_LABELS[m][0], SCREEN_LABELS[m][1]) : m,
             headTitle: SCREEN_LABELS[m] ? `${m}: ${t(SCREEN_LABELS[m][2], SCREEN_LABELS[m][3])}` : m, num: true, fmt: (x: number) => (ratio(m) ? pct(x) : /dl_|altman_z|beneish_m/.test(m) ? num(x, 2) : /piotroski|beneish_flag/.test(m) ? num(x, 0) : big(x)) })),
@@ -233,6 +236,9 @@ register({
             d.excluded_missing ? el("span", { class: "covchip" }, `${d.excluded_missing} ${t("excluídas por dado ausente", "excluded for missing data")}`) : null),
           table(d.results, cols, { sortable: true, onRow: (r) => v.run(`SCREEN.OPEN ${r.cd_cvm}`) }));
         v.setExport(() => tableExport(`screen_${d.year}`, d.results, cols));
+        // The list handle drags the companies' main tickers (the worker adds them from the security table).
+        v.setList?.(() => d.results.some((r: any) => r.ticker)
+          ? listOf("EQS", `EQS ${expr.value} · DFP ${d.year}`, d.results, (r: any) => r.ticker, "equity", (r: any) => r.name) : null);
         v.status({ source: "CVM DFP (consolidado)", event: `${d.year}-12-31`, base: `${t("política", "policy")}: ${d.policy}`,
                    badge: "fresh", badgeText: t("PIT por DT_RECEB", "PIT via DT_RECEB") });
       } catch (e) {

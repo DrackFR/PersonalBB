@@ -74,7 +74,7 @@ async function openWindow(ctx: Ctx) {
   // The window's own background before the page paints: the desk colour of the current theme.
   const bg = getComputedStyle(document.documentElement).getPropertyValue("--bg-base").trim() || undefined;
   const w = new WebviewWindow(LABEL, { url, title: t("PersonalBB — Configurações", "PersonalBB — Settings"), width: 960, height: 680,
-                                       minWidth: 600, minHeight: 400, backgroundColor: bg, decorations: false, shadow: true });
+                                       minWidth: 600, minHeight: 400, backgroundColor: bg, decorations: false, shadow: true, dragDropEnabled: false });
   await new Promise<void>((ok, fail) => {
     w.once("tauri://created", () => ok());
     w.once("tauri://error", (e) => fail(new Error(String(e.payload))));

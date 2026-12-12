@@ -173,7 +173,7 @@ export async function openPanelWindow(token: string, title: string, width = 960,
     const { WebviewWindow } = await import("@tauri-apps/api/webviewWindow");
     const place = at && (await onScreen(at)) ? { x: Math.round(at.x), y: Math.round(at.y) } : {};
     // Undecorated like the main window: titlebar.ts draws the same bar (shadow keeps native edge resizing).
-    const w = new WebviewWindow(`panel-${token}`, { url, title, width, height, ...place, minWidth: 420, minHeight: 300, backgroundColor: "#000000",
+    const w = new WebviewWindow(`panel-${token}`, { url, title, width, height, ...place, dragDropEnabled: false, minWidth: 420, minHeight: 300, backgroundColor: "#000000",
                                                      decorations: false, shadow: true });
     return await new Promise((ok) => {
       w.once("tauri://created", () => ok(true));

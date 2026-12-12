@@ -23,8 +23,8 @@ from .errors import PQLError, WorkerNotRunning
 
 BDP_MAX_FIELDS = 12
 MAX_DAYS_PARAM = 540
-META_KEYS = ("source", "ingested_at", "stale", "date", "base_date", "anbima_date", "as_of", "basis", "unit",
-             "source_used")
+META_KEYS = ("source", "ingested_at", "stale", "date", "base_date", "anbima_date", "as_of", "basis", "unit", "method", "pit",
+             "source_used", "tenor", "note")
 
 
 class ItemData:

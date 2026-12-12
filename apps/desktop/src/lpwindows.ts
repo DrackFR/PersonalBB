@@ -64,7 +64,7 @@ export async function openLauncher(): Promise<boolean> {
   }
   const place = await onScreen({ x, y }) ? { x: Math.round(x), y: Math.round(y) } : { x: Math.round(a.x + a.w - w - 24), y: Math.round(a.y + 24) };
   // See-through, so the component list and the menus can hang below the bar: the window only grows while one is open.
-  const win = new WebviewWindow(LAUNCHER_LABEL, { url: "index.html?launcher=1", title: "Launchpad", ...place, width: w, height: LP_DEFAULT.h,
+  const win = new WebviewWindow(LAUNCHER_LABEL, { url: "index.html?launcher=1", dragDropEnabled: false, title: "Launchpad", ...place, width: w, height: LP_DEFAULT.h,
                                                   decorations: false, transparent: true, shadow: false, resizable: false, maximizable: false });
   return new Promise((ok) => {
     void win.once("tauri://created", () => ok(true));
@@ -102,7 +102,7 @@ export async function openTerminal(): Promise<boolean> {
       await main.setFocus().catch(() => {});
       return true;
     }
-    const win = new WebviewWindow("main", { url: "index.html", title: "PersonalBB Terminal", width: 1600, height: 960, minWidth: 900, minHeight: 600, maximized: true,
+    const win = new WebviewWindow("main", { url: "index.html", dragDropEnabled: false, title: "PersonalBB Terminal", width: 1600, height: 960, minWidth: 900, minHeight: 600, maximized: true,
                                             decorations: false, shadow: true, backgroundColor: "#000000" });
     return new Promise((ok) => {
       void win.once("tauri://created", () => ok(true));

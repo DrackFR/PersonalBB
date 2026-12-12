@@ -21,7 +21,8 @@
         "decorations": false,
         "shadow": true,
         "backgroundColor": "#000000",
-        "label": "main"
+        "label": "main",
+        "dragDropEnabled": false
       }
     ],
     "security": {
