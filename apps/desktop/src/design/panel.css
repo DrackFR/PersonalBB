@@ -5,7 +5,7 @@
 @keyframes pw-caret { 50% { opacity: 0; } }
 
 :where(html:not([data-theme="classic"])) {
-/* Panel frame and desk (Sentinel look, 2026-12-12; panels.ts, fnpicker.ts, relatedmenu.ts). Tokens only
+/* Panel frame and desk (Moderno look, 2026-12-12; panels.ts, fnpicker.ts, relatedmenu.ts). Tokens only
    (design/tokens.css), one rule set for both themes. Order inside a panel: title line · quote rows · function menu row ·
    tab strip (only with several or named tabs) · tool row · body · footer. */
 

@@ -4,7 +4,7 @@
 //   - anything painted from tokens at creation time (a canvas, a chart) repaints through onThemeChange().
 import { saveSettings, settings } from "../state";
 
-/** Two themes since 2026-12-12 (user decision): "dark" is Moderno (the Sentinel look), "classic" is Clássico (the terminal
+/** Two themes since 2026-12-12 (user decision): "dark" is Moderno (the Moderno look), "classic" is Clássico (the terminal
  *  look as it was before it, frozen in design/classic/*.css). "light" is no longer a theme the user can choose: it is the
  *  paper palette the exports force for a moment (tear sheets, panel export), built on the modern rules. */
 export type Theme = "dark" | "classic" | "light";

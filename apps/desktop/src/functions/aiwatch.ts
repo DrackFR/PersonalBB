@@ -154,7 +154,7 @@ async function screen(v: View, tab: Tab) {
     if (v.signal.aborted) return;
     fill(v.tool, eye(), el("b", { class: "wi-tt" }, t("Vigias de IA", "AI watchers")), el("span", { class: "tb-spacer" }));
     if (statusOf(e) === 404) {
-      v.body.replaceChildren(el("div", { class: "empty" }, t("Este worker ainda não tem os vigias de IA. Atualize o Sentinel.", "This worker does not have AI watchers yet. Update Sentinel.")));
+      v.body.replaceChildren(el("div", { class: "empty" }, t("Este worker ainda não tem os vigias de IA. Atualize o PersonalBB.", "This worker does not have AI watchers yet. Update PersonalBB.")));
       return;
     }
     return showError(v, e);
@@ -299,8 +299,8 @@ function inbox(S: Shared, main: HTMLElement): Ctl {
       el("div", { class: "ex" }, el("button", { class: "btn sm", onclick: () => void setFilter(false) }, t("Ver todas", "Show all"))));
     return el("div", { class: "empty wi-empty" },
       el("div", {}, t("A caixa de entrada está vazia.", "The inbox is empty.")),
-      el("div", { class: "wi-empty-t" }, t("Aqui chega o que os vigias fazem sozinhos enquanto o Sentinel está aberto: resumos de documentos novos (CVM e SEC) das empresas da sua lista de alertas, e os relatórios e workflows que você agendar.",
-                                           "What the watchers do by themselves while Sentinel is open lands here: digests of new filings (CVM and SEC) of the companies in your alerts list, and the reports and workflows you schedule.")),
+      el("div", { class: "wi-empty-t" }, t("Aqui chega o que os vigias fazem sozinhos enquanto o PersonalBB está aberto: resumos de documentos novos (CVM e SEC) das empresas da sua lista de alertas, e os relatórios e workflows que você agendar.",
+                                           "What the watchers do by themselves while PersonalBB is open lands here: digests of new filings (CVM and SEC) of the companies in your alerts list, and the reports and workflows you schedule.")),
       !S.st.enabled
         ? el("div", { class: "note warn wi-note", role: "note" },
             el("span", {}, t("A IA em segundo plano está desligada: nada chega aqui até você ligá-la em Ajustes.", "Background AI is off: nothing arrives here until you turn it on in Settings.")), " ",
@@ -533,8 +533,8 @@ function schedules(S: Shared, main: HTMLElement): Ctl {
       wsBox,
       el("div", { class: "wi-frow" },
         el("span", { class: "wi-f-l" }, t("Quando", "When")), cadSel, dayOpts, time,
-        el("span", { class: "wi-f-d" }, t("Horário do computador. Só roda com o Sentinel aberto; um horário perdido roda uma vez na próxima abertura (até 36 h depois).",
-                                         "Computer's local time. Runs only while Sentinel is open; a missed slot runs once at the next start (up to 36 h late)."))),
+        el("span", { class: "wi-f-d" }, t("Horário do computador. Só roda com o PersonalBB aberto; um horário perdido roda uma vez na próxima abertura (até 36 h depois).",
+                                         "Computer's local time. Runs only while PersonalBB is open; a missed slot runs once at the next start (up to 36 h late)."))),
       err,
       facts,
       el("div", { class: "wi-acts" }, save, cancel)));
@@ -586,8 +586,8 @@ function schedules(S: Shared, main: HTMLElement): Ctl {
     if (!items.length) {
       fill(tableBox, running, el("div", { class: "empty wi-empty" },
         el("div", {}, t("Nenhum agendamento.", "No schedules.")),
-        el("div", { class: "wi-empty-t" }, t("Um agendamento roda sozinho enquanto o Sentinel está aberto: um relatório de pesquisa de um ativo, ou um workflow seu, todo dia, toda semana ou quando sair um documento novo (só relatórios). O resultado chega na caixa de entrada.",
-                                              "A schedule runs by itself while Sentinel is open: a research report on a security, or one of your workflows, every day, every week or when a new filing arrives (reports only). The result lands in the inbox.")),
+        el("div", { class: "wi-empty-t" }, t("Um agendamento roda sozinho enquanto o PersonalBB está aberto: um relatório de pesquisa de um ativo, ou um workflow seu, todo dia, toda semana ou quando sair um documento novo (só relatórios). O resultado chega na caixa de entrada.",
+                                              "A schedule runs by itself while PersonalBB is open: a research report on a security, or one of your workflows, every day, every week or when a new filing arrives (reports only). The result lands in the inbox.")),
         el("div", { class: "ex" }, el("button", { class: "btn sm primary", disabled: formOpen, onclick: () => { formOpen = true; paintTop(); paintForm(); } }, t("Novo agendamento", "New schedule")))));
       return;
     }
@@ -697,7 +697,7 @@ function settingsTab(S: Shared, main: HTMLElement): Ctl {
      "Whatever each schedule you create sends: a report's data calls about its company; a workflow's questions and data."],
     ["Tudo vai ao provedor de IA com a sua própria chave, cobrado a você, dentro da reserva diária de segundo plano (ASK → Ajustes).",
      "Everything goes to the AI provider with your own key, billed to you, inside the daily background allowance (ASK → Settings)."],
-    ["Só acontece enquanto o Sentinel está aberto.", "It happens only while Sentinel is open."],
+    ["Só acontece enquanto o PersonalBB está aberto.", "It happens only while PersonalBB is open."],
     ["Relatórios e resumos nunca leem dados pessoais; um workflow agendado usa a permissão de carteira do ASK como ela estiver na hora de rodar.",
      "Reports and digests never read personal data; a scheduled workflow uses the ASK portfolio permission as it is when it runs."],
     ["Você pode desligar aqui a qualquer momento; desligar retira este consentimento.", "You can turn it off here at any time; turning it off withdraws this consent."],
@@ -768,7 +768,7 @@ function settingsTab(S: Shared, main: HTMLElement): Ctl {
         el("button", { class: "wi-link", type: "button", onclick: () => openCommand("ASK") }, t("ASK → Ajustes", "ASK → Settings")), ". ",
         t("Ao acabar, os vigias param até amanhã e avisam uma vez na caixa de entrada.", "When it is used up, the watchers stop until tomorrow and say so once in the inbox.")),
       st.auto_off ? el("div", { class: "note warn wi-note", role: "note" }, `${t("Neste perfil (teste/desenvolvimento) os vigias não rodam sozinhos", "In this profile (test/development) the watchers do not run by themselves")}: ${st.auto_off}`) : null,
-      el("div", { class: "note info wi-note wi-open", role: "note" }, t("Os vigias rodam só enquanto o Sentinel está aberto.", "Watchers run only while Sentinel is open.")));
+      el("div", { class: "note info wi-note wi-open", role: "note" }, t("Os vigias rodam só enquanto o PersonalBB está aberto.", "Watchers run only while PersonalBB is open.")));
   }
 
   paint();
@@ -791,8 +791,8 @@ register({
   usage: "WATCH · WATCH SCHED · WATCH SET",
   examples: ["WATCH", "WATCH SCHED"],
   help: [
-    "Vigias de IA: a primeira função de IA que trabalha sem um clique seu, e só enquanto o Sentinel está aberto. Caixa de entrada (WATCH) mostra o que os vigias deixaram: resumos de documentos novos (CVM e SEC) das empresas da sua lista de alertas, e os relatórios e workflows que você agendou, com marca de não lida; clicar numa linha abre o que ela aponta (um relatório, uma conversa do ASK, os documentos) e a marca como lida; Marcar tudo como lido e o filtro Não lidas ajudam a limpar, e a lista se atualiza a cada minuto. Agendamentos (WATCH SCHED): um relatório de pesquisa de um ativo ou um workflow salvo do ASK, todo dia, toda semana (a hora é a do computador) ou, para relatórios, quando sair um documento novo; até 10, com liga/desliga, Rodar agora e Apagar. Ajustes (WATCH SET): o interruptor da IA em segundo plano, que só liga depois de você ler a declaração do que é enviado sozinho (os documentos novos da sua lista de alertas e o que cada agendamento envia), o interruptor dos resumos de documentos e o gasto de hoje contra a reserva diária, que se ajusta em ASK → Ajustes. Tudo usa a sua própria chave, cobrada a você, dentro da reserva; um horário perdido com o app fechado roda uma vez na próxima abertura (até 36 h depois).",
-    "AI watchers: the first AI feature that works without a click of yours, and only while Sentinel is open. The Inbox (WATCH) shows what the watchers left: digests of new filings (CVM and SEC) of the companies in your alerts list, and the reports and workflows you scheduled, with an unread mark; clicking a row opens what it points to (a report, an ASK conversation, the documents) and marks it read; Mark all read and the Unread filter help clear it, and the list refreshes every minute. Schedules (WATCH SCHED): a research report on a security or a saved ASK workflow, every day, every week (the time is the computer's) or, for reports, when a new filing arrives; up to 10, each with an on/off switch, Run now and Delete. Settings (WATCH SET): the Background AI switch, which turns on only after you read the declaration of what is sent by itself (new filings from your alerts list and whatever each schedule sends), the filing-digests switch, and today's spend against the daily allowance, which is set in ASK → Settings. Everything uses your own key, billed to you, inside the allowance; a slot missed while the app was closed runs once at the next start (up to 36 h late).",
+    "Vigias de IA: a primeira função de IA que trabalha sem um clique seu, e só enquanto o PersonalBB está aberto. Caixa de entrada (WATCH) mostra o que os vigias deixaram: resumos de documentos novos (CVM e SEC) das empresas da sua lista de alertas, e os relatórios e workflows que você agendou, com marca de não lida; clicar numa linha abre o que ela aponta (um relatório, uma conversa do ASK, os documentos) e a marca como lida; Marcar tudo como lido e o filtro Não lidas ajudam a limpar, e a lista se atualiza a cada minuto. Agendamentos (WATCH SCHED): um relatório de pesquisa de um ativo ou um workflow salvo do ASK, todo dia, toda semana (a hora é a do computador) ou, para relatórios, quando sair um documento novo; até 10, com liga/desliga, Rodar agora e Apagar. Ajustes (WATCH SET): o interruptor da IA em segundo plano, que só liga depois de você ler a declaração do que é enviado sozinho (os documentos novos da sua lista de alertas e o que cada agendamento envia), o interruptor dos resumos de documentos e o gasto de hoje contra a reserva diária, que se ajusta em ASK → Ajustes. Tudo usa a sua própria chave, cobrada a você, dentro da reserva; um horário perdido com o app fechado roda uma vez na próxima abertura (até 36 h depois).",
+    "AI watchers: the first AI feature that works without a click of yours, and only while PersonalBB is open. The Inbox (WATCH) shows what the watchers left: digests of new filings (CVM and SEC) of the companies in your alerts list, and the reports and workflows you scheduled, with an unread mark; clicking a row opens what it points to (a report, an ASK conversation, the documents) and marks it read; Mark all read and the Unread filter help clear it, and the list refreshes every minute. Schedules (WATCH SCHED): a research report on a security or a saved ASK workflow, every day, every week (the time is the computer's) or, for reports, when a new filing arrives; up to 10, each with an on/off switch, Run now and Delete. Settings (WATCH SET): the Background AI switch, which turns on only after you read the declaration of what is sent by itself (new filings from your alerts list and whatever each schedule sends), the filing-digests switch, and today's spend against the daily allowance, which is set in ASK → Settings. Everything uses your own key, billed to you, inside the allowance; a slot missed while the app was closed runs once at the next start (up to 36 h late).",
   ],
   async render(v) {
     const tails = (v.ctx.tails ?? []).map((x) => x.toUpperCase());

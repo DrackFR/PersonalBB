@@ -215,7 +215,7 @@ table.grid.wmon td.wmon-mut { color: var(--text-muted); }
 .tile .gd-ats > div { display: flex; justify-content: space-between; gap: 6px; }
 .tile .gd-ats > div > span:first-child { overflow: hidden; color: var(--text-secondary); text-overflow: ellipsis; white-space: nowrap; }
 
-/* ---- Sentinel skin (SEN-2, 2026-12-12): the ribbon is a row of uppercase mono tabs with a green underline and its two
+/* ---- Moderno skin (SEN-2, 2026-12-12): the ribbon is a row of uppercase mono tabs with a green underline and its two
    rows of buttons are outlined keys on the panel colour, in both themes. ------------------------------------------- */
 :where(html:not([data-theme="classic"])) {
 .wmon-ribbon { height: calc(25px * var(--fs-scale)); padding: 0 6px; border-top: 1px solid var(--border-faint); border-bottom: 1px solid var(--border); background: var(--bg-panel); }

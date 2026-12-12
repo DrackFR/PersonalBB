@@ -3,8 +3,8 @@
    selector that names the root itself is written with `&` (html&[…], &:root[…]). @keyframes / @font-face stay
    above the wrapper (they cannot be nested). */
 :where(html:not([data-theme="classic"])) {
-/* The top bar (wstabs.ts; Sentinel look, 2026-12-12): the first row of the window (inside the Tauri title bar, or
-   #wstabs in a browser). On the black strip (--tabstrip): the Sentinel lockup, one quiet rounded tab per open workspace
+/* The top bar (wstabs.ts; Moderno look, 2026-12-12): the first row of the window (inside the Tauri title bar, or
+   #wstabs in a browser). On the black strip (--tabstrip): the PersonalBB lockup, one quiet rounded tab per open workspace
    (the open one outlined on --tabstrip-on, "WEI World Equity Indices ×" with the mnemonic in the mono face), "+", the
    search in the middle (topbar.ts .tb-cmd, styled in shell.css) and the right-end buttons (.tb-right, shell.css). The
    empty parts drag the window in Tauri. */

@@ -5,7 +5,7 @@ PersonalBB implements a high-density, **1:1 Bloomberg Terminal** visual language
 > **Two themes since 2026-12-12 (SEN-2): Moderno and Clássico.** The user picks one in the top bar, ≡ Opções → Tema,
 > Configurações or `:theme modern|classic`.
 >
-> - **Moderno** (`data-theme="dark"`, default): the Sentinel look (black desk, floating rounded panels, uppercase mono
+> - **Moderno** (`data-theme="dark"`, default): the Moderno look (black desk, floating rounded panels, uppercase mono
 >   titles, outlined green active tabs). Its values are in `design/tokens.css`; every stylesheet the re-skin rewrote
 >   (`design/kit.css`, `design/panel.css`, `shell/shell.css`, `shell/wstabs.css`, `shell/search.css`, `screen.css`,
 >   `titlebar.css`, `appearance.css`, and the SEN-2 blocks of `functions/charts2.css` / `functions/monitor.css`) is

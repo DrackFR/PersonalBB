@@ -22,6 +22,6 @@ register({
       el("div", { class: "ex" },
         btn(t("Abrir o Launcher (LP)", "Open the Launcher (LP)"), { act: "open" }, true),
         btn(t("Fechar o Launcher (LP OFF)", "Close the Launcher (LP OFF)"), { act: "close" }))));
-    v.status({ source: "Sentinel" });
+    v.status({ source: "PersonalBB" });
   },
 });

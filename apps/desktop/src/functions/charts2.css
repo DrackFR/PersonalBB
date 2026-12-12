@@ -471,7 +471,7 @@
 .gp-frames > span { display: inline-flex; }
 .gp-frames .gp-field { max-width: 9ch; }
 
-/* ---- Sentinel skin (SEN-2, 2026-12-12): the GP keys are outlined mono chips on the panel colour, not flat grey blocks;
+/* ---- Moderno skin (SEN-2, 2026-12-12): the GP keys are outlined mono chips on the panel colour, not flat grey blocks;
    the pressed key is the outlined green of the kit. Same boxes for fitRow (charttools.ts), which measures them. ------ */
 :where(html:not([data-theme="classic"])) {
 .gp-chrome, &:root[data-theme="light"] .gp-chrome { --gp-strip: var(--bg-panel); --gp-key: transparent; --gp-rule: transparent; }

@@ -140,8 +140,8 @@ register({
       // Items that do not open although the vault key is right (damaged, or written by a newer version): the rest works.
       const unreadable: string[] = s.unreadable ?? [];
       const unreadNote = !unreadable.length ? [] : [el("div", { class: "down pv-txt" }, t(
-        `Não foi possível ler no cofre: ${unreadable.join(", ")}. As outras chaves funcionam; salve essas de novo (ou atualize o Sentinel, se foram gravadas por uma versão mais nova). Não é preciso redefinir o cofre.`,
-        `Could not read from the vault: ${unreadable.join(", ")}. The other keys work; save these again (or update Sentinel if a newer version wrote them). No need to reset the vault.`))];
+        `Não foi possível ler no cofre: ${unreadable.join(", ")}. As outras chaves funcionam; salve essas de novo (ou atualize o PersonalBB, se foram gravadas por uma versão mais nova). Não é preciso redefinir o cofre.`,
+        `Could not read from the vault: ${unreadable.join(", ")}. The other keys work; save these again (or update PersonalBB if a newer version wrote them). No need to reset the vault.`))];
       const del = el("input", { type: "checkbox" }) as HTMLInputElement;
       box.append(head, ...unreadNote,
         el("div", { class: "pv-txt" },

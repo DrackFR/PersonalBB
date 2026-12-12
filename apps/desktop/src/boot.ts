@@ -69,7 +69,7 @@ function mountScreen(compact: boolean): Screen {
   const detail = line("", "lds-detail"), log = line("", "lds-log"), act = line("", "lds-act"), meta = line("", "lds-meta");
   const brand = line("", "lds-brand",
     // the brand lockup reads the same in both languages
-    line("", "lds-lockup", line("Sentinel", "lds-logo"), line("EMPOWERING RESEARCH", "lds-tag")),
+    line("", "lds-lockup", line("PersonalBB", "lds-logo"), line("EMPOWERING RESEARCH", "lds-tag")),
     line("Loading", "lds-loading", dots), // as on the reference screen, in every language
     line("", "lds-status", detail, log, act, meta));
   const main = line("", "lds-main", brand);
@@ -83,8 +83,8 @@ function mountScreen(compact: boolean): Screen {
     main.append(line("", "lds-world",
       line(t("Os mercados do mundo inteiro, num só terminal.", "Every market in the world, in one terminal."), "lds-tagline"), map));
     page.append(line(t(
-      "Sentinel é um terminal pessoal de pesquisa e não é afiliado às fontes que consulta. Cotações, notícias e indicadores vêm de fontes públicas e de provedores configurados pelo usuário (CVM, BCB, B3, brapi, Finnhub…), podem ter atraso, lacunas ou erros e não constituem recomendação de investimento nem oferta de compra ou venda de valores mobiliários.",
-      "Sentinel is a personal research terminal and is not affiliated with the sources it queries. Quotes, news and indicators come from public sources and from providers configured by the user (CVM, BCB, B3, brapi, Finnhub…), may be delayed, incomplete or wrong, and are not investment advice nor an offer to buy or sell securities."),
+      "PersonalBB é um terminal pessoal de pesquisa e não é afiliado às fontes que consulta. Cotações, notícias e indicadores vêm de fontes públicas e de provedores configurados pelo usuário (CVM, BCB, B3, brapi, Finnhub…), podem ter atraso, lacunas ou erros e não constituem recomendação de investimento nem oferta de compra ou venda de valores mobiliários.",
+      "PersonalBB is a personal research terminal and is not affiliated with the sources it queries. Quotes, news and indicators come from public sources and from providers configured by the user (CVM, BCB, B3, brapi, Finnhub…), may be delayed, incomplete or wrong, and are not investment advice nor an offer to buy or sell securities."),
       "lds-legal"));
     wait.push(pic.decode());
   }
@@ -109,8 +109,8 @@ function stateText(st: ShellStatus | null, elapsed: number): string {
   const extra = st.restarts ? t(` (reinícios: ${st.restarts})`, ` (restarts: ${st.restarts})`) : "";
   const port = workerAddr().split(":")[1] ?? "";
   switch (st.state) {
-    case "port_in_use": return t(`Porta ${port} ocupada por outro programa — feche-o para o Sentinel iniciar o servidor.`,
-                                 `Port ${port} is taken by another program — close it so Sentinel can start its server.`);
+    case "port_in_use": return t(`Porta ${port} ocupada por outro programa — feche-o para o PersonalBB iniciar o servidor.`,
+                                 `Port ${port} is taken by another program — close it so PersonalBB can start its server.`);
     case "failed": return (st.detail || t("O servidor local falhou ao iniciar.", "The local server failed to start.")) + extra;
     case "restarting": return (st.detail || t("O servidor parou — reiniciando…", "The server stopped — restarting…")) + extra;
     default: return elapsed > 8000 ? t("Primeira inicialização pode levar alguns segundos…", "First start can take a few seconds…") : "";

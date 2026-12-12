@@ -1,4 +1,4 @@
-// CAL (aliases ECO, WECO) — Sentinel Economic Calendars. One row per release in the terminal's calendar layout:
+// CAL (aliases ECO, WECO) — PersonalBB Economic Calendars. One row per release in the terminal's calendar layout:
 // the crimson bar (1) Calendars ▾ · 2) Alerts · 3) Export ▾ · 4) Settings ▾ … Economic Calendars), the amber region
 // field with 6) Browse, a live clock and the from – to dates, then the region and category pickers, the active calendar
 // and View ◉ Agenda ○ Weekly. Agenda: numbered rows "Date Time | Flag | C | R | Event | Period | Surv(M) | Actual |
@@ -259,8 +259,8 @@ function alertDialog(v: View, e: Ev | null, a0: C.EcoAlert | null) {
     field(t("Limite de surpresa", "Surprise threshold"), thr,
           `|${t("atual − consenso", "actual − survey")}| ≥ ${t("limite, nas unidades da linha", "threshold, in the row's units")}${unit || scale ? ` (${[unit, scale ? String(scale).toLowerCase() : null].filter(Boolean).join(" ")})` : ""}; ${t("vazio = qualquer resultado", "empty = any actual")}`),
     el("p", { class: "eco-al-note" }, t(
-      "Os avisos disparam enquanto o Sentinel estiver aberto: cartão no app e, com o app em segundo plano, notificação do sistema (se permitida). O resultado é lido do calendário a cada 2 minutos depois do horário (o feed pode atrasar até ~20 min).",
-      "Notices fire while Sentinel is open: a card in the app and, with the app in the background, a system notification (when allowed). The actual is read from the calendar every 2 minutes after the release time (the feed may lag up to ~20 min).")),
+      "Os avisos disparam enquanto o PersonalBB estiver aberto: cartão no app e, com o app em segundo plano, notificação do sistema (se permitida). O resultado é lido do calendário a cada 2 minutos depois do horário (o feed pode atrasar até ~20 min).",
+      "Notices fire while PersonalBB is open: a card in the app and, with the app in the background, a system notification (when allowed). The actual is read from the calendar every 2 minutes after the release time (the feed may lag up to ~20 min).")),
   ], [
     { label: t("Salvar", "Save"), primary: true, run: () => {
       const b = before.box.checked ? Math.max(0, Math.min(1440, Math.round(Number(mins.value) || 0))) : null;
@@ -459,7 +459,7 @@ register({
           () => toast(t("A área de transferência recusou a cópia", "The clipboard refused the copy"))) },
       { label: t("Calendário (.ics) das linhas visíveis", "Calendar file (.ics) of the visible rows"), disabled: !shown.length, run: () => {
         const name = nameLabel();
-        const blob = new Blob([C.icsText(shown, { lang: lg, name: `Sentinel · ${name}` })], { type: "text/calendar;charset=utf-8" });
+        const blob = new Blob([C.icsText(shown, { lang: lg, name: `PersonalBB · ${name}` })], { type: "text/calendar;charset=utf-8" });
         const a = el("a", { href: URL.createObjectURL(blob), download: `calendario_${W.from}_${W.to}.ics` });
         document.body.append(a);
         a.click();
@@ -945,7 +945,7 @@ register({
       });
       const notes = Object.entries(srcInfo).filter(([, s]) => s.note).map(([, s]) => bilingual(String(s.note)));
       fill(foot,
-        el("span", {}, t(`Calculado pelo Sentinel com dados de ${names.join(", ") || "—"}`, `Computed by Sentinel using data from ${names.join(", ") || "—"}`),
+        el("span", {}, t(`Calculado pelo PersonalBB com dados de ${names.join(", ") || "—"}`, `Computed by PersonalBB using data from ${names.join(", ") || "—"}`),
           official ? "" : t(" (TradingView, FXStreet e ForexFactory: feeds não oficiais, uso pessoal)", " (TradingView, FXStreet and ForexFactory: unofficial feeds, personal use)"),
           t(". R = relevância (proxy). ", ". R = relevance (proxy). "), t(`Horários: ${tz} (${C.tzShort(tz)}).`, `Times: ${tz} (${C.tzShort(tz)}).`)),
         ...errs.map((x) => el("span", { class: "eco-warn", title: x }, ` ⚠ ${x}`)),
@@ -955,7 +955,7 @@ register({
     const paintStatus = () => {
       const srcs = Object.values(srcInfo);
       const first = srcs.map((s) => s.ingested_at).filter(Boolean).sort()[0] ?? null;
-      v.status({ source: `Sentinel · ${Object.keys(srcInfo).filter((k) => k !== "janela").join(" · ")}`, ingested: first,
+      v.status({ source: `PersonalBB · ${Object.keys(srcInfo).filter((k) => k !== "janela").join(" · ")}`, ingested: first,
                  base: `${shown.length} ${t("eventos", "events")} · ${C.tzShort(tz)}`,
                  ...(d.fixture ? { badge: "fixture" as const, badgeText: "FIXTURE" } : sourceBadge("", first, 60 * 24, srcs.some((s) => s.stale && !s.error && !s.note))) });
     };
@@ -1049,8 +1049,8 @@ register({
           h?.agency ? el("div", {}, `${t("Órgão", "Agency")}: ${h.agency}`) : null,
           h?.description ? el("div", { class: "eco-ddesc" }, h.description) : null,
           ...((h?.notes ?? []) as string[]).map((n) => el("div", {}, bilingual(n))),
-          el("div", {}, t(`Calculado pelo Sentinel com dados de ${h?.source ?? "—"}. Surpresa = atual − consenso; z = surpresa ÷ desvio-padrão das surpresas anteriores.`,
-                          `Computed by Sentinel using data from ${h?.source ?? "—"}. Surprise = actual − survey; z = surprise ÷ sd of the earlier surprises.`))),
+          el("div", {}, t(`Calculado pelo PersonalBB com dados de ${h?.source ?? "—"}. Surpresa = atual − consenso; z = surpresa ÷ desvio-padrão das surpresas anteriores.`,
+                          `Computed by PersonalBB using data from ${h?.source ?? "—"}. Surprise = actual − survey; z = surprise ÷ sd of the earlier surprises.`))),
       ].filter(Boolean) as HTMLElement[];
     }
 

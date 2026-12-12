@@ -79,7 +79,7 @@ export function panelData(exporter: (() => ExportData) | null, body: HTMLElement
 
 /** The lines above an exported table. */
 export function metaLines(ctx: Ctx | null, status: StatusInfo | null, own: boolean): string[] {
-  return [`Sentinel ${ctx ? ctxToCommand(ctx) : ""}`.trim(),
+  return [`PersonalBB ${ctx ? ctxToCommand(ctx) : ""}`.trim(),
     ...(status?.source ? [`${t("fonte", "source")}: ${status.source}${status.ingested ? ` · ${dateTime(status.ingested)}` : status.event ? ` · ${status.event}` : ""}`] : []),
     ...(status?.base ? [status.base] : []),
     `${t("exportado", "exported")} ${new Date().toISOString()}${own ? "" : ` · ${t("conteúdo da tela", "screen contents")}`}`];
@@ -135,8 +135,8 @@ export async function printPanel(root: HTMLElement, ctx: Ctx | null, status: Sta
   const w = Math.max(320, body.clientWidth);
   const def = ctx ? registry.get(ctx.fn) : undefined;
   const page = el("div", { id: "panel-print-root" },
-    el("div", { class: "pp-head" }, el("b", {}, ctx ? ctxToCommand(ctx) : "Sentinel"), el("span", {}, def ? t(...def.title) : ""),
-      el("span", { class: "pp-when" }, `Sentinel · ${dateTime(new Date().toISOString())}`)),
+    el("div", { class: "pp-head" }, el("b", {}, ctx ? ctxToCommand(ctx) : "PersonalBB"), el("span", {}, def ? t(...def.title) : ""),
+      el("span", { class: "pp-when" }, `PersonalBB · ${dateTime(new Date().toISOString())}`)),
     el("div", { class: "pp-src" }, [status?.source ? `${t("fonte", "source")} ${status.source}` : "", status?.event ? `${t("evento", "event")} ${status.event}` : "",
       status?.ingested ? `${t("ingerido", "ingested")} ${dateTime(status.ingested)}` : "", status?.base ?? ""].filter(Boolean).join(" · ")),
     copy);

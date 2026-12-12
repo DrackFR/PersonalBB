@@ -125,8 +125,8 @@ function assetClasses(): Node[] {
 function credits(): Node[] {
   const link = (href: string, text: string) => el("a", { href, target: "_blank", rel: "noopener" }, text);
   return [sec("TradingView Lightweight Charts™",
-    para(t("Os gráficos do Sentinel são desenhados com a biblioteca TradingView Lightweight Charts™ (licença Apache 2.0).",
-           "Sentinel's charts are drawn with the TradingView Lightweight Charts™ library (Apache License 2.0).")),
+    para(t("Os gráficos do PersonalBB são desenhados com a biblioteca TradingView Lightweight Charts™ (licença Apache 2.0).",
+           "PersonalBB's charts are drawn with the TradingView Lightweight Charts™ library (Apache License 2.0).")),
     para("TradingView Lightweight Charts™ — Copyright © TradingView, Inc. ", link("https://www.tradingview.com/", "https://www.tradingview.com/")),
     para(t("Produto criado pela TradingView: ", "Product created by TradingView: "), link("https://www.tradingview.com/lightweight-charts/", "tradingview.com/lightweight-charts")),
     para(t("Inclui partes do tslib (© Microsoft Corporation, licença BSD Zero Clause).", "Includes parts of tslib (© Microsoft Corporation, BSD Zero Clause License)."))),
@@ -239,8 +239,8 @@ register({
     const build = (p: HelpPage): Node[] => p === "quick" ? quickStart() : p === "syntax" ? syntax() : p === "assets" ? assetClasses() : p === "keys" ? keyboard() : p === "commands" ? commands()
       : p === "credits" ? credits() : [sec(null, fnRows(visible(), openFn))];
     const leads: Record<HelpPage, () => string> = {
-      quick: () => t("O Sentinel é um terminal financeiro de painéis. Use a linha de comando para digitar comandos, buscar ativos e abrir funções.",
-                     "Sentinel is a panel-first financial terminal. Use the command line to enter commands, search securities and open functions."),
+      quick: () => t("O PersonalBB é um terminal financeiro de painéis. Use a linha de comando para digitar comandos, buscar ativos e abrir funções.",
+                     "PersonalBB is a panel-first financial terminal. Use the command line to enter commands, search securities and open functions."),
       syntax: () => t("Um comando nomeia um ativo, uma função, ou os dois, seguidos das opções da função.", "A command names a security, a function or both, followed by the function's options."),
       assets: () => t("Como digitar cada tipo de ativo, e o rótulo que o painel mostra.", "How to type each kind of security, and the label the panel shows."),
       keys: () => t("Atalhos de teclado do terminal.", "The terminal's keyboard shortcuts."),
@@ -296,7 +296,7 @@ register({
     if (detail) v.subtitle(detail.name);
     v.body.replaceChildren(el("div", { class: "hlp" }, side, main));
     go(page);
-    v.status({ source: "Sentinel", base: settings.lang === "en" ? "en-US" : "pt-BR" });
+    v.status({ source: "PersonalBB", base: settings.lang === "en" ? "en-US" : "pt-BR" });
     void loadHelp().then(() => {
       if (v.signal.aborted) return;
       if (detail) detail = lookup(detail.name) ?? detail; // the registry entry now carries the full text

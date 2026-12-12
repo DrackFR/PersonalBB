@@ -7,7 +7,7 @@
 @keyframes shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
 
 :where(html:not([data-theme="classic"])) {
-/* Sentinel shared component kit (2026-12-12 look: flat bordered controls, dark fields, soft green selection). docs/ui-design-system.md section 4 lists the classes;
+/* PersonalBB shared component kit (2026-12-12 look: flat bordered controls, dark fields, soft green selection). docs/ui-design-system.md section 4 lists the classes;
    function files use these instead of private copies. Rules are written once with the tokens of design/tokens.css
    (no theme selectors, no literal colours) and kept at low, flat specificity so a function stylesheet can adjust a
    class with a plain selector. Panel chrome is design/panel.css, the screen kit (fa-*, scr-*) is screen.css.

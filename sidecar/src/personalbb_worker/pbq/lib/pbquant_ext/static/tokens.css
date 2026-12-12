@@ -1,4 +1,4 @@
-/* Sentinel design tokens (2026-12-12: the black desk, bordered rounded panels, mono uppercase titles, dark fields and
+/* PersonalBB design tokens (2026-12-12: the black desk, bordered rounded panels, mono uppercase titles, dark fields and
    green accent of the user's reference captures). Two themes: "dark" (default) and "light", chosen by <html data-theme>.
    Every colour in the app comes from here: component CSS, inline styles and canvas code read these tokens
    (TS: design/theme.ts cssVar()/isLight()/onThemeChange()) and never test the theme name or hard-code a hex.

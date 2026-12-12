@@ -17,7 +17,7 @@ import { openExternal } from "../update";
 import { brandMark } from "./brand";
 
 /** Dispatched on `window` after the dialog saved a provider (key stored, settings and consent written). */
-export const AI_CONNECTED = "sentinel:ai-connected";
+export const AI_CONNECTED = "personalbb:ai-connected";
 
 export interface AiConnectOptions {
   /** Called after the provider was connected (key stored and tested, settings saved). */
@@ -83,8 +83,8 @@ export function openAiConnect(opts: AiConnectOptions = {}): void {
     if (open?.root !== win) return;
     const list = st.providers ?? [];
     if (!list.length) {
-      body.replaceChildren(el("div", { class: "note warn" }, t("Este worker ainda não oferece a escolha de provedor: atualize o Sentinel.",
-                                                                 "This worker does not offer the provider choice yet: update Sentinel.")));
+      body.replaceChildren(el("div", { class: "note warn" }, t("Este worker ainda não oferece a escolha de provedor: atualize o PersonalBB.",
+                                                                 "This worker does not offer the provider choice yet: update PersonalBB.")));
       return;
     }
     form(list, st, opts, body, foot, shut);
@@ -227,8 +227,8 @@ function form(list: Provider[], st: Status, opts: AiConnectOptions, body: HTMLEl
 
   go.onclick = () => void connect();
   body.replaceChildren(
-    el("p", { class: "aic-lead" }, t("Escolha quem responde no Sentinel. Você usa a sua própria chave e paga o provedor pelo uso; o Sentinel limita o gasto diário.",
-                                      "Choose who answers in Sentinel. You use your own key and pay the provider per use; Sentinel caps the daily spend.")),
+    el("p", { class: "aic-lead" }, t("Escolha quem responde no PersonalBB. Você usa a sua própria chave e paga o provedor pelo uso; o PersonalBB limita o gasto diário.",
+                                      "Choose who answers in PersonalBB. You use your own key and pay the provider per use; PersonalBB caps the daily spend.")),
     tabs, pane);
   foot.replaceChildren(spend ?? el("span", {}), el("span", { class: "aic-fill" }), cancel, go);
   paintTabs();

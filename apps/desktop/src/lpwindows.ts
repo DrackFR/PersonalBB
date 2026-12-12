@@ -102,7 +102,7 @@ export async function openTerminal(): Promise<boolean> {
       await main.setFocus().catch(() => {});
       return true;
     }
-    const win = new WebviewWindow("main", { url: "index.html", title: "Sentinel Terminal", width: 1600, height: 960, minWidth: 900, minHeight: 600, maximized: true,
+    const win = new WebviewWindow("main", { url: "index.html", title: "PersonalBB Terminal", width: 1600, height: 960, minWidth: 900, minHeight: 600, maximized: true,
                                             decorations: false, shadow: true, backgroundColor: "#000000" });
     return new Promise((ok) => {
       void win.once("tauri://created", () => ok(true));

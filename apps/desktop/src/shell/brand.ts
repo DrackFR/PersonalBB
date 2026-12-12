@@ -1,9 +1,9 @@
-// The product's name and mark (Sentinel, 2026-12-12). One place for both, so the title bar, the top bar, the splash and
+// The product's name and mark (PersonalBB, 2026-12-12). One place for both, so the title bar, the top bar, the splash and
 // the sign-in screen agree. Data folders, the worker package, environment variables and the updater identity keep
 // their PersonalBB names (they are identifiers, not branding).
 import { el } from "../ui";
 
-export const APP_NAME = "Sentinel";
+export const APP_NAME = "PersonalBB";
 
 /** The mark: a shield with a watching eye, drawn in currentColor. */
 export function brandMark(size = 16): HTMLElement {

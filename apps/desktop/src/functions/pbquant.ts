@@ -26,8 +26,8 @@ register({
   usage: "BQNT [project | HELP | EXAMPLES]",
   aliases: ["PBQ", "PBQUANT"],
   help: [
-    "Abre o PBQuant Desktop, o ambiente de pesquisa do Sentinel (JupyterLab com a biblioteca de dados pql, exemplos, gerenciador de projetos e apps publicados), numa janela própria. É um pacote opcional (pbquant, que precisa do pacote analysis): sem ele o painel mostra o cartão de instalação, e nada é baixado sem o seu clique. Com o pacote: Abrir o PBQuant Desktop (Management Center), Help Center, Exemplos, a lista dos seus projetos (duplo clique ou Enter abre o projeto) e o servidor local, que pode ser parado aqui. BQNT <projeto> abre aquele projeto; BQNT HELP e BQNT EXAMPLES abrem o Help Center e os exemplos. Apps publicados: BQAP. Os notebooks marimo/JupyterLab da pasta notebooks/ continuam no NB.",
-    "Opens PBQuant Desktop, Sentinel's research environment (JupyterLab with the pql data library, examples, a project manager and published apps), in a window of its own. It is an optional pack (pbquant, which needs the analysis pack): without it the panel shows the install card, and nothing is downloaded without your click. With the pack: Open PBQuant Desktop (Management Center), Help Center, Examples, the list of your projects (double-click or Enter opens the project) and the local server, which can be stopped here. BQNT <project> opens that project; BQNT HELP and BQNT EXAMPLES open the Help Center and the examples. Published apps: BQAP. The marimo/JupyterLab notebooks of the notebooks/ folder stay in NB.",
+    "Abre o PBQuant Desktop, o ambiente de pesquisa do PersonalBB (JupyterLab com a biblioteca de dados pql, exemplos, gerenciador de projetos e apps publicados), numa janela própria. É um pacote opcional (pbquant, que precisa do pacote analysis): sem ele o painel mostra o cartão de instalação, e nada é baixado sem o seu clique. Com o pacote: Abrir o PBQuant Desktop (Management Center), Help Center, Exemplos, a lista dos seus projetos (duplo clique ou Enter abre o projeto) e o servidor local, que pode ser parado aqui. BQNT <projeto> abre aquele projeto; BQNT HELP e BQNT EXAMPLES abrem o Help Center e os exemplos. Apps publicados: BQAP. Os notebooks marimo/JupyterLab da pasta notebooks/ continuam no NB.",
+    "Opens PBQuant Desktop, PersonalBB's research environment (JupyterLab with the pql data library, examples, a project manager and published apps), in a window of its own. It is an optional pack (pbquant, which needs the analysis pack): without it the panel shows the install card, and nothing is downloaded without your click. With the pack: Open PBQuant Desktop (Management Center), Help Center, Examples, the list of your projects (double-click or Enter opens the project) and the local server, which can be stopped here. BQNT <project> opens that project; BQNT HELP and BQNT EXAMPLES open the Help Center and the examples. Published apps: BQAP. The marimo/JupyterLab notebooks of the notebooks/ folder stay in NB.",
   ],
   async render(v) {
     await renderDesktop(v);
@@ -136,16 +136,16 @@ async function renderDesktop(v: View): Promise<void> {
   const intro = el("section", { class: "pbq-intro" },
     el("h2", { class: "pbq-h" }, "PBQuant Desktop"),
     el("p", { class: "pbq-p" }, t(
-      "O ambiente de pesquisa do Sentinel: JupyterLab com a biblioteca de dados pql, exemplos prontos, gerenciador de projetos e apps publicados. Roda no seu computador (127.0.0.1) e abre numa janela própria; os dados vêm do worker local.",
-      "Sentinel's research environment: JupyterLab with the pql data library, ready-made examples, a project manager and published apps. It runs on your computer (127.0.0.1) and opens in a window of its own; the data comes from the local worker.")));
+      "O ambiente de pesquisa do PersonalBB: JupyterLab com a biblioteca de dados pql, exemplos prontos, gerenciador de projetos e apps publicados. Roda no seu computador (127.0.0.1) e abre numa janela própria; os dados vêm do worker local.",
+      "PersonalBB's research environment: JupyterLab with the pql data library, ready-made examples, a project manager and published apps. It runs on your computer (127.0.0.1) and opens in a window of its own; the data comes from the local worker.")));
   root.append(intro);
   const badge = (text: string, b: Badge) => v.status({ source: "PBQuant Desktop", badge: b, badgeText: text });
 
   if (view.kind === "no_pack") {
     badge(t("indisponível", "unavailable"), "stale");
     root.append(el("div", { class: "note warn" }, t(
-      "Este worker não informa o pacote do PBQuant Desktop (versão antiga). Atualize o Sentinel.",
-      "This worker does not report the PBQuant Desktop pack (an older version). Update Sentinel.")));
+      "Este worker não informa o pacote do PBQuant Desktop (versão antiga). Atualize o PersonalBB.",
+      "This worker does not report the PBQuant Desktop pack (an older version). Update PersonalBB.")));
     return;
   }
 

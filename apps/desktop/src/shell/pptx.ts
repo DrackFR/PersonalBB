@@ -231,8 +231,8 @@ function themeXml(theme: PptxTheme, colors: Palette) {
   const font = (tag: string) => `<a:${tag}><a:latin typeface="Arial"/><a:ea typeface=""/><a:cs typeface=""/></a:${tag}>`;
   const fill = '<a:solidFill><a:schemeClr val="phClr"/></a:solidFill>';
   const lines = [9525, 19050, 28575].map((w) => `<a:ln w="${w}">${fill}<a:prstDash val="solid"/></a:ln>`).join("");
-  return `<a:theme xmlns:a="${a}" name="Sentinel ${theme}"><a:themeElements><a:clrScheme name="Sentinel">${themeColors}</a:clrScheme>`
-    + `<a:fontScheme name="Arial">${font("majorFont")}${font("minorFont")}</a:fontScheme><a:fmtScheme name="Sentinel">`
+  return `<a:theme xmlns:a="${a}" name="PersonalBB ${theme}"><a:themeElements><a:clrScheme name="PersonalBB">${themeColors}</a:clrScheme>`
+    + `<a:fontScheme name="Arial">${font("majorFont")}${font("minorFont")}</a:fontScheme><a:fmtScheme name="PersonalBB">`
     + `<a:fillStyleLst>${fill.repeat(3)}</a:fillStyleLst><a:lnStyleLst>${lines}</a:lnStyleLst>`
     + `<a:effectStyleLst>${"<a:effectStyle><a:effectLst/></a:effectStyle>".repeat(3)}</a:effectStyleLst>`
     + `<a:bgFillStyleLst>${fill.repeat(3)}</a:bgFillStyleLst></a:fmtScheme></a:themeElements></a:theme>`;
@@ -260,7 +260,7 @@ export function buildPptx(deck: PptxDeck): Uint8Array {
     + `<dc:title>${esc(deck.title)}</dc:title>${deck.subtitle ? `<dc:subject>${esc(deck.subtitle)}</dc:subject>` : ""}`
     + `${deck.author ? `<dc:creator>${esc(deck.author)}</dc:creator>` : ""}</cp:coreProperties>`);
   part("docProps/app.xml", `${office}.extended-properties+xml`, `<Properties xmlns="${r.replace(/\/relationships$/, "")}/extended-properties">`
-    + `<Application>Sentinel</Application><PresentationFormat>Widescreen</PresentationFormat><Slides>${slides.length}</Slides></Properties>`);
+    + `<Application>PersonalBB</Application><PresentationFormat>Widescreen</PresentationFormat><Slides>${slides.length}</Slides></Properties>`);
 
   part("ppt/presentation.xml", `${pres}.presentation.main+xml`, `<p:presentation ${namespaces}>`
     + '<p:sldMasterIdLst><p:sldMasterId id="2147483648" r:id="rId1"/></p:sldMasterIdLst>'

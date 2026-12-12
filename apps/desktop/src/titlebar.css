@@ -3,7 +3,7 @@
    selector that names the root itself is written with `&` (html&[…], &:root[…]). @keyframes / @font-face stay
    above the wrapper (they cannot be nested). */
 :where(html:not([data-theme="classic"])) {
-/* Custom window title bar (titlebar.ts, Tauri only): a slim dark strip, "SENTINEL: <context>" in small text, quiet icon
+/* Custom window title bar (titlebar.ts, Tauri only): a slim dark strip, "PERSONALBB: <context>" in small text, quiet icon
    buttons at the right (close turns red on hover). In the main window the top bar (shell/wstabs.ts) sits inside it
    (.has-content, body.titlebar-tabs): the bar takes its height and colour, its window buttons the bar's text colour,
    and its own ≡ gives way to the avatar's menu. */

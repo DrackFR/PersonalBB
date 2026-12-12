@@ -62,8 +62,8 @@ export async function cloudSection(onChange: () => void, signal?: AbortSignal): 
 
   if (!s.enabled) {
     box.append(el("div", { class: "pv-txt" }, t(
-      "Guarda na sua conta, cifrado neste computador, o que você escreveu: carteira, teses, decisões, casos de DCF e PLAN, desenhos, alertas e regras SALT, colunas do W, conversas e painéis do ASK, rotinas e estratégias ALGO. Dados de mercado não vão (cada computador baixa os seus). Use um computador de cada vez: ao abrir, o Sentinel recebe a versão mais nova; depois de uma mudança, envia uma nova versão.",
-      "Keeps in your account, encrypted on this computer, what you wrote: portfolio, theses, decisions, DCF and PLAN cases, drawings, alerts and SALT rules, W columns, ASK conversations and panels, routines and ALGO strategies. Market data stays out (each computer downloads its own). Use one computer at a time: on start Sentinel receives the newest version; after a change it sends a new one.")));
+      "Guarda na sua conta, cifrado neste computador, o que você escreveu: carteira, teses, decisões, casos de DCF e PLAN, desenhos, alertas e regras SALT, colunas do W, conversas e painéis do ASK, rotinas e estratégias ALGO. Dados de mercado não vão (cada computador baixa os seus). Use um computador de cada vez: ao abrir, o PersonalBB recebe a versão mais nova; depois de uma mudança, envia uma nova versão.",
+      "Keeps in your account, encrypted on this computer, what you wrote: portfolio, theses, decisions, DCF and PLAN cases, drawings, alerts and SALT rules, W columns, ASK conversations and panels, routines and ALGO strategies. Market data stays out (each computer downloads its own). Use one computer at a time: on start PersonalBB receives the newest version; after a change it sends a new one.")));
     if (s.reason === "owner") {
       box.append(el("div", { class: "warn pv-txt" }, s.message ?? ""),
         el("div", { class: "pv-line" }, el("button", { class: "btn", onclick: () => confirm(t(

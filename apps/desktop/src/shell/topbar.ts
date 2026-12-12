@@ -1,5 +1,5 @@
-// The top bar (Sentinel look, 2026-12-12). In the main window everything sits in ONE bar, the workspace strip
-// (shell/wstabs.ts): the Sentinel lockup, the workspace tabs and "+", the wide search "Buscar ou perguntar à IA (Ctrl+K)"
+// The top bar (Moderno look, 2026-12-12). In the main window everything sits in ONE bar, the workspace strip
+// (shell/wstabs.ts): the PersonalBB lockup, the workspace tabs and "+", the wide search "Buscar ou perguntar à IA (Ctrl+K)"
 // with the ✦ IA button (`cmd`, moved there by main.ts) and, at the right end, HIST, Menu de Funções, language, theme and
 // the avatar, whose menu is the old "≡ Options" (`right`). The navigation row and the Launchpad strip below are hidden
 // there (every panel header carries the same controls); a popped-out window, which has no workspace strip, keeps the

@@ -113,8 +113,8 @@ register({
   title: ["Biblioteca de modelos", "Worksheet Sample Library"],
   usage: "WSL [NÚMERO]",
   help: [
-    "Planilhas de exemplo do Sentinel para o W: um clique cria uma lista sua com os ativos, as colunas e os grupos do exemplo (ou abre a cópia que você já tem). As planilhas de índice trazem os membros de agora: a carteira do dia da B3 ou os membros do índice no TradingView. A miniatura é a própria planilha: os primeiros ativos com o último preço e a variação do dia (TradingView, ~15 min de atraso); cinza = sem cotação. Árvore de categorias com contagens à esquerda, busca âmbar, '<n> GO' abre o exemplo n; botão direito num cartão: outra cópia, link, função relacionada. WSL 139 marca o exemplo 139.",
-    "Sentinel's sample worksheets for W: a click makes a list of yours with the sample's securities, columns and groups (or opens the copy you already have). Index sheets hold the members of now: B3's portfolio of the day or the index's members on TradingView. The thumbnail is the sheet itself: its first securities with the last price and the day's change (TradingView, ~15 min delay); grey = no quote. Category tree with counts at the left, amber search, '<n> GO' opens sample n; right-click a card: another copy, link, related function. WSL 139 marks sample 139.",
+    "Planilhas de exemplo do PersonalBB para o W: um clique cria uma lista sua com os ativos, as colunas e os grupos do exemplo (ou abre a cópia que você já tem). As planilhas de índice trazem os membros de agora: a carteira do dia da B3 ou os membros do índice no TradingView. A miniatura é a própria planilha: os primeiros ativos com o último preço e a variação do dia (TradingView, ~15 min de atraso); cinza = sem cotação. Árvore de categorias com contagens à esquerda, busca âmbar, '<n> GO' abre o exemplo n; botão direito num cartão: outra cópia, link, função relacionada. WSL 139 marca o exemplo 139.",
+    "PersonalBB's sample worksheets for W: a click makes a list of yours with the sample's securities, columns and groups (or opens the copy you already have). Index sheets hold the members of now: B3's portfolio of the day or the index's members on TradingView. The thumbnail is the sheet itself: its first securities with the last price and the day's change (TradingView, ~15 min delay); grey = no quote. Category tree with counts at the left, amber search, '<n> GO' opens sample n; right-click a card: another copy, link, related function. WSL 139 marks sample 139.",
   ],
   render(v) {
     const asked = Number(v.ctx.tails[0]);
@@ -247,7 +247,7 @@ register({
       grid.querySelectorAll<HTMLElement>(".wsl-card").forEach((c) => c.classList.toggle("sel", c.dataset.n === String(x?.n)));
     }
     function paintStatus() {
-      v.status({ source: thumbFault ? t("miniaturas indisponíveis", "thumbnails unavailable") : t("modelos Sentinel · miniaturas: TradingView (~15 min)", "Sentinel samples · thumbnails: TradingView (~15 min)"), ingested: tileStamp ?? undefined,
+      v.status({ source: thumbFault ? t("miniaturas indisponíveis", "thumbnails unavailable") : t("modelos PersonalBB · miniaturas: TradingView (~15 min)", "PersonalBB samples · thumbnails: TradingView (~15 min)"), ingested: tileStamp ?? undefined,
         base: thumbFault || `${visible().length} / ${TEMPLATES.length} ${t("modelos", "samples")}`, badge: thumbFault ? "stale" : "fresh", badgeText: thumbFault ? t("sem cotações", "no quotes") : "5 min" });
     }
 

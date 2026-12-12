@@ -64,7 +64,7 @@ register({
       return [
         { label: t("Copiar texto", "Copy text"), run: () => void copyText(text(), t("Resumo copiado", "Summary copied")) },
         { label: t("Copiar como Markdown", "Copy as Markdown"), run: () => void copyText(markdown(r, d!.related, d!.label), t("Markdown copiado", "Markdown copied")) },
-        { label: t("Rascunho de e-mail", "E-mail draft"), run: () => { window.open(mailto({ title: r.headline, summary: text(), url: null, publisher: "Sentinel · AIOD" }), "_self"); } },
+        { label: t("Rascunho de e-mail", "E-mail draft"), run: () => { window.open(mailto({ title: r.headline, summary: text(), url: null, publisher: "PersonalBB · AIOD" }), "_self"); } },
         { label: `${t("Notas deste resumo…", "Notes on this summary…")}${notesOf(s).length ? ` (${notesOf(s).length})` : ""}`, sep: true, run: () => notesDialog(v, s) },
         { label: t("Adicionar à tese (TESE) — texto copiado", "Add to thesis (TESE) — text copied"), run: () => { void copyText(text(), t("Texto copiado: cole na tese", "Text copied: paste it into the thesis")); v.run(`TESE ${sec}`); } },
         { label: t(`Criar alerta de ${sec}…`, `Create an alert on ${sec}…`), sep: true, run: () => alertDialog(v, { ticker: sec, words: d!.short, note: r.headline.slice(0, 200) }) },

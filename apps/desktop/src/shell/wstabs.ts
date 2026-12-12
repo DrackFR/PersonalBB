@@ -1,4 +1,4 @@
-// The top bar (Sentinel look, 2026-12-12): the Sentinel lockup, one quiet rounded tab per open workspace, "+", the wide
+// The top bar (Moderno look, 2026-12-12): the PersonalBB lockup, one quiet rounded tab per open workspace, "+", the wide
 // search with ✦ IA in the middle (topbar.ts `cmd`, passed in as `mid`) and the right-end buttons (`tail`).
 // As first written (terminal chrome, 2026-11-24): the first row of the window, a charcoal bar with one square tab per
 // open workspace ("screen") — "WEI World Equity Indices ×": the mnemonic of its panel in small bold, then the screen's

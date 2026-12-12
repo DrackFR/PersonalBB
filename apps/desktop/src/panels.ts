@@ -1385,7 +1385,7 @@ const TAB_STRIP: Record<string, "grey" | "black"> = { grey: "grey", gray: "grey"
 /** :theme words: Moderno ("dark", the default) and Clássico ("classic", the terminal look); the words of the retired
  *  light theme answer with Moderno. */
 const THEME_WORDS: Record<string, Theme> = {
-  modern: "dark", moderno: "dark", sentinel: "dark", dark: "dark", escuro: "dark", navy: "dark", slate: "dark",
+  modern: "dark", moderno: "dark", dark: "dark", escuro: "dark", navy: "dark", slate: "dark",
   classic: "classic", classico: "classic", "clássico": "classic", terminal: "classic", "the-terminal": "classic", bloomberg: "classic",
   alternative: "classic", alt: "classic", "alternative-terminal": "classic",
   light: "dark", claro: "dark", "modern-light": "dark", "moderno-claro": "dark",
@@ -1550,7 +1550,7 @@ export class PanelManager {
     const token = `${Date.now().toString(36)}c${Math.random().toString(36).slice(2, 5)}`;
     save(`pbb.solo.${token}`, [{ ...this.blank(), id: 1, group, ctx }]);
     const r = windowRect();
-    const ok = await openPanelWindow(token, `${ctxToCommand(ctx)} — Sentinel`, r.w, r.h, { x: r.x + 28, y: r.y + 28 });
+    const ok = await openPanelWindow(token, `${ctxToCommand(ctx)} — PersonalBB`, r.w, r.h, { x: r.x + 28, y: r.y + 28 });
     if (!ok) try { localStorage.removeItem(`pbb.solo.${token}`); } catch { /* storage unavailable */ }
     return ok;
   }
@@ -1559,7 +1559,7 @@ export class PanelManager {
     if (this.solo || p.s.detached) return;
     const token = `${Date.now().toString(36)}${p.s.id}`;
     save(`pbb.solo.${token}`, [{ ...p.s, back: [], detached: undefined }]);
-    const title = p.s.ctx ? `${ctxToCommand(p.s.ctx)} — Sentinel` : "Sentinel";
+    const title = p.s.ctx ? `${ctxToCommand(p.s.ctx)} — PersonalBB` : "PersonalBB";
     if (!(await openPanelWindow(token, title))) {
       try { localStorage.removeItem(`pbb.solo.${token}`); } catch { /* storage unavailable */ }
       return toast(t("Não foi possível abrir a janela (pop-ups bloqueados?)", "Could not open the window (pop-ups blocked?)"));
@@ -1695,7 +1695,7 @@ export class PanelManager {
     for (const [i, w] of list.entries()) {
       const token = `${Date.now().toString(36)}r${i}`;
       save(`pbb.solo.${token}`, [{ ...w.panel, id: 1, detached: undefined }]);
-      const title = w.panel.ctx ? `${ctxToCommand(w.panel.ctx)} — Sentinel` : "Sentinel";
+      const title = w.panel.ctx ? `${ctxToCommand(w.panel.ctx)} — PersonalBB` : "PersonalBB";
       if (!(await openPanelWindow(token, title, w.rect.w, w.rect.h, { x: w.rect.x, y: w.rect.y }))) {
         try { localStorage.removeItem(`pbb.solo.${token}`); } catch { /* storage unavailable */ }
       }
@@ -1994,7 +1994,7 @@ export class PanelManager {
     if (where === "window") {
       const token = `${Date.now().toString(36)}w${s.id}`;
       save(`pbb.solo.${token}`, [s]);
-      if (!(await openPanelWindow(token, "Sentinel"))) {
+      if (!(await openPanelWindow(token, "PersonalBB"))) {
         try { localStorage.removeItem(`pbb.solo.${token}`); } catch { /* storage unavailable */ }
         toast(t("Não foi possível abrir a janela (pop-ups bloqueados?)", "Could not open the window (pop-ups blocked?)"));
       }
@@ -2064,7 +2064,7 @@ export class PanelManager {
     if (this.solo) return this.openCopy(ctx);
     const token = `${Date.now().toString(36)}w${Math.random().toString(36).slice(2, 5)}`;
     save(`pbb.solo.${token}`, [{ ...this.blank(), id: 1, ctx }]);
-    const ok = await openPanelWindow(token, `${ctxToCommand(ctx)} — Sentinel`);
+    const ok = await openPanelWindow(token, `${ctxToCommand(ctx)} — PersonalBB`);
     if (!ok) try { localStorage.removeItem(`pbb.solo.${token}`); } catch { /* storage unavailable */ }
     return ok;
   }

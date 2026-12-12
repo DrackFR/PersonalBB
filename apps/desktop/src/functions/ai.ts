@@ -590,8 +590,8 @@ const decl = (who: string, family: string): { h: [string, string]; items: [strin
   { h: ["Como", "How"], items: [
     [`Por HTTPS, com a sua própria chave da ${who}, cobrada a você. A ${who} (a empresa por trás do ${family}) trata os dados segundo os próprios termos e política de privacidade: veja os termos da ${who}.`,
      `Over HTTPS, with your own ${who} API key, billed to you. ${who} (the company behind ${family}) handles the data under its own terms and privacy policy: see ${who}’s terms.`],
-    ["O consentimento vale para este provedor: ao trocar de provedor em Conectar IA, o Sentinel pede de novo.",
-     "Consent covers this provider: when you switch provider in Connect AI, Sentinel asks again."],
+    ["O consentimento vale para este provedor: ao trocar de provedor em Conectar IA, o PersonalBB pede de novo.",
+     "Consent covers this provider: when you switch provider in Connect AI, PersonalBB asks again."],
     ["As conversas ficam guardadas neste computador (ASK → Histórico) e podem ser apagadas lá.",
      "Conversations are stored on this computer (ASK → History) and can be deleted there."]] },
   { h: ["Retirar o consentimento", "Withdrawing consent"], items: [
@@ -655,7 +655,7 @@ const PRESETS_GEN: [string, string, string][] = [
   ["O que mudou hoje", "What moved today", "O que mudou hoje no mercado brasileiro? Ibovespa, câmbio, juros (DI), maiores altas e baixas e as notícias que importam."],
   ["Juros e Copom", "Rates & Copom", "Onde estão a Selic, a curva DI e a trajetória implícita para as próximas reuniões do Copom? O que o Focus espera?"],
   ["Panorama global", "Global markets", "Resuma os mercados globais hoje: principais índices, juros dos EUA, dólar e commodities."],
-  ["O que a plataforma tem", "What the platform offers", "O que o Sentinel tem de melhor para análise de ações, volatilidade e juros? Agrupe as funções por tarefa, com o comando de cada uma, e abra a mais útil para começar."],
+  ["O que a plataforma tem", "What the platform offers", "O que o PersonalBB tem de melhor para análise de ações, volatilidade e juros? Agrupe as funções por tarefa, com o comando de cada uma, e abra a mais útil para começar."],
 ];
 
 /** ASK memory (AF-5.1): notes the user dismissed, per conversation (normalised), so a replay does not offer them again. */
@@ -716,7 +716,7 @@ Peça uma mesa de trabalho inteira (“monte uma mesa para o resultado da PETR4 
 No menu **⋮** de qualquer painel, **Perguntar à IA sobre este painel** abre o ASK com o chip “Painel 3: PETR4 CHART 1Y” na caixa (até 3 por pergunta); nada é enviado até você perguntar. O ASK lê os dados daquele painel; um painel pessoal (LEDGER, PORT, listas do W…) continua oculto sem a permissão da carteira, e o ASK diz por quê. Na linha de comando, texto que não é um comando (várias palavras, como “qual o dividend yield da VALE3”) vira **Perguntar ao ASK** e o Enter envia; perguntas terminadas em “?” continuam indo para o SEAR.
 
 ## Que dados usa
-- Só os dados do Sentinel: a API local, somente leitura, e o cache SQLite.
+- Só os dados do PersonalBB: a API local, somente leitura, e o cache SQLite.
 - Busca na web fica desligada, a menos que você ligue em Ajustes (US$ 0,01 por busca).
 - **Anexar** (clipe) inclui outro ativo ou uma lista do W como contexto. Arquivos não são aceitos.
 
@@ -773,7 +773,7 @@ Ask for a whole desk (“set up a desk for PETR4's earnings with chart, financia
 In any panel's **⋮** menu, **Ask AI about this panel** opens ASK with a “Panel 3: PETR4 CHART 1Y” chip in the box (up to 3 per question); nothing is sent until you ask. ASK reads that panel's data; a personal panel (LEDGER, PORT, W lists…) stays hidden without portfolio access, and ASK says why. On the command line, text that is not a command (several words, such as “what is VALE3's dividend yield”) becomes **Ask ASK** and Enter sends it; questions ending in “?” still go to SEAR.
 
 ## What data it uses
-- Only Sentinel data: the local read-only API and the SQLite cache.
+- Only PersonalBB data: the local read-only API and the SQLite cache.
 - Web search is off unless you turn it on in Settings (US$ 0.01 per search).
 - **Attach** (paperclip) adds another security or a W list as context. Files are not accepted.
 

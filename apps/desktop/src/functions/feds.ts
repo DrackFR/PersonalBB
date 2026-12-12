@@ -1,4 +1,4 @@
-// FEDS — Fed Sentiment Tracker: Sentinel's hawkish/dovish reading of FOMC statements, minutes, Board speeches and
+// FEDS — Fed Sentiment Tracker: PersonalBB's hawkish/dovish reading of FOMC statements, minutes, Board speeches and
 // testimony (worker: fedsent.py, docs/econ-feds.md). The crimson bar holds the three pages (1) Documents 2) Speakers
 // 3) Method) and the title; the toolbar picks the kind and the range. Above the page: the headline (rolling index and
 // its 3-month change), and the index chart — one bar per scored document from zero to its score, coloured by side,
@@ -126,8 +126,8 @@ register({
   examples: ["FEDS", "FEDS STATEMENTS 5Y", "FEDS SPEECHES 1Y SPEAKERS", "FEDS METHOD"],
   usage: "FEDS [STATEMENTS|MINUTES|SPEECHES|TESTIMONY] [1Y|2Y|5Y|MAX] [DOCS|SPEAKERS|METHOD] [W<dias>]",
   help: [
-    "Rastreador do sentimento do Fed: leitura hawkish/dovish (modelo de dicionário do Sentinel, transparente) dos comunicados e atas do FOMC e dos discursos e depoimentos da diretoria do Fed (federalreserve.gov, sem chave). Cada documento recebe nota de −1 (só expressões dovish) a +1 (só hawkish) = (hawk − dove) / (hawk + dove); o índice é a média móvel das notas (janela de 90 dias por padrão, W30…W365 muda) dos documentos com pelo menos 3 expressões. O gráfico mostra uma barra por documento (quente = hawkish, fria = dovish), a média móvel em linha e os comunicados do FOMC marcados no topo. 1) Documentos: a lista com nota, contagens hawk/dove e expressões; clique numa linha (ou numa barra) para ler o texto frase a frase com cada expressão destacada. 2) Dirigentes: média por dirigente (discursos e depoimentos). 3) Método: o léxico inteiro e os limites. Documento ainda não baixado fica pendente (…), sem expressões fica sem sinal (—): nunca vira zero. É um modelo de palavras, não de intenção nem medida oficial do Fed. Exemplos: FEDS, FEDS STATEMENTS 5Y, FEDS SPEECHES 1Y SPEAKERS.",
-    "Fed Sentiment Tracker: a hawkish/dovish reading (Sentinel's transparent dictionary model) of FOMC statements and minutes and of Board speeches and testimony (federalreserve.gov, keyless). Each document gets a score from −1 (dovish cues only) to +1 (hawkish only) = (hawk − dove) / (hawk + dove); the index is the rolling mean of the scores (90-day window by default, W30…W365 changes it) of the documents with at least 3 matched cues. The chart shows one bar per document (warm = hawkish, cool = dovish), the rolling mean as a line and the FOMC statements marked on top. 1) Documents: the list with score, hawk/dove weights and cues; click a row (or a bar) to read the text sentence by sentence with every cue highlighted. 2) Speakers: the mean per official (speeches and testimony). 3) Method: the whole lexicon and its limits. A document not downloaded yet is pending (…), one without cues has no signal (—): never zero. It is a model of wording, not of intent, and not an official Fed measure. Examples: FEDS, FEDS STATEMENTS 5Y, FEDS SPEECHES 1Y SPEAKERS.",
+    "Rastreador do sentimento do Fed: leitura hawkish/dovish (modelo de dicionário do PersonalBB, transparente) dos comunicados e atas do FOMC e dos discursos e depoimentos da diretoria do Fed (federalreserve.gov, sem chave). Cada documento recebe nota de −1 (só expressões dovish) a +1 (só hawkish) = (hawk − dove) / (hawk + dove); o índice é a média móvel das notas (janela de 90 dias por padrão, W30…W365 muda) dos documentos com pelo menos 3 expressões. O gráfico mostra uma barra por documento (quente = hawkish, fria = dovish), a média móvel em linha e os comunicados do FOMC marcados no topo. 1) Documentos: a lista com nota, contagens hawk/dove e expressões; clique numa linha (ou numa barra) para ler o texto frase a frase com cada expressão destacada. 2) Dirigentes: média por dirigente (discursos e depoimentos). 3) Método: o léxico inteiro e os limites. Documento ainda não baixado fica pendente (…), sem expressões fica sem sinal (—): nunca vira zero. É um modelo de palavras, não de intenção nem medida oficial do Fed. Exemplos: FEDS, FEDS STATEMENTS 5Y, FEDS SPEECHES 1Y SPEAKERS.",
+    "Fed Sentiment Tracker: a hawkish/dovish reading (PersonalBB's transparent dictionary model) of FOMC statements and minutes and of Board speeches and testimony (federalreserve.gov, keyless). Each document gets a score from −1 (dovish cues only) to +1 (hawkish only) = (hawk − dove) / (hawk + dove); the index is the rolling mean of the scores (90-day window by default, W30…W365 changes it) of the documents with at least 3 matched cues. The chart shows one bar per document (warm = hawkish, cool = dovish), the rolling mean as a line and the FOMC statements marked on top. 1) Documents: the list with score, hawk/dove weights and cues; click a row (or a bar) to read the text sentence by sentence with every cue highlighted. 2) Speakers: the mean per official (speeches and testimony). 3) Method: the whole lexicon and its limits. A document not downloaded yet is pending (…), one without cues has no signal (—): never zero. It is a model of wording, not of intent, and not an official Fed measure. Examples: FEDS, FEDS STATEMENTS 5Y, FEDS SPEECHES 1Y SPEAKERS.",
   ],
   async render(v) {
     await renderFeds(v);
@@ -162,7 +162,7 @@ async function renderFeds(v: View) {
     prog);
   v.tool.replaceChildren(withBar(v, {
     title: t("Rastreador do sentimento do Fed", "Fed Sentiment Tracker"), acts: tabBtns,
-    cmds: [["BECO", t("Sentinel Economics", "Sentinel Economics")], ["CENB", t("Bancos centrais (Copom e FOMC)", "Central banks (Copom and FOMC)")],
+    cmds: [["BECO", t("PersonalBB Economics", "PersonalBB Economics")], ["CENB", t("Bancos centrais (Copom e FOMC)", "Central banks (Copom and FOMC)")],
       ["WIRP", t("Juros implícitos por reunião", "Implied rates per meeting")], ["CAL US", t("Calendário dos EUA", "US calendar")]],
   }, row));
   v.subtitle(`${t(...TAB_LABEL[cur.tab])} · ${st.range}`);
@@ -231,7 +231,7 @@ async function renderFeds(v: View) {
         h.last ? `${date(h.last.date)} · ${h.last.speaker ?? ""} · ${kindName(h.last.kind)}` : null),
       si(t("Documentos", "Documents"), String(c.listed),
         t(`${c.in_index} no índice · ${c.no_signal} sem sinal · ${c.pending} pendentes`, `${c.in_index} in index · ${c.no_signal} no signal · ${c.pending} pending`)),
-      el("span", { class: "feds-modeltag", title: t("Nota de um modelo de dicionário do Sentinel, não uma medida oficial", "Score of a Sentinel dictionary model, not an official measure") },
+      el("span", { class: "feds-modeltag", title: t("Nota de um modelo de dicionário do PersonalBB, não uma medida oficial", "Score of a PersonalBB dictionary model, not an official measure") },
         t("modelo", "model")));
   }
 
@@ -439,7 +439,7 @@ async function renderFeds(v: View) {
 
   function paintMethod() {
     fill(sub, el("b", {}, t("Método", "Method")), el("span", {}, `${t("Léxico", "Lexicon")} ${d.lexicon_version}`),
-      el("span", { class: "feds-sx" }, t("Modelo de dicionário transparente do Sentinel — não é uma medida oficial do Fed", "Sentinel's transparent dictionary model — not an official Fed measure")));
+      el("span", { class: "feds-sx" }, t("Modelo de dicionário transparente do PersonalBB — não é uma medida oficial do Fed", "PersonalBB's transparent dictionary model — not an official Fed measure")));
     const box = el("div", { class: "feds-method" }, el("div", { class: "skeleton" }, el("div"), el("div", { style: { width: "70%" } })));
     fill(scroll, box);
     getLexicon(v.signal).then((lx) => {
@@ -625,8 +625,8 @@ function methodPage(lx: Lexicon, d: Fedsent): HTMLElement[] {
   const li = (pt: string, enText: string) => el("li", {}, t(pt, enText));
   return [
     el("div", { class: "note info" }, t(
-      "O FEDS é um modelo de dicionário transparente feito para o Sentinel: conta expressões hawkish e dovish nos textos publicados pelo Fed. Não é uma medida oficial do Federal Reserve, nem uma previsão de decisão.",
-      "FEDS is a transparent dictionary model built for Sentinel: it counts hawkish and dovish cues in the texts the Fed publishes. It is not an official Federal Reserve measure, nor a forecast of a decision.")),
+      "O FEDS é um modelo de dicionário transparente feito para o PersonalBB: conta expressões hawkish e dovish nos textos publicados pelo Fed. Não é uma medida oficial do Federal Reserve, nem uma previsão de decisão.",
+      "FEDS is a transparent dictionary model built for PersonalBB: it counts hawkish and dovish cues in the texts the Fed publishes. It is not an official Federal Reserve measure, nor a forecast of a decision.")),
     el("h3", {}, t("Como lê", "How it reads")),
     el("p", {}, en() ? lx.method?.en ?? d.method.en : lx.method?.pt ?? d.method.pt),
     el("h3", {}, t("Notas e índice", "Scores and index")),

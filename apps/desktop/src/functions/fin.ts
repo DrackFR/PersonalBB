@@ -204,7 +204,7 @@ register({
       }] : []),
     ];
     const output = (): MenuItem[] => [
-      { label: "Excel (.csv)", run: () => (exportData ? downloadCsv(exportData(), [`Sentinel ${sec} FIN ${tails.join(" ")}`]) : toast(t("Nada para exportar", "Nothing to export"))) },
+      { label: "Excel (.csv)", run: () => (exportData ? downloadCsv(exportData(), [`PersonalBB ${sec} FIN ${tails.join(" ")}`]) : toast(t("Nada para exportar", "Nothing to export"))) },
       { label: t("Área de transferência (TSV)", "Clipboard (TSV)"), run: copy },
     ];
     const settings = (): MenuItem[] => [

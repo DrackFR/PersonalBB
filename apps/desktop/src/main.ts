@@ -930,7 +930,7 @@ if (settingsCmd) {
     topbar.paint();
     wsTabs?.paint();
     const panel = mgr.active?.s.ctx ? `${mgr.active.s.ctx.security ? `${mgr.active.s.ctx.security} ` : ""}${mgr.active.s.ctx.fn}` : "";
-    if (solo && panel) document.title = lpWindow ? componentTitle() : `${panel} — Sentinel`;
+    if (solo && panel) document.title = lpWindow ? componentTitle() : `${panel} — PersonalBB`;
     setTitlebarLabel(solo ? panel : workspaces().find((w) => w.name === currentView)?.label ?? currentView);
     paintStatus();
   }

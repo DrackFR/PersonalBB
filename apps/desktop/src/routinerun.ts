@@ -275,7 +275,7 @@ export async function runRoutineWith(deps: RunDeps, opts: RunOptions): Promise<R
         if (!src.exporter) throw new Error(msg(`${src.fn} não oferece exportação CSV`, `${src.fn} has no CSV export`));
         const data = src.exporter();
         const file = `${s.name}.csv`;
-        deps.download({ ...data, name: s.name! }, [`Sentinel RTN ${label}`.trim(), `${src.fn} (passo ${src.n})`, `exportado ${new Date(deps.now()).toISOString()}`]);
+        deps.download({ ...data, name: s.name! }, [`PersonalBB RTN ${label}`.trim(), `${src.fn} (passo ${src.n})`, `exportado ${new Date(deps.now()).toISOString()}`]);
         s.file = file;
         exports.push(file);
       } else {

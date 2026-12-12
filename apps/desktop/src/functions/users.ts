@@ -195,7 +195,7 @@ async function usersTab(v: View) {
       ];
       list.replaceChildren(table(d.items, cols, { sortable: true }));
       const warn = d.items.filter((u: any) => u.license_expires_at && Date.parse(u.license_expires_at) - Date.now() <= 15 * DAY_MS).length;
-      v.status({ source: t("servidor de contas Sentinel", "Sentinel account server"), ingested: d.at, badge: warn ? "stale" : "fresh",
+      v.status({ source: t("servidor de contas PersonalBB", "PersonalBB account server"), ingested: d.at, badge: warn ? "stale" : "fresh",
                  badgeText: `${d.items.length} ${t("usuários", "users")}${warn ? ` · ${warn} ${t("vencendo/vencidas", "expiring/expired")}` : ""}` });
     } catch (e) {
       showError(v, e);
@@ -240,7 +240,7 @@ async function keysTab(v: View) {
       const d = await api("/api/license/keys", { signal: v.signal });
       if (!d.items.length) {
         list.replaceChildren(el("div", { class: "empty" }, t("Nenhuma chave de ativação ainda.", "No activation keys yet.")));
-        return v.status({ source: t("servidor de contas Sentinel", "Sentinel account server"), ingested: d.at, badge: "fresh", badgeText: "0" });
+        return v.status({ source: t("servidor de contas PersonalBB", "PersonalBB account server"), ingested: d.at, badge: "fresh", badgeText: "0" });
       }
       const cols: Col<any>[] = [
         { key: "id", label: "#", num: true },
@@ -266,7 +266,7 @@ async function keysTab(v: View) {
       ];
       list.replaceChildren(table(d.items, cols, { sortable: true }));
       const free = d.items.filter((k: any) => k.status === "disponivel").length;
-      v.status({ source: t("servidor de contas Sentinel", "Sentinel account server"), ingested: d.at, badge: "fresh",
+      v.status({ source: t("servidor de contas PersonalBB", "PersonalBB account server"), ingested: d.at, badge: "fresh",
                  badgeText: `${free} ${t("disponíveis", "available")} / ${d.items.length}` });
     } catch (e) {
       showError(v, e);
@@ -295,7 +295,7 @@ async function eventsTab(v: View) {
       { key: "ok", label: t("Resultado", "Result"), raw: (r) => (r.ok ? 1 : 0), fmt: (x) => (x ? tag("ok", "ok") : tag("bad", t("recusado", "refused"))) },
       { key: "reason", label: t("Motivo / detalhe", "Reason / detail") },
     ], { sortable: true }) : el("div", { class: "empty" }, t("Nenhum evento com esses filtros.", "No events match these filters.")));
-    v.status({ source: t("servidor de contas Sentinel", "Sentinel account server"), ingested: at, badge: "fresh",
+    v.status({ source: t("servidor de contas PersonalBB", "PersonalBB account server"), ingested: at, badge: "fresh",
                badgeText: `${items.length} ${t("eventos", "events")}${rows.some((e) => !e.ok) ? ` · ${rows.filter((e) => !e.ok).length} ${t("recusas", "refusals")}` : ""}` });
   };
   const paint = async () => {
@@ -349,7 +349,7 @@ async function releaseTab(v: View) {
         url.value = d.url ?? "";
         notes.value = d.notes ?? "";
       }
-      v.status({ source: t("servidor de contas Sentinel", "Sentinel account server"), badge: "fresh", badgeText: d.version ?? "—" });
+      v.status({ source: t("servidor de contas PersonalBB", "PersonalBB account server"), badge: "fresh", badgeText: d.version ?? "—" });
     } catch (e) {
       showError(v, e);
     }

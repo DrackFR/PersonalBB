@@ -244,7 +244,7 @@ register({
       const open = (x: any) => { if (x.id) v.run(`${x.id} DES`); };
       const head = el("tr", {}, el("th", {}, t("Ativo", "Security")), el("th", {}, t("Nome", "Name")),
         ...cols.map((c) => el("th", { class: c.fmt === "text" ? "" : "n" }, tb(c))), el("th", {}, t("Fonte", "Source")));
-      const body = rows.map((x) => el("tr", { class: x.id ? "dlp-pick" : "", tabindex: x.id ? "0" : null, title: x.id ? `${x.id} DES` : t("sem id no Sentinel", "no Sentinel id"),
+      const body = rows.map((x) => el("tr", { class: x.id ? "dlp-pick" : "", tabindex: x.id ? "0" : null, title: x.id ? `${x.id} DES` : t("sem id no PersonalBB", "no PersonalBB id"),
           onclick: () => open(x), onkeydown: (ev: KeyboardEvent) => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); open(x); } } },
         el("td", {}, x.label ?? "—"), el("td", { class: "dlp-name" }, x.name ?? "—"),
         ...cols.map((c) => { const val = x.values?.[c.key]; return el("td", { class: `${c.fmt === "text" ? "" : "n"} ${val == null ? "missing" : ""}` }, fmtVal(val, c.fmt)); }),

@@ -3,7 +3,7 @@
    selector that names the root itself is written with `&` (html&[…], &:root[…]). @keyframes / @font-face stay
    above the wrapper (they cannot be nested). */
 :where(html:not([data-theme="classic"])) {
-/* The screen kit (screen.ts), shared by FIN, DES, TOP, NSN, SEAR, MODL, WSL and others, in the Sentinel look: the
+/* The screen kit (screen.ts), shared by FIN, DES, TOP, NSN, SEAR, MODL, WSL and others, in the Moderno look: the
    action bar of a screen (.fa-bar: the security in a dark chip, numbered menus, the title at the right), the line of
    fields (.fa-line, .fa-lbl, .fa-pick / .fa-fld), tabs (.seg.fa-tabs, styled by the kit), sub-tabs
    (.fa-subs), sections (.scr-box with a .sect header and a "| GP »" link), label/value rows (.scr-kv, .scr-strip) and

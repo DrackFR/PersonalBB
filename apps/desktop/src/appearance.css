@@ -77,7 +77,7 @@ body.grid-snap:is(.dragging-panel, .resizing) #grid.desk {
 @media (max-width: 640px) { .ap-card-h { flex-wrap: wrap; } .ap-card-d { flex-basis: 100%; } }
 @media (prefers-reduced-motion: reduce) { .ap-chev { transition: none; } }
 
-/* Corners: rounded is the default since the Sentinel look (tokens.css has the radii; --r-on multiplies every literal
+/* Corners: rounded is the default since the Moderno look (tokens.css has the radii; --r-on multiplies every literal
    radius in the app); "square" (Settings → Corners) zeroes them. The tab shapes above are the user's own choice and win
    where they set one. */
 html&:root[data-corners="square"] { --r-on: 0; --r-xs: 0px; --r-sm: 0px; --r-md: 0px; --r-lg: 0px; }

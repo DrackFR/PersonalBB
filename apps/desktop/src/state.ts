@@ -39,7 +39,7 @@ export interface Settings {
   tabsLook?: number;
   /** Corners of panels, cards, buttons, fields and menus: "square" (default) has no rounding (appearance.ts). */
   corners?: "rounded" | "square";
-  /** Marks the one-time move to the Sentinel look (rounded corners). */
+  /** Marks the one-time move to the Moderno look (rounded corners). */
   look?: string;
   /** Active colour theme id ("default" = the plain dark/light tokens; built-ins and custom copies in appearance.ts). */
   colorTheme?: string;
@@ -108,11 +108,11 @@ if (settings.tabsLook !== 1) {
   settings.tabsLook = 1;
   save("pbb.settings", settings);
 }
-// The Sentinel look (2026-12-12) rounds the corners by default: once, the old default ("square", saved along with every
+// The Moderno look (2026-12-12) rounds the corners by default: once, the old default ("square", saved along with every
 // other setting) gives way to it; a choice made afterwards stays.
-if (settings.look !== "sentinel") {
+if (settings.look !== "moderno") {
   settings.corners = "rounded";
-  settings.look = "sentinel";
+  settings.look = "moderno";
   save("pbb.settings", settings);
 }
 // Development only: ?theme=dark|classic opens in that theme without saving it (headless screenshots of each theme).

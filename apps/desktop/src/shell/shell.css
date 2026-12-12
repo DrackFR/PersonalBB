@@ -35,7 +35,7 @@
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
 
 :where(html:not([data-theme="classic"])) {
-/* The shell around the panels (Sentinel look, 2026-12-12): window skeleton, the top bar's search with ✦ IA and its right
+/* The shell around the panels (Moderno look, 2026-12-12): window skeleton, the top bar's search with ✦ IA and its right
    end (topbar.ts), the navigation row of a popped-out window, the empty-workspace state, the status bar, notices
    (notify.ts), the update banner (update.ts) and the bundled fonts. The bar itself (lockup, workspace tabs): wstabs.css;
    search dropdown: search.css; favourites: favorites.css; Launchpad bar: lpbar.css. Tokens only, written once for both
@@ -113,7 +113,7 @@ body:not(.solo) .tb-cmd-row:not(:has(.fav-sc)) { display: none; }
 .tb-ai-dot[hidden] { display: none; }
 .tb-cmd .sx-spin { right: 62px; background: var(--bb-cmd-bg); }
 
-/* ==== "BLP <GO> to Open in Launchpad" (kept for the markup; not shown since the Sentinel look) ===================== */
+/* ==== "BLP <GO> to Open in Launchpad" (kept for the markup; not shown since the Moderno look) ===================== */
 .tb-blp-row { display: none; }
 
 /* ==== the right end of the top bar (topbar.ts .tb-right): HIST, Menu de Funções, language, theme and the avatar, whose

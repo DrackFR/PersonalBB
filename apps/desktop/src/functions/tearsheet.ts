@@ -175,7 +175,7 @@ function render(v: View, tk: string, d: Record<string, any>) {
                       d.docs.items.slice(0, N_DOCS).map((x: any) => [date(x.delivered), x.category ?? "—", x.subject || x.type || "—"]))
           : el("div", { class: "muted tear-pad" }, d.docs.error ?? t("Nenhum documento", "No filings")))),
     el("footer", { class: "tear-foot" },
-      `${t("Fontes", "Sources")}: ${sources.join(" · ") || "—"} · ${t("gerado em", "generated")} ${dateTime(new Date().toISOString())} · Sentinel`));
+      `${t("Fontes", "Sources")}: ${sources.join(" · ") || "—"} · ${t("gerado em", "generated")} ${dateTime(new Date().toISOString())} · PersonalBB`));
 
   v.tool.replaceChildren(el("button", { class: "btn sm", title: t("Imprime só a folha; escolha 'Salvar como PDF'", "Prints only the sheet; pick 'Save as PDF'"),
                                          onclick: () => printSheet(sheet) }, t("Exportar PDF", "Export PDF")));

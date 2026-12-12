@@ -65,7 +65,7 @@ export interface ColorTheme { id: string; name: string; base: "dark" | "light"; 
 /** Built-in colour themes. "default" is the plain dark / light design (follows the theme toggle); each other one is
  *  built on one base and switching it on switches the theme to that base. */
 export const BUILTIN_THEMES: ColorTheme[] = [
-  { id: "default", name: "Sentinel", base: "dark", colors: {}, builtin: true },
+  { id: "default", name: "PersonalBB", base: "dark", colors: {}, builtin: true },
   { id: "midnight", name: "Midnight", base: "dark", builtin: true, colors: {
     desk: "#1a2130", base: "#0b1018", panel: "#0f1622", raised: "#162030", border: "#213048", text: "#dfe6f0", muted: "#8692a6",
     accent: "#5fa8ff", up: "#3fbf8a", down: "#f0606a" } },
@@ -445,13 +445,13 @@ function hex(v: string): string {
   return rgb ? `#${rgb.slice(1, 4).map((n) => Number(n).toString(16).padStart(2, "0")).join("")}` : "#000000";
 }
 
-const nameOf = (th: ColorTheme) => (isDefault(th) ? t("Sentinel (padrão)", "Sentinel (Default)") : th.name);
+const nameOf = (th: ColorTheme) => (isDefault(th) ? t("PersonalBB (padrão)", "PersonalBB (Default)") : th.name);
 
 /** A custom copy of `from` (all its colours resolved), made active; returns it. */
 function copyOf(from: ColorTheme, name?: string): ColorTheme {
   const base = isDefault(from) ? (settings.theme === "light" ? "light" : "dark") : from.base;
   const taken = new Set(allThemes().map((x) => x.name));
-  let n = name ?? `${isDefault(from) ? "Sentinel" : from.name} ${t("(cópia)", "(custom)")}`;
+  let n = name ?? `${isDefault(from) ? "PersonalBB" : from.name} ${t("(cópia)", "(custom)")}`;
   for (let i = 2; taken.has(n); i++) n = `${name ?? from.name} ${i}`;
   const th: ColorTheme = { id: `c${Date.now().toString(36)}`, name: n, base, colors: resolved(from) };
   settings.customThemes = [...customs(), th];

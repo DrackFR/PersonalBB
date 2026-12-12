@@ -374,7 +374,7 @@ register({
     const benchName = (c: string) => { const b = BENCHES.find((x) => x[0] === c); return b ? t(b[1], b[2]) : c; };
     const cl = CLASSIFS.find((c) => c[0] === p.classif) ?? CLASSIFS[0];
     const side = el("aside", { class: "pd-side" },
-      el("div", { class: "pd-brand" }, "Sentinel"),
+      el("div", { class: "pd-brand" }, "PersonalBB"),
       filt(t("Carteira", "Portfolio"), "LEDGER", [["LEDGER", t("Carteira padrão", "Default Portfolio")]], "LEDGER"),
       filt(t("Data", "Date"), dateV, null),
       filt(t("Período", "Period"), p.period === "ALL" ? t("Início", "Inception") : p.period, PERIODS.map((x) => [x, x === "ALL" ? t("Início", "Inception") : x]), p.period, (x) => go({ period: x })),

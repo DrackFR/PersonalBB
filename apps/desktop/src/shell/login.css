@@ -1,4 +1,4 @@
-/* Sign-in screens (login.ts, installed copies): a centred card on the desk colour — the "Sentinel" wordmark, the
+/* Sign-in screens (login.ts, installed copies): a centred card on the desk colour — the "PersonalBB" wordmark, the
    kit's .field inputs and a primary button —, a muted side column (language, help text), the function-key strip at
    the top and the device / legal lines at the bottom. Rendered before the panels: tokens come from design/tokens.css
    (main.ts imports it first). The account parts inside the card (password field, meter, forms) are account.css. */

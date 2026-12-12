@@ -15,7 +15,7 @@ type Mode = "sector" | "region";
 interface Member {
   ticker: string; name: string; name_en?: string; weight: number | null; ret: number | null; last: number | null; time: string | null;
   sub: string | null; currency?: string | null; stale?: boolean;
-  /** Sentinel id of an IMAP member (AAPL.US, SAP.DE, 7203.T…; worker geqs.to_id). */
+  /** PersonalBB id of an IMAP member (AAPL.US, SAP.DE, 7203.T…; worker geqs.to_id). */
   id?: string | null;
 }
 interface Group { id: string; name: string; name_en: string; ret: number | null; weight: number; weight_quoted?: number; n: number; n_quoted: number; members: Member[] }
@@ -75,7 +75,7 @@ const TV_ALIASES: Record<string, string> = {
 const RAIL_KEY = "pbb.mmap.rail";
 /** Region mode: "cap" = each index by its members' market value (model, TradingView), "equal" = one share each. */
 const WEIGHTS_KEY = "pbb.mmap.weights";
-/** Sentinel id of an IMAP member: the worker's, else the US form ("BRK.B" -> "BRK-B.US"), as GEQS maps them. */
+/** PersonalBB id of an IMAP member: the worker's, else the US form ("BRK.B" -> "BRK-B.US"), as GEQS maps them. */
 const tvId = (m: { ticker: string; id?: string | null }) => m.id || `${m.ticker.replace(/\./g, "-")}.US`;
 
 // Fills come from the design tokens: --heat-up / --heat-down mixed into the panel colour, stronger with the size of

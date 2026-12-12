@@ -357,7 +357,7 @@ async function renderMaps(v: View) {
       meta = d;
       loadErr = "";
       features = M.normalizeLayers(d?.layers);
-      v.status({ source: String(d?.source ?? "Sentinel geomap"), ingested: d?.ingested_at ?? null, base: t(`${features.length} elementos`, `${features.length} features`),
+      v.status({ source: String(d?.source ?? "PersonalBB geomap"), ingested: d?.ingested_at ?? null, base: t(`${features.length} elementos`, `${features.length} features`),
                  badge: d?.fixture ? "fixture" : "fresh", badgeText: d?.fixture ? "FIXTURE" : t("camadas", "layers") });
     } catch (e) {
       if ((e as any)?.name === "AbortError" || my !== seq) return;
@@ -909,7 +909,7 @@ async function renderMaps(v: View) {
                 el("span", { class: "nm" }, L2(l.label))),
               el("span", { class: "n" }, n != null ? fmtNum(n) : ""),
               desc ? el("span", { class: "ds" }, desc) : null,
-              el("span", { class: "src" }, `${t("Fonte", "Source")}: ${l.source ?? meta?.source ?? "Sentinel geomap"}`));
+              el("span", { class: "src" }, `${t("Fonte", "Source")}: ${l.source ?? meta?.source ?? "PersonalBB geomap"}`));
           }))));
     };
     const apply = () => {
