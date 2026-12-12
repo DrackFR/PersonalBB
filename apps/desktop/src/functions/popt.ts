@@ -127,7 +127,7 @@ class Popt {
         lineSel(benchOpts, k.bench, (x) => { k.bench = x; }, t("Benchmark do risco ativo", "Benchmark of the active risk")),
         el("span", { class: "tb-spacer" }),
         el("span", { class: "po-l" }, t("Modelo de risco", "Risk Model")),
-        el("select", { class: "po-model", title: t("Modelo de fatores de ações brasileiras do PersonalBB (o mesmo do TEV)", "PersonalBB's Brazilian equity factor model (the same as TEV)") }, el("option", {}, "PBB-BR1 — " + t("ações BR", "BR equity"))),
+        el("select", { class: "po-model", title: t("Modelo de fatores de ações brasileiras do Sentinel (o mesmo do TEV)", "Sentinel's Brazilian equity factor model (the same as TEV)") }, el("option", {}, "PBB-BR1 — " + t("ações BR", "BR equity"))),
         el("span", { class: "po-date", title: t("Data-base do modelo", "Model as-of date") }, ps.fields ? date(ps.fields.as_of) : "…"),
         btn(busy && ps.busy === "backtest" ? t("Back-test…", "Backtest…") : t("Back-test", "Backtest"), t("Refaz a tarefa em cada instantâneo do modelo", "Re-runs the task at each model snapshot"), () => this.backtest(), !ps.fields)));
   }

@@ -280,7 +280,7 @@ The UI transcript is not changed and citation numbers continue (`_next_tool_numb
 gets `{"type": "note", "kind": "compacted", "text": "…", "turns": n}` (Portuguese, or English with `ctx.lang =
 "en"`).
 
-## Consent to send data to Anthropic (AF-5.0)
+## Consent to send data to the provider (AF-5.0; per provider since SEN-3)
 
 No model call before the user agreed. kv `ai:consent` = `{version, at}` (namespace `ai`: never readable by ASK);
 `ai.CONSENT_VERSION = 1`, a bump asks again. `ai.call`, `ai.stream` and `ai.count_tokens` (unbilled, but it sends
@@ -291,6 +291,35 @@ and the KRNS reading return `disabled` with the reason, as without a key. `GET /
 `{given, at, version, required_version}`; `POST /api/ai/consent {accept: true|false}` records / withdraws it and
 answers that object. The SOURCES key test (`ping`, lists models) and the MCP bridge send no content and are not
 gated.
+
+## A second provider: OpenAI (SEN-3, 2026-12-12)
+
+The user chooses the provider in the "Conectar IA" dialog (`ai.settings()["provider"]`: `anthropic`, the default, or
+`openai`). Nothing in this policy changes with it: every feature still builds a Messages-format request and goes
+through `ai.call` / `ai.stream`, which gate on consent, reserve the worst case, send, and settle. With OpenAI active,
+`ai._route` maps the request's model to the user's OpenAI model (`openai_model`; the cheapest-model tier to
+`openai_fast_model`) *before* the reservation, so the worst case is priced for the model that is called, and
+`ai_openai.py` translates the request to the Responses API and the answer back. It is a translator with no HTTP call
+of its own (`test_ai_openai.NoBypass`).
+
+* **Prices** are `ai_openai.PRICES` (OpenAI's published table, checked on `ai_openai.PRICES_CHECKED`), used by the
+  same `ai.cost_of`. Above 272,000 input tokens OpenAI charges the whole request 2 x input and cached input and
+  1.5 x output; `ai_openai.rates` applies it from the token count, in the reservation and in the settlement alike.
+  An answer that names a dated snapshot of a model is charged as that model; any other unknown id still falls back
+  to the dearest price of the table.
+* **Cache writes.** The reservation prices a request that carries `cache_control` as a cache write at 1.25 x input.
+  OpenAI writes its cache implicitly, so the translator sends `prompt_cache_options: {mode: "explicit"}` when the
+  request has no `cache_control` mark: no write is billed that the reservation did not count.
+* **No refusal fallback, no web search.** `fallbacks` and Anthropic's server tools are removed before the
+  reservation, so neither the second attempt nor the searches are reserved. Web search and SEAR stay
+  Anthropic-only: under OpenAI `ai.web_allowed` is false and SEAR is refused before any call.
+* **Consent is per provider** (`ai:consent` keeps the date for each): switching provider without that provider's
+  consent sends nothing, and withdrawing one leaves the other.
+* **Not verified against the live API.** The adapter was written from OpenAI's published documentation and is
+  covered by unit tests with recorded-shape answers; no request has been sent to OpenAI from this repository yet
+  (no test key). The first live run should compare the ledger with OpenAI's usage page.
+* The estimates shown before a call (`aidocs.estimate`, `aiplan.estimate_cost`) use `ai.price_of`, the standard
+  rate of the model the active provider serves.
 
 ## Day boundary
 

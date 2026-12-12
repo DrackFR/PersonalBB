@@ -200,7 +200,7 @@ await ok("a script name cannot inject CSV rows; the W4-3 hook refuses an unrecor
   const f = fake([cmd("PETR4 FA", 1), exp("LAST", "fa", 2)]);
   await runRoutineWith(f, { script: "", name: "r\n1,2,3\r\n=CMD()" });
   assert.ok(f.downloads[0].meta.every((m) => !/[\r\n]/.test(m)));
-  assert.equal(f.downloads[0].meta[0], "PersonalBB RTN r 1,2,3 =CMD()");
+  assert.equal(f.downloads[0].meta[0], "Sentinel RTN r 1,2,3 =CMD()");
   assert.equal((f.started[0] as { name: string }).name, "r 1,2,3 =CMD()");
   const g = fake([cmd("CALC 1", 1)], { startFails: true });
   const res = await runRoutineWith(g, { script: "", requireHistory: true });

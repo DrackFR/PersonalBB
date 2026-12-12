@@ -1,5 +1,5 @@
 // DELPHI — "descreva o filtro": an AI of the KRNS family, in a tab of its own. Type the screen in plain words ("B3 com
-// ROE acima de 15% e dividend yield acima de 6%, por yield"): ✦ Traduzir (the user's Anthropic key, on a click) turns it
+// ROE acima de 15% e dividend yield acima de 6%, por yield"): ✦ Traduzir (the user's AI key, on a click) turns it
 // into the spec of an existing screener (worker screenparse.py: POST /api/screenparse) — GEQS (TradingView, ~40 markets
 // including B3) or XSCR (SEC XBRL, US filers) — with the reading explained, the parts it could not express listed and
 // every criterion editable; ▶ Rodar validates the spec strictly and runs it through that engine's own function
@@ -77,8 +77,8 @@ register({
   usage: "DELPHI [texto]",
   examples: ["DELPHI", "DELPHI B3 com ROE acima de 15% e dividend yield acima de 6%"],
   help: [
-    "Delphi (KRNS AI) — descreva o filtro em palavras (ex.: “ações da B3 com ROE acima de 15%, dívida líquida/EBITDA abaixo de 2 e dividend yield acima de 6%, ordenadas pelo yield”): ✦ Traduzir com IA escolhe o motor — GEQS (TradingView, ~40 mercados, inclui a B3: valuation, dividendos, qualidade, crescimento, desempenho) ou XSCR (SEC XBRL, empresas dos EUA, um período civil) — e transforma o texto nos critérios desse motor, só com campos que ele tem de verdade; o que não dá para expressar aparece listado, nunca trocado por outro campo. Os critérios ficam editáveis antes e depois de ▶ Rodar, que valida tudo e roda o próprio motor (sem IA). “Abrir no GEQS/XSCR” leva os mesmos critérios para a tela completa. A tradução usa sua chave Anthropic (modelo barato, sob demanda, dentro do teto diário do ASK); exemplos prontos rodam sem IA.",
-    "Delphi (KRNS AI) — describe the screen in words (e.g. “B3 stocks with ROE above 15%, net debt/EBITDA under 2 and dividend yield over 6%, sorted by yield”): ✦ Translate with AI picks the engine — GEQS (TradingView, ~40 markets including B3: valuation, dividends, quality, growth, performance) or XSCR (SEC XBRL, US companies, one calendar period) — and turns the text into that engine's criteria, using only fields it really has; what cannot be expressed is listed, never swapped for another field. The criteria stay editable before and after ▶ Run, which validates everything and runs the engine itself (no AI). “Open in GEQS/XSCR” takes the same criteria to the full screen. The translation uses your Anthropic key (cheap model, on demand, within ASK's daily ceiling); ready-made examples run without AI.",
+    "Delphi (KRNS AI) — descreva o filtro em palavras (ex.: “ações da B3 com ROE acima de 15%, dívida líquida/EBITDA abaixo de 2 e dividend yield acima de 6%, ordenadas pelo yield”): ✦ Traduzir com IA escolhe o motor — GEQS (TradingView, ~40 mercados, inclui a B3: valuation, dividendos, qualidade, crescimento, desempenho) ou XSCR (SEC XBRL, empresas dos EUA, um período civil) — e transforma o texto nos critérios desse motor, só com campos que ele tem de verdade; o que não dá para expressar aparece listado, nunca trocado por outro campo. Os critérios ficam editáveis antes e depois de ▶ Rodar, que valida tudo e roda o próprio motor (sem IA). “Abrir no GEQS/XSCR” leva os mesmos critérios para a tela completa. A tradução usa sua chave de IA (modelo barato, sob demanda, dentro do teto diário do ASK); exemplos prontos rodam sem IA.",
+    "Delphi (KRNS AI) — describe the screen in words (e.g. “B3 stocks with ROE above 15%, net debt/EBITDA under 2 and dividend yield over 6%, sorted by yield”): ✦ Translate with AI picks the engine — GEQS (TradingView, ~40 markets including B3: valuation, dividends, quality, growth, performance) or XSCR (SEC XBRL, US companies, one calendar period) — and turns the text into that engine's criteria, using only fields it really has; what cannot be expressed is listed, never swapped for another field. The criteria stay editable before and after ▶ Run, which validates everything and runs the engine itself (no AI). “Open in GEQS/XSCR” takes the same criteria to the full screen. The translation uses your AI key (cheap model, on demand, within ASK's daily ceiling); ready-made examples run without AI.",
   ],
   async render(v: View) {
     v.subtitle(t("Descreva o filtro", "Describe a screen"));
@@ -244,7 +244,7 @@ register({
       const open = (x: any) => { if (x.id) v.run(`${x.id} DES`); };
       const head = el("tr", {}, el("th", {}, t("Ativo", "Security")), el("th", {}, t("Nome", "Name")),
         ...cols.map((c) => el("th", { class: c.fmt === "text" ? "" : "n" }, tb(c))), el("th", {}, t("Fonte", "Source")));
-      const body = rows.map((x) => el("tr", { class: x.id ? "dlp-pick" : "", tabindex: x.id ? "0" : null, title: x.id ? `${x.id} DES` : t("sem id no PersonalBB", "no PersonalBB id"),
+      const body = rows.map((x) => el("tr", { class: x.id ? "dlp-pick" : "", tabindex: x.id ? "0" : null, title: x.id ? `${x.id} DES` : t("sem id no Sentinel", "no Sentinel id"),
           onclick: () => open(x), onkeydown: (ev: KeyboardEvent) => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); open(x); } } },
         el("td", {}, x.label ?? "—"), el("td", { class: "dlp-name" }, x.name ?? "—"),
         ...cols.map((c) => { const val = x.values?.[c.key]; return el("td", { class: `${c.fmt === "text" ? "" : "n"} ${val == null ? "missing" : ""}` }, fmtVal(val, c.fmt)); }),
@@ -291,8 +291,8 @@ register({
         el("div", { class: "adn-col" },
           card(t("Seu filtro", "Your screen"), text,
             el("div", { class: "adn-row" }, btnAi, el("span", { class: "m" }, "Ctrl+Enter")),
-            el("div", { class: "adn-note" }, t("A tradução usa sua chave Anthropic (modelo barato, dentro do teto diário). Você confere e edita antes de rodar.",
-                                               "The translation uses your Anthropic key (cheap model, within the daily ceiling). You check and edit it before running.")),
+            el("div", { class: "adn-note" }, t("A tradução usa sua chave de IA (modelo barato, dentro do teto diário). Você confere e edita antes de rodar.",
+                                               "The translation uses your AI key (cheap model, within the daily ceiling). You check and edit it before running.")),
             parseOut),
           card(t("Critérios", "Criteria"), edBox),
           card(t("Exemplos (sem IA)", "Examples (no AI)"), exBox),

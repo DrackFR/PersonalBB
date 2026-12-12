@@ -19,8 +19,9 @@ export interface Settings {
   /** Window snapping (like Windows' Snap): windows dragged to a side or corner snap there and the snapped ones
    *  re-arrange together. Off = free windows only. */
   snap: boolean;
-  /** Two themes (UI rewrite, 2026-11-11): "dark" (default) and "light"; design/tokens.css holds their palettes. */
-  theme: "dark" | "light";
+  /** Two themes (2026-12-12): "dark" = Moderno (default), "classic" = Clássico (design/classic/*.css). "light" is only
+   *  what the exports force for a moment (design/theme.ts); a saved "light" becomes "dark". */
+  theme: "dark" | "classic" | "light";
   /** Panel tab strip: grey (default) or black (:tabs grey|black, Options → Settings). */
   tabStrip?: "grey" | "black";
   /** Shell generation the settings were last migrated to (2 = modern shell: top bar, workspaces, "modern" theme). */
@@ -38,6 +39,8 @@ export interface Settings {
   tabsLook?: number;
   /** Corners of panels, cards, buttons, fields and menus: "square" (default) has no rounding (appearance.ts). */
   corners?: "rounded" | "square";
+  /** Marks the one-time move to the Sentinel look (rounded corners). */
+  look?: string;
   /** Active colour theme id ("default" = the plain dark/light tokens; built-ins and custom copies in appearance.ts). */
   colorTheme?: string;
   /** The user's own colour themes (copies of a built-in with edited colours). */
@@ -69,7 +72,7 @@ export interface Settings {
   fontName?: string;
 }
 
-const DEFAULTS: Partial<Settings> = { lang: "pt", tz: "America/Sao_Paulo", aliases: false, layout: "2x2", snap: false, theme: "dark", corners: "square" };
+const DEFAULTS: Partial<Settings> = { lang: "pt", tz: "America/Sao_Paulo", aliases: false, layout: "2x2", snap: false, theme: "dark", corners: "rounded" };
 
 export const settings: Settings = { ...DEFAULTS, ...load("pbb.settings", {}) } as Settings;
 
@@ -83,10 +86,10 @@ if (!settings.fonts || typeof settings.fonts !== "object") {
   delete settings.fontName;
 }
 
-// Themes: "dark" and "light" (2026-11-11). Every earlier name (classic, terminal, navy, modern…) becomes "dark";
-// "modern-light" becomes "light".
-if (settings.theme !== "dark" && settings.theme !== "light") {
-  settings.theme = (settings.theme as string) === "modern-light" ? "light" : "dark";
+// Themes: "dark" (Moderno) and "classic" (Clássico) since 2026-12-12; anything else, the retired "light" included,
+// becomes "dark". (The pre-2026-11-11 names — classic, terminal, navy… — were turned into "dark" back then.)
+if (settings.theme !== "dark" && settings.theme !== "classic") {
+  settings.theme = "dark";
   save("pbb.settings", settings);
 }
 // Workspaces saved before the modern shell (2026-10-31) are marked legacy once (pbb.wsLegacy): views were saved only
@@ -105,10 +108,17 @@ if (settings.tabsLook !== 1) {
   settings.tabsLook = 1;
   save("pbb.settings", settings);
 }
-// Development only: ?theme=dark|light opens in that theme without saving it (headless screenshots of each theme).
+// The Sentinel look (2026-12-12) rounds the corners by default: once, the old default ("square", saved along with every
+// other setting) gives way to it; a choice made afterwards stays.
+if (settings.look !== "sentinel") {
+  settings.corners = "rounded";
+  settings.look = "sentinel";
+  save("pbb.settings", settings);
+}
+// Development only: ?theme=dark|classic opens in that theme without saving it (headless screenshots of each theme).
 if (import.meta.env?.DEV) {  // ?. : undefined outside Vite (node unit tests)
   const q = new URLSearchParams(location.search).get("theme");
-  if (q === "dark" || q === "light") settings.theme = q;
+  if (q === "dark" || q === "classic") settings.theme = q;
 }
 
 export const history: string[] = load("pbb.history", []);

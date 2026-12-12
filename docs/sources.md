@@ -82,6 +82,7 @@ Fields marked *unverified* were written from provider documentation or memory, n
 | `opensky` | OpenSky Network | key_required | personal_use | public | live_stream | tests: test_aircraft.py | gap |
 | `factset` | FactSet (Overview Report Builder) | key_required | forbidden | never | memory_only | factset | gap |
 | `anthropic` | Anthropic (Claude) | key_required | not_applicable | never | sqlite_cache | tests: test_ai.py, test_ai_exposure.py | gap |
+| `openai` | OpenAI (GPT) | key_required | not_applicable | never | sqlite_cache | tests: test_ai_openai.py | gap |
 | `ecb` | ECB (câmbio de referência e curva de juros) *(no panel row)* | none | allowed | public | sqlite_cache | ecb | ecb |
 | `wikipedia_gics` | Wikipedia (GICS do S&P 500) *(no panel row)* | none | allowed | public | sqlite_cache | tests: test_marketmap_us.py | wikipedia_gics |
 | `ust` | US Treasury par yield curve *(no panel row)* | none | allowed | public | sqlite_cache | ust | ust |
@@ -1438,6 +1439,26 @@ Fields marked *unverified* were written from provider documentation or memory, n
 - **Declared gaps**: none
 - **Routes checked against ai_exposure**: `^/api/ai/status$`, `^/api/ai/conv$`
 - **Fixtures**: none; older tests: test_ai.py, test_ai_exposure.py; gap: provider, not a data source
+- **Canary**: none — keyed, paid
+- **Unverified**: rate
+
+## OpenAI (GPT) (`openai`)
+
+- **Kind**: ai; SOURCES panel connector
+- **Endpoints**: `https://api.openai.com/v1`
+- **Auth**: key_required — OPENAI_API_KEY as a Bearer token; stays in the worker
+- **Coverage**: the same AI features as Anthropic when chosen as the provider (ASK, summaries, filing questions, natural-language SQL); no web search
+- **Delay**: realtime — streamed answers (basis: code)
+- **Revisions**: not applicable
+- **Automatic fallback**: none — none: the AI features are off without the active provider's key
+- **Manual alternatives**: none
+- **Cache**: none declared; requests are sent with store=false; conversations are stored in sqlite (class never for ASK itself)
+- **Rate limits**: per-key limits of the user's plan; every call reserves its worst-case cost against the worker's daily ceiling
+- **Storage / export / ASK**: sqlite_cache / not_applicable / never — receives the user's prompts and the tool results ai_exposure allows, only after the user's consent for this provider; never receives never-class data
+- **Declared exceptions**: none
+- **Declared gaps**: none
+- **Routes checked against ai_exposure**: `^/api/ai/status$`, `^/api/ai/conv$`
+- **Fixtures**: none; older tests: test_ai_openai.py; gap: provider, not a data source
 - **Canary**: none — keyed, paid
 - **Unverified**: rate
 

@@ -1,8 +1,12 @@
 import "./design/tokens.css";
+import "./design/classic/tokens.css"; // the Clássico theme: each classic file right after its modern twin
 import "./design/base.css";
 import "./design/kit.css";
+import "./design/classic/kit.css";
 import "./design/panel.css";
+import "./design/classic/panel.css";
 import "./screen.css";
+import "./design/classic/screen.css";
 // Custom window title bar (Tauri only): imported before everything else, so it installs itself (see titlebar.ts)
 // before ./functions and the rest evaluate — the window can be moved/closed even during the boot splash and sign-in.
 import { installTitlebar, mountTitlebarContent, setTitlebarLabel, setTitlebarMenu } from "./titlebar";
@@ -32,6 +36,7 @@ import { waitForWorker } from "./boot";
 import { createTopbar, type NavAct, type TopbarHost, type WorkspaceInfo } from "./shell/topbar";
 import "./shell/lpwin.css";
 import { createWsTabs } from "./shell/wstabs";
+import { AI_CONNECTED, openAiConnect } from "./shell/aiconnect";
 import type { TemplateHost, Templates } from "./shell/tplmenu";
 import { marketTitle, startMarkets, statusMarkets, subscribeMarkets } from "./shell/markets";
 import { installCommandError } from "./shell/cmderror";
@@ -544,6 +549,7 @@ if (settingsCmd) {
     },
     newEmpty: newWorkspace,
     activeSecurity: () => mgr.navInfo()?.security ?? undefined,
+    askAi: (request) => shellHost.ai?.(request),
   };
   let tplLoaded: Promise<Templates> | null = null;
   const tplLazy = (): Promise<Templates> => (tplLoaded ??= import("./shell/tplmenu").then((m) => m.createTemplates(tplHost)));
@@ -799,7 +805,25 @@ if (settingsCmd) {
     optionsItems,
     launchpad: (cmd) => mgr.run(cmd),
     collapse: collapseToLauncher,
+    // ✦ IA: with no key connected, the "Conectar IA" dialog; else ASK (a panel already on ASK takes the question,
+    // handed over through sessionStorage the way the search does).
+    ai: (q) => {
+      const ask = () => {
+        if (q) { try { sessionStorage.setItem("pbb.ask.pending", q); } catch { /* storage blocked: ASK opens without it */ } }
+        mgr.run("ASK", mgr.panels.find((p) => p.s.ctx?.fn === "ASK" && !p.root.hidden) ?? mgr.active);
+      };
+      if (aiReady === false) openAiConnect({ onDone: () => { void refreshAi().then(ask); } });
+      else ask();
+    },
+    aiReady: () => aiReady,
   };
+  /** Whether an AI key is connected (null until the worker answered); the ✦ IA button shows it. */
+  let aiReady: boolean | null = null;
+  async function refreshAi() {
+    try { aiReady = !!(await api<{ key?: boolean }>("/api/ai/status")).key; } catch { aiReady = null; }
+    topbar.paint();
+  }
+  addEventListener(AI_CONNECTED, () => void refreshAi());
   /** Tab menu › Watch workspace: a daily check of this workspace (aiwatch.py workspace_check; no AI, no cost) on its securities. */
   async function watchWorkspace() {
     const snap = mgr.snapshot();
@@ -848,12 +872,13 @@ if (settingsCmd) {
   // Workspace tabs: the main window only (popped-out panels and the settings window have none). The shell's controls
   // (pills, settings, layout, functions, history, clock, notices, language, theme, account) sit at the strip's right
   // end; a popped-out window keeps them at the right of its command row.
-  const wsTabs = solo ? null : createWsTabs({ ...shellHost, tabs: () => openTabs, setTabs, closeTab, watchWorkspace, openInWindows: workspaceInWindows, newMenu: (a) => tplApi.openMenu(a) }, topbar.right);
+  const wsTabs = solo ? null : createWsTabs({ ...shellHost, tabs: () => openTabs, setTabs, closeTab, watchWorkspace, openInWindows: workspaceInWindows, newMenu: (a) => tplApi.openMenu(a) }, topbar.right, topbar.cmd);
   if (!solo) checkWorkspace(currentView);
   const tabsRow = document.getElementById("wstabs");
   if (wsTabs && !mountTitlebarContent(wsTabs.root)) tabsRow?.append(wsTabs.root);
   else tabsRow?.remove();
 
+  if (!solo) void refreshAi();
   // Boot focus before the search is wired, so the dropdown does not pop open at launch.
   cmd.focus();
   installCommandError(cmd, (c) => mgr.run(c));
@@ -905,7 +930,7 @@ if (settingsCmd) {
     topbar.paint();
     wsTabs?.paint();
     const panel = mgr.active?.s.ctx ? `${mgr.active.s.ctx.security ? `${mgr.active.s.ctx.security} ` : ""}${mgr.active.s.ctx.fn}` : "";
-    if (solo && panel) document.title = lpWindow ? componentTitle() : `${panel} — PersonalBB`;
+    if (solo && panel) document.title = lpWindow ? componentTitle() : `${panel} — Sentinel`;
     setTitlebarLabel(solo ? panel : workspaces().find((w) => w.name === currentView)?.label ?? currentView);
     paintStatus();
   }

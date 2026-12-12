@@ -334,8 +334,7 @@ def expected_panels(intent: str, ticker: str | None, allow: bool) -> list[dict]:
 
 
 def _price_per_m(model: str | None = None) -> tuple[float, float]:
-    m = model or ai.settings().get("model")
-    pin, pout, _ = ai.PRICES.get(m) or ai.PRICES[max(ai.PRICES, key=lambda k: ai.PRICES[k][0])]
+    pin, pout, _ = ai.price_of(model or ai.settings().get("model"))  # the active provider's model for it
     return pin, pout
 
 

@@ -8,7 +8,7 @@ import { big, curSym, date, dateTime, num, pct, reco, sectorName, signClass, t }
 import { load, save, settings } from "../state";
 import type { View } from "../types";
 import { openMenu, type MenuItem } from "../menus";
-import { needsKeyCard } from "../needskey";
+import { aiKeyCard } from "../shell/aiconnect";
 import { head, menuAct, redBar } from "../screen";
 import { secBox } from "../shell/secbox";
 import { securityHeader } from "../shell/sechead";
@@ -2346,7 +2346,7 @@ register({
         // A hint, not a permanent warning: the text opens SOURCES, the × hides it for good (remembered per browser).
         if (hintGone()) { aiSt.replaceChildren(); aiSt.title = ""; return; }
         aiSt.replaceChildren(
-          needsKeyCard("anthropic", "Anthropic (IA)", { run: (c) => v.run(c), compact: true }),
+          aiKeyCard({ compact: true }),
           el("button", { type: "button", class: "nws-aix", title: t("Dispensar esta dica", "Dismiss this hint"), "aria-label": t("Dispensar", "Dismiss"),
                          onclick: () => { try { localStorage.setItem(HINT_KEY, "1"); } catch { /* storage unavailable: hidden for this view only */ } aiSt.replaceChildren(); aiSt.title = ""; } }, "×"));
         return;

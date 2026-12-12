@@ -73,7 +73,7 @@ async function openWindow(ctx: Ctx) {
   const url = `index.html?settings=${encodeURIComponent([ctx.fn, ...ctx.tails].join(" "))}`;
   // The window's own background before the page paints: the desk colour of the current theme.
   const bg = getComputedStyle(document.documentElement).getPropertyValue("--bg-base").trim() || undefined;
-  const w = new WebviewWindow(LABEL, { url, title: t("PersonalBB — Configurações", "PersonalBB — Settings"), width: 960, height: 680,
+  const w = new WebviewWindow(LABEL, { url, title: t("Sentinel — Configurações", "Sentinel — Settings"), width: 960, height: 680,
                                        minWidth: 600, minHeight: 400, backgroundColor: bg, decorations: false, shadow: true });
   await new Promise<void>((ok, fail) => {
     w.once("tauri://created", () => ok());
@@ -99,7 +99,7 @@ export function mountSettingsPage(cmd: string): void {
     run: send,
     apply: send,
     close: () => void (isTauri ? hide() : window.close()),
-    titled: (s) => { setTitlebarLabel(s); document.title = `${s} — PersonalBB`; },
+    titled: (s) => { setTitlebarLabel(s); document.title = `${s} — Sentinel`; },
   });
   document.body.append(ui.root);
   channel?.addEventListener("message", (e: MessageEvent<Msg>) => { if (e.data?.type === "tab") ui.show({ fn: e.data.fn, tails: e.data.tails }); });
@@ -253,9 +253,9 @@ function appearanceSection(apply: (cmd: string) => void, repaint: () => void): H
   const cb = load<string>("pbb.palette", "default") === "cb";
   return [
     el("h3", { class: "sd-sec" }, t("Tema e cores", "Theme and colours")),
-    row(t("Tema", "Theme"), t("Escuro ou claro, em todas as janelas. Opções › Tema também alterna.",
-                              "Dark or light, in every window. Options › Theme switches it too."),
-        seg<Theme>(settings.theme, [["dark", t("Escuro", "Dark")], ["light", t("Claro", "Light")]], (th) => { setTheme(th); repaint(); })),
+    row(t("Tema", "Theme"), t("Moderno (o visual Sentinel) ou Clássico (o visual de terminal de antes), em todas as janelas. Opções › Tema também alterna.",
+                              "Modern (the Sentinel look) or Classic (the terminal look from before), in every window. Options › Theme switches it too."),
+        seg<Theme>(settings.theme === "classic" ? "classic" : "dark", [["dark", t("Moderno", "Modern")], ["classic", t("Clássico", "Classic")]], (th) => { setTheme(th); repaint(); })),
     row(t("Paleta para daltonismo", "Colour-blind palette"), t("Alta e baixa em azul e laranja em vez de verde e vermelho.",
                                                                "Up and down in blue and orange instead of green and red."),
         seg(cb ? "cb" : "default", [["default", t("Padrão", "Default")], ["cb", t("Azul/laranja", "Blue/orange")]], (v) => apply(`:palette ${v}`))),

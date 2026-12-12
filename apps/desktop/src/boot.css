@@ -1,4 +1,4 @@
-/* Loading screen (boot.ts): a centred card on the desk colour with the "PersonalBB" wordmark, "Loading…" and the worker
+/* Loading screen (boot.ts): a centred card on the desk colour with the "Sentinel" wordmark, "Loading…" and the worker
    state; the tagline and a quiet world map (public/img/worldmap.webp used as a luminance mask, painted in the theme's
    line colour) under it; the legal note at the bottom. Tokens only (design/tokens.css is imported by main.ts before
    boot.ts runs). Prefix lds-; the root keeps the id #pbb-boot (titlebar.css moves it under the Tauri title bar). */

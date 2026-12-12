@@ -43,7 +43,7 @@ interface WData {
   periods: string[]; total: { id: string; label: [string, string]; ticker: string | null; values: (number | null)[] } | null;
   nodes: WNode[]; notes: [string, string][]; source: string; ingested_at: string | null; stale: boolean; error: string | null;
   provisional_from?: string; advance_period?: string;
-  /** PersonalBB Second Measure answered from its synthetic DEMO feed: never shown as real data. */
+  /** Sentinel Second Measure answered from its synthetic DEMO feed: never shown as real data. */
   synthetic?: boolean;
 }
 

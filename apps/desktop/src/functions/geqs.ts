@@ -1,7 +1,7 @@
 // GEQS — global equity screener on the TradingView scanner (worker: geqs.py, /api/geqs/*). Laid out like the terminal's
 // EQS: red action bar (screens, results, save, columns, clear), the market / sort / limit fields, the screening
 // criteria as editable rows (field · operator · value) and the results table. Clicking a row opens DES of the security
-// with its PersonalBB id (PETR4, AAPL.US, SAP.DE, 7203.T, HSBA.L…). TradingView's endpoint is unofficial: personal use only.
+// with its Sentinel id (PETR4, AAPL.US, SAP.DE, 7203.T, HSBA.L…). TradingView's endpoint is unofficial: personal use only.
 import { api, post } from "../api";
 import { register } from "../command";
 import { big, num, signClass, t } from "../format";
@@ -228,7 +228,7 @@ register({
             key: k, label: label(k), num: numeric || f?.kind === "rating",
             fmt: (x, r) => (k === "ticker" ? el("span", { class: r.id ? "gq-tk" : "gq-tk muted" }, String(x ?? r.tv)) : fmt(f, x, r)),
             cls: (x) => (f?.kind === "rating" ? signClass(x) : f && SIGNED.test(k) ? signClass(x) : k === "name" ? "gq-nm" : ""),
-            title: k === "ticker" ? (r) => `${r.tv}${r.id ? ` → ${r.id}` : t(" — sem id no PersonalBB (abre o TradingView)", " — no PersonalBB id (opens TradingView)")}` : undefined,
+            title: k === "ticker" ? (r) => `${r.tv}${r.id ? ` → ${r.id}` : t(" — sem id no Sentinel (abre o TradingView)", " — no Sentinel id (opens TradingView)")}` : undefined,
             raw: f?.kind === "rating" ? (r) => r.rating : undefined,
           };
         });

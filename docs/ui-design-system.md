@@ -2,6 +2,24 @@
 
 PersonalBB implements a high-density, **1:1 Bloomberg Terminal** visual language with two complete themes driven by a single token contract (`apps/desktop/src/design/tokens.css`): **Dark** (default, pure-black `#000000` terminal canvas) and **Light** (`<html data-theme="light">`, clean paper/graphite equivalent with accessible contrast). Every function, shortcut, menu entry, export, and chart works identically across both themes without duplicating CSS rules.
 
+> **Two themes since 2026-12-12 (SEN-2): Moderno and Clássico.** The user picks one in the top bar, ≡ Opções → Tema,
+> Configurações or `:theme modern|classic`.
+>
+> - **Moderno** (`data-theme="dark"`, default): the Sentinel look (black desk, floating rounded panels, uppercase mono
+>   titles, outlined green active tabs). Its values are in `design/tokens.css`; every stylesheet the re-skin rewrote
+>   (`design/kit.css`, `design/panel.css`, `shell/shell.css`, `shell/wstabs.css`, `shell/search.css`, `screen.css`,
+>   `titlebar.css`, `appearance.css`, and the SEN-2 blocks of `functions/charts2.css` / `functions/monitor.css`) is
+>   wrapped in `:where(html:not([data-theme="classic"])) { … }` (CSS nesting, zero added specificity).
+> - **Clássico** (`data-theme="classic"`): the Bloomberg terminal described in the rest of this document, 1:1 as it was
+>   on `main@e54af68`. `design/classic/*.css` are frozen copies of those same files from that commit, wrapped in
+>   `:where(html[data-theme="classic"]) { … }` and imported right after their modern twin; `design/classic/tokens.css`
+>   holds the old token values. Change them only to fix a difference from the old look. `design/classic/extra.css`
+>   hides what only Moderno has (brand lockup, IA chip).
+> - `data-theme="light"` is no longer selectable: it remains only as the palette exports force for a print
+>   (tear sheet, RMST, panel export). A saved "light" becomes "dark".
+> - A new stylesheet that should look different per theme uses the same two wrappers; one that reads only tokens needs
+>   nothing.
+
 ---
 
 ## 1. Core Bloomberg Terminal Tokens (`src/design/tokens.css`)

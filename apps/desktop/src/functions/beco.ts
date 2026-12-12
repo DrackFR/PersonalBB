@@ -1,4 +1,4 @@
-// BECO — PersonalBB Economics: the economics hub (worker: GET /api/econ/beco in fedsent.py, docs/econ-feds.md). The
+// BECO — Sentinel Economics: the economics hub (worker: GET /api/econ/beco in fedsent.py, docs/econ-feds.md). The
 // crimson bar, an amber field that filters the functions (Enter opens the first), the clock; then the proprietary
 // indicators and models (FEDS Fed sentiment, the ECFC US recession probability, the IBC-Br nowcast, Atlanta Fed GDPNow
 // labelled third-party), the numbered function tiles (1) WMA … 14) VINT, each with its one-line description and a live
@@ -91,13 +91,13 @@ const figure = (x: number | null | undefined, unit?: string | null) =>
 
 register({
   name: "BECO",
-  title: ["PersonalBB Economics", "PersonalBB Economics"],
+  title: ["Sentinel Economics", "Sentinel Economics"],
   aliases: ["ECOH"],
   usage: "BECO",
   examples: ["BECO"],
   help: [
-    "PersonalBB Economics: a central de economia. No topo, os indicadores proprietários e modelos — sentimento do Fed (FEDS, modelo de dicionário do PersonalBB, média de 90 dias e variação em 3 meses), probabilidade de recessão nos EUA (ECFC: modelo da curva do NY Fed, ou pesquisa / mercado quando o modelo falta), nowcast do IBC-Br (NOWC, modelo do PersonalBB; o mês exibido tem ao menos 50% dos indicadores) e o GDPNow do Fed de Atlanta (modelo de terceiros). Depois, as funções de economia numeradas (1) Analisador de contribuições WMA, 2) Projeções ECFC, 3) Comércio ECTR, 4) Calendários ECO, 5) Estatísticas mundiais ECST, 6) Sentimento do Fed FEDS, 7) Surpresas SURP, 8) Probabilidades de juros WIRP, 9) Nowcasts NOWC…), cada uma com uma linha do que faz e um número ao vivo quando é barato; à direita, as divulgações de alta relevância dos próximos 7 dias (21) … abre o CAL do país) e as surpresas recentes (51) … abre o histórico no SURP). O campo âmbar filtra as funções; Enter abre a primeira. Cada bloco tem o seu estado: um lento aparece como carregando e a tela pergunta de novo.",
-    "PersonalBB Economics: the economics hub. At the top, the proprietary indicators and models — Fed sentiment (FEDS, PersonalBB's dictionary model, 90-day mean and 3-month change), US recession probability (ECFC: the NY Fed yield-curve model, or a survey / market when the model is missing), the IBC-Br nowcast (NOWC, PersonalBB model; the month shown rests on at least 50% of the indicators) and the Atlanta Fed GDPNow (third-party model). Then the numbered economics functions (1) Contributions Analyzer WMA, 2) Economic Forecasts ECFC, 3) Trade ECTR, 4) Economic Calendars ECO, 5) World Economic Statistics ECST, 6) Fed Sentiment FEDS, 7) Surprises SURP, 8) Rate Probabilities WIRP, 9) Nowcasts NOWC…), each with a line on what it does and a live figure where it is cheap; at the right, the high-relevance releases of the next 7 days (21) … opens the country's CAL) and the recent surprises (51) … opens the history in SURP). The amber field filters the functions; Enter opens the first. Every block has its own status: a slow one shows as loading and the screen asks again.",
+    "Sentinel Economics: a central de economia. No topo, os indicadores proprietários e modelos — sentimento do Fed (FEDS, modelo de dicionário do Sentinel, média de 90 dias e variação em 3 meses), probabilidade de recessão nos EUA (ECFC: modelo da curva do NY Fed, ou pesquisa / mercado quando o modelo falta), nowcast do IBC-Br (NOWC, modelo do Sentinel; o mês exibido tem ao menos 50% dos indicadores) e o GDPNow do Fed de Atlanta (modelo de terceiros). Depois, as funções de economia numeradas (1) Analisador de contribuições WMA, 2) Projeções ECFC, 3) Comércio ECTR, 4) Calendários ECO, 5) Estatísticas mundiais ECST, 6) Sentimento do Fed FEDS, 7) Surpresas SURP, 8) Probabilidades de juros WIRP, 9) Nowcasts NOWC…), cada uma com uma linha do que faz e um número ao vivo quando é barato; à direita, as divulgações de alta relevância dos próximos 7 dias (21) … abre o CAL do país) e as surpresas recentes (51) … abre o histórico no SURP). O campo âmbar filtra as funções; Enter abre a primeira. Cada bloco tem o seu estado: um lento aparece como carregando e a tela pergunta de novo.",
+    "Sentinel Economics: the economics hub. At the top, the proprietary indicators and models — Fed sentiment (FEDS, Sentinel's dictionary model, 90-day mean and 3-month change), US recession probability (ECFC: the NY Fed yield-curve model, or a survey / market when the model is missing), the IBC-Br nowcast (NOWC, Sentinel model; the month shown rests on at least 50% of the indicators) and the Atlanta Fed GDPNow (third-party model). Then the numbered economics functions (1) Contributions Analyzer WMA, 2) Economic Forecasts ECFC, 3) Trade ECTR, 4) Economic Calendars ECO, 5) World Economic Statistics ECST, 6) Fed Sentiment FEDS, 7) Surprises SURP, 8) Rate Probabilities WIRP, 9) Nowcasts NOWC…), each with a line on what it does and a live figure where it is cheap; at the right, the high-relevance releases of the next 7 days (21) … opens the country's CAL) and the recent surprises (51) … opens the history in SURP). The amber field filters the functions; Enter opens the first. Every block has its own status: a slow one shows as loading and the screen asks again.",
   ],
   async render(v) {
     await renderHub(v);
@@ -113,7 +113,7 @@ async function renderHub(v: View) {
   const attr = el("span", { class: "beco-attr" });
   const row = el("div", { class: "toolbar beco-tool" }, find, clock, today, attr);
   v.tool.replaceChildren(withBar(v, {
-    title: "PersonalBB Economics",
+    title: "Sentinel Economics",
     cmds: [["FEDS", t("Sentimento do Fed", "Fed sentiment")], ["CAL GLOBAL", t("Calendário global", "Global calendar")], ["SURP", t("Surpresas", "Surprises")],
       ["NOWC", t("Nowcast do IBC-Br", "IBC-Br nowcast")], ["WIRP", t("Juros implícitos", "Implied rates")]],
   }, row));
@@ -125,7 +125,7 @@ async function renderHub(v: View) {
   tick();
   v.every(1000, tick);
 
-  loading(v, "PersonalBB Economics");
+  loading(v, "Sentinel Economics");
   let d: Hub;
   try {
     // backfill=1: the FEDS block also starts reading the Fed documents of its window that are not cached yet
@@ -192,7 +192,7 @@ async function renderHub(v: View) {
     const chg3 = fOk && f.change_3m != null ? el("span", { class: f.change_3m > 0 ? "feds-hawk-t" : f.change_3m < 0 ? "feds-dove-t" : "" }, `${sgn(f.change_3m)} 3M`) : null;
     const nOk = nb?.status === "ok", uOk = us?.status === "ok", rOk = r?.status === "ok";
     fill(inds,
-      card({ fn: "FEDS", label: L(f?.label, t("Sentimento do Fed", "Fed sentiment")), tag: [t("modelo PersonalBB", "PersonalBB model"), "own"], status: f?.status ?? "error",
+      card({ fn: "FEDS", label: L(f?.label, t("Sentimento do Fed", "Fed sentiment")), tag: [t("modelo Sentinel", "Sentinel model"), "own"], status: f?.status ?? "error",
         value: fOk ? sgn(f.value) : "—", unit: "−1…+1",
         chg: chg3, spark: fOk && spark.length > 2 ? spark : undefined,
         // the change goes to the sub line only when the sparkline takes its slot (one node is never in two places)
@@ -212,7 +212,7 @@ async function renderHub(v: View) {
           : [r ? blockNote(r, t("calculando…", "computing…")) : t("o ECFC não expõe a probabilidade nesta versão", "ECFC does not expose the probability in this build")],
         title: rOk ? [L(r!.definition, ""), ...(r!.alternatives ?? []).map((a) => `${a.source}: ${a.value == null ? "—" : `${num(a.value, 1)}%`} (${a.horizon ?? "—"})`)].filter(Boolean).join("\n") : undefined,
         run: () => runFn("ECFC", "US") }),
-      card({ fn: "NOWC", label: L(nb?.label, t("Nowcast do IBC-Br", "IBC-Br nowcast")), tag: [t("modelo PersonalBB", "PersonalBB model"), "own"], status: nb?.status ?? "error",
+      card({ fn: "NOWC", label: L(nb?.label, t("Nowcast do IBC-Br", "IBC-Br nowcast")), tag: [t("modelo Sentinel", "Sentinel model"), "own"], status: nb?.status ?? "error",
         value: nOk ? pctTxt(nb.mom) : "—", unit: nOk ? `${L(nb.unit)} · ${nb.month ?? ""}` : undefined,
         chg: nOk && nb.coverage != null ? el("span", { class: nb.coverage < 0.5 ? "feds-pend" : "beco-today", title: t("Peso dos indicadores já divulgados no fator", "Weight of the indicators already out in the factor") },
           `${t("cobertura", "coverage")} ${num(nb.coverage * 100, 0)}%`) : null,
@@ -224,7 +224,7 @@ async function renderHub(v: View) {
       card({ fn: null, label: L(us?.label, t("GDPNow do Fed de Atlanta", "Atlanta Fed GDPNow")), tag: [t("modelo de terceiros", "third-party model"), "third"], status: us?.status ?? "error",
         value: uOk && us.value != null ? `${num(us.value, 2)}%` : "—", unit: uOk ? `${L(us.unit)} · ${us.quarter ?? ""}` : undefined,
         chg: uOk && us.prev_quarter ? el("span", { class: "beco-today" }, `${us.prev_quarter.quarter} ${num(us.prev_quarter.value, 2)}%`) : null,
-        sub: uOk ? [el("b", {}, us.source ?? ""), ` · ${t("não é modelo do PersonalBB", "not a PersonalBB model")}`] : [blockNote(us, t("lendo o FRED…", "reading FRED…"))],
+        sub: uOk ? [el("b", {}, us.source ?? ""), ` · ${t("não é modelo do Sentinel", "not a Sentinel model")}`] : [blockNote(us, t("lendo o FRED…", "reading FRED…"))],
         title: uOk ? t("Abre a página da série no FRED", "Opens the series page on FRED") : undefined,
         run: () => (uOk && us.url ? void openExternal(us.url) : toast(t("Sem link para esta série", "No link for this series"))) }));
   }
@@ -357,7 +357,7 @@ async function renderHub(v: View) {
     paintSurprises();
     paintFed();
     const stale = [d.fedsent, d.nowcast_br, d.nowcast_us, d.calendar].some((b) => b?.stale);
-    const src = d.fixture ? "FIXTURE" : t("PersonalBB (FEDS, NOWC, ECFC, CAL, SURP) e FRED", "PersonalBB (FEDS, NOWC, ECFC, CAL, SURP) and FRED");
+    const src = d.fixture ? "FIXTURE" : t("Sentinel (FEDS, NOWC, ECFC, CAL, SURP) e FRED", "Sentinel (FEDS, NOWC, ECFC, CAL, SURP) and FRED");
     v.status({ source: src, ingested: d.generated_at, ...sourceBadge(src, d.generated_at, 20, stale) });
     v.setExport(() => ({
       name: `beco_upcoming_${todayISO()}`,

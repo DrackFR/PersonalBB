@@ -214,3 +214,20 @@ table.grid.wmon td.wmon-mut { color: var(--text-muted); }
 .tile .gd-ats { display: grid; gap: 1px; margin-top: 3px; font-size: var(--fs-xs); }
 .tile .gd-ats > div { display: flex; justify-content: space-between; gap: 6px; }
 .tile .gd-ats > div > span:first-child { overflow: hidden; color: var(--text-secondary); text-overflow: ellipsis; white-space: nowrap; }
+
+/* ---- Sentinel skin (SEN-2, 2026-12-12): the ribbon is a row of uppercase mono tabs with a green underline and its two
+   rows of buttons are outlined keys on the panel colour, in both themes. ------------------------------------------- */
+:where(html:not([data-theme="classic"])) {
+.wmon-ribbon { height: calc(25px * var(--fs-scale)); padding: 0 6px; border-top: 1px solid var(--border-faint); border-bottom: 1px solid var(--border); background: var(--bg-panel); }
+.wmon-ribbtn { border-bottom: 2px solid transparent; color: var(--text-muted); font: var(--fs-sm)/1 var(--fixed); letter-spacing: var(--ls-caps); text-transform: uppercase; }
+.wmon-ribbtn.on { border-bottom-color: var(--accent); background: none; color: var(--accent); }
+.wmon-ribic, html&[data-theme="light"] .wmon-ribic { color: var(--text-secondary); }
+.wmon-ribic:disabled, html&[data-theme="light"] .wmon-ribic:disabled { color: var(--text-faint); }
+.wmon-strip { padding: 4px 2px; border-bottom: 1px solid var(--border); background: var(--bg-panel); }
+.wmon-block + .wmon-block, html&[data-theme="light"] .wmon-block + .wmon-block { border-left: 1px solid var(--border); box-shadow: none; }
+.wmon-block:last-child { border-left: 0; }
+.wmon-gbtn, html&[data-theme="light"] .wmon-gbtn { border: 1px solid var(--border); border-radius: var(--r-xs); background: var(--bg-raised); box-shadow: none; color: var(--text-secondary); font: var(--fs)/1 var(--sans); }
+.wmon-gbtn:hover:not(:disabled) { border-color: var(--border-strong); background: var(--bg-hover); color: var(--text-primary); }
+.wmon-gbtn:disabled { color: var(--text-faint); }
+.wmon-gbtn.on, html&[data-theme="light"] .wmon-gbtn.on { border-color: color-mix(in srgb, var(--accent) 60%, transparent); background: var(--accent-soft); color: var(--accent); }
+}

@@ -3,7 +3,7 @@
 import { api, post, qs } from "../api";
 import { dateTime, t } from "../format";
 import type { MenuItem } from "../menus";
-import { needsKeyCard } from "../needskey";
+import { aiKeyCard } from "../shell/aiconnect";
 import { load, save, settings } from "../state";
 import type { View } from "../types";
 import { el, fill, toast } from "../ui";
@@ -206,13 +206,13 @@ export function translateItems(prefs: NewsPrefs, again: (p: Partial<NewsPrefs>) 
 }
 
 /** The state of the AI on the headlines: no key, no consent, error, pending or what was checked. "" when AI is off. */
-export function aiLine(v: View, prefs: NewsPrefs = newsPrefs()): HTMLElement | null {
+export function aiLine(_v: View, prefs: NewsPrefs = newsPrefs()): HTMLElement | null {
   if (!aiWanted(prefs)) return null;
   if (aiState.disabled) {
     if (/consent|consentimento|aceit/i.test(aiState.disabled))
       return el("span", { class: "nwk-ai" }, t("IA sem consentimento: manchetes no original. ", "No AI consent: headlines in the original. "),
         el("button", { type: "button", class: "nwk-ai-b", onclick: () => void import("./ai").then((m) => m.openConsent()) }, t("Ver e concordar", "Review and agree")));
-    if (/chave|key/i.test(aiState.disabled)) return el("span", { class: "nwk-ai" }, t("Sem tradução nem relevância: ", "No translation or rating: "), needsKeyCard("anthropic", "Anthropic (IA)", { run: (c) => v.run(c), compact: true }));
+    if (/chave|key/i.test(aiState.disabled)) return el("span", { class: "nwk-ai" }, t("Sem tradução nem relevância: ", "No translation or rating: "), aiKeyCard({ compact: true }));
     return el("span", { class: "nwk-ai" }, `IA: ${errText({ message: aiState.disabled })}`);
   }
   if (aiState.error) return el("span", { class: "nwk-ai down" }, `IA: ${errText({ message: aiState.error })}`);

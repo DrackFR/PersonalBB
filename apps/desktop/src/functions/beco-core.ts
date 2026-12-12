@@ -1,4 +1,4 @@
-// Pure logic of BECO (PersonalBB Economics hub) and FEDS (Fed Sentiment Tracker): tails, periods, the score colour
+// Pure logic of BECO (Sentinel Economics hub) and FEDS (Fed Sentiment Tracker): tails, periods, the score colour
 // scale, the sentence highlight segmentation of the reader, the chart layout (bars per document, rolling line, axes),
 // sparkline data and the hub's tile directory. DOM-free and import-free: the screens (beco.ts, feds.ts) pass language
 // pairs and formatted text in. Tests: tests/beco-core.test.ts.

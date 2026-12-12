@@ -1,4 +1,4 @@
-// The sample worksheets of WSL (also WLIB's Communities folder): securities, columns and groups of each, all PersonalBB's
+// The sample worksheets of WSL (also WLIB's Communities folder): securities, columns and groups of each, all Sentinel's
 // own. A sheet built on an index holds the index's members when it is opened (B3's portfolio of the day, or the members of
 // the index on TradingView through the worker), never a list typed here. Data only; opening one is wlib-open.ts.
 

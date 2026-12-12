@@ -213,7 +213,7 @@ function bellTick() {
   for (const x of due) {
     x.done = true;
     toast(`${t("Evento", "Event")}: ${x.title} · ${clock(x.at)}`, 12_000);
-    try { if (typeof Notification !== "undefined" && Notification.permission === "granted") new Notification("PersonalBB", { body: `${x.title} · ${clock(x.at)}` }); } catch { /* no system notifications here */ }
+    try { if (typeof Notification !== "undefined" && Notification.permission === "granted") new Notification("Sentinel", { body: `${x.title} · ${clock(x.at)}` }); } catch { /* no system notifications here */ }
   }
   if (due.length) saveBells();
   if (!bells.some((x) => !x.done) && bellTimer) { clearInterval(bellTimer); bellTimer = null; }

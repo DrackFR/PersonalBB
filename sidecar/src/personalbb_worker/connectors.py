@@ -181,6 +181,9 @@ CONNECTORS = [
     {"id": "anthropic", "name": "Anthropic (Claude)", "region": "GLOBAL", "kinds": "IA: ASK, resumos de documentos e notícias, perguntas a filings, SQL em linguagem natural",
      "source": "Anthropic", "secret": "ANTHROPIC_API_KEY", "required": True, "licence": "termos comerciais Anthropic (pago por uso; o worker limita o gasto diário)",
      "url": "https://console.anthropic.com/settings/keys", "hint": "chave da API (sk-ant-…)"},
+    {"id": "openai", "name": "OpenAI (GPT)", "region": "GLOBAL", "kinds": "IA: o segundo provedor do ASK e das demais funções de IA (escolha em Conectar IA); sem busca na web",
+     "source": "OpenAI", "secret": "OPENAI_API_KEY", "required": True, "licence": "termos comerciais OpenAI (pago por uso; o worker limita o gasto diário)",
+     "url": "https://platform.openai.com/api-keys", "hint": "chave da API (sk-…)"},
     {"id": "mt5", "name": "MetaTrader 5 (sua corretora)", "region": "BR",
      "kinds": "B3 em tempo real: cotação, livro de ofertas (DOM), negócios (TAS) e barras intraday longas (CHART) — abra o "
               "MetaTrader 5 da sua corretora e faça login; o PersonalBB só lê cotações (nunca ordens, posições ou conta). "
@@ -435,6 +438,12 @@ def test(cid: str) -> dict:
                 msg = ai.ping()
             except ValueError as e:
                 raise SourceError("Anthropic", str(e)) from None
+        elif cid == "openai":
+            from . import ai
+            try:
+                msg = ai.ping("openai")
+            except ValueError as e:
+                raise SourceError("OpenAI", str(e)) from None
         elif cid == "factset":
             from . import factset
             msg = factset.test()

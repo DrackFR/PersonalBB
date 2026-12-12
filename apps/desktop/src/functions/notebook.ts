@@ -176,8 +176,8 @@ register({
                        "No notebook of yours yet: type a name and use + New from template, or open one of the Examples.")), fixtureNote() ?? "");
       } else if (node === "examples") {
         pane.replaceChildren(d.runner ? "" : runnerBox(), list(examples, t("Nenhum notebook em notebooks/", "No notebooks in notebooks/")),
-          el("div", { class: "note" }, t("Exemplos que acompanham o PersonalBB na pasta notebooks/; também servem de modelo para + Novo do modelo. pbb.py é o cliente da API local usado pelos notebooks.",
-                                         "Examples shipped with PersonalBB in the notebooks/ folder; they are also the templates of + New from template. pbb.py is the local API client the notebooks use.")));
+          el("div", { class: "note" }, t("Exemplos que acompanham o Sentinel na pasta notebooks/; também servem de modelo para + Novo do modelo. pbb.py é o cliente da API local usado pelos notebooks.",
+                                         "Examples shipped with Sentinel in the notebooks/ folder; they are also the templates of + New from template. pbb.py is the local API client the notebooks use.")));
       } else if (node === "running") {
         pane.replaceChildren(servers(), el("div", { class: "note" }, t("Servidores continuam após fechar o painel; pare-os aqui.", "Servers keep running after the panel closes; stop them here.")));
       } else if (node === "readme") {
@@ -195,8 +195,8 @@ register({
         const sec = await packsSection(() => { if (node === "packages") void paintPane(); }, v.signal);
         if (gen !== paintGen || v.signal.aborted) return;
         pane.replaceChildren(sec ?? el("div", { class: "empty" }, t("Este worker não informa os pacotes (/api/packs).", "This worker does not report packs (/api/packs).")),
-          el("div", { class: "note" }, t("Pacotes do PersonalBB (bibliotecas Python opcionais). Os notebooks usam o Python do executor (uv/marimo), não estes pacotes.",
-                                         "PersonalBB's packs (optional Python libraries). Notebooks use the runner's Python (uv/marimo), not these packs.")),
+          el("div", { class: "note" }, t("Pacotes do Sentinel (bibliotecas Python opcionais). Os notebooks usam o Python do executor (uv/marimo), não estes pacotes.",
+                                         "Sentinel's packs (optional Python libraries). Notebooks use the runner's Python (uv/marimo), not these packs.")),
           el("div", { class: "nb-acts" }, el("button", { class: "btn", onclick: () => v.run("SOURCES") }, t("Abrir SOURCES", "Open SOURCES"))));
       } else {
         pane.replaceChildren(el("div", { class: "sect" }, t("Catálogo de dados", "Data catalogue")),

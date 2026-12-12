@@ -1,0 +1,50 @@
+/* GENERATED (2026-12-12) from main@e54af68: titlebar.css as it was before the Sentinel look, applied only under the
+   Classico theme (html[data-theme="classic"]). The classic theme is frozen: fix bugs here, put new work in the
+   modern file. Zero added specificity (:where); root selectors use `&`. */
+:where(html[data-theme="classic"]) {
+/* Custom window title bar (titlebar.ts, Tauri only): a slim dark strip, "PERSONALBB: <context>" in small text, quiet icon
+   buttons at the right (close turns red on hover). In the main window the workspace tab strip sits inside it
+   (.has-content, body.titlebar-tabs): the bar takes the strip's height and charcoal, its window buttons the strip's text
+   colour, and its own ≡ gives way to the shell's "≡ Options". */
+body.titlebar-on { --titlebar-h: 26px; }
+body.titlebar-on.titlebar-tabs { --titlebar-h: 28px; }
+
+.titlebar {
+  position: relative; z-index: 2147483500; box-sizing: border-box; display: flex; align-items: stretch;
+  height: var(--titlebar-h, 26px); padding: 0 0 0 10px; background: var(--hdr); border-bottom: 1px solid var(--border);
+  font-family: var(--sans); user-select: none; -webkit-user-select: none; cursor: default;
+}
+.titlebar-title {
+  align-self: center; color: var(--hdr-text); font-size: var(--fs); line-height: 1.3;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0;
+}
+.titlebar.has-content { padding-left: 0; background: var(--tabstrip); border-bottom: 0; }
+.titlebar.has-content .titlebar-btn { width: 38px; color: var(--tabstrip-text); }
+.titlebar.has-content .titlebar-btn-menu, body.solo:has(.tb-right) .titlebar-btn-menu { display: none; }
+body.login-open .titlebar .titlebar-btn-menu { display: flex; width: 28px; }
+.titlebar.has-content .titlebar-btn:hover, .titlebar.has-content .titlebar-btn.open { background: var(--tabstrip-tab); color: var(--tabstrip-text); }
+.titlebar.has-content .titlebar-btn-close:hover, .titlebar.has-content .titlebar-btn-close:active { background: var(--bb-redbar-hi); color: var(--bb-on-redbar); }
+.titlebar.has-content > .titlebar-title { display: none; }
+.titlebar-content { flex: 1 1 auto; min-width: 0; display: flex; align-items: stretch; }
+.titlebar-btns { display: flex; margin-left: auto; flex: none; }
+.titlebar-btn {
+  display: flex; justify-content: center; align-items: center; width: 40px; height: 100%; margin: 0;
+  padding: 0; border: 0; border-radius: 0; background: transparent; color: var(--text-muted); cursor: default; outline: none;
+}
+.titlebar-btn svg { display: block; flex: none; pointer-events: none; }
+.titlebar-btn:hover, .titlebar-btn.open { background: var(--bg-hover); color: var(--text-primary); }
+.titlebar-btn:active { background: var(--bg-active); }
+.titlebar-btn-close:hover, .titlebar-btn-close:active { background: var(--bb-redbar-hi); color: var(--bb-on-redbar); }
+.titlebar-btn-menu { width: 34px; }
+
+/* Everything else shares the window below the bar. */
+body.titlebar-on #app { height: calc(100vh - var(--titlebar-h)); }
+body.titlebar-on #pbb-boot { top: var(--titlebar-h); }
+body.titlebar-on #pbb-reconn { top: calc(var(--titlebar-h) + 6px); }
+body.titlebar-on .lg-wrap { top: var(--titlebar-h); }
+/* The sign-in screen hides every other body child: keep the bar (and its menu) usable there, without the tabs. */
+body.login-open > #titlebar, body.login-open > .menu.titlebar-menu { visibility: visible; }
+body.login-open .titlebar-content { visibility: hidden; }
+body.login-open .titlebar.has-content > .titlebar-title { display: block; padding-left: 10px; }
+.menu.titlebar-menu { z-index: 2147483600; }
+}

@@ -10,7 +10,7 @@ import "./panelfx.css";
 import { api } from "./api";
 import { ctxToCommand } from "./command";
 import { t } from "./format";
-import { needsKeyCard } from "./needskey";
+import { aiKeyCard } from "./shell/aiconnect";
 import { alertFromFigure, explainPrompt, figurePrompt, isPersonalPanel, parseFigure, storeAlertPrefill, type Figure } from "./panelfx-core";
 import { registerGlobalShortcuts } from "./shell/shortcuts";
 import { openMenu, type MenuItem } from "./menus";
@@ -29,7 +29,6 @@ export const canAskAbout = (ctx: Ctx | null, solo: boolean, detached: boolean): 
 
 let host: PanelManager | null = null;
 const lang = () => (settings.lang === "en" ? "en" : "pt");
-const run = (cmd: string) => host?.run(cmd);
 
 // ------------------------------------------------------------------ toasts with an action, needs-key card
 
@@ -42,14 +41,15 @@ export function actionToast(text: string, action: string, onAction: () => void, 
   setTimeout(() => n.remove(), ms);
 }
 
-/** The AI key is missing: the shared needs-key card (needskey.ts) in a small popover; its button opens SOURCES. */
+/** The AI key is missing: the "AI is not connected" card in a small popover; its button opens the Conectar IA dialog. */
 function needsKeyPop(): void {
   document.querySelectorAll(".fx-pop").forEach((n) => n.remove());
   const pop = el("div", { class: "fx-pop", role: "alert" });
   pop.append(
-    needsKeyCard("anthropic", "Anthropic (Claude)", { run: (c) => { pop.remove(); run(c); },
+    aiKeyCard({
       why: t("Explicar e perguntar usam a IA com a sua chave; custo por uso.", "Explaining and asking use AI with your key; pay per use.") }),
     el("button", { type: "button", class: "ibtn sm", "aria-label": t("Fechar", "Close"), onclick: () => pop.remove() }, "×"));
+  pop.addEventListener("click", (e) => { if ((e.target as Element).closest(".nk-go")) pop.remove(); });
   document.body.append(pop);
   setTimeout(() => pop.remove(), 15000);
 }

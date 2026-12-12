@@ -1,5 +1,5 @@
 // Custom window title bar for the Tauri shell (main window, popped-out ?solo= windows, the settings window): a slim
-// strip in the desk colour with "PERSONALBB: <context>" in small muted text on the left and quiet minimise,
+// strip in the desk colour with "SENTINEL: <context>" in small muted text on the left and quiet minimise,
 // maximise / restore and close icons on the right (close turns red on hover). In the main window the workspace tab
 // strip (shell/wstabs.ts) is mounted into the bar with mountTitlebarContent() and replaces the text: the tabs are the
 // title bar (charcoal, with the Launcher button and "≡ Options" of topbar.ts before the window buttons — □ ×), its
@@ -16,12 +16,13 @@
 //    (`?titlebar=preview-max` starts with the restore icon), whose buttons do nothing.
 //  * main.ts names the context with setTitlebarLabel() (workspace, or the popped-out panel).
 import "./titlebar.css";
+import "./design/classic/titlebar.css";
 import { isTauri } from "./api";
 import { t } from "./format";
 import { closeMenu, openMenu, type MenuItem } from "./menus";
 import { toast } from "./ui";
+import { APP_NAME } from "./shell/brand";
 
-const APP_NAME = "PersonalBB";
 
 const svg = (body: string, crisp = true) =>
   `<svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1" ` +
@@ -36,7 +37,7 @@ const GLYPHS = {
   close: svg('<path d="M0.5 0.5l9 9M9.5 0.5l-9 9"/>', false),
 };
 
-/** "PERSONALBB: <context>" in the bar (the workspace, or the popped-out panel). */
+/** "SENTINEL: <context>" in the bar (the workspace, or the popped-out panel). */
 export function setTitlebarLabel(context: string): void {
   const title = document.querySelector("#titlebar .titlebar-title");
   if (title) title.textContent = context ? `${APP_NAME.toUpperCase()}: ${context}` : APP_NAME.toUpperCase();

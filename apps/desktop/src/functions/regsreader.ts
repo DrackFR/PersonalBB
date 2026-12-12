@@ -11,7 +11,7 @@
 import { api, post, qs } from "../api";
 import { bilingual, date, dateTime, t } from "../format";
 import { closeMenu, menuAnchor, openMenu, type MenuItem } from "../menus";
-import { needsKeyCard } from "../needskey";
+import { aiKeyCard } from "../shell/aiconnect";
 import { chevron } from "../screen";
 import { load, save, settings } from "../state";
 import type { View } from "../types";
@@ -776,7 +776,7 @@ export function openRegsReader(v: View, items: RegItem[], index: number, ctx: Ct
       tr ? [el("p", { class: "regsr-trh" }, txt(tr.title)), tr.lead ? el("p", {}, txt(tr.lead)) : null,
         el("span", { class: "regsr-ailbl" }, `${tr.cached ? t("em cache", "cached") : tr.cost ? `US$ ${tr.cost.toFixed(4)}` : t("IA", "AI")}`)]
         : ts?.pending ? el("p", { class: "regsr-wait" }, t("Traduzindo…", "Translating…"))
-          : ts?.error ? (!ts.consent && keyError(ts.error) ? needsKeyCard("anthropic", "Anthropic (IA)", { run: (c) => v.run(c), why: errText({ message: ts.error }), compact: true })
+          : ts?.error ? (!ts.consent && keyError(ts.error) ? aiKeyCard({ why: errText({ message: ts.error }), compact: true })
             : el("p", { class: "regsr-err" }, errText({ message: ts.error }), " ", ts.consent ? consentBtn() : null,
               el("button", { type: "button", class: "regsr-sb", onclick: () => { trState.delete(trKey(it)); void translate(it); } }, t("Tentar de novo", "Retry"))))
             : null);
@@ -793,13 +793,13 @@ export function openRegsReader(v: View, items: RegItem[], index: number, ctx: Ct
     if (st?.pending) body = [waitP(t("Gerando o briefing…", "Generating the briefing…"))];
     else if (st?.error) {
       const e = st.error, msg = errText(e), consent = isConsent(e);
-      body = [!consent && keyError(msg) ? needsKeyCard("anthropic", "Anthropic (IA)", { run: (c) => v.run(c), why: msg })
+      body = [!consent && keyError(msg) ? aiKeyCard({ why: msg })
         : el("p", { class: "regsr-err" }, msg, " ", consent ? consentBtn() : null,
           el("button", { type: "button", class: "regsr-sb", onclick: () => { briefState.delete(k); void brief(it, false); } }, t("Tentar de novo", "Retry")))];
     } else if (a?.disabled) {
       const why = bilingual(a.disabled);
       body = [/consent|consentimento|aceit/i.test(a.disabled) ? el("p", { class: "regsr-err" }, t("A IA precisa do seu consentimento para enviar dados. ", "The AI needs your consent to send data. "), consentBtn())
-        : /chave|key/i.test(a.disabled) ? needsKeyCard("anthropic", "Anthropic (IA)", { run: (c) => v.run(c), why: t("O briefing usa a sua chave de IA.", "The briefing uses your AI key.") })
+        : /chave|key/i.test(a.disabled) ? aiKeyCard({ why: t("O briefing usa a sua chave de IA.", "The briefing uses your AI key.") })
           : el("p", { class: "regsr-err" }, t("IA indisponível: ", "AI unavailable: "), why)];
     } else if (a?.brief) {
       const b = a.brief;

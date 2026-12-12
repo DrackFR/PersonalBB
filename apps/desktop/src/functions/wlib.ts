@@ -367,7 +367,7 @@ register({
         item("received", t("Planilhas recebidas", "Received Worksheets"), n((r) => !!r.received), true),
         item("shared", t("Planilhas compartilhadas", "Shared Worksheets"), n((r) => !!r.shared), true),
         el("div", { class: "wlib-sec" }, t("Comunidades", "Communities")),
-        item("community", t("Exemplos PersonalBB", "PersonalBB Samples"), n((r) => r.cat === "community"), true),
+        item("community", t("Exemplos Sentinel", "Sentinel Samples"), n((r) => r.cat === "community"), true),
         el("div", { class: "wlib-sec" }, t("Modelos de planilha", "Worksheet Templates")),
         item("template", t("Modelos de planilha", "Worksheet Templates"), n((r) => r.cat === "template"), true),
         item("trash", t("Lixeira", "Trashcan"), trashOf().length || undefined),

@@ -1,4 +1,4 @@
-// MCP: setup panel of the PersonalBB MCP bridge (OB-4.3, docs/mcp.md). It shows what the bridge is, ready-to-copy
+// MCP: setup panel of the Sentinel MCP bridge (OB-4.3, docs/mcp.md). It shows what the bridge is, ready-to-copy
 // client snippets, whether the worker's /api/mcp endpoints answer, and the log of recent bridge calls.
 // The app never edits a client's config file: the user copies the snippet. Laid out after reference 8 (sections with
 // an underlined heading; status rows "label left, value right"); the styles are ai.css' .ai-set / .ai-code.
@@ -41,14 +41,14 @@ function snippets(launch: Launch | null): { key: string; label: [string, string]
     {
       key: "desktop", label: ["Claude Desktop (app instalado)", "Claude Desktop (installed app)"],
       text: desktop({ command: INSTALLED_PY, args: ["-m", "personalbb_worker.mcp_server"], ...(env ? { env } : {}) }),
-      note: ["Claude Desktop → Settings → Developer → Edit Config (claude_desktop_config.json). Troque <install folder> pela pasta onde o PersonalBB foi instalado (o python.exe fica na pasta python\\ ao lado do PersonalBB.exe); com o worker aberto, a opção \"este computador\" já traz o caminho certo. Se já houver \"mcpServers\", acrescente só a entrada \"personalbb\". Reinicie o Claude Desktop.",
-             "Claude Desktop → Settings → Developer → Edit Config (claude_desktop_config.json). Replace <install folder> with the folder PersonalBB was installed to (python.exe is in the python\\ folder next to PersonalBB.exe); with the worker running, the \"this computer\" option already has the right path. If \"mcpServers\" already exists, add only the \"personalbb\" entry. Restart Claude Desktop."],
+      note: ["Claude Desktop → Settings → Developer → Edit Config (claude_desktop_config.json). Troque <install folder> pela pasta onde o Sentinel foi instalado (o python.exe fica na pasta python\\ ao lado do PersonalBB.exe); com o worker aberto, a opção \"este computador\" já traz o caminho certo. Se já houver \"mcpServers\", acrescente só a entrada \"personalbb\". Reinicie o Claude Desktop.",
+             "Claude Desktop → Settings → Developer → Edit Config (claude_desktop_config.json). Replace <install folder> with the folder Sentinel was installed to (python.exe is in the python\\ folder next to PersonalBB.exe); with the worker running, the \"this computer\" option already has the right path. If \"mcpServers\" already exists, add only the \"personalbb\" entry. Restart Claude Desktop."],
     },
     {
       key: "desktop-src", label: ["Claude Desktop (código-fonte)", "Claude Desktop (source checkout)"],
       text: desktop({ command: "python", args: ["-m", "personalbb_worker.mcp_server"],
                       env: { PYTHONPATH: `${REPO}\\sidecar\\src`, ...(env ?? {}) } }),
-      note: ["Para quem roda o PersonalBB a partir do repositório: ajuste o caminho do PYTHONPATH.",
+      note: ["Para quem roda o Sentinel a partir do repositório: ajuste o caminho do PYTHONPATH.",
              "For a source checkout: adjust the PYTHONPATH path."],
     },
     {
@@ -85,8 +85,8 @@ function setupSection(launch: Launch | null = null): HTMLElement {
   draw();
   return el("div", {}, el("div", { class: "ai-set-h" }, t("Configuração do cliente", "Client setup")), chips, holder,
     el("div", { class: "note" }, t(
-      "O PersonalBB não altera arquivos de configuração do Claude nem de outro cliente: copie e cole você mesmo. O PersonalBB precisa estar aberto enquanto o cliente usa as ferramentas.",
-      "PersonalBB never edits Claude's or any other client's configuration: copy and paste it yourself. PersonalBB must be open while the client uses the tools.")),
+      "O Sentinel não altera arquivos de configuração do Claude nem de outro cliente: copie e cole você mesmo. O Sentinel precisa estar aberto enquanto o cliente usa as ferramentas.",
+      "Sentinel never edits Claude's or any other client's configuration: copy and paste it yourself. Sentinel must be open while the client uses the tools.")),
     workerUrl(launch) ? null : el("div", { class: "note" }, t(
       "Worker de desenvolvimento/teste: acrescente PERSONALBB_WORKER_URL=http://127.0.0.1:<porta> ao env (scripts/dev.ps1 env mostra a porta).",
       "Dev/test worker: add PERSONALBB_WORKER_URL=http://127.0.0.1:<port> to env (scripts/dev.ps1 env prints the port).")));
@@ -185,8 +185,8 @@ register({
   usage: "MCP",
   examples: ["MCP"],
   help: [
-    "Ponte MCP do PersonalBB: deixa o Claude Desktop, o Claude Code ou outro cliente MCP ler, somente leitura, os dados públicos do terminal pelo worker local. Mostra o que a ponte faz e o que nunca expõe (carteira, lançamentos, contas, chaves, FactSet), os trechos de configuração prontos para copiar (Claude Desktop instalado ou código-fonte, Claude Code), se os endpoints /api/mcp do worker respondem (rotas e ferramentas expostas) e o registro das chamadas recentes (botão Atualizar). O app não edita a configuração do cliente; o PersonalBB precisa estar aberto enquanto o cliente usa as ferramentas. Detalhes em docs/mcp.md.",
-    "PersonalBB's MCP bridge: lets Claude Desktop, Claude Code or another MCP client read the terminal's public data, read-only, through the local worker. Shows what the bridge does and what it never exposes (portfolio, ledger, accounts, keys, FactSet), ready-to-copy setup snippets (installed Claude Desktop or source checkout, Claude Code), whether the worker's /api/mcp endpoints answer (exposed routes and tools) and the log of recent calls (Refresh button). The app never edits the client's configuration; PersonalBB must be open while the client uses the tools. Details in docs/mcp.md.",
+    "Ponte MCP do Sentinel: deixa o Claude Desktop, o Claude Code ou outro cliente MCP ler, somente leitura, os dados públicos do terminal pelo worker local. Mostra o que a ponte faz e o que nunca expõe (carteira, lançamentos, contas, chaves, FactSet), os trechos de configuração prontos para copiar (Claude Desktop instalado ou código-fonte, Claude Code), se os endpoints /api/mcp do worker respondem (rotas e ferramentas expostas) e o registro das chamadas recentes (botão Atualizar). O app não edita a configuração do cliente; o Sentinel precisa estar aberto enquanto o cliente usa as ferramentas. Detalhes em docs/mcp.md.",
+    "Sentinel's MCP bridge: lets Claude Desktop, Claude Code or another MCP client read the terminal's public data, read-only, through the local worker. Shows what the bridge does and what it never exposes (portfolio, ledger, accounts, keys, FactSet), ready-to-copy setup snippets (installed Claude Desktop or source checkout, Claude Code), whether the worker's /api/mcp endpoints answer (exposed routes and tools) and the log of recent calls (Refresh button). The app never edits the client's configuration; Sentinel must be open while the client uses the tools. Details in docs/mcp.md.",
   ],
   async render(v) {
     const refresh = el("button", { class: "btn", title: t("Atualizar estado e registro", "Refresh status and log") }, t("Atualizar", "Refresh"));

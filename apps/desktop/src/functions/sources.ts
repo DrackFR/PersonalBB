@@ -40,8 +40,8 @@ register({
   aliases: ["CONNECT"],
   usage: "SOURCES [<conector>]",
   help: [
-    "Conectores de dados: Brasil (CVM, BCB, brapi, B3), EUA (FRED, SEC EDGAR, Tiingo, Finnhub), cripto (Coinbase, Binance) e global (Anthropic para a IA, adsb.lol/OpenSky para aeronaves, AISStream para navios). Cole a chave no campo da chave (mascarado) e Salvar — ela vai para o Gerenciador de Credenciais do Windows (criptografada por usuário) e nunca volta para a tela. 'Testar' faz uma chamada real. Chaves definidas com setx também são reconhecidas ('env').",
-    "Data connectors: Brazil (CVM, BCB, brapi, B3), US (FRED, SEC EDGAR, Tiingo, Finnhub), crypto (Coinbase, Binance) and global (Anthropic for AI, adsb.lol/OpenSky for aircraft, AISStream for vessels). Paste the key in the key field (masked) and Save — it goes to Windows Credential Manager (encrypted per user) and is never shown again. 'Test' makes a real call. Keys set with setx are also recognised ('env').",
+    "Conectores de dados: Brasil (CVM, BCB, brapi, B3), EUA (FRED, SEC EDGAR, Tiingo, Finnhub), cripto (Coinbase, Binance) e global (Anthropic e OpenAI para a IA, adsb.lol/OpenSky para aeronaves, AISStream para navios). Cole a chave no campo da chave (mascarado) e Salvar — ela vai para o Gerenciador de Credenciais do Windows (criptografada por usuário) e nunca volta para a tela. 'Testar' faz uma chamada real. Chaves definidas com setx também são reconhecidas ('env').",
+    "Data connectors: Brazil (CVM, BCB, brapi, B3), US (FRED, SEC EDGAR, Tiingo, Finnhub), crypto (Coinbase, Binance) and global (Anthropic and OpenAI for AI, adsb.lol/OpenSky for aircraft, AISStream for vessels). Paste the key in the key field (masked) and Save — it goes to Windows Credential Manager (encrypted per user) and is never shown again. 'Test' makes a real call. Keys set with setx are also recognised ('env').",
   ],
   async render(v) {
     loading(v, "worker");
@@ -140,8 +140,8 @@ register({
       // Items that do not open although the vault key is right (damaged, or written by a newer version): the rest works.
       const unreadable: string[] = s.unreadable ?? [];
       const unreadNote = !unreadable.length ? [] : [el("div", { class: "down pv-txt" }, t(
-        `Não foi possível ler no cofre: ${unreadable.join(", ")}. As outras chaves funcionam; salve essas de novo (ou atualize o PersonalBB, se foram gravadas por uma versão mais nova). Não é preciso redefinir o cofre.`,
-        `Could not read from the vault: ${unreadable.join(", ")}. The other keys work; save these again (or update PersonalBB if a newer version wrote them). No need to reset the vault.`))];
+        `Não foi possível ler no cofre: ${unreadable.join(", ")}. As outras chaves funcionam; salve essas de novo (ou atualize o Sentinel, se foram gravadas por uma versão mais nova). Não é preciso redefinir o cofre.`,
+        `Could not read from the vault: ${unreadable.join(", ")}. The other keys work; save these again (or update Sentinel if a newer version wrote them). No need to reset the vault.`))];
       const del = el("input", { type: "checkbox" }) as HTMLInputElement;
       box.append(head, ...unreadNote,
         el("div", { class: "pv-txt" },

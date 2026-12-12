@@ -1,0 +1,5 @@
+/* Classico only (2026-12-12): what the Sentinel look added to the shell DOM is not part of the terminal chrome — the
+   lockup at the left of the workspace strip, the search glyph and the IA chip in the command line. */
+:where(html[data-theme="classic"]) {
+.wst-brand, .tb-ai, .tb-prompt > * { display: none; }
+}

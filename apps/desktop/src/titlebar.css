@@ -1,9 +1,14 @@
-/* Custom window title bar (titlebar.ts, Tauri only): a slim dark strip, "PERSONALBB: <context>" in small text, quiet icon
-   buttons at the right (close turns red on hover). In the main window the workspace tab strip sits inside it
-   (.has-content, body.titlebar-tabs): the bar takes the strip's height and charcoal, its window buttons the strip's text
-   colour, and its own ≡ gives way to the shell's "≡ Options". */
+/* Two themes (2026-12-12): everything below is the Moderno look and applies only while the theme is not
+   "classic"; design/classic/titlebar.css holds the classic (terminal) rules. The wrapper adds no specificity and a
+   selector that names the root itself is written with `&` (html&[…], &:root[…]). @keyframes / @font-face stay
+   above the wrapper (they cannot be nested). */
+:where(html:not([data-theme="classic"])) {
+/* Custom window title bar (titlebar.ts, Tauri only): a slim dark strip, "SENTINEL: <context>" in small text, quiet icon
+   buttons at the right (close turns red on hover). In the main window the top bar (shell/wstabs.ts) sits inside it
+   (.has-content, body.titlebar-tabs): the bar takes its height and colour, its window buttons the bar's text colour,
+   and its own ≡ gives way to the avatar's menu. */
 body.titlebar-on { --titlebar-h: 26px; }
-body.titlebar-on.titlebar-tabs { --titlebar-h: 28px; }
+body.titlebar-on.titlebar-tabs { --titlebar-h: 40px; }
 
 .titlebar {
   position: relative; z-index: 2147483500; box-sizing: border-box; display: flex; align-items: stretch;
@@ -11,15 +16,15 @@ body.titlebar-on.titlebar-tabs { --titlebar-h: 28px; }
   font-family: var(--sans); user-select: none; -webkit-user-select: none; cursor: default;
 }
 .titlebar-title {
-  align-self: center; color: var(--hdr-text); font-size: var(--fs); line-height: 1.3;
+  align-self: center; color: var(--hdr-text); font: 500 var(--fs-xs)/1.3 var(--stack-title); letter-spacing: var(--ls-caps);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0;
 }
 .titlebar.has-content { padding-left: 0; background: var(--tabstrip); border-bottom: 0; }
-.titlebar.has-content .titlebar-btn { width: 38px; color: var(--tabstrip-text); }
+.titlebar.has-content .titlebar-btn { width: 42px; color: var(--tabstrip-text); }
 .titlebar.has-content .titlebar-btn-menu, body.solo:has(.tb-right) .titlebar-btn-menu { display: none; }
 body.login-open .titlebar .titlebar-btn-menu { display: flex; width: 28px; }
 .titlebar.has-content .titlebar-btn:hover, .titlebar.has-content .titlebar-btn.open { background: var(--tabstrip-tab); color: var(--tabstrip-text); }
-.titlebar.has-content .titlebar-btn-close:hover, .titlebar.has-content .titlebar-btn-close:active { background: var(--bb-redbar-hi); color: var(--bb-on-redbar); }
+.titlebar.has-content .titlebar-btn-close:hover, .titlebar.has-content .titlebar-btn-close:active { background: var(--heat-down); color: var(--on-heat); }
 .titlebar.has-content > .titlebar-title { display: none; }
 .titlebar-content { flex: 1 1 auto; min-width: 0; display: flex; align-items: stretch; }
 .titlebar-btns { display: flex; margin-left: auto; flex: none; }
@@ -30,7 +35,7 @@ body.login-open .titlebar .titlebar-btn-menu { display: flex; width: 28px; }
 .titlebar-btn svg { display: block; flex: none; pointer-events: none; }
 .titlebar-btn:hover, .titlebar-btn.open { background: var(--bg-hover); color: var(--text-primary); }
 .titlebar-btn:active { background: var(--bg-active); }
-.titlebar-btn-close:hover, .titlebar-btn-close:active { background: var(--bb-redbar-hi); color: var(--bb-on-redbar); }
+.titlebar-btn-close:hover, .titlebar-btn-close:active { background: var(--heat-down); color: var(--on-heat); }
 .titlebar-btn-menu { width: 34px; }
 
 /* Everything else shares the window below the bar. */
@@ -43,3 +48,4 @@ body.login-open > #titlebar, body.login-open > .menu.titlebar-menu { visibility:
 body.login-open .titlebar-content { visibility: hidden; }
 body.login-open .titlebar.has-content > .titlebar-title { display: block; padding-left: 10px; }
 .menu.titlebar-menu { z-index: 2147483600; }
+}

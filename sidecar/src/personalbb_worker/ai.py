@@ -1,4 +1,4 @@
-"""AI in the terminal (Anthropic Claude): the ASK assistant plus the shared client used by aidocs.py.
+"""AI in the terminal (Anthropic Claude, or OpenAI): the ASK assistant plus the shared client used by aidocs.py.
 
 ASK follows the pattern Bloomberg uses for ASKB: a conversational agent answers by calling the terminal's own
 data — here this worker's read-only GET API and the read-only QL console — and attributes every figure to the
@@ -7,6 +7,13 @@ source and as-of date the API reports. It can suggest terminal commands for the 
 Calls go straight to the Messages API over HTTPS with the standard library (the worker has no third-party
 dependencies by design), through net.py's verified TLS, provider stats and offline guard. The key lives in
 Windows Credential Manager (ANTHROPIC_API_KEY, set in SOURCES) and never reaches the browser.
+
+Two providers (SEN-3, 2026-12-12): the user picks Anthropic (the default) or OpenAI in the "Conectar IA" dialog or
+ASK → Ajustes (`provider`). Every feature keeps building its request in the Messages format with a Claude model id;
+call() / stream() route it (_route): on OpenAI the model becomes the user's OpenAI model of the same tier and
+ai_openai.py translates the request to the Responses API and the answer back. Consent is per provider, the key is
+the active provider's (OPENAI_API_KEY), web search stays an Anthropic-only option, and the reservation, the ledger
+and the limits below are the same for both.
 
 Safeguards:
   * read-only tools; POST routes are never reachable from the model;
@@ -30,7 +37,7 @@ import uuid
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 
-from . import ai_exposure, config, secrets, store
+from . import ai_exposure, ai_openai, config, secrets, store
 from . import aibudget  # C14: reservation of each call's worst-case cost against the daily ceiling
 from .net import SourceError, now_iso, open_stream, record_ok, request_json
 
@@ -67,7 +74,12 @@ FALLBACK_MODELS = {"claude-opus-5-5", "claude-sonnet-5-5", "claude-fable-5-1"}
 UPDATES_MODELS = {"claude-opus-5-5", "claude-sonnet-5-5", "claude-fable-5-1"}
 
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
+# SEN-3: who answers. `model` stays the Claude model (every feature asks for one); on OpenAI a request for the
+# cheapest Claude model goes to `openai_fast_model` and any other to `openai_model` (served_model).
+PROVIDERS = {"anthropic": "Anthropic (Claude)", "openai": "OpenAI (GPT)"}
+PROVIDER_KEYS = {"anthropic": KEY_NAME, "openai": ai_openai.KEY_NAME}
 DEFAULTS = {"model": "claude-opus-5-5", "budget_usd": 5.0, "allow_portfolio": False, "allow_web": False,
+            "provider": "anthropic", "openai_model": ai_openai.DEFAULT_MODEL, "openai_fast_model": ai_openai.DEFAULT_FAST,
             "auto_actions": True,  # open_panel / open_layout open panels at once (off: shown as buttons)
             "memory_enabled": True,  # AF-5.1: ASK memory notes go with each question (aimemory.py)
             "effort": {"ask": "medium", "summary": "low", "doc_qa": "medium", "sql": "low"}}
@@ -116,7 +128,44 @@ def settings() -> dict:
     out = {**DEFAULTS, **{k: v for k, v in saved.items() if k in DEFAULTS}}
     out["effort"] = {**DEFAULTS["effort"],  # a saved key no longer in DEFAULTS (e.g. "news") is dropped
                      **{k: v for k, v in (saved.get("effort") or {}).items() if k in DEFAULTS["effort"]}}
+    if out["provider"] not in PROVIDERS:
+        out["provider"] = DEFAULTS["provider"]
+    for k in ("openai_model", "openai_fast_model"):  # a saved model that left the price table
+        if out[k] not in ai_openai.PRICES:
+            out[k] = DEFAULTS[k]
     return out
+
+
+def provider(s: dict | None = None) -> str:
+    """The active AI provider: "anthropic" or "openai"."""
+    return (s or settings())["provider"]
+
+
+def served_model(model: str, s: dict | None = None) -> str:
+    """The model a request for `model` is sent to. Anthropic: itself. OpenAI: an OpenAI id stays; the cheapest
+    Claude model of the table (what Fast mode, Optimize and the digests ask for) becomes the user's fast OpenAI
+    model, any other Claude model their main one."""
+    s = s or settings()
+    if s.get("provider") != "openai" or model in ai_openai.PRICES:  # .get: callers may pass a partial dict
+        return model
+    return (s.get("openai_fast_model") or ai_openai.DEFAULT_FAST) if model == cheapest_model() \
+        else (s.get("openai_model") or ai_openai.DEFAULT_MODEL)
+
+
+def price_of(model: str) -> tuple[float, float, float]:
+    """(input, output, cached input) US$ per million tokens, at the standard rate, of the model a request for `model`
+    is sent to: for the estimates shown before a call (the reservation and the ledger use cost_of)."""
+    m = served_model(model)
+    return ai_openai.rates(m, 0) or PRICES.get(m) or FALLBACK_PRICES.get(m) or PRICES[aibudget.dearest()]
+
+
+def model_label(model: str) -> str:
+    return MODEL_LABELS.get(model) or ai_openai.MODEL_LABELS.get(model) or model
+
+
+def web_on(s: dict) -> bool:
+    """The web_search option: a server-side tool of Anthropic's API, so off while OpenAI answers."""
+    return bool(s.get("allow_web")) and s.get("provider", "anthropic") == "anthropic"
 
 
 def save_settings(body: dict) -> dict:
@@ -125,6 +174,15 @@ def save_settings(body: dict) -> dict:
         if body["model"] not in PRICES:
             raise ValueError(f"modelo desconhecido: {body['model']} / unknown model: {body['model']}")
         cur["model"] = body["model"]
+    if "provider" in body:
+        if body["provider"] not in PROVIDERS:
+            raise ValueError(f"provedor desconhecido: {body['provider']} / unknown provider: {body['provider']}")
+        cur["provider"] = body["provider"]
+    for k in ("openai_model", "openai_fast_model"):
+        if k in body:
+            if body[k] not in ai_openai.PRICES:
+                raise ValueError(f"modelo desconhecido: {body[k]} / unknown model: {body[k]}")
+            cur[k] = body[k]
     if "budget_usd" in body:
         b = float(body["budget_usd"])
         if not 0 <= b <= 500:
@@ -147,11 +205,12 @@ def spent(day: str | None = None) -> float:
 
 
 def cost_of(model: str, usage: dict) -> float:
-    # no price entry: the dearest known price
-    pin, pout, pcache = PRICES.get(model) or FALLBACK_PRICES.get(model) or PRICES[aibudget.dearest()]
     inp = usage.get("input_tokens") or 0
     cw = usage.get("cache_creation_input_tokens") or 0
     cr = usage.get("cache_read_input_tokens") or 0
+    # an OpenAI model: its own table (and long-context rule); no price entry at all: the dearest known price
+    pin, pout, pcache = ai_openai.rates(model, inp + cw + cr) or PRICES.get(model) or FALLBACK_PRICES.get(model) \
+        or PRICES[aibudget.dearest()]
     if model == "claude-haiku-5-5" and inp + cw + cr > 100_000:
         pin, pout = 0.50, 2.50  # long-prompt rate
     web = ((usage.get("server_tool_use") or {}).get("web_search_requests")) or 0
@@ -175,12 +234,31 @@ def status(q: dict | None = None) -> dict:
     by_feature = [dict(r) for r in store.rows(
         "SELECT feature, count(*) AS calls, round(sum(cost), 4) AS cost FROM ai_usage WHERE day=? GROUP BY feature",
         (_today(),))] if _db() else []
-    return {"key": bool(secrets.get(KEY_NAME)), "settings": s, "spent_today": round(spent(), 4), "day": _today(),
+    return {"key": bool(secrets.get(PROVIDER_KEYS[s["provider"]])),  # the active provider's key
+            "provider": s["provider"], "providers": _providers(s),
+            "settings": s, "spent_today": round(spent(), 4), "day": _today(),
             "by_feature": by_feature, "models": [{"id": m, "label": MODEL_LABELS[m], "price": PRICES[m]} for m in PRICES],
             "efforts": list(EFFORTS), "ask_modes": [ask_mode(m, s) for m in ASK_MODES], "note": NOTE_AI, "mode": config.MODE,
             "policy": aibudget.policy(s),  # ceiling, spent, reserved now, per-call limits, price-table date (C14)
-            "consent": consent(),  # AF-5.0: no model call before the user accepted sending data to Anthropic
+            "consent": consent(),  # AF-5.0: no model call before the user accepted sending data to the provider
             "memory": _memory_status()}  # AF-5.1: {enabled, notes, sent}
+
+
+def _providers(s: dict) -> list[dict]:
+    """What the "Conectar IA" dialog shows of each provider: whether its key is stored (never the key), its
+    consent, its models with prices and the ones in use."""
+    out = []
+    for p, label in PROVIDERS.items():
+        own = p == "openai"
+        table, labels = (ai_openai.PRICES, ai_openai.MODEL_LABELS) if own else (PRICES, MODEL_LABELS)
+        out.append({"id": p, "label": label, "active": s["provider"] == p, "connector": p,
+                    "secret": PROVIDER_KEYS[p], "key": bool(secrets.get(PROVIDER_KEYS[p])), "consent": consent(p),
+                    "models": [{"id": m, "label": labels[m], "price": table[m]} for m in table],
+                    "model": s["openai_model"] if own else s["model"],
+                    "fast_model": s["openai_fast_model"] if own else cheapest_model(),
+                    "prices_checked": ai_openai.PRICES_CHECKED if own else PRICES_CHECKED,
+                    "web_search": not own})
+    return out
 
 
 def _memory_status() -> dict:
@@ -207,7 +285,8 @@ def ask_mode(mode: str | None, s: dict | None = None) -> dict:
         model, effort = cheapest_model(), "low"
     elif mode == "deep":
         effort = EFFORTS[min(len(EFFORTS) - 1, max(EFFORTS.index(base) + 1, EFFORTS.index("high")))]
-    return {"id": mode, "model": model, "label": MODEL_LABELS.get(model, model), "effort": effort}
+    model = served_model(model, s)  # SEN-3: on OpenAI, the model that will answer
+    return {"id": mode, "model": model, "label": model_label(model), "effort": effort}
 
 
 def _check_budget() -> None:
@@ -217,8 +296,10 @@ def _check_budget() -> None:
 
 
 # ------------------------------------------------------------------ consent (AF-5.0)
-# No model call (nor count_tokens, which also sends the content) before the user agreed to send data to Anthropic.
-# kv ai:consent = {version, at}; bumping CONSENT_VERSION asks again. The kv namespace "ai" is NEVER for ASK.
+# No model call (nor count_tokens, which also sends the content) before the user agreed to send data to the provider
+# that will receive it. kv ai:consent = {version, at, providers?}: `at` is the consent for Anthropic (the record's
+# shape since AF-5.0), `providers` = {"openai": at} the one for each other provider (SEN-3) — accepting one never
+# covers the other. Bumping CONSENT_VERSION asks again. The kv namespace "ai" is NEVER for ASK.
 
 CONSENT_VERSION = 1
 CONSENT_KEY = "ai:consent"
@@ -231,41 +312,71 @@ class ConsentRequired(ValueError):
     status = 403
     code = "consent_required"
 
-    def __init__(self, message: str | None = None):
+    def __init__(self, message: str | None = None, to: str = "Anthropic"):
         super().__init__(message or (
-            "a IA envia dados a Anthropic: aceite o envio em ASK → Ajustes antes de usar / AI features send data "
-            "to Anthropic: accept it in ASK → Settings first"))
+            f"a IA envia dados a {to}: aceite o envio em ASK → Ajustes antes de usar / AI features send data "
+            f"to {to}: accept it in ASK → Settings first"))
         self.payload = {"error": str(self), "code": self.code}
 
 
-def consent() -> dict:
-    """{given, at, version, required_version}: given only for the current CONSENT_VERSION."""
+def _consent_record() -> dict:
     try:
         saved = json.loads(store.kv_get(CONSENT_KEY) or "null")
     except ValueError:
         saved = None
-    saved = saved if isinstance(saved, dict) else {}
+    return saved if isinstance(saved, dict) else {}
+
+
+def consent(p: str | None = None) -> dict:
+    """{given, at, version, required_version} for provider `p` (default: the active one): given only for the
+    current CONSENT_VERSION."""
+    p = p or provider()
+    saved = _consent_record()
     version = saved.get("version") if isinstance(saved.get("version"), int) else None
-    at = saved.get("at") if isinstance(saved.get("at"), str) else None
+    others = saved.get("providers") if isinstance(saved.get("providers"), dict) else {}
+    at = saved.get("at") if p == "anthropic" else others.get(p)
+    at = at if isinstance(at, str) else None
     return {"given": version == CONSENT_VERSION and at is not None, "at": at, "version": version,
             "required_version": CONSENT_VERSION}
 
 
 def require_consent() -> None:
-    if not consent()["given"]:
-        raise ConsentRequired()
+    p = provider()
+    if not consent(p)["given"]:
+        raise ConsentRequired(to=ai_openai.SOURCE if p == "openai" else SOURCE)
 
 
 def h_consent(body: dict) -> dict:
-    """POST /api/ai/consent {accept: true|false} → the status's `consent` object."""
+    """POST /api/ai/consent {accept: true|false, provider?} → that provider's `consent` object (default: the
+    active provider). Accepting or withdrawing one provider leaves the other's consent as it is."""
     accept = (body or {}).get("accept")
     if not isinstance(accept, bool):
         raise ValueError("accept: true ou false / accept: true or false")
-    if accept:
-        store.kv_set(CONSENT_KEY, json.dumps({"version": CONSENT_VERSION, "at": now_iso()}))
+    p = (body or {}).get("provider") or provider()
+    if p not in PROVIDERS:
+        raise ValueError(f"provedor desconhecido: {p} / unknown provider: {p}")
+    saved = _consent_record()
+    if saved.get("version") != CONSENT_VERSION:  # nothing given for this version yet
+        saved = {}
+    others = {k: v for k, v in (saved.get("providers") or {}).items() if k in PROVIDERS and isinstance(v, str)} \
+        if isinstance(saved.get("providers"), dict) else {}
+    at = saved.get("at") if isinstance(saved.get("at"), str) else None
+    if p == "anthropic":
+        at = now_iso() if accept else None
+    elif accept:
+        others[p] = now_iso()
     else:
-        store.kv_set(CONSENT_KEY, json.dumps({"version": None, "at": None, "withdrawn": now_iso()}))
-    return consent()
+        others.pop(p, None)
+    if at is None and not others:
+        rec = {"version": None, "at": None, "withdrawn": now_iso()}
+    else:
+        rec = {"version": CONSENT_VERSION, "at": at}
+        if others:
+            rec["providers"] = others
+        if not accept:
+            rec["withdrawn"] = now_iso()
+    store.kv_set(CONSENT_KEY, json.dumps(rec))
+    return consent(p)
 
 
 def error_event(e: BaseException) -> dict:
@@ -278,13 +389,49 @@ def error_event(e: BaseException) -> dict:
 
 # ------------------------------------------------------------------ Messages API client
 
-def _key() -> str:
-    k = secrets.get(KEY_NAME)
+def _key(name: str = KEY_NAME) -> str:
+    k = secrets.get(name)
     if not k:
         if secrets.isolated():
-            raise ValueError(secrets.no_key_text(KEY_NAME))
-        raise ValueError("defina ANTHROPIC_API_KEY em SOURCES (seção Global) / set ANTHROPIC_API_KEY in SOURCES")
+            raise ValueError(secrets.no_key_text(name))
+        raise ValueError(f"defina {name} em SOURCES (seção Global) ou em Conectar IA / set {name} in SOURCES")
     return k
+
+
+def _wire(p: str | None = None):
+    """The translator of the active provider's own API: ai_openai on OpenAI, None on Anthropic (whose Messages
+    format the requests are already in)."""
+    return ai_openai if (p or provider()) == "openai" else None
+
+
+def _route(feature: str, body: dict) -> tuple[dict, object]:
+    """(the request as it will be reserved and sent, the wire translator or None) for the active provider.
+
+    Anthropic: the body as built, minus the reasoning blocks an OpenAI answer left in the thread. OpenAI: the model
+    becomes the user's OpenAI model of that tier (served_model) — so the reservation and the ledger use its real
+    prices — and the fields only Anthropic's API has are taken out: the refusal `fallbacks` (no second attempt is
+    reserved) and server-side tools. SEAR is web search itself and is refused instead of answered without it."""
+    wire = _wire()
+    if wire is None:
+        if any(isinstance(b, dict) and b.get("type") == ai_openai.REASONING_BLOCK
+               for m in body.get("messages") or [] if isinstance(m, dict) and isinstance(m.get("content"), list)
+               for b in m["content"]):
+            body = {**body, "messages": [
+                {**m, "content": [b for b in m["content"]
+                                  if not (isinstance(b, dict) and b.get("type") == ai_openai.REASONING_BLOCK)]}
+                if isinstance(m, dict) and isinstance(m.get("content"), list) else m for m in body["messages"]]}
+        return body, None
+    if feature == "sear":
+        raise ValueError("a busca na web (SEAR) usa a ferramenta de busca da Anthropic: troque o provedor de IA para "
+                         "Anthropic em Conectar IA / web search (SEAR) needs Anthropic as the AI provider")
+    out = {k: v for k, v in body.items() if k != "fallbacks"}
+    out["model"] = served_model(str(body.get("model") or ""))
+    if out.get("tools"):
+        out["tools"] = [t for t in out["tools"] if not (isinstance(t, dict) and t.get("type") not in (None, "custom"))]
+        if not out["tools"]:
+            out.pop("tools")
+            out.pop("tool_choice", None)
+    return out, wire
 
 
 def _headers(body: dict) -> dict:
@@ -337,13 +484,19 @@ def call(feature: str, body: dict, ref: str | None = None, timeout: float = 600,
     nothing is known of a non-streamed answer). `_limited` in the result is the output cap when it was lowered to
     fit. Refused with ConsentRequired (HTTP 403) until the user accepted sending data to Anthropic."""
     require_consent()
-    headers = _headers(body)
+    body, wire = _route(feature, body)
+    headers = wire.headers(_key(wire.KEY_NAME)) if wire else _headers(body)
     res = aibudget.reserve(feature, body, ref, turn, feature_class, run)
     try:
-        msg, _ = request_json(f"{API}/messages", SOURCE, headers=headers, json_body=res.body, timeout=timeout)
+        if wire:  # SEN-3: the same reserved request, in the active provider's own format
+            raw, _ = request_json(f"{wire.API}/responses", wire.SOURCE, headers=headers,
+                                  json_body=wire.request(res.body), timeout=timeout)
+            msg = wire.message(raw)
+        else:
+            msg, _ = request_json(f"{API}/messages", SOURCE, headers=headers, json_body=res.body, timeout=timeout)
     except SourceError as e:
         res.failed(e)
-        raise _friendly(e) from None
+        raise (wire.friendly(e) if wire else _friendly(e)) from None
     except BaseException:
         res.failed(None)
         raise
@@ -357,7 +510,16 @@ def call(feature: str, body: dict, ref: str | None = None, timeout: float = 600,
 
 
 def count_tokens(body: dict) -> int:
-    require_consent()  # unbilled, but the content still goes to Anthropic
+    require_consent()  # unbilled, but the content still goes to the provider
+    wire = _wire()
+    if wire:  # the body is already routed (aibudget.estimate_input counts what call() / stream() reserve)
+        try:
+            d, _ = request_json(f"{wire.API}/responses/input_tokens", wire.SOURCE, headers=wire.headers(_key(wire.KEY_NAME)),
+                                json_body=wire.count_request({**body, "model": served_model(str(body.get("model") or ""))}),
+                                timeout=120)
+        except SourceError as e:
+            raise wire.friendly(e) from None
+        return int(d.get("input_tokens") or 0)
     payload = {k: body[k] for k in ("model", "system", "messages", "tools") if k in body}
     try:
         d, _ = request_json(f"{API}/messages/count_tokens", SOURCE, headers=_headers({}), json_body=payload, timeout=120)
@@ -366,8 +528,15 @@ def count_tokens(body: dict) -> int:
     return int(d.get("input_tokens") or 0)
 
 
-def ping() -> str:
-    """SOURCES test: list models (no tokens spent)."""
+def ping(p: str = "anthropic") -> str:
+    """SOURCES test of provider `p`'s key: list models (no tokens spent, nothing of the user's sent)."""
+    wire = _wire(p)
+    if wire:
+        try:
+            d, _ = request_json(f"{wire.API}/models", wire.SOURCE, headers=wire.headers(_key(wire.KEY_NAME)), timeout=30)
+        except SourceError as e:
+            raise wire.friendly(e) from None
+        return wire.ping_text(d)
     try:
         d, _ = request_json(f"{API}/models?limit=20", SOURCE, headers=_headers({}), timeout=30)
     except SourceError as e:
@@ -463,17 +632,22 @@ def stream(feature: str, body: dict, ref: str | None = None, turn: float | None 
     cancelled answer), broken, or failed midway — is booked as an estimate (`_estimated` in the result when it still
     returns): at what was streamed once message_start arrived (AF-5.0, aibudget._streamed), else the worst case."""
     require_consent()
-    headers = _headers(body)
+    body, wire = _route(feature, body)
+    headers = wire.headers(_key(wire.KEY_NAME)) if wire else _headers(body)
+    src = wire.SOURCE if wire else SOURCE
     res = aibudget.reserve(feature, body, ref, turn, feature_class, run)
     try:
-        resp = open_stream(f"{API}/messages", SOURCE, headers=headers, json_body={**res.body, "stream": True})
+        if wire:  # SEN-3: the same reserved request, in the active provider's own format
+            resp = open_stream(f"{wire.API}/responses", src, headers=headers, json_body=wire.request(res.body, stream=True))
+        else:
+            resp = open_stream(f"{API}/messages", SOURCE, headers=headers, json_body={**res.body, "stream": True})
     except SourceError as e:
         res.failed(e)
-        raise _friendly(e) from None
+        raise (wire.friendly(e) if wire else _friendly(e)) from None
     except BaseException:
         res.failed(None)
         raise
-    acc = _Acc()
+    acc = wire.Acc() if wire else _Acc()
     try:
         data: list[str] = []
         for raw in resp:
@@ -491,9 +665,9 @@ def stream(feature: str, body: dict, ref: str | None = None, turn: float | None 
             out = acc.event(json.loads("\n".join(data)))
             if out:
                 yield out
-        record_ok(SOURCE)
+        record_ok(src)
     except SourceError as e:
-        record_ok(SOURCE, False, str(e))
+        record_ok(src, False, str(e))
         raise
     finally:
         resp.close()
@@ -1996,7 +2170,7 @@ def web_allowed(s: dict, pin, messages: list[dict] | None = None) -> bool:
     """Whether this question offers the server-side web_search tool. It runs on Anthropic's side, never through
     _pin_error, so a workflow step's pin (which cannot name web_search) drops it — except when the thread already
     holds web-search blocks from an earlier, unpinned step, whose replay needs the tool to stay defined."""
-    if not s.get("allow_web"):
+    if not web_on(s):
         return False
     return not pin or _has_web_blocks(messages or [])
 
@@ -2748,7 +2922,7 @@ def _ask(body: dict, feature_class: str | None = None, headless: bool = False) -
         turn = {"role": "assistant", "text": "", "tools": [], "suggest": [], "actions": [], "cost": 0.0, "model": model,
                 "mode": mode["id"]}
         conv["transcript"].append({"role": "user", "text": text, "ctx": ctx})
-        system = _system(s["allow_portfolio"], s["allow_web"], cat.get("text") or "")
+        system = _system(s["allow_portfolio"], web_on(s), cat.get("text") or "")
         # AF-5.1: the user's memory notes as a block of their own after the cached system prompt, with its own cache
         # breakpoint: a change of notes rebuilds only that block and the messages, never the prompt before it.
         from . import aimemory  # imports this module

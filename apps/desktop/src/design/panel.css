@@ -1,11 +1,18 @@
-/* Panel frame and desk (Launchpad look, 2026-11-24; panels.ts, fnpicker.ts, relatedmenu.ts). Tokens only
+/* Two themes (2026-12-12): everything below is the Moderno look and applies only while the theme is not
+   "classic"; design/classic/panel.css holds the classic (terminal) rules. The wrapper adds no specificity and a
+   selector that names the root itself is written with `&` (html&[…], &:root[…]). @keyframes / @font-face stay
+   above the wrapper (they cannot be nested). */
+@keyframes pw-caret { 50% { opacity: 0; } }
+
+:where(html:not([data-theme="classic"])) {
+/* Panel frame and desk (Sentinel look, 2026-12-12; panels.ts, fnpicker.ts, relatedmenu.ts). Tokens only
    (design/tokens.css), one rule set for both themes. Order inside a panel: title line · quote rows · function menu row ·
    tab strip (only with several or named tabs) · tool row · body · footer. */
 
 /* ==== desk ====================================================================================================== */
 #app { display: flex; flex-direction: column; height: 100vh; background: var(--bg-base); }
 #app > #grid { flex: 1 1 auto; }
-/* the steel-blue desk: panels float on it as black windows; desktop.ts GAP keeps it visible between them */
+/* the black desk: panels sit on it as bordered rounded windows; desktop.ts GAP keeps it visible between them */
 #grid { position: relative; isolation: isolate; /* the windows' z-index stays under menus and popovers */
   display: grid; gap: var(--gap-desk); padding: var(--gap-desk); min-height: 0; background: var(--bg-desk); }
 #grid.l-1 { grid-template: 1fr / 1fr; }
@@ -22,10 +29,10 @@ body.winbar #app { height: auto; }
 
 /* ==== panel box ================================================================================================= */
 .panel { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden;
-  background: var(--bg-panel); border: 1px solid var(--border-strong); border-radius: var(--r-sm); box-shadow: var(--shadow-window);
+  background: var(--bg-panel); border: 1px solid var(--border-strong); border-radius: var(--r-md); box-shadow: none;
   container: panel / inline-size; }
 .panel[hidden] { display: none; }
-.panel.active { border-color: color-mix(in srgb, var(--border-strong) 60%, var(--text-secondary)); }
+.panel.active { border-color: color-mix(in srgb, var(--border-strong) 62%, var(--text-muted)); }
 .panel.full { box-shadow: none; }
 .panel.floating { box-shadow: var(--shadow-window); }
 .panel.moving { box-shadow: var(--shadow-pop); }
@@ -34,7 +41,7 @@ body.winbar #app { height: auto; }
 
 /* ==== title line ================================================================================================ */
 .ptitle { display: flex; align-items: stretch; gap: 6px; flex: 0 0 var(--h-title); height: var(--h-title); min-width: 0;
-  padding: 0 0 0 5px; overflow: hidden; white-space: nowrap; background: var(--hdr); font-size: var(--fs); color: var(--hdr-text); cursor: grab; }
+  padding: 0 0 0 10px; overflow: hidden; white-space: nowrap; border-bottom: 1px solid var(--border); background: var(--hdr); font-size: var(--fs); color: var(--hdr-text); cursor: grab; }
 /* three parts: what the panel shows | its security and link group | Options and the window buttons */
 .ptitle .pleft { display: flex; align-items: center; gap: 5px; flex: 1 1 0; min-width: 0; overflow: hidden; }
 .ptitle .pmid { display: flex; align-items: center; gap: 3px; flex: 0 1 auto; min-width: 0; overflow: hidden; }
@@ -57,11 +64,13 @@ body.winbar #app { height: auto; }
 .ptitle .ginf { font-size: 15px; line-height: 1; }
 .ptitle .gletter { font-size: var(--fs-xs); font-weight: 700; }
 /* "FIRS First Word": the mnemonic and the function's title (picker) */
-.ptitle .fnm { flex: none; color: var(--text-primary); }
+.ptitle .fnm { flex: none; color: var(--text-primary); font: 600 var(--fs-sm) var(--stack-title); letter-spacing: var(--ls-caps); }
 .ptitle .fnm:empty { display: none; }
-.ptitle .fn { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--hdr-text); cursor: pointer; border-radius: var(--r-xs); }
-/* the security on a grey chip with its ▾ (related functions; [data-sec]: right-click, drag) */
-.ptitle .secsel { flex: 0 1 auto; min-width: 0; height: 17px; padding: 0 18px 0 5px; overflow: hidden; text-overflow: ellipsis; line-height: 17px; color: var(--text-secondary); cursor: pointer;
+.ptitle .fn { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--hdr-text); cursor: pointer; border-radius: var(--r-xs);
+  font: 500 var(--fs-sm) var(--stack-title); letter-spacing: var(--ls-caps); text-transform: uppercase; }
+/* the security on a chip with its ▾ (related functions; [data-sec]: right-click, drag) */
+.ptitle .secsel { flex: 0 1 auto; min-width: 0; height: 20px; padding: 0 19px 0 7px; overflow: hidden; text-overflow: ellipsis; line-height: 18px; color: var(--text-primary); cursor: pointer;
+  border: 1px solid var(--border-strong); border-radius: var(--r-sm); font: 600 var(--fs-sm)/18px var(--stack-title); letter-spacing: .03em;
   background: linear-gradient(45deg, transparent 50%, currentColor 50%) calc(100% - 8px) 55% / 4px 4px no-repeat,
     linear-gradient(135deg, currentColor 50%, transparent 50%) calc(100% - 4px) 55% / 4px 4px no-repeat, var(--btn); }
 .ptitle .secsel:not([data-sec]) { color: var(--text-muted); }
@@ -78,7 +87,7 @@ body.winbar #app { height: auto; }
 .ptitle .spill.delayed { color: var(--warn); background: var(--warn-soft); }
 /* Window search sits on its own line so typing never competes with the title controls. */
 .pw-cmd { display: flex; align-items: center; align-self: stretch; flex: 0 0 auto; gap: 5px; min-width: 0;
-  min-height: 21px; margin: 2px 4px 3px; padding-right: 4px; border: 1px solid #1e3a5f; border-radius: var(--r-sm);
+  min-height: 24px; margin: 5px 6px 4px; padding-right: 4px; border: 1px solid var(--bb-cmd-border); border-radius: var(--r-sm);
   background: var(--bg-base); }
 .pw-cmd:focus-within { border-color: var(--bb-cmd-focus); }
 .pw-cmd-prompt { flex: 0 0 18px; align-self: stretch; padding: 0; border: 0; background: none; color: var(--bb-cmd-focus);
@@ -91,7 +100,7 @@ body.winbar #app { height: auto; }
 .pw-cmd-caret { position: absolute; display: none; top: 50%; width: 7px; height: 1em; transform: translateY(-50%);
   background: var(--bb-cmd-focus); mix-blend-mode: difference; pointer-events: none; animation: pw-caret 1s step-end infinite; }
 .pw-cmd:has(.pcmd-in:focus) > .pw-cmd-caret:not([hidden]) { display: block; }
-@keyframes pw-caret { 50% { opacity: 0; } }
+
 @media (prefers-reduced-motion: reduce) { .pw-cmd-caret { animation: none; } }
 @container panel (width < 280px) {
   .panel:not(.cmd-on) > .pw-cmd { align-self: flex-start; gap: 0; padding: 0; }
@@ -108,15 +117,15 @@ body.winbar #app { height: auto; }
 /* panel number: faint (Ctrl+number activates) */
 .ptitle .pn { flex: none; padding: 0 4px; color: var(--text-faint); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
 .ptitle .tools { display: flex; align-items: stretch; gap: 0; flex: none; }
-.ptitle .pib { display: inline-flex; align-items: center; justify-content: center; align-self: stretch; width: 22px; padding: 0; border: 0;
+.ptitle .pib { display: inline-flex; align-items: center; justify-content: center; align-self: stretch; width: 26px; padding: 0; border: 0;
   border-radius: 0; background: none; color: var(--text-secondary); cursor: pointer; }
 .ptitle .pib:hover, .ptitle .pib.open { color: var(--text-primary); background: var(--bg-active); }
 .ptitle .pib.on { color: var(--text-primary); }
 .ptitle .pib:focus-visible { outline: 1px solid var(--focus); outline-offset: -1px; }
-.ptitle .pib.pclose:hover { color: var(--bb-on-redbar); background: var(--bb-redbar); }
-/* ≡ Options: quiet grey, bright yellow while the panel is the active one or the pointer is over it */
+.ptitle .pib.pclose:hover { color: var(--on-heat); background: var(--heat-down); }
+/* ≡ Options: quiet grey, brighter while the pointer is over it */
 .ptitle .pib.opts { gap: 4px; width: auto; padding: 0 7px; color: var(--text-secondary); font: inherit; }
-.panel:is(.active, :hover) > .ptitle .pib.opts, .ptitle .pib.opts:is(:hover, :focus-visible, .open) { background: var(--bb-yellow); color: var(--bb-on-yellow); }
+.ptitle .pib.opts:is(:hover, :focus-visible, .open) { background: var(--bg-active); color: var(--text-primary); }
 /* narrow panels: the secondary title parts give way first */
 @container panel (max-width: 560px) {
   .ptitle .sub, .ptitle .pn, .ptitle .pcmdbtn, .ptitle .phelp { display: none; }
@@ -146,7 +155,7 @@ body.dragging-panel iframe { pointer-events: none; }
 .pquote .tk { color: var(--text-primary); font-size: var(--fs-lg); font-weight: 600; letter-spacing: .02em; }
 .pq-px { color: var(--text-primary); font-size: var(--fs-lg); }
 .pq-chg { font-size: var(--fs-lg); }
-.pq-cur { color: var(--bb-amber-text); font-weight: 400; margin-right: 4px; }
+.pq-cur { color: var(--text-muted); font-weight: 400; margin-right: 4px; }
 .pq-ar { margin-right: 1px; }
 .pq-px.up, .pq-chg.up, .pq-pct.up { color: var(--up); }
 .pq-px.down, .pq-chg.down, .pq-pct.down { color: var(--down); }
@@ -166,9 +175,9 @@ body.dragging-panel iframe { pointer-events: none; }
 .pq-none { color: var(--text-muted); font-size: var(--fs-sm); }
 
 /* ==== function menu row (View.menu) and tab strip =============================================================== */
-.pmenu { display: flex; align-items: center; flex: none; gap: 2px; min-height: 22px; padding: 0 3px; border-bottom: 1px solid var(--border-faint); background: var(--bg-raised); }
+.pmenu { display: flex; align-items: center; flex: none; gap: 2px; min-height: 26px; padding: 0 5px; border-bottom: 1px solid var(--border); background: var(--bg-panel); }
 .pmenu:empty { display: none; }
-.ptabs { display: flex; align-items: flex-end; gap: 2px; flex: none; height: 21px; overflow: hidden; background: var(--bg-panel);
+.ptabs { display: flex; align-items: center; gap: 4px; flex: none; height: 30px; padding: 0 6px; overflow: hidden; background: var(--bg-panel);
   border-bottom: 1px solid var(--bb-folder-line); }
 .ptabs[hidden] { display: none; }
 .ptabs > .ptab { flex: 0 1 auto; max-width: 240px; gap: 6px; }
@@ -186,8 +195,8 @@ body.dragging-panel iframe { pointer-events: none; }
 body.ptab-dragging .ptab { cursor: grabbing; }
 
 /* ==== tool row (container only; the controls are the kit's) ===================================================== */
-.ptool { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: 3px; min-height: calc(var(--h-ctl) + 4px);
-  padding: 2px 4px; border-bottom: 1px solid var(--border-faint); }
+.ptool { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: 4px; min-height: calc(var(--h-ctl) + 8px);
+  padding: 4px var(--pad); border-bottom: 1px solid var(--border); }
 .ptool:empty, .ptool:has(> :only-child:empty) { display: none; }
 
 /* ==== body ====================================================================================================== */
@@ -198,8 +207,8 @@ body.ptab-dragging .ptab { cursor: grabbing; }
 .pempty .ex { display: flex; justify-content: center; gap: 6px; }
 
 /* ==== footer ==================================================================================================== */
-.pstatus { display: flex; align-items: center; gap: 8px; flex: 0 0 17px; height: 17px; padding: 0 var(--pad); overflow: hidden;
-  border-top: 1px solid var(--border); background: var(--bg-raised); color: var(--text-muted); font-size: var(--fs-xs); white-space: nowrap; }
+.pstatus { display: flex; align-items: center; gap: 8px; flex: 0 0 20px; height: 20px; padding: 0 var(--pad); overflow: hidden;
+  border-top: 1px solid var(--border); background: var(--bg-panel); color: var(--text-muted); font-size: var(--fs-xs); white-space: nowrap; }
 .pstatus .pst { display: flex; align-items: center; gap: 6px; flex: 1 1 0; min-width: 0; overflow: hidden; }
 /* source + freshness: one span so the ellipsis lands at its end (text directly in a flex box is clipped mid-word) */
 .pstatus .pst-txt { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -217,7 +226,7 @@ body.ptab-dragging .ptab { cursor: grabbing; }
 /* Quieter chrome (BACKLOG H2): the footer (source, freshness, NEXT chips) rests at reduced contrast and comes to full
    strength while the pointer is over the panel or the focus is inside it (keyboard focus therefore always sees it at
    full strength). --chrome-dim / --chrome-ms are the two knobs. */
-:root { --chrome-dim: .62; --chrome-ms: 140ms; }
+&:root { --chrome-dim: .62; --chrome-ms: 140ms; }
 .pstatus { opacity: var(--chrome-dim); transition: opacity var(--chrome-ms) ease; }
 .panel:hover .pstatus, .panel:focus-within .pstatus { opacity: 1; }
 @media (prefers-reduced-motion: reduce) { .pstatus { transition: none; } }
@@ -293,10 +302,10 @@ body[data-rz="ne"], body[data-rz="ne"] *, body[data-rz="sw"], body[data-rz="sw"]
 .fnp-in::placeholder { color: var(--field-ph); }
 .fnp-h { flex: none; padding: 5px 12px 3px; color: var(--text-primary); font-size: var(--fs-sm); font-weight: 600; }
 .fnpick ul { margin: 0; padding: 0 0 4px; overflow: auto; list-style: none; }
-.fnpick li { display: grid; grid-template-columns: 72px auto minmax(0, 1fr) auto auto; align-items: center; gap: 10px; height: 21px;
+.fnpick li { display: grid; grid-template-columns: 72px auto minmax(0, 1fr) auto auto; align-items: center; gap: 10px; height: 26px;
   padding: 0 12px; white-space: nowrap; cursor: pointer; }
-.fnpick li b { color: var(--text-primary); font-weight: 600; font-family: var(--stack-cmd); }
-.fnpick li .fnp-t { color: var(--bb-amber-text); }
+.fnpick li b { color: var(--mnemonic); font-weight: 600; font-family: var(--stack-title); }
+.fnpick li .fnp-t { color: var(--text-primary); }
 .fnpick li .fnp-d { overflow: hidden; text-overflow: ellipsis; color: var(--text-muted); font-size: var(--fs-sm); }
 .fnpick li i { padding: 0 4px; border: 1px solid var(--border); border-radius: var(--r-xs); color: var(--text-muted); font-size: var(--fs-xs); font-style: normal; }
 .fnpick li kbd { visibility: hidden; padding: 0 5px; border: 1px solid var(--border-strong); border-radius: var(--r-xs); color: var(--text-muted);
@@ -306,15 +315,15 @@ body[data-rz="ne"], body[data-rz="ne"] *, body[data-rz="sw"], body[data-rz="sw"]
 .fnpick li.cur b::after { content: " •"; color: var(--accent); }
 
 /* ==== Related Functions Menu (relatedmenu.ts): over the left of the panel, under the title / quote ============== */
-/* the grey-framed window of the terminal: light title bar, black body, the security in white and cyan, numbered rows */
+/* a bordered popover: dark title bar, the security in white and blue, numbered rows */
 .rfm { position: absolute; left: 0; z-index: 30; display: flex; flex-direction: column; width: max-content; /* size: relatedmenu.ts fits it to the panel */
-  overflow: auto; outline: 0; background: var(--bg-panel); border: 3px solid var(--bb-modal-bar); box-shadow: var(--shadow-pop);
+  overflow: auto; outline: 0; background: var(--bg-raised); border: 1px solid var(--border-strong); border-radius: var(--r-md); box-shadow: var(--shadow-pop);
   color: var(--text-primary); font-size: var(--fs-md); }
-.rfm-top { display: flex; align-items: center; justify-content: space-between; flex: none; height: 20px; padding: 0 4px 2px 8px;
+.rfm-top { display: flex; align-items: center; justify-content: space-between; flex: none; height: 28px; padding: 0 6px 0 12px; border-bottom: 1px solid var(--border);
   background: var(--bb-modal-bar); color: var(--bb-modal-text); font-family: var(--stack-head); font-size: var(--fs); user-select: none; }
 .rfm-x { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 16px; padding: 0; border: 0; background: none; color: inherit; font: inherit;
   font-size: 15px; line-height: 1; cursor: pointer; }
-.rfm-x:hover { background: var(--bb-redbar); color: var(--bb-on-redbar); }
+.rfm-x:hover { background: var(--heat-down); color: var(--on-heat); }
 .rfm-body { padding: 14px 22px 4px 18px; }
 .rfm-sec { font-size: var(--fs-lg); line-height: 1.3; }
 .rfm-crumbs { display: flex; align-items: center; gap: 6px; margin: 1px 0 12px; color: var(--bb-cyan); font-size: var(--fs-md); }
@@ -329,15 +338,15 @@ body[data-rz="ne"], body[data-rz="ne"] *, body[data-rz="sw"], body[data-rz="sw"]
 .rfm-ht { color: var(--text-muted); font-size: var(--fs-sm); }
 .rfm-head:hover .rfm-ht { color: var(--text-primary); text-decoration: underline; }
 .rfm-n { padding-right: 5px; color: var(--text-muted); text-align: right; font-variant-numeric: tabular-nums; }
-.rfm-fn { color: var(--text-primary); font-family: var(--stack-cmd); }
-.rfm-d { overflow: hidden; text-overflow: ellipsis; color: var(--bb-amber-text); }
+.rfm-fn { color: var(--mnemonic); font-family: var(--stack-title); }
+.rfm-d { overflow: hidden; text-overflow: ellipsis; color: var(--text-primary); }
 .rfm-ar { display: flex; align-items: center; justify-content: center; }
 .rfm-ar span { display: inline-flex; padding: 2px; border-radius: var(--r-xs); opacity: 0; }
 .rfm-row:is(:hover, .sel) .rfm-ar span { opacity: 1; }
 .rfm-ar svg { display: block; fill: var(--text-secondary); }
 .rfm-ar span:hover svg { fill: var(--bb-cyan); }
-.rfm-row:hover, .rfm-row.sel, .rfm-more:hover, .rfm-more.sel { background: var(--bb-blue); }
-:is(.rfm-row, .rfm-more):is(:hover, .sel) :is(.rfm-n, .rfm-fn, .rfm-d) { color: var(--bb-on-blue); }
+.rfm-row:hover, .rfm-row.sel, .rfm-more:hover, .rfm-more.sel { background: var(--bg-active); }
+:is(.rfm-row, .rfm-more):is(:hover, .sel) :is(.rfm-n, .rfm-d) { color: var(--text-primary); }
 .rfm-row.on .rfm-fn { text-decoration: underline; text-underline-offset: 3px; }
 .rfm-more { margin-top: 10px; }
 .rfm-more .rfm-n { grid-column: 2; }
@@ -346,3 +355,4 @@ body[data-rz="ne"], body[data-rz="ne"] *, body[data-rz="sw"], body[data-rz="sw"]
 
 /* ==== bare panel (FnDef.bare, FQ) ==== */
 .panel.bare > :is(.pquote, .pmenu, .ptool, .pstatus) { display: none; }
+}

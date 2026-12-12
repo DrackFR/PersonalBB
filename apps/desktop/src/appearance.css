@@ -1,3 +1,11 @@
+/* Two themes (2026-12-12): everything below is the Moderno look and applies only while the theme is not
+   "classic"; design/classic/appearance.css holds the classic (terminal) rules. The wrapper adds no specificity and a
+   selector that names the root itself is written with `&` (html&[…], &:root[…]). @keyframes / @font-face stay
+   above the wrapper (they cannot be nested). */
+@keyframes pbb-tick-up { from { background-color: color-mix(in srgb, var(--up) var(--tick-mix, 42%), transparent); } to { background-color: transparent; } }
+@keyframes pbb-tick-down { from { background-color: color-mix(in srgb, var(--down) var(--tick-mix, 42%), transparent); } to { background-color: transparent; } }
+
+:where(html:not([data-theme="classic"])) {
 /* Appearance and workspace preferences (appearance.ts; Settings → Geral). Everything keys off attributes on <html>:
    data-widget-style (current | quiet | sheet), data-tab-shape (rounded | cut | square | pill | underline; none = folder tabs); the
    selected-tab colour comes in as --tab-fill / --tab-fill-hover / --on-tab (kit.css "folder tabs" has the defaults). Widget scope = panels and the functions hosted in the settings window; the workspace tabs, the top bar and
@@ -6,32 +14,32 @@
 /* ---- widget style ------------------------------------------------------------------------------------------------ */
 /* Quiet sections: the decorative rules under toolbars, menus and tab strips go, section strips lose their fill. Pane
    and control boundaries (panel edge, fields, buttons) stay. */
-:root:is([data-widget-style="quiet"], [data-widget-style="sheet"]) :is(.panel, .sd-body) :is(.ptool, .toolbar, .pmenu, .tabs, .ptabs, .scr-hint) {
+&:root:is([data-widget-style="quiet"], [data-widget-style="sheet"]) :is(.panel, .sd-body) :is(.ptool, .toolbar, .pmenu, .tabs, .ptabs, .scr-hint) {
   border-bottom-color: transparent; }
-:root:is([data-widget-style="quiet"], [data-widget-style="sheet"]) :is(.panel, .sd-body) :is(.sect, .help h3) { background: transparent; }
-:root:is([data-widget-style="quiet"], [data-widget-style="sheet"]) :is(.panel, .sd-body) table.grid tfoot tr:first-child > td {
+&:root:is([data-widget-style="quiet"], [data-widget-style="sheet"]) :is(.panel, .sd-body) :is(.sect, .help h3) { background: transparent; }
+&:root:is([data-widget-style="quiet"], [data-widget-style="sheet"]) :is(.panel, .sd-body) table.grid tfoot tr:first-child > td {
   border-top-color: var(--border-faint); }
 /* Single sheet: also no row gridlines, and headers / strips take the panel's own surface. */
-:root[data-widget-style="sheet"] :is(.panel, .sd-body) { --hdr: var(--bg-panel); --border-faint: transparent; }
-:root[data-widget-style="sheet"] :is(.panel, .sd-body) table.grid th { box-shadow: none; }
+&:root[data-widget-style="sheet"] :is(.panel, .sd-body) { --hdr: var(--bg-panel); --border-faint: transparent; }
+&:root[data-widget-style="sheet"] :is(.panel, .sd-body) table.grid th { box-shadow: none; }
 
 /* ---- widget tabs: colour and shape ------------------------------------------------------------------------------
    Tabs only: the panel tab strip (.ptab), page tabs (.tab), folder tabs, role="tab" items and tab-like segment strips inside
    a panel, and the Monitor's watchlist tabs. Buttons, chips, sub-tabs and ordinary segmented controls keep their own look.
    Without data-tab-shape they are the terminal's folder tabs (kit.css). */
-html:root .panel :is([role="tab"]:not(.fa-sub), .seg:is([role="tablist"], .nws-tabs) > button):is(.on, [aria-selected="true"], [aria-pressed="true"]),
-html:root .wtabs > button.on, html:root .wtabs > button.on:hover { background: var(--tab-fill); color: var(--on-tab); }
-html:root[data-tab-shape] :is(.ptab, .firs-tab, .bb-folder-tabs > button, .tab, .panel [role="tab"]:not(.fa-sub), .panel .seg:is([role="tablist"], .nws-tabs) > button, .wtabs > button:not(.wtabs-add)) { padding-right: 10px; clip-path: none; }
-html:root[data-tab-shape="rounded"] :is(.ptab, .firs-tab, .bb-folder-tabs > button, .tab, .panel [role="tab"]:not(.fa-sub), .panel .seg:is([role="tablist"], .nws-tabs) > button, .wtabs > button:not(.wtabs-add)) { border-radius: var(--r-sm); }
-html:root[data-tab-shape="square"] :is(.ptab, .firs-tab, .bb-folder-tabs > button, .tab, .panel [role="tab"]:not(.fa-sub), .panel .seg:is([role="tablist"], .nws-tabs) > button, .wtabs > button:not(.wtabs-add)) { border-radius: 0; }
-html:root[data-tab-shape="pill"] :is(.ptab, .firs-tab, .bb-folder-tabs > button, .tab, .panel [role="tab"]:not(.fa-sub), .panel .seg:is([role="tablist"], .nws-tabs) > button, .wtabs > button:not(.wtabs-add)) { border-radius: 999px; }
-html:root[data-tab-shape="cut"] :is(.ptab, .firs-tab, .bb-folder-tabs > button, .tab, .panel [role="tab"]:not(.fa-sub), .panel .seg:is([role="tablist"], .nws-tabs) > button, .wtabs > button:not(.wtabs-add)) {
+html&:root .panel :is([role="tab"]:not(.fa-sub), .seg:is([role="tablist"], .nws-tabs) > button):is(.on, [aria-selected="true"], [aria-pressed="true"]),
+html&:root .wtabs > button.on, html&:root .wtabs > button.on:hover { background: var(--tab-fill); color: var(--on-tab); }
+html&:root[data-tab-shape] :is(.ptab, .firs-tab, .bb-folder-tabs > button, .tab, .panel [role="tab"]:not(.fa-sub), .panel .seg:is([role="tablist"], .nws-tabs) > button, .wtabs > button:not(.wtabs-add)) { padding-right: 10px; clip-path: none; }
+html&:root[data-tab-shape="rounded"] :is(.ptab, .firs-tab, .bb-folder-tabs > button, .tab, .panel [role="tab"]:not(.fa-sub), .panel .seg:is([role="tablist"], .nws-tabs) > button, .wtabs > button:not(.wtabs-add)) { border-radius: var(--r-sm); }
+html&:root[data-tab-shape="square"] :is(.ptab, .firs-tab, .bb-folder-tabs > button, .tab, .panel [role="tab"]:not(.fa-sub), .panel .seg:is([role="tablist"], .nws-tabs) > button, .wtabs > button:not(.wtabs-add)) { border-radius: 0; }
+html&:root[data-tab-shape="pill"] :is(.ptab, .firs-tab, .bb-folder-tabs > button, .tab, .panel [role="tab"]:not(.fa-sub), .panel .seg:is([role="tablist"], .nws-tabs) > button, .wtabs > button:not(.wtabs-add)) { border-radius: 999px; }
+html&:root[data-tab-shape="cut"] :is(.ptab, .firs-tab, .bb-folder-tabs > button, .tab, .panel [role="tab"]:not(.fa-sub), .panel .seg:is([role="tablist"], .nws-tabs) > button, .wtabs > button:not(.wtabs-add)) {
   border-radius: 0; clip-path: polygon(0 0, calc(100% - 7px) 0, 100% 7px, 100% 100%, 0 100%); }
-html:root[data-tab-shape="underline"] :is(.ptab, .firs-tab, .bb-folder-tabs > button, .tab, .panel [role="tab"]:not(.fa-sub), .panel .seg:is([role="tablist"], .nws-tabs) > button, .wtabs > button:not(.wtabs-add)) { border-radius: 0; }
-html:root[data-tab-shape="underline"] .panel .seg:is([role="tablist"], .nws-tabs) > button:not(.on, [aria-pressed="true"], [aria-selected="true"]) { background: transparent; }
-html:root[data-tab-shape="underline"] :is(.ptab, .firs-tab, .bb-folder-tabs > button, .tab, .panel [role="tab"]:not(.fa-sub), .panel .seg:is([role="tablist"], .nws-tabs) > button, .wtabs > button:not(.wtabs-add)):is(.on, [aria-selected="true"], [aria-pressed="true"], [aria-current="page"]),
-html:root[data-tab-shape="underline"] .wtabs > button.on:hover { background: transparent; color: var(--text-primary); box-shadow: inset 0 -2px 0 var(--tab-fill); }
-html:root[data-tab-shape="underline"] .ptab.on .ptab-x:hover { background: var(--bg-active); }
+html&:root[data-tab-shape="underline"] :is(.ptab, .firs-tab, .bb-folder-tabs > button, .tab, .panel [role="tab"]:not(.fa-sub), .panel .seg:is([role="tablist"], .nws-tabs) > button, .wtabs > button:not(.wtabs-add)) { border-radius: 0; }
+html&:root[data-tab-shape="underline"] .panel .seg:is([role="tablist"], .nws-tabs) > button:not(.on, [aria-pressed="true"], [aria-selected="true"]) { background: transparent; }
+html&:root[data-tab-shape="underline"] :is(.ptab, .firs-tab, .bb-folder-tabs > button, .tab, .panel [role="tab"]:not(.fa-sub), .panel .seg:is([role="tablist"], .nws-tabs) > button, .wtabs > button:not(.wtabs-add)):is(.on, [aria-selected="true"], [aria-pressed="true"], [aria-current="page"]),
+html&:root[data-tab-shape="underline"] .wtabs > button.on:hover { background: transparent; color: var(--text-primary); box-shadow: inset 0 -2px 0 var(--tab-fill); }
+html&:root[data-tab-shape="underline"] .ptab.on .ptab-x:hover { background: var(--bg-active); }
 
 /* ---- workspace: the grid shows on the desk while a window moves or resizes with snap to grid on -------------------- */
 body.grid-snap:is(.dragging-panel, .resizing) #grid.desk {
@@ -69,27 +77,28 @@ body.grid-snap:is(.dragging-panel, .resizing) #grid.desk {
 @media (max-width: 640px) { .ap-card-h { flex-wrap: wrap; } .ap-card-d { flex-basis: 100%; } }
 @media (prefers-reduced-motion: reduce) { .ap-chev { transition: none; } }
 
-/* Corners: square is the default (tokens.css: the radii are 0 and --r-on zeroes every literal radius in the app);
-   "rounded" (Settings → Corners) brings them back. The tab shapes above are the user's own choice and win where they set
-   one. */
-html:root[data-corners="square"] { --r-on: 0; --r-xs: 0px; --r-sm: 0px; --r-md: 0px; --r-lg: 0px; }
-html:root[data-corners="rounded"] { --r-on: 1; --r-xs: 2px; --r-sm: 3px; --r-md: 4px; --r-lg: 6px; }
+/* Corners: rounded is the default since the Sentinel look (tokens.css has the radii; --r-on multiplies every literal
+   radius in the app); "square" (Settings → Corners) zeroes them. The tab shapes above are the user's own choice and win
+   where they set one. */
+html&:root[data-corners="square"] { --r-on: 0; --r-xs: 0px; --r-sm: 0px; --r-md: 0px; --r-lg: 0px; }
+html&:root[data-corners="rounded"] { --r-on: 1; --r-xs: 3px; --r-sm: 5px; --r-md: 8px; --r-lg: 10px; }
 
 /* ---- reading font (Settings → Appearance → Reading font; tokens: design/tokens.css --font-prose) --------------------
    Reading surfaces only: news headlines (the feed, the story reader, HOME's top news), the company business summary
    (DESC) and ASK answers (also the journal / report sections that reuse the same markup). Utility class .prose for any
    other running text. Answer code keeps the fixed stack. With the switch off, html[data-prose="mono"] makes --font-prose
    the fixed face. */
-:root :is(.prose, .nws-list td.nws-h, .nwr-h, .top-hl, .des-desc, .ai-bot) { font-family: var(--font-prose); }
-:root .ai-bot :is(table, pre, code, kbd, samp) { font-family: var(--fixed); }
-:root .ai-bot table { font-family: var(--sans); }
+&:root :is(.prose, .nws-list td.nws-h, .nwr-h, .top-hl, .des-desc, .ai-bot) { font-family: var(--font-prose); }
+&:root .ai-bot :is(table, pre, code, kbd, samp) { font-family: var(--fixed); }
+&:root .ai-bot table { font-family: var(--sans); }
 
 /* ---- cell tick flash (Settings → Appearance → Flash on price ticks; ui.ts flashTick) ------------------------------
    flashTick(el, dir) adds .tick-up / .tick-down for one animation; the kit's td.flash-up / td.flash-down (re-rendered
    monitor and quotes tables) are gated by the same switch. Off, or prefers-reduced-motion: no flash at all. */
-@keyframes pbb-tick-up { from { background-color: color-mix(in srgb, var(--up) var(--tick-mix, 42%), transparent); } to { background-color: transparent; } }
-@keyframes pbb-tick-down { from { background-color: color-mix(in srgb, var(--down) var(--tick-mix, 42%), transparent); } to { background-color: transparent; } }
-:root .tick-up { animation: pbb-tick-up var(--tick-ms, 900ms) ease-out; }
-:root .tick-down { animation: pbb-tick-down var(--tick-ms, 900ms) ease-out; }
-html:root[data-tick-flash="off"] :is(.tick-up, .tick-down, .flash-up, .flash-down) { animation: none !important; }
-@media (prefers-reduced-motion: reduce) { :root :is(.tick-up, .tick-down, .flash-up, .flash-down) { animation: none !important; } }
+
+
+&:root .tick-up { animation: pbb-tick-up var(--tick-ms, 900ms) ease-out; }
+&:root .tick-down { animation: pbb-tick-down var(--tick-ms, 900ms) ease-out; }
+html&:root[data-tick-flash="off"] :is(.tick-up, .tick-down, .flash-up, .flash-down) { animation: none !important; }
+@media (prefers-reduced-motion: reduce) { &:root :is(.tick-up, .tick-down, .flash-up, .flash-down) { animation: none !important; } }
+}

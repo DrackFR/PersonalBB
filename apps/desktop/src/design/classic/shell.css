@@ -1,0 +1,175 @@
+/* GENERATED (2026-12-12) from main@e54af68: shell/shell.css as it was before the Sentinel look, applied only under the
+   Classico theme (html[data-theme="classic"]). The classic theme is frozen: fix bugs here, put new work in the
+   modern file. Zero added specificity (:where); root selectors use `&`. */
+@keyframes tb-blink { 0%, 62% { opacity: 1; } 63%, 100% { opacity: .25; } }
+
+:where(html[data-theme="classic"]) {
+/* The shell around the panels (terminal chrome, 2026-11-24): window skeleton, the navigation row, the command line, the
+   Launchpad strip and the window controls (topbar.ts), the empty-workspace state, the status bar, notices (notify.ts), the update
+   banner (update.ts) and the bundled fonts. Workspace tabs: wstabs.css; search dropdown: search.css; favourites:
+   favorites.css; Launchpad bar: lpbar.css. Tokens only, written once for both themes. */
+
+/* ==== window skeleton ============================================================================================ */
+#app { display: flex; flex-direction: column; height: 100vh; min-height: 0; }
+#app > #grid { flex: 1 1 auto; min-height: 0; }
+#wstabs { flex: none; display: flex; }
+#wstabs:empty { display: none; }
+
+/* ==== navigation row: ‹ › | SECURITY ▾ | FN ▾ | Related Functions Menu ⇊ … ✉ Message  ⧉ ▾  ? ▾ ====================== */
+#topbar { flex: none; display: flex; flex-direction: column; min-width: 0; background: var(--bg-topbar); }
+#topbar > .note { flex: none; margin: 0; padding: 3px 8px; }
+.tb-root { flex: none; min-width: 0; display: flex; flex-direction: column; font: var(--fs)/1 var(--mono); color: var(--text-primary); }
+.tb-root button, .tb-right button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; padding: 0; }
+.tb-root button:focus-visible, .tb-right button:focus-visible { outline: 1px solid var(--focus); outline-offset: -1px; }
+.tb-nav { display: flex; align-items: stretch; gap: 10px; flex: none; height: calc(var(--h-topbar) * var(--fs-scale)); min-width: 0; padding: 0 0 0 4px;
+  background: var(--bg-topbar); color: var(--text-secondary); }
+.tb-solo { flex: none; align-self: center; color: var(--text-muted); font-size: var(--fs-xs); white-space: nowrap; }
+.tbn-panel { display: flex; align-items: stretch; flex: 0 1 auto; min-width: 0; overflow: hidden; }
+.tbn-panel[hidden], .tbn-popwrap[hidden] { display: none; }
+.tbn-ib { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 24px; }
+.tbn-ib .ico, .tbn-b .ico { display: inline-flex; flex: none; }
+.tb-root .tbn-ib:hover:not(:disabled), .tb-root .tbn-b:hover, .tb-root :is(.tbn-ib, .tbn-b).open { background: var(--bg-hover); color: var(--text-primary); }
+.tb-root .tbn-ib:disabled { color: var(--text-faint); cursor: default; }
+.tbn-go svg { stroke-width: 2; stroke-linecap: square; stroke-linejoin: miter; }
+.tbn-sep { flex: none; align-self: center; width: 1px; height: 14px; margin: 0 3px; background: var(--border-strong); }
+.tbn-b { display: inline-flex; align-items: center; gap: 6px; flex: 0 1 auto; min-width: 0; white-space: nowrap; }
+.tb-root .tbn-b { padding: 0 6px; font-size: var(--fs-md); }
+.tbn-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; line-height: 1.3; }
+.tbn-fn { flex: none; }
+.tbn-sec { min-width: 60px; }
+.tbn-rel { flex-shrink: 3; }
+/* the filled ▾ */
+.tbn-dd { flex: none; width: 0; height: 0; border: 4px solid transparent; border-top: 5px solid currentColor; border-bottom: 0; }
+.tbn-end { display: flex; align-items: stretch; flex: none; margin-left: auto; }
+.tbn-popwrap { display: flex; align-items: stretch; margin: 0 4px 0 14px; }
+.tbn-pop { width: 22px; }
+.tbn-popdd { width: 15px; }
+.tbn-pop .ic-go { stroke: var(--up); }
+.tbn-help { display: inline-flex; align-items: center; gap: 5px; flex: none; }
+.tb-root .tbn-help { padding: 0 8px; background: var(--bb-yellow); color: var(--bb-on-yellow); font-size: calc(var(--fs-md) + 1px); font-weight: 700; }
+.tb-root .tbn-help:hover, .tb-root .tbn-help.open { background: color-mix(in srgb, var(--bb-yellow) 82%, #fff); }
+
+/* ==== command line: black, steel-blue edge, solid blue ▶ prompt, blue block cursor (search.ts adds its spinner inside);
+   it takes the left part of a black row ========================================================================== */
+.tb-cmd-row { flex: none; display: flex; min-width: 0; background: var(--bg-base); }
+.tb-cmd { position: relative; flex: none; box-sizing: border-box; width: 58%; max-width: 720px; min-width: 0; height: calc(24px * var(--fs-scale)); display: flex;
+  align-items: center; gap: 5px; padding: 0 6px 0 0; border: 1px solid var(--bb-cmd-border); border-radius: 0; background: var(--bb-cmd-bg); cursor: text; }
+.tb-cmd:focus-within { border-color: var(--bb-cmd-focus); }
+.tb-prompt { flex: none; align-self: stretch; width: 9px; background: var(--bb-cmd-cursor); clip-path: polygon(0 0, 100% 50%, 0 100%); }
+.tb-cmd:focus-within .tb-prompt { background: var(--bb-cmd-focus); }
+.tb-cmd #cmd { flex: 1 1 auto; min-width: 0; height: 100%; padding: 0; border: 0; outline: none; background: transparent; box-shadow: none;
+  color: var(--text-primary); caret-color: transparent; font: 500 var(--fs-md)/1 var(--stack-cmd); letter-spacing: .02em; text-transform: uppercase; }
+.tb-cmd #cmd:placeholder-shown { text-indent: 18px; }
+.tb-cmd #cmd::placeholder { color: var(--text-faint); font-weight: 400; letter-spacing: .02em; text-transform: none; }
+.tb-cmd #cmd::selection { background: var(--bb-blue); color: var(--bb-on-blue); }
+.tb-mirror { position: absolute; left: 0; top: 0; visibility: hidden; pointer-events: none; white-space: pre; font: 500 var(--fs-md)/1 var(--stack-cmd);
+  letter-spacing: .02em; text-transform: uppercase; }
+.tb-caret { position: absolute; left: 14px; top: 2px; bottom: 2px; width: 9px; background: var(--bb-cmd-cursor); pointer-events: none; mix-blend-mode: normal; }
+.tb-cmd:focus-within .tb-caret { background: var(--bb-cmd-focus); }
+.tb-caret[hidden] { display: none; }
+@media (prefers-reduced-motion: no-preference) { .tb-cmd:focus-within .tb-caret { animation: tb-blink 1.1s steps(1) infinite; } }
+
+
+/* ==== "BLP <GO> to Open in Launchpad" … the Launchpad pop-out ====================================================== */
+.tb-blp-row { flex: none; display: flex; align-items: stretch; justify-content: space-between; min-width: 0; height: calc(21px * var(--fs-scale)); background: var(--bg-base); }
+.tb-blp-row[hidden] { display: none; }
+.tb-root .tb-blp { min-width: 0; padding: 0 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-md); line-height: 1.3;
+  color: var(--text-primary); text-align: left; }
+.tb-root .tb-blp:hover { text-decoration: underline; text-underline-offset: 2px; }
+.tb-blp-out { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 28px; }
+.tb-blp-out .ico { display: inline-flex; }
+.tb-blp-out svg { stroke-width: 1.7; stroke-linecap: butt; stroke-linejoin: miter; }
+.tb-root .tb-blp-out:hover { background: var(--bg-hover); }
+
+/* ==== the window controls (topbar.ts .tb-right): the Launcher button and ≡ Options, at the right end of the workspace tab
+   strip (.wst), or at the right of the navigation row in a popped-out window ======================================== */
+.tb-right { flex: none; display: flex; align-items: stretch; min-width: 0; color: var(--text-secondary); font: var(--fs-md)/1 var(--mono); }
+.tb-right .ico { display: inline-flex; flex: none; }
+.tb-ib { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 32px; }
+.tb-ib.tb-user { position: relative; }
+.tb-opts { position: relative; display: inline-flex; align-items: center; gap: 5px; flex: none; white-space: nowrap; }
+.tb-right .tb-opts { padding: 0 12px 0 8px; }
+.tb-opts svg { stroke-width: 1.2; }
+.tb-right :is(.tb-ib, .tb-opts):hover, .tb-right .tb-opts.open { background: var(--bg-hover); color: var(--text-primary); }
+.tb-dot { position: absolute; top: 5px; left: 18px; width: 5px; height: 5px; border-radius: 50%; background: var(--down); box-shadow: 0 0 0 1.5px var(--bg-topbar); }
+.tb-dot.warn { background: var(--warn); }
+.tb-dot[hidden] { display: none; }
+.wst > .tb-right { align-self: stretch; color: var(--tabstrip-text); }
+.wst > .tb-right :is(.tb-ib, .tb-opts):hover, .wst > .tb-right .tb-opts.open { background: var(--tabstrip-tab); color: var(--tabstrip-text); }
+.wst > .tb-right .tb-dot { box-shadow: 0 0 0 1.5px var(--tabstrip); }
+
+/* narrow windows (a popped-out panel can be 420 px wide): the labels go first, the command line takes the row */
+@media (max-width: 760px) { .tb-cmd { width: 100%; max-width: none; } .tb-solo, .tbn-mtx, .tbn-rel, .tbn-sep:has(+ .tbn-rel) { display: none; } }
+@media (max-width: 560px) { .tbn-msg, .tb-nav > .tb-right .tb-opts > span:not(.ico) { display: none; } }
+
+/* ==== empty workspace ============================================================================================ */
+.ws-empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; padding: 20px; }
+.ws-empty-in { max-width: 440px; }
+.ws-empty h2 { margin: 0 0 8px; font: 500 var(--fs-md)/1.3 var(--stack-head); color: var(--text-primary); }
+.ws-empty p { margin: 0 auto 4px; max-width: 360px; color: var(--text-muted); line-height: 1.5; }
+.ws-empty .ws-hint { margin-top: 10px; font-size: var(--fs-sm); }
+.ws-empty kbd { font: var(--fs-xs)/1 var(--sans); padding: 2px 5px; border: 1px solid var(--border-strong); border-radius: var(--r-xs);
+  background: var(--bg-raised); color: var(--text-secondary); }
+.ws-ex { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin-top: 18px; }
+/* panels open but none on the desk (panels.ts checkDesk): above every window, on the desk's own background */
+.ws-empty.ws-lost { z-index: 100000; background: var(--bg-desk); }
+
+/* ==== free windows (the visible resize grip; panel.css may restyle these) ======================================== */
+:where(.panel.floating) { box-shadow: var(--shadow-window); }
+:where(.panel.floating.active, .panel.moving) { box-shadow: var(--shadow-pop); }
+:where(.fresize) { display: none; position: absolute; right: 0; bottom: 0; width: 14px; height: 14px; z-index: 6; cursor: nwse-resize;
+  background: linear-gradient(135deg, transparent 0 55%, var(--text-faint) 55% 62%, transparent 62% 72%, var(--text-faint) 72% 79%, transparent 79%); }
+:where(.panel.floating) .fresize { display: block; }
+
+/* ==== status bar: one quiet 19 px line ============================================================================ */
+#app > #statusbar { flex: 0 0 19px; }
+#statusbar { display: flex; align-items: center; gap: 14px; min-width: 0; padding: 0 8px; overflow: hidden; white-space: nowrap;
+  background: var(--bg-base); border-top: 1px solid var(--border); color: var(--text-muted); font: var(--fs-xs)/1 var(--sans); }
+#statusbar .sp { margin-left: auto; overflow: hidden; text-overflow: ellipsis; color: var(--text-faint); }
+#statusbar .dot { display: inline-block; width: 6px; height: 6px; margin-right: 6px; border-radius: 50%; vertical-align: 1px; }
+#statusbar .dot.ok { background: var(--up); }
+#statusbar .dot.bad { background: var(--down); }
+#statusbar .alrt-badge { padding: 2px 6px; border-radius: var(--r-xs); background: var(--down-soft); color: var(--down); font-weight: 600;
+  letter-spacing: var(--ls-caps); cursor: pointer; }
+#statusbar .alrt-badge:hover { background: var(--down); color: var(--on-heat); }
+
+/* market status pills (● B3 ● NYSE) */
+#statusbar .sb-mkts { display: inline-flex; align-items: center; gap: 9px; flex: none; }
+#statusbar .sb-mkt { display: inline-flex; align-items: center; gap: 4px; color: var(--text-muted); letter-spacing: .02em; cursor: default; }
+#statusbar .sb-mkt i { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--text-faint); }
+#statusbar .sb-mkt.open { color: var(--text-secondary); }
+#statusbar .sb-mkt.open i { background: var(--up); }
+
+/* ==== notices (notify.ts): the in-app stack, bottom right above the status bar ==================================== */
+.ntf-stack { position: fixed; right: 12px; bottom: 30px; z-index: 110; display: flex; flex-direction: column-reverse; gap: 6px;
+  width: min(360px, calc(100vw - 24px)); }
+.ntf { position: relative; padding: 9px 32px 9px 12px; border: 1px solid var(--border); border-left: 3px solid var(--accent); border-radius: var(--r-md);
+  background: var(--bg-raised); color: var(--text-primary); box-shadow: var(--shadow-pop); font: var(--fs-sm)/1.4 var(--sans); cursor: pointer; }
+.ntf:hover { border-color: var(--border-strong); border-left-color: var(--accent); }
+.ntf.ntf-salt, .ntf.ntf-salt:hover { border-left-color: var(--warn); }
+.ntf.ntf-news, .ntf.ntf-news:hover { border-left-color: var(--down); }
+.ntf .ntf-open { display: block; max-width: 100%; margin: 0 0 2px; padding: 0; border: 0; background: none; color: inherit;
+  font: 500 var(--fs)/1.3 var(--stack-head); text-align: left; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ntf p { margin: 0; color: var(--text-secondary); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
+.ntf .ntf-x { position: absolute; top: 6px; right: 6px; width: 22px; height: 22px; padding: 0; border: 0; border-radius: var(--r-sm); background: none;
+  color: var(--text-muted); font-size: 15px; line-height: 1; cursor: pointer; }
+.ntf .ntf-x:hover { color: var(--text-primary); background: var(--bg-hover); }
+.ntf :focus-visible { outline: 1px solid var(--focus); outline-offset: 1px; }
+@media (prefers-reduced-motion: no-preference) { .ntf { animation: ntf-in .18s ease-out; } }
+
+
+/* ==== update banner (update.ts): a card above the status bar ====================================================== */
+.update-banner { position: fixed; left: 50%; bottom: 30px; transform: translateX(-50%); z-index: 90; display: flex; align-items: center; gap: 10px;
+  max-width: min(680px, calc(100vw - 32px)); padding: 6px 6px 6px 12px; border: 1px solid var(--border); border-left: 3px solid var(--accent);
+  border-radius: var(--r-md); background: var(--bg-raised); color: var(--text-primary); box-shadow: var(--shadow-pop); font: var(--fs-sm)/1.3 var(--sans); }
+.update-banner strong { font-weight: 500; white-space: nowrap; }
+.update-banner .upd-local { color: var(--text-muted); white-space: nowrap; }
+.update-banner .upd-notes { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-secondary); }
+body.rbn-on .update-banner { bottom: 50px; }
+
+/* ==== bundled fonts ==============================================================================================
+   Inter (variable, wght 100–900) and JetBrains Mono (400–700), both SIL OFL 1.1, from the npm packages
+   @fontsource-variable/inter@5.2.8 and @fontsource/jetbrains-mono@5.2.8 (latin + latin-ext subsets; licences next to
+   the files in public/fonts), registered under their own family names: design/tokens.css names "Inter PBB" in --sans /
+   --mono and "JetBrains Mono PBB" in --fixed; both stay available to the FONTS choices (fonts.ts). */
+}

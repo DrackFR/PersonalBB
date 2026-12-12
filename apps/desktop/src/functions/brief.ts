@@ -285,7 +285,7 @@ register({
       const hoursOpt = (lo: number, hi: number) => Array.from({ length: hi - lo + 1 }, (_, i) => [String(lo + i), `${lo + i} h`] as [string, string]);
       const wmin = select(String(s.window_min_h), hoursOpt(4, 48));
       const wmax = select(String(s.window_max_h), hoursOpt(6, 72));
-      const enabled = check(t("Montar todo dia na hora escolhida (com o PersonalBB aberto)", "Build every day at the chosen hour (while PersonalBB is open)"), s.enabled);
+      const enabled = check(t("Montar todo dia na hora escolhida (com o Sentinel aberto)", "Build every day at the chosen hour (while Sentinel is open)"), s.enabled);
       const inbox = check(t("Entregar a edição agendada na caixa de entrada (WATCH)", "File the scheduled edition in the inbox (WATCH)"), s.inbox);
       const notify = check(t("Avisar quando a edição agendada ficar pronta", "Notify when the scheduled edition is ready"), s.notify);
       const watch = check(t("Incluir resultados de hoje da sua lista e carteira (torna a edição pessoal)", "Include today's earnings of your list and holdings (makes the edition personal)"), s.include_watch);

@@ -1,0 +1,97 @@
+/* GENERATED (2026-12-12) from main@e54af68: shell/search.css as it was before the Sentinel look, applied only under the
+   Classico theme (html[data-theme="classic"]). The classic theme is frozen: fix bugs here, put new work in the
+   modern file. Zero added specificity (:where); root selectors use `&`. */
+:where(html[data-theme="classic"]) {
+/* The search palette is black in both terminal themes. */
+.sx { position: fixed; z-index: 1100; display: flex; flex-direction: column; min-width: 0; overflow: hidden;
+  --bg-raised: #000000; --bg-panel: #1a1a1a; --bg-hover: #2b2b2b; --border: #2e2e2e; --border-strong: #555555;
+  --text-primary: #f2f2f2; --text-secondary: #d6d6d6; --text-muted: #a8a8a8; --bb-amber-text: #f79a35;
+  --bb-cyan: #92d0ff; --up: #7cdaa5; --down: #ff909a;
+  background: var(--bg-raised); color: var(--text-primary); border: 1px solid var(--border-strong); border-radius: 0;
+  box-sizing: border-box; container: search / inline-size; color-scheme: dark; box-shadow: 0 9px 24px rgba(0, 0, 0, .65);
+  font: var(--fs-md)/1.3 var(--sans); }
+.sx[hidden] { display: none; }
+
+/* modes: Buscar | Perguntar ao ASK (a quiet line above the footer) */
+.sx-tabs { order: 0; flex: none; display: flex; gap: 3px; padding: 4px; border-bottom: 1px solid var(--border); background: var(--bg-raised); }
+.sx-tab { display: inline-flex; align-items: center; gap: 6px; height: 20px; padding: 0 9px; border: 0; border-radius: 0;
+  background: transparent; color: var(--text-secondary); font: var(--fs-sm) var(--sans); cursor: pointer; }
+.sx-tab:hover { color: var(--text-primary); background: var(--bg-hover); }
+.sx-tab.on { background: #2b2b2b; color: var(--text-primary); }
+
+/* list */
+.sx-list { order: 2; flex: 1 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 2px 4px 4px; }
+.sx-h { margin-top: 5px; padding: 5px 8px 3px; color: var(--text-secondary); font: var(--fs-md)/1.2 var(--sans); }
+.sx-h:not(:first-child) { border-top: 1px solid var(--border); }
+.sx-row { display: grid; grid-template-columns: minmax(120px, 29%) minmax(0, 1fr) auto; align-items: center; column-gap: 8px;
+  min-height: 23px; padding: 0 7px 0 5px; cursor: pointer; }
+.sx-row[aria-selected="true"] { background: #2b2b2b; box-shadow: inset 2px 0 var(--bb-amber-text); }
+.sx-k { display: block; min-width: 0; overflow: hidden; white-space: pre; text-overflow: ellipsis; font: var(--fs-md)/1.25 var(--stack-cmd); color: var(--text-secondary); }
+.sx-k svg { vertical-align: -2px; }
+.sx-tk, .sx-mn { color: var(--text-primary); }
+.sx-market { margin-left: .5ch; color: var(--text-secondary); } /* "BIGZ US Equity": one plain text */
+.sx-arg { color: var(--text-secondary); }
+.sx-k b { color: var(--text-primary); font-weight: 700; }
+.sx-cmd .sx-k :is(.sx-mn, .sx-arg) { color: var(--text-primary); }
+.sx-glyph { display: inline-block; width: 19px; padding-left: 2px; color: var(--text-muted); }
+.sx-ask .sx-k { padding-left: 2px; }
+.sx-ask .sx-k svg { margin-right: 5px; color: var(--bb-cyan); }
+.sx-m { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--bb-amber-text); }
+.sx-main { color: var(--bb-amber-text); font: var(--fs-md)/1.25 var(--stack-head); }
+.sx-main b, .sx-sub b { font-weight: 700; }
+.sx-sub { margin-left: 8px; color: #d08a3f; font-size: var(--fs-sm); font-style: italic; }
+.sx-end { display: flex; align-items: center; gap: 10px; }
+.sx-chips { color: var(--text-muted); font-size: var(--fs-sm); white-space: nowrap; }
+.sx-enter { visibility: hidden; padding: 0 5px; border: 1px solid currentColor; border-radius: 0; background: none;
+  color: inherit; font: var(--fs-xs)/1.3 var(--sans); white-space: nowrap; }
+.sx-row[aria-selected="true"] .sx-enter { visibility: visible; }
+.sx-more { display: flex; gap: 4px; padding: 2px 8px 2px 24px; color: var(--text-muted); font-style: italic; }
+.sx-more:hover { color: var(--text-primary); text-decoration: underline; }
+.sx-empty, .sx-note { padding: 10px 16px; color: var(--text-muted); line-height: 1.45; }
+.sx-note { padding-top: 4px; font-size: var(--fs-sm); }
+
+/* footer: key hints + function gallery */
+.sx-foot { order: 4; flex: none; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 2px 4px 2px 10px; border-top: 1px solid var(--border); color: var(--text-muted); font-size: var(--fs-sm); }
+.sx-keys { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.sx-foot kbd { display: inline-block; padding: 0 4px; border: 1px solid var(--border-strong); border-radius: 0; background: var(--bg-panel);
+  color: var(--text-secondary); font: var(--fs-xs) var(--sans); line-height: 14px; }
+.sx-gal { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 20px; padding: 0 9px; border: 0; border-radius: 0;
+  background: transparent; color: var(--text-secondary); font: var(--fs-sm) var(--sans); cursor: pointer; }
+.sx-gal:hover { background: var(--bg-hover); color: var(--text-primary); }
+
+/* "Buscando…" at the right of the input while /api/search runs (the input's wrapper gets .sx-host / .sx-busy) */
+.sx-host { position: relative; }
+.sx-spin { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); display: inline-flex; align-items: center; gap: 5px;
+  padding-left: 4px; color: var(--text-muted); font: var(--fs-xs) var(--sans); pointer-events: none; background: var(--bg-base); }
+.sx-spin[hidden] { display: none; }
+.sx-spin i { width: 10px; height: 10px; border: 1.5px solid currentColor; border-right-color: transparent; border-radius: 50%;
+  animation: sx-rot .7s linear infinite; }
+
+
+@container search (width < 650px) {
+  .sx-chips, .sx-enter, .sx-keys { display: none; }
+  .sx-foot { justify-content: flex-end; }
+}
+@container search (width < 410px) {
+  .sx-row:not(.sx-more) { grid-template-columns: minmax(0, 1fr) auto; gap: 0 5px; padding-block: 3px; }
+  .sx-k { grid-area: 1 / 1; }
+  .sx-end { grid-area: 1 / 2; }
+  .sx-m { grid-area: 2 / 1 / 3 / -1; padding-left: 19px; }
+  .sx-tab { padding-inline: 6px; }
+}
+.sx-compact .sx-foot { display: none; }
+
+/* argument hint of the typed function (arghint.ts) and the last price beside a security */
+.sx-hint { order: 1; flex: none; display: flex; align-items: baseline; gap: 10px; min-width: 0; padding: 4px 16px; border-bottom: 1px solid var(--border);
+  color: var(--text-muted); font-size: var(--fs-sm); }
+.sx-hint[hidden] { display: none; }
+.sx-hl { flex: none; color: var(--text-primary); }
+.sx-hint code { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--bb-amber-text); font: var(--fs-sm)/1.3 var(--stack-cmd); }
+.sx-px { display: inline-flex; align-items: baseline; gap: 6px; min-width: 70px; justify-content: flex-end; font: var(--fs-md)/1.2 var(--stack-cmd);
+  font-variant-numeric: tabular-nums; white-space: nowrap; }
+.sx-px b { color: var(--text-primary); font-weight: 400; }
+.sx-px i { font-style: normal; color: var(--text-muted); }
+.sx-px i.up { color: var(--up); }
+.sx-px i.down { color: var(--down); }
+}

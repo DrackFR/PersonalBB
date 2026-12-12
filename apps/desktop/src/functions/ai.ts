@@ -15,7 +15,7 @@ import { dateTime, num, t } from "../format";
 import { openMenu } from "../menus";
 import { load, save, settings as appSettings } from "../state";
 import type { Ctx, View } from "../types";
-import { needsKeyCard } from "../needskey";
+import { AI_CONNECTED, aiKeyCard, openAiConnect } from "../shell/aiconnect";
 import { el, toast } from "../ui";
 import { measureRender } from "../aitrace";
 import { planView } from "../askplan";
@@ -533,7 +533,7 @@ function outputCanvas(cb: { onSelect: (id: string | null) => void; onClose: () =
 
 // ------------------------------------------------------------------ consent (AF-5.0)
 
-/** The consent step before any data goes to Anthropic. Worker: GET /api/ai/status → consent { given, at, version,
+/** The consent step before any data goes to the AI provider (Anthropic or OpenAI, each with its own consent). Worker: GET /api/ai/status → consent { given, at, version,
  *  required_version }, POST /api/ai/consent { accept }, and HTTP 403 { code: "consent_required" } from every model
  *  route without it. A worker without the field (older) has no gate: needsConsent is then false. */
 const CONSENT_FLAG = "pbb.ask.consent.open";
@@ -571,8 +571,8 @@ export function consentLine(open?: () => void): HTMLElement {
 }
 
 /** What the consent covers, in plain words (the card and the Settings collapsible show the same text). */
-const DECL: { h: [string, string]; items: [string, string][] }[] = [
-  { h: ["O que é enviado à Anthropic, quando você pergunta", "What is sent to Anthropic when you ask"], items: [
+const decl = (who: string, family: string): { h: [string, string]; items: [string, string][] }[] => [
+  { h: [`O que é enviado à ${who}, quando você pergunta`, `What is sent to ${who} when you ask`], items: [
     ["Sua pergunta.", "Your question."],
     ["O contexto do terminal para respondê-la: a função e o ativo do painel, os comandos dos painéis na tela e os anexos que você incluir.",
      "The terminal context needed to answer it: the function and security in the panel, the commands of the panels on screen and the attachments you add."],
@@ -588,15 +588,17 @@ const DECL: { h: [string, string]; items: [string, string][] }[] = [
     ["Nada mais por conta própria: fora as notícias acima, uma chamada de IA só acontece quando você pede.",
      "Nothing else by itself: apart from the news above, an AI call happens only when you ask."]] },
   { h: ["Como", "How"], items: [
-    ["Por HTTPS, com a sua própria chave da Anthropic, cobrada a você. A Anthropic (a empresa por trás do Claude) trata os dados segundo os próprios termos e política de privacidade: veja os termos da Anthropic.",
-     "Over HTTPS, with your own Anthropic API key, billed to you. Anthropic (the company behind Claude) handles the data under its own terms and privacy policy: see Anthropic’s terms."],
+    [`Por HTTPS, com a sua própria chave da ${who}, cobrada a você. A ${who} (a empresa por trás do ${family}) trata os dados segundo os próprios termos e política de privacidade: veja os termos da ${who}.`,
+     `Over HTTPS, with your own ${who} API key, billed to you. ${who} (the company behind ${family}) handles the data under its own terms and privacy policy: see ${who}’s terms.`],
+    ["O consentimento vale para este provedor: ao trocar de provedor em Conectar IA, o Sentinel pede de novo.",
+     "Consent covers this provider: when you switch provider in Connect AI, Sentinel asks again."],
     ["As conversas ficam guardadas neste computador (ASK → Histórico) e podem ser apagadas lá.",
      "Conversations are stored on this computer (ASK → History) and can be deleted there."]] },
   { h: ["Retirar o consentimento", "Withdrawing consent"], items: [
     ["Você pode retirar o consentimento em ASK → Ajustes a qualquer momento.", "You can withdraw consent in ASK → Settings at any time."]] },
 ];
 function declaration(): HTMLElement {
-  return el("div", { class: "ai-decl" }, ...DECL.map((s) => el("div", { class: "ai-decl-s" },
+  return el("div", { class: "ai-decl" }, ...decl(vendor.name, vendor.family).map((s) => el("div", { class: "ai-decl-s" },
     el("div", { class: "cap ai-decl-h" }, t(...s.h)),
     el("ul", { class: "ai-decl-l" }, ...s.items.map((i) => el("li", {}, t(...i)))))));
 }
@@ -605,8 +607,23 @@ function declaration(): HTMLElement {
 
 const usd = (x: number | null | undefined) => (x == null ? "—" : `US$ ${num(x, x < 0.1 ? 4 : 2)}`);
 
+/** The provider in use, as the last status read reported it (a worker without `providers`: Anthropic). */
+const vendor = { id: "anthropic", name: "Anthropic", family: "Claude", label: "Anthropic (Claude)" };
+const activeProvider = (st: any): any => (st?.providers ?? []).find((p: any) => p.active) ?? null;
+/** The label of the model that answers (the active provider's), for the status line and the side bar. */
+function mainModel(st: any): string {
+  const p = activeProvider(st);
+  if (p) return p.models?.find((m: any) => m.id === p.model)?.label ?? p.model;
+  return st.models.find((x: any) => x.id === st.settings.model)?.label ?? st.settings.model;
+}
+
 async function aiStatus(signal?: AbortSignal): Promise<any> {
-  return api("/api/ai/status", { signal });
+  const st = await api("/api/ai/status", { signal });
+  const p = activeProvider(st);
+  const own = p?.id === "openai";
+  Object.assign(vendor, { id: own ? "openai" : "anthropic", name: own ? "OpenAI" : "Anthropic", family: own ? "GPT" : "Claude",
+                          label: p?.label ?? "Anthropic (Claude)" });
+  return st;
 }
 
 function overlay(v: View, title: string, body: Node, actions: Node[] = [], host: HTMLElement = v.body): HTMLElement {
@@ -619,9 +636,9 @@ function overlay(v: View, title: string, body: Node, actions: Node[] = [], host:
   return box;
 }
 
-/** The "AI needs a key" card (needskey.ts); `run` = the caller's View.run (without it the main window opens SOURCES). */
-function noKey(run?: (cmd: string) => void): HTMLElement {
-  return needsKeyCard("anthropic", "Anthropic (Claude)", { run,
+/** The "AI is not connected" card: its button opens the Conectar IA dialog; `onDone` runs once a provider is connected. */
+function noKey(onDone?: () => void): HTMLElement {
+  return aiKeyCard({ onDone,
     why: t("A IA (ASK, resumos de documentos e notícias) usa a sua chave; custo por uso.", "AI (ASK, document and news summaries) uses your key; pay per use.") });
 }
 
@@ -638,7 +655,7 @@ const PRESETS_GEN: [string, string, string][] = [
   ["O que mudou hoje", "What moved today", "O que mudou hoje no mercado brasileiro? Ibovespa, câmbio, juros (DI), maiores altas e baixas e as notícias que importam."],
   ["Juros e Copom", "Rates & Copom", "Onde estão a Selic, a curva DI e a trajetória implícita para as próximas reuniões do Copom? O que o Focus espera?"],
   ["Panorama global", "Global markets", "Resuma os mercados globais hoje: principais índices, juros dos EUA, dólar e commodities."],
-  ["O que a plataforma tem", "What the platform offers", "O que o PersonalBB tem de melhor para análise de ações, volatilidade e juros? Agrupe as funções por tarefa, com o comando de cada uma, e abra a mais útil para começar."],
+  ["O que a plataforma tem", "What the platform offers", "O que o Sentinel tem de melhor para análise de ações, volatilidade e juros? Agrupe as funções por tarefa, com o comando de cada uma, e abra a mais útil para começar."],
 ];
 
 /** ASK memory (AF-5.1): notes the user dismissed, per conversation (normalised), so a replay does not offer them again. */
@@ -699,7 +716,7 @@ Peça uma mesa de trabalho inteira (“monte uma mesa para o resultado da PETR4 
 No menu **⋮** de qualquer painel, **Perguntar à IA sobre este painel** abre o ASK com o chip “Painel 3: PETR4 CHART 1Y” na caixa (até 3 por pergunta); nada é enviado até você perguntar. O ASK lê os dados daquele painel; um painel pessoal (LEDGER, PORT, listas do W…) continua oculto sem a permissão da carteira, e o ASK diz por quê. Na linha de comando, texto que não é um comando (várias palavras, como “qual o dividend yield da VALE3”) vira **Perguntar ao ASK** e o Enter envia; perguntas terminadas em “?” continuam indo para o SEAR.
 
 ## Que dados usa
-- Só os dados do PersonalBB: a API local, somente leitura, e o cache SQLite.
+- Só os dados do Sentinel: a API local, somente leitura, e o cache SQLite.
 - Busca na web fica desligada, a menos que você ligue em Ajustes (US$ 0,01 por busca).
 - **Anexar** (clipe) inclui outro ativo ou uma lista do W como contexto. Arquivos não são aceitos.
 
@@ -713,22 +730,22 @@ Peça “monte um painel com…” e o ASK monta um rascunho de painel: blocos d
 **RPT WEGE3** mostra o orçamento de um relatório sobre a empresa: as seções (fundamentos, valuation, notícias, mercado, riscos, otimista, pessimista e resumo), quem escreve cada uma, os modelos e o custo — “até US$ X (o teto), normalmente US$ Y”. Nada é gasto até você clicar em **Iniciar**. Enquanto roda, a coluna da esquerda mostra cada agente (na fila, trabalhando, pronto, falhou, pulado) com a consulta que está fazendo e o gasto contra o teto; as seções aparecem no documento conforme terminam. **Parar** (ou fechar o painel) interrompe e guarda o que estiver pronto como relatório parcial; o relatório também para sozinho quando a próxima chamada não caberia no teto (**Ajustes → Teto por relatório de pesquisa**). Um relatório roda por vez. **RPT** sozinho é a biblioteca (abrir, apagar); um relatório guardado reabre sem chamar a IA, com a navegação das seções à esquerda, citações numeradas (passe o mouse para fonte · consulta · data; clique para ir à linha em **Fontes**) e os gráficos e tabelas de cada seção. O ASK pode sugerir **RPT <ativo>**, mas nunca inicia um relatório sozinho. Não é recomendação de compra ou venda.
 
 ## Colunas por fórmula (W)
-Em **W → Colunas → Colunas por fórmula**, descreva uma coluna (“dívida líquida sobre EBITDA”, “dividend yield menos a Selic”) e clique em **Criar**: uma chamada barata à IA escreve uma **fórmula** sobre os campos do monitor (só os nomes e tipos dos campos vão à Anthropic, nunca os seus ativos nem valores). Você vê o nome, a fórmula com os nomes dos campos, uma linha de explicação e uma prévia com os primeiros ativos da lista; **Editar fórmula** valida enquanto você digita e **Salvar** guarda a coluna — nada é salvo antes disso. Também dá para escrever a fórmula à mão, sem IA. A coluna é calculada pelo terminal, sem chamar a IA de novo, e se comporta como as demais (ordenar, exportar, ordem, limite de 14 colunas), com a marca **fx** no cabeçalho. As colunas por fórmula salvas são dados pessoais: o ASK só as lê com a permissão da carteira.
+Em **W → Colunas → Colunas por fórmula**, descreva uma coluna (“dívida líquida sobre EBITDA”, “dividend yield menos a Selic”) e clique em **Criar**: uma chamada barata à IA escreve uma **fórmula** sobre os campos do monitor (só os nomes e tipos dos campos vão ao provedor de IA, nunca os seus ativos nem valores). Você vê o nome, a fórmula com os nomes dos campos, uma linha de explicação e uma prévia com os primeiros ativos da lista; **Editar fórmula** valida enquanto você digita e **Salvar** guarda a coluna — nada é salvo antes disso. Também dá para escrever a fórmula à mão, sem IA. A coluna é calculada pelo terminal, sem chamar a IA de novo, e se comporta como as demais (ordenar, exportar, ordem, limite de 14 colunas), com a marca **fx** no cabeçalho. As colunas por fórmula salvas são dados pessoais: o ASK só as lê com a permissão da carteira.
 
 ## Custos e teto
-Cobrado por uso na sua chave Anthropic. O teto diário fica em **Ajustes**; o gasto do dia aparece na barra lateral e na linha de status. **Otimizar** usa o modelo mais barato e também conta no teto. O valor é uma estimativa pela tabela de preços publicada; antes de cada chamada o terminal reserva o pior caso e recusa a chamada se não couber no teto, e uma resposta interrompida conta só o que foi escrito até você parar (detalhes em **Ajustes → Política de custo**).
+Cobrado por uso na sua chave de IA. O teto diário fica em **Ajustes**; o gasto do dia aparece na barra lateral e na linha de status. **Otimizar** usa o modelo mais barato e também conta no teto. O valor é uma estimativa pela tabela de preços publicada; antes de cada chamada o terminal reserva o pior caso e recusa a chamada se não couber no teto, e uma resposta interrompida conta só o que foi escrito até você parar (detalhes em **Ajustes → Política de custo**).
 
 ## Memória
-Quando você conta uma preferência ou convenção duradoura (“use sempre números LTM”, “eu acompanho PETR4, VALE3 e ITUB4”, “prefiro tabelas”), o ASK pode **propor uma nota**: aparece o chip **Lembrar: …** com **Salvar** e **Dispensar**. Nada é guardado sem o seu clique; depois de salvar, o chip vira **Salvo · Desfazer**. As notas salvas (até 40, de 200 caracteres; só até 1.500 caracteres seguem a cada pergunta, as mais antigas ficam de fora) são enviadas à Anthropic com as próximas perguntas do ASK e valem como preferências suas: não ampliam o que ele pode ler ou fazer. Em **Ajustes → Memória** você liga ou desliga a memória, vê quanto cabe, edita (Enter salva, Esc cancela), desliga ou exclui cada nota e **adiciona notas** à mão. As notas ficam só neste computador. A memória vale para as perguntas do ASK, não para o SEAR, documentos nem workflows.
+Quando você conta uma preferência ou convenção duradoura (“use sempre números LTM”, “eu acompanho PETR4, VALE3 e ITUB4”, “prefiro tabelas”), o ASK pode **propor uma nota**: aparece o chip **Lembrar: …** com **Salvar** e **Dispensar**. Nada é guardado sem o seu clique; depois de salvar, o chip vira **Salvo · Desfazer**. As notas salvas (até 40, de 200 caracteres; só até 1.500 caracteres seguem a cada pergunta, as mais antigas ficam de fora) são enviadas ao provedor de IA com as próximas perguntas do ASK e valem como preferências suas: não ampliam o que ele pode ler ou fazer. Em **Ajustes → Memória** você liga ou desliga a memória, vê quanto cabe, edita (Enter salva, Esc cancela), desliga ou exclui cada nota e **adiciona notas** à mão. As notas ficam só neste computador. A memória vale para as perguntas do ASK, não para o SEAR, documentos nem workflows.
 
 ## Consentimento
-Antes da primeira chamada de IA o ASK mostra o cartão **Antes de usar a IA**: o que é enviado à Anthropic quando você pergunta, o que não é, como, e que você pode retirar o consentimento. Enquanto você não concordar, nada é enviado: **Enviar** abre o cartão e, ao concordar, a pergunta segue. Em **Ajustes → Privacidade** você vê a data do consentimento, relê a declaração e pode retirá-lo. Resumo de documento, notícias, SQL e SEAR pedem o mesmo consentimento.
+Antes da primeira chamada de IA o ASK mostra o cartão **Antes de usar a IA**: o que é enviado ao provedor de IA quando você pergunta, o que não é, como, e que você pode retirar o consentimento. Enquanto você não concordar, nada é enviado: **Enviar** abre o cartão e, ao concordar, a pergunta segue. Em **Ajustes → Privacidade** você vê a data do consentimento, relê a declaração e pode retirá-lo. Resumo de documento, notícias, SQL e SEAR pedem o mesmo consentimento.
 
 ## Parar uma resposta
 Uma resposta parada conta só o que foi escrito até o momento em que você parou (não mais o pior caso reservado).
 
 ## Privacidade da carteira
-LEDGER, PORT, PERF, RISK, snapshots e alertas ficam de fora, a menos que você permita em Ajustes. Quando permitida, a carteira vai à Anthropic só nas perguntas que precisarem dela.
+LEDGER, PORT, PERF, RISK, snapshots e alertas ficam de fora, a menos que você permita em Ajustes. Quando permitida, a carteira vai ao provedor de IA só nas perguntas que precisarem dela.
 
 ## Atalhos
 - **PETR4 ASK** põe PETR4 no contexto; **ASK <pergunta>** pergunta direto.
@@ -756,7 +773,7 @@ Ask for a whole desk (“set up a desk for PETR4's earnings with chart, financia
 In any panel's **⋮** menu, **Ask AI about this panel** opens ASK with a “Panel 3: PETR4 CHART 1Y” chip in the box (up to 3 per question); nothing is sent until you ask. ASK reads that panel's data; a personal panel (LEDGER, PORT, W lists…) stays hidden without portfolio access, and ASK says why. On the command line, text that is not a command (several words, such as “what is VALE3's dividend yield”) becomes **Ask ASK** and Enter sends it; questions ending in “?” still go to SEAR.
 
 ## What data it uses
-- Only PersonalBB data: the local read-only API and the SQLite cache.
+- Only Sentinel data: the local read-only API and the SQLite cache.
 - Web search is off unless you turn it on in Settings (US$ 0.01 per search).
 - **Attach** (paperclip) adds another security or a W list as context. Files are not accepted.
 
@@ -770,22 +787,22 @@ Ask “build me a panel with…” and ASK lays out a panel draft: KPI, chart, t
 **RPT WEGE3** shows the quote for a report on the company: the sections (fundamentals, valuation, news, market, risks, bull, bear and summary), who writes each one, the models and the cost — “up to US$ X (the ceiling), typically US$ Y”. Nothing is spent until you press **Start**. While it runs the left column shows each agent (queued, working, done, failed, skipped) with the call it is making and the spend against the ceiling; sections appear in the document as they finish. **Stop** (or closing the panel) ends it and keeps what is finished as a partial report; the report also stops by itself when the next call would not fit under the ceiling (**Settings → Ceiling per research report**). One report runs at a time. **RPT** alone is the library (open, delete); a stored report reopens without any AI call, with section navigation at the left, numbered citations (hover for source · call · date; click to jump to the row in **Sources**) and each section's charts and tables. ASK may suggest **RPT <security>**, but never starts a report by itself. Not a recommendation to buy or sell.
 
 ## Formula columns (W)
-In **W → Columns → Formula columns**, describe a column (“net debt over EBITDA”, “dividend yield minus the Selic”) and click **Create**: one cheap AI call writes a **formula** over the monitor's fields (only the fields' names and kinds go to Anthropic, never your securities or values). You see the name, the formula with the fields' names, a one-line explanation and a preview on the list's first securities; **Edit formula** checks as you type and **Save** keeps the column — nothing is saved before that. You can also write the formula by hand, with no AI. The terminal computes the column without calling AI again, and it behaves like the others (sort, export, order, the 14-column limit), with the **fx** mark in its header. Saved formula columns are personal data: ASK reads them only with portfolio access.
+In **W → Columns → Formula columns**, describe a column (“net debt over EBITDA”, “dividend yield minus the Selic”) and click **Create**: one cheap AI call writes a **formula** over the monitor's fields (only the fields' names and kinds go to the AI provider, never your securities or values). You see the name, the formula with the fields' names, a one-line explanation and a preview on the list's first securities; **Edit formula** checks as you type and **Save** keeps the column — nothing is saved before that. You can also write the formula by hand, with no AI. The terminal computes the column without calling AI again, and it behaves like the others (sort, export, order, the 14-column limit), with the **fx** mark in its header. Saved formula columns are personal data: ASK reads them only with portfolio access.
 
 ## Cost and ceiling
-Pay-per-use on your Anthropic key. The daily ceiling is in **Settings**; today's spend shows in the side bar and the status line. **Optimize** uses the cheapest model and also counts toward the ceiling.
+Pay-per-use on your AI key. The daily ceiling is in **Settings**; today's spend shows in the side bar and the status line. **Optimize** uses the cheapest model and also counts toward the ceiling.
 
 ## Memory
-When you state a lasting preference or convention (“always use LTM figures”, “I cover PETR4, VALE3 and ITUB4”, “I prefer tables”), ASK may **propose a note**: a **Remember: …** chip appears with **Save** and **Dismiss**. Nothing is kept without your click; once saved, the chip reads **Saved · Undo**. Saved notes (up to 40, 200 characters each; only up to 1,500 characters go with each question, the oldest are left out) are sent to Anthropic with your next ASK questions and count as your stated preferences: they do not widen what it may read or do. In **Settings → Memory** you turn memory on or off, see how much fits, edit (Enter saves, Esc cancels), turn off or delete each note, and **add notes** by hand. Notes stay on this computer only. Memory applies to ASK questions, not to SEAR, documents or workflows.
+When you state a lasting preference or convention (“always use LTM figures”, “I cover PETR4, VALE3 and ITUB4”, “I prefer tables”), ASK may **propose a note**: a **Remember: …** chip appears with **Save** and **Dismiss**. Nothing is kept without your click; once saved, the chip reads **Saved · Undo**. Saved notes (up to 40, 200 characters each; only up to 1,500 characters go with each question, the oldest are left out) are sent to the AI provider with your next ASK questions and count as your stated preferences: they do not widen what it may read or do. In **Settings → Memory** you turn memory on or off, see how much fits, edit (Enter saves, Esc cancels), turn off or delete each note, and **add notes** by hand. Notes stay on this computer only. Memory applies to ASK questions, not to SEAR, documents or workflows.
 
 ## Consent
-Before the first AI call ASK shows the **Before you use AI** card: what is sent to Anthropic when you ask, what is not, how, and that you can withdraw consent. Until you agree nothing is sent: **Send** opens the card and, once you agree, the question goes through. **Settings → Privacy** shows the date of consent, lets you reread the declaration and withdraw it. Document summaries, news briefs, SQL and SEAR need the same consent.
+Before the first AI call ASK shows the **Before you use AI** card: what is sent to the AI provider when you ask, what is not, how, and that you can withdraw consent. Until you agree nothing is sent: **Send** opens the card and, once you agree, the question goes through. **Settings → Privacy** shows the date of consent, lets you reread the declaration and withdraw it. Document summaries, news briefs, SQL and SEAR need the same consent.
 
 ## Stopping an answer
 A stopped answer counts only what was written up to the moment you stopped (no longer the reserved worst case).
 
 ## Portfolio privacy
-LEDGER, PORT, PERF, RISK, snapshots and alerts stay out unless you allow them in Settings. When allowed, portfolio data goes to Anthropic only for questions that need it.
+LEDGER, PORT, PERF, RISK, snapshots and alerts stay out unless you allow them in Settings. When allowed, portfolio data goes to the AI provider only for questions that need it.
 
 ## Shortcuts
 - **PETR4 ASK** puts PETR4 in context; **ASK <question>** asks at once.
@@ -923,8 +940,8 @@ register({
   aliases: ["IA", "AI"],
   usage: "ASK [pergunta] · PETR4 ASK",
   help: [
-    "Assistente de IA (Claude) que responde com os dados do próprio terminal: consulta as funções e o cache local e cita cada número com um chip numerado ligado à consulta (passe o mouse para fonte · ativo · data). Cada resposta mostra suas etapas: uma linha viva enquanto trabalha e, no fim, \u201cConcluído · N etapas · S s\u201d, que abre a lista de consultas (fonte, o que foi pedido, data, erro). Também abre telas de verdade (\u201cabre o gráfico da PETR4 com Bollinger\u201d abre um painel novo ao lado, com Desfazer; desligue em Ajustes → Executar ações automaticamente) e responde sobre a própria plataforma (\u201co que o terminal tem para volatilidade?\u201d) a partir do catálogo de funções. O início é a caixa de pergunta, com sugestões para começar e as conversas recentes. Barra lateral: Nova conversa, Workflows (resumo da empresa, preparar resultado, pós-evento, pares, riscos, o que mudou hoje…), Histórico, Ajustes e as últimas conversas; « recolhe a barra. Na caixa: clipe para anexar outro ativo ou uma lista do W como contexto, Workflows, Otimizar (reescreve a pergunta com o modelo mais barato), o modo de resposta Normal, Rápido (modelo mais barato) ou Profundo (mais esforço) e enviar. Gráficos e tabelas das respostas ficam num painel de saídas à direita quando o ASK está largo (feche-o para vê-los na conversa). Cada resposta tem copiar e gerar de novo. Sua carteira fica de fora, a menos que você permita em Ajustes. Custo por uso da sua chave Anthropic, com teto diário em Ajustes. Respostas de IA não são determinísticas: confira as fontes.",
-    "AI assistant (Claude) that answers from the terminal's own data: it queries the functions and the local cache and cites each figure with a numbered chip tied to the query (hover for source · id · date). Each answer shows its steps: a live line while it works and, when done, \u201cFinished · N steps · S s\u201d, which opens the list of calls (source, what was asked, as-of date, error). It also opens screens for real (\u201copen the PETR4 chart with Bollinger\u201d opens a new panel beside it, with Undo; turn it off in Settings → Run actions automatically) and answers questions about the platform itself (\u201cwhat does the terminal have for volatility?\u201d) from the function catalogue. The home is the question box, with suggested starts and your recent threads. Side bar: New Thread, Workflows (company primer, earnings prep, post-event, peers, risks, what moved today…), History, Settings and the latest conversations; « collapses it. In the box: a paperclip to attach another security or a W list as context, Workflows, Optimize (rewrites the question with the cheapest model), the Normal, Fast (cheapest model) or Deep (more effort) answer mode, and send. Charts and tables from the answers sit in an outputs pane at the right when ASK is wide (close it to see them in the thread). Each answer has copy and regenerate. Your portfolio stays out unless you allow it in Settings. Pay-per-use on your Anthropic key, with a daily ceiling in Settings. AI answers are not deterministic: check the sources.",
+    "Assistente de IA (Claude) que responde com os dados do próprio terminal: consulta as funções e o cache local e cita cada número com um chip numerado ligado à consulta (passe o mouse para fonte · ativo · data). Cada resposta mostra suas etapas: uma linha viva enquanto trabalha e, no fim, \u201cConcluído · N etapas · S s\u201d, que abre a lista de consultas (fonte, o que foi pedido, data, erro). Também abre telas de verdade (\u201cabre o gráfico da PETR4 com Bollinger\u201d abre um painel novo ao lado, com Desfazer; desligue em Ajustes → Executar ações automaticamente) e responde sobre a própria plataforma (\u201co que o terminal tem para volatilidade?\u201d) a partir do catálogo de funções. O início é a caixa de pergunta, com sugestões para começar e as conversas recentes. Barra lateral: Nova conversa, Workflows (resumo da empresa, preparar resultado, pós-evento, pares, riscos, o que mudou hoje…), Histórico, Ajustes e as últimas conversas; « recolhe a barra. Na caixa: clipe para anexar outro ativo ou uma lista do W como contexto, Workflows, Otimizar (reescreve a pergunta com o modelo mais barato), o modo de resposta Normal, Rápido (modelo mais barato) ou Profundo (mais esforço) e enviar. Gráficos e tabelas das respostas ficam num painel de saídas à direita quando o ASK está largo (feche-o para vê-los na conversa). Cada resposta tem copiar e gerar de novo. Sua carteira fica de fora, a menos que você permita em Ajustes. Custo por uso da sua chave de IA, com teto diário em Ajustes. Respostas de IA não são determinísticas: confira as fontes.",
+    "AI assistant (Claude) that answers from the terminal's own data: it queries the functions and the local cache and cites each figure with a numbered chip tied to the query (hover for source · id · date). Each answer shows its steps: a live line while it works and, when done, \u201cFinished · N steps · S s\u201d, which opens the list of calls (source, what was asked, as-of date, error). It also opens screens for real (\u201copen the PETR4 chart with Bollinger\u201d opens a new panel beside it, with Undo; turn it off in Settings → Run actions automatically) and answers questions about the platform itself (\u201cwhat does the terminal have for volatility?\u201d) from the function catalogue. The home is the question box, with suggested starts and your recent threads. Side bar: New Thread, Workflows (company primer, earnings prep, post-event, peers, risks, what moved today…), History, Settings and the latest conversations; « collapses it. In the box: a paperclip to attach another security or a W list as context, Workflows, Optimize (rewrites the question with the cheapest model), the Normal, Fast (cheapest model) or Deep (more effort) answer mode, and send. Charts and tables from the answers sit in an outputs pane at the right when ASK is wide (close it to see them in the thread). Each answer has copy and regenerate. Your portfolio stays out unless you allow it in Settings. Pay-per-use on your AI key, with a daily ceiling in Settings. AI answers are not deterministic: check the sources.",
   ],
   async render(v) {
     // The shell (nav, home, question box) is drawn at once; the chart/panel modules and the worker's status arrive in
@@ -1144,7 +1161,7 @@ register({
 
     // ---- home: a muted greeting, the composer, up to 4 suggested starts, the recent threads; Get Started and What's
     // New as quiet text buttons at the bottom (the dot marks unseen news)
-    const keyNote = noKey((c) => v.run(c));
+    const keyNote = noKey(() => void refreshMeta());
     keyNote.classList.add("ai-keynote");
     keyNote.hidden = true;
     const newsDot = el("i", { class: "dot info ai-newsdot", hidden: load<string>("pbb.ask.news.seen", "") === NEWS_ID });
@@ -1183,8 +1200,8 @@ register({
       consentSlot.replaceChildren(el("div", { class: "card ai-consent", role: "region", "aria-label": t("Antes de usar a IA", "Before you use AI") },
         el("div", { class: "card-h" }, el("b", {}, t("Antes de usar a IA", "Before you use AI")), consentOrb.el),
         el("div", { class: "ai-consent-body" },
-          el("p", { class: "ai-consent-intro" }, t("O ASK e os outros recursos de IA enviam dados à Anthropic, a empresa por trás do Claude.",
-                                                    "ASK and the other AI features send data to Anthropic, the company behind Claude.")),
+          el("p", { class: "ai-consent-intro" }, t(`O ASK e os outros recursos de IA enviam dados à ${vendor.name}, a empresa por trás do ${vendor.family}.`,
+                                                    `ASK and the other AI features send data to ${vendor.name}, the company behind ${vendor.family}.`)),
           declaration(), err),
         el("div", { class: "ai-consent-acts" }, agree, no)));
       consentSlot.hidden = false;
@@ -1203,6 +1220,10 @@ register({
     };
     window.addEventListener(CONSENT_EVENT, onConsentEvent);
     v.onDispose(() => window.removeEventListener(CONSENT_EVENT, onConsentEvent));
+    // the provider, its key or its consent changed in Conectar IA (this panel's card or any other entry point)
+    const onAiConnected = () => { if (!v.signal.aborted) void refreshMeta(); };
+    window.addEventListener(AI_CONNECTED, onAiConnected);
+    v.onDispose(() => window.removeEventListener(AI_CONNECTED, onAiConnected));
     const greet = el("div", { class: "ai-greet" });
     // ---- the mascot: beside the greeting on the home, perched on the composer in the thread; both follow the agent
     const mascHome = createMascot(4, { title: t("Olá!", "Hi!") });
@@ -1695,8 +1716,7 @@ register({
      *  colour from 80 % of it). */
     function paintMeta() {
       if (!st) return;
-      const m = st.models.find((x: any) => x.id === st.settings.model);
-      const label = modeModel(st, askMode) || (m?.label ?? st.settings.model);
+      const label = modeModel(st, askMode) || mainModel(st);
       const budget = Number(st.settings.budget_usd) || 0;
       metaEl.replaceChildren(el("div", { class: "ai-nav-model" }, label),
         el("div", { class: "ai-nav-use" }, el("b", {}, usd(st.spent_today)), ` / ${num(budget, 2)} · ${t("hoje", "today")}`));
@@ -1709,16 +1729,15 @@ register({
     async function refreshMeta() {
       try {
         st = await aiStatus(v.signal);
-        const m = st.models.find((x: any) => x.id === st.settings.model);
-        const label = m?.label ?? st.settings.model;
-        v.status({ source: "Anthropic (Claude)", base: `${label} · ${t("hoje", "today")} ${usd(st.spent_today)} / ${usd(st.settings.budget_usd)}`,
+        const label = mainModel(st);
+        v.status({ source: vendor.label, base: `${label} · ${t("hoje", "today")} ${usd(st.spent_today)} / ${usd(st.settings.budget_usd)}`,
                    badge: st.key ? "fresh" : "stale", badgeText: st.key ? t("IA pronta", "AI ready") : t("sem chave", "no key") });
         keyNote.hidden = !!st.key;
         paintMode();
       } catch (e) {
         // The shell stays usable (history, workflows, the box); the status line says why the AI is not ready.
         if ((e as Error)?.name === "AbortError" || v.signal.aborted) return;
-        v.status({ source: "Anthropic (Claude)", base: String((e as Error)?.message ?? e), badge: "error", badgeText: t("IA indisponível", "AI unavailable") });
+        v.status({ source: vendor.label, base: String((e as Error)?.message ?? e), badge: "error", badgeText: t("IA indisponível", "AI unavailable") });
       }
     }
 
@@ -2352,8 +2371,8 @@ function policyBox(p: any): HTMLElement {
     ...(est.calls ? [row(t("Interrompidas hoje", "Interrupted today"), `${est.calls} · ${usd(est.usd)} ${t("contados no pior caso", "counted at the worst case")}`, "ai-pol-warn")] : []),
     ...(p.over_reservation_today ? [row(t("Acima da reserva hoje", "Above the reservation today"), String(p.over_reservation_today), "ai-pol-warn")] : []),
     el("div", { class: "ai-pol-n" },
-      t(`O custo é uma estimativa: tokens informados pela API × a tabela de preços publicada da Anthropic (conferida em ${p.prices_checked}); a fatura da Anthropic é a referência. Antes de cada chamada o terminal reserva o pior caso (entrada + máximo de saída + buscas na web + uma nova tentativa quando o modelo pode recusar) e só chama se couber no teto; ao terminar, troca a reserva pelo uso informado. Uma chamada interrompida (cancelada, conexão perdida, sem resposta) fica contada pelo pior caso reservado. O dia vira à meia-noite de Brasília (${p.clock}); cada chamada conta no dia em que começou.`,
-        `Cost is an estimate: tokens reported by the API × Anthropic's published price table (checked ${p.prices_checked}); Anthropic's invoice is the reference. Before each call the terminal reserves the worst case (input + maximum output + web searches + one more attempt when the model may refuse) and only calls if it fits the ceiling; afterwards the reservation is replaced by the reported usage. An interrupted call (cancelled, connection lost, no answer) stays counted at its reserved worst case. The day turns at midnight in Brasília (${p.clock}); each call counts on the day it started.`)));
+      t(`O custo é uma estimativa: tokens informados pela API × a tabela de preços publicada do provedor (conferida em ${p.prices_checked}); a fatura do provedor é a referência. Antes de cada chamada o terminal reserva o pior caso (entrada + máximo de saída + buscas na web + uma nova tentativa quando o modelo pode recusar) e só chama se couber no teto; ao terminar, troca a reserva pelo uso informado. Uma chamada interrompida (cancelada, conexão perdida, sem resposta) fica contada pelo pior caso reservado. O dia vira à meia-noite de Brasília (${p.clock}); cada chamada conta no dia em que começou.`,
+        `Cost is an estimate: tokens reported by the API × the provider's published price table (checked ${p.prices_checked}); the provider's invoice is the reference. Before each call the terminal reserves the worst case (input + maximum output + web searches + one more attempt when the model may refuse) and only calls if it fits the ceiling; afterwards the reservation is replaced by the reported usage. An interrupted call (cancelled, connection lost, no answer) stays counted at its reserved worst case. The day turns at midnight in Brasília (${p.clock}); each call counts on the day it started.`)));
 }
 
 /** The Settings "Privacy" block: consent state, withdraw / review-and-agree, and the declaration as a collapsible.
@@ -2364,14 +2383,14 @@ function privacyBlock(consent: any, review: () => void, changed: (c: any) => voi
     const given = !!c.given;
     const act = given
       ? el("button", { class: "btn", onclick: async () => {
-          if (!confirm(t("Retirar o consentimento? A IA deixa de enviar dados à Anthropic até você concordar de novo.",
-                         "Withdraw consent? AI stops sending data to Anthropic until you agree again."))) return;
+          if (!confirm(t(`Retirar o consentimento? A IA deixa de enviar dados à ${vendor.name} até você concordar de novo.`,
+                         `Withdraw consent? AI stops sending data to ${vendor.name} until you agree again.`))) return;
           try { const r = await post("/api/ai/consent", { accept: false }); paint(r); changed(r); } catch (e) { toast(String((e as Error).message)); }
         } }, t("Retirar", "Withdraw"))
       : el("button", { class: "btn primary", onclick: review }, t("Revisar e concordar", "Review and agree"));
     host.replaceChildren(
       el("div", { class: "ai-set-row" },
-        el("span", { class: "ai-set-l" }, el("span", { class: "ai-set-t" }, t("Consentimento para enviar dados à Anthropic", "Consent to send data to Anthropic")),
+        el("span", { class: "ai-set-l" }, el("span", { class: "ai-set-t" }, t(`Consentimento para enviar dados à ${vendor.name}`, `Consent to send data to ${vendor.name}`)),
           el("span", { class: "ai-set-d ai-priv-state" }, given ? `${t("Consentimento dado em", "Consent given on")} ${c.at ? dateTime(c.at) : "—"}`
             : t("Não dado: nenhuma pergunta é enviada até você concordar.", "Not given: no question is sent until you agree."))),
         el("span", { class: "ai-set-c" }, act)),
@@ -2516,8 +2535,11 @@ function telemetryBlock(): HTMLElement {
 function settingsForm(v: View, done: () => void, host?: HTMLElement, review: () => void = () => {}) {
   aiStatus().then((st) => {
     const s = st.settings;
-    const model = el("select", { class: "field" }, ...st.models.map((m: any) =>
-      el("option", { value: m.id, selected: m.id === s.model }, `${m.label} — US$ ${m.price[0]}/${m.price[1]} por M tokens`))) as HTMLSelectElement;
+    const prov = activeProvider(st);
+    const own = prov?.id === "openai";  // OpenAI keeps its own model settings; web search is Anthropic-only
+    const model = el("select", { class: "field" }, ...(prov?.models ?? st.models).map((m: any) =>
+      el("option", { value: m.id, selected: m.id === (prov?.model ?? s.model) }, `${m.label} — US$ ${m.price[0]}/${m.price[1]} ${t("por M tokens", "per M tokens")}`))) as HTMLSelectElement;
+    const swap = el("button", { type: "button", class: "btn", onclick: () => openAiConnect({ onDone: () => { box.remove(); done(); } }) }, t("Trocar…", "Change…"));
     const budget = el("input", { class: "field num ai-set-n", type: "number", min: "0", max: "500", step: "0.5", value: String(s.budget_usd) }) as HTMLInputElement;
     // Cost policy (C14, docs/ask-cost.md): per-call / per-question limits next to the daily ceiling, and what is reserved now.
     const pol = st.policy ?? {};
@@ -2529,7 +2551,7 @@ function settingsForm(v: View, done: () => void, host?: HTMLElement, review: () 
     const effort = (k: string) => el("select", { class: "field", "data-k": k }, ...st.efforts.map((e: string) => el("option", { value: e, selected: s.effort[k] === e }, e))) as HTMLSelectElement;
     const efforts = Object.keys(s.effort).map(effort);
     const port = el("input", { class: "switch", type: "checkbox", checked: s.allow_portfolio }) as HTMLInputElement;
-    const web = el("input", { class: "switch", type: "checkbox", checked: s.allow_web }) as HTMLInputElement;
+    const web = el("input", { class: "switch", type: "checkbox", checked: s.allow_web && !own, disabled: own }) as HTMLInputElement;
     const auto = el("input", { class: "switch", type: "checkbox", checked: s.auto_actions !== false }) as HTMLInputElement;
     // the mascot is a local preference: applied and saved at once, not on Save
     const masc = el("input", { class: "switch", type: "checkbox", checked: mascotOn(), "aria-label": t("Mostrar o mascote", "Show the mascot"),
@@ -2563,12 +2585,14 @@ function settingsForm(v: View, done: () => void, host?: HTMLElement, review: () 
         privacyBlock(st.consent, () => { box.remove(); review(); }, () => done())] : []),
       ...(hasMem ? [el("div", { class: "sect ai-set-sect" }, t("Memória", "Memory")),
         row(t("Memória do ASK", "ASK memory"),
-            t("Notas curtas que você salvou (preferências e convenções) vão à Anthropic com cada pergunta do ASK. Só você as cria: o ASK apenas propõe. Elas não ampliam o que ele pode ler ou fazer. Mudanças nas notas valem na hora; o interruptor vale ao Salvar.",
-              "Short notes you saved (preferences and conventions) go to Anthropic with every ASK question. Only you create them: ASK only proposes. They do not widen what it may read or do. Changes to notes apply at once; the switch applies on Save."), memOn),
+            t("Notas curtas que você salvou (preferências e convenções) vão ao provedor de IA com cada pergunta do ASK. Só você as cria: o ASK apenas propõe. Elas não ampliam o que ele pode ler ou fazer. Mudanças nas notas valem na hora; o interruptor vale ao Salvar.",
+              "Short notes you saved (preferences and conventions) go to the AI provider with every ASK question. Only you create them: ASK only proposes. They do not widen what it may read or do. Changes to notes apply at once; the switch applies on Save."), memOn),
         memoryBlock(memOn)] : []),
       el("div", { class: "sect ai-set-sect" }, t("Telemetria local", "Local telemetry")),
       telemetryBlock(),
       el("div", { class: "sect ai-set-sect" }, t("Modelo e custo", "Model and cost")),
+      ...(prov ? [rowD(t("Provedor de IA", "AI provider"),
+        t(`${prov.label}. A chave, o provedor e o consentimento ficam em Conectar IA.`, `${prov.label}. The key, the provider and the consent are in Connect AI.`), swap)] : []),
       row(t("Modelo", "Model"), null, model),
       row(t("Teto de gasto por dia (US$)", "Daily spend ceiling (US$)"), `${t("hoje", "today")} ${usd(st.spent_today)}`, budget),
       row(t("Limite por chamada (US$, pior caso)", "Per-call limit (US$, worst case)"),
@@ -2591,14 +2615,15 @@ function settingsForm(v: View, done: () => void, host?: HTMLElement, review: () 
       ...efforts.map((sel) => row(`${t("Esforço", "Effort")}: ${t(...(labels[sel.dataset.k!] ?? [sel.dataset.k!, sel.dataset.k!]))}`, null, sel)),
       el("div", { class: "sect ai-set-sect" }, t("Dados e ações", "Data and actions")),
       row(t("Permitir acesso à carteira (LEDGER, PORT, PERF, RISK…)", "Allow portfolio access (LEDGER, PORT, PERF, RISK…)"),
-          t("A carteira, quando permitida, é enviada à Anthropic só nas perguntas que precisarem dela.", "When allowed, portfolio data is sent to Anthropic only for questions that need it."), port),
-      row(t("Permitir busca na web (US$ 0,01 por busca)", "Allow web search (US$ 0.01 per search)"), null, web),
+          t("A carteira, quando permitida, é enviada ao provedor de IA só nas perguntas que precisarem dela.", "When allowed, portfolio data is sent to the AI provider only for questions that need it."), port),
+      row(t("Permitir busca na web (US$ 0,01 por busca)", "Allow web search (US$ 0.01 per search)"),
+          own ? t("Indisponível com a OpenAI: a busca na web usa a ferramenta da Anthropic.", "Not available with OpenAI: web search uses Anthropic's tool.") : null, web),
       row(t("Executar ações automaticamente (abrir painéis)", "Run actions automatically (open panels)"),
           t("Ligado: o ASK abre os painéis que pedir (com Desfazer). Desligado: mostra um botão para você abrir.",
             "On: ASK opens the panels it asks for (with Undo). Off: it shows a button for you to open."), auto),
       el("div", { class: "ai-set-note" },
-        t("Esforço maior = respostas mais cuidadosas e mais tokens. A carteira, quando permitida, é enviada à Anthropic só nas perguntas que precisarem dela. Otimizar usa sempre o modelo mais barato, com esforço baixo.",
-          "Higher effort = more careful answers and more tokens. When allowed, portfolio data is sent to Anthropic only for questions that need it. Optimize always uses the cheapest model at low effort.")),
+        t("Esforço maior = respostas mais cuidadosas e mais tokens. A carteira, quando permitida, é enviada ao provedor de IA só nas perguntas que precisarem dela. Otimizar usa sempre o modelo mais barato, com esforço baixo.",
+          "Higher effort = more careful answers and more tokens. When allowed, portfolio data is sent to the AI provider only for questions that need it. Optimize always uses the cheapest model at low effort.")),
       el("div", { class: "sect ai-set-sect" }, t("Aparência", "Appearance")),
       row(t("Mostrar o mascote", "Show the mascot"),
           t("O pinguim ao lado da saudação e sobre a caixa de pergunta, que reage ao que o ASK está fazendo. Vale na hora, só neste computador.",
@@ -2609,7 +2634,8 @@ function settingsForm(v: View, done: () => void, host?: HTMLElement, review: () 
       ...(st.policy ? [policyBox(st.policy)] : []));
     const box = overlay(v, t("Ajustes da IA", "AI settings"), form, [el("button", { class: "btn primary", onclick: async () => {
       try {
-        await post("/api/ai/settings", { model: model.value, budget_usd: Number(budget.value), allow_portfolio: port.checked, allow_web: web.checked, auto_actions: auto.checked,
+        await post("/api/ai/settings", { ...(own ? { openai_model: model.value } : { model: model.value, allow_web: web.checked }),
+                                         budget_usd: Number(budget.value), allow_portfolio: port.checked, auto_actions: auto.checked,
                                          ...(st.policy ? { call_usd: Number(callUsd.value), turn_usd: Number(turnUsd.value), max_output_tokens: Number(maxOut.value) } : {}),
                                          ...(hasMem ? { memory_enabled: memOn.checked } : {}),
                                          ...(hasAllow ? { background_enabled: bgOn.checked, background_usd: Number(bgUsd.value), report_usd: Number(reportUsd.value) } : {}),
@@ -2643,7 +2669,7 @@ export function docAiButtons(stamp: { sha256: string; kind: string }, title: str
     show(el("div", { class: "ai-progress" }, t("estimando custo…", "estimating cost…")));
     try {
       const st = await aiStatus();
-      if (!st.key) return show(noKey());
+      if (!st.key) return show(noKey(() => void summary(refresh)));
       if (needsConsent(st)) return show(consentLine());
       if (!refresh) {
         const est = await api(`/api/ai/doc/estimate?sha=${stamp.sha256}&kind=${stamp.kind}&title=${encodeURIComponent(title)}`);
@@ -2691,7 +2717,7 @@ export async function newsBrief(v: View, ticker?: string, refresh = false, q?: s
     [el("button", { class: "chip", onclick: () => { box.remove(); newsBrief(v, ticker, true, q); } }, t("Atualizar", "Refresh"))]);
   try {
     const st = await aiStatus();
-    if (!st.key) return body.replaceChildren(noKey((c) => v.run(c)));
+    if (!st.key) return body.replaceChildren(noKey(() => { box.remove(); void newsBrief(v, ticker, refresh, q); }));
     if (needsConsent(st)) return body.replaceChildren(consentLine());
     const d = await post("/api/ai/news", { ticker, hours: 24, refresh, q });
     body.replaceChildren(md(d.markdown, { items: d.items }),

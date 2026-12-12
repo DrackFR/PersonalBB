@@ -22,6 +22,9 @@ export interface TemplateHost {
   newEmpty(): void;
   /** The active panel's security, offered as the ticker. */
   activeSecurity(): string | undefined;
+  /** "Criar com IA": hand this request to ASK, which builds the screen with its own tools (and asks for a key or
+   *  consent first when there is none). Absent: the menu has no AI row. */
+  askAi?(request: string): void;
 }
 
 export interface Templates {
@@ -78,6 +81,23 @@ export function createTemplates(host: TemplateHost): Templates {
       el("span", { class: "tx" }, el("span", { class: "tpl-name" }, t(...tpl.label)), el("span", { class: "tpl-fns" }, templateFns(tpl).join(" · "))),
       el("span", { class: "tpl-tag" }, tpl.needsSecurity ? t("ativo", "ticker") : t("sem ativo", "no ticker"))));
 
+    // "Criar com IA" (SEN-3): the screen described in plain words; ASK builds it (open_workspace / build_panel).
+    const aiIn = el("input", { class: "field sm tpl-in tpl-ai-in", type: "text", spellcheck: "false", autocomplete: "off",
+                               placeholder: t("Descreva a tela — ex.: bancos brasileiros, juros e câmbio", "Describe the screen — e.g. Brazilian banks, rates and FX"),
+                               "aria-label": t("Descrição da tela para a IA criar", "Description of the screen for the AI to build") }) as HTMLInputElement;
+    const aiGo = () => {
+      const want = aiIn.value.trim();
+      if (!want) return aiIn.focus();
+      close();
+      host.askAi!(t(`Monte uma tela nova (workspace) para: ${want}. Escolha os painéis e o layout e abra-a em uma nova aba.`,
+                    `Build a new screen (workspace) for: ${want}. Choose the panels and the layout and open it in a new tab.`));
+    };
+    aiIn.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") return;  // the menu closes
+      e.stopPropagation();             // Enter and the arrows belong to this field, not to the template list
+      if (e.key === "Enter") { e.preventDefault(); aiGo(); }
+    });
+
     function say(text: string, kind: "" | "ok" | "err" = "") {
       res.className = `tpl-res${kind ? ` ${kind}` : ""}`;
       res.textContent = text;
@@ -106,6 +126,14 @@ export function createTemplates(host: TemplateHost): Templates {
     }
 
     const node = el("div", { class: "menu plain tpl-menu", role: "dialog", "aria-label": t("Novo workspace a partir de um modelo", "New workspace from a template") },
+      ...(opts.only || !host.askAi ? [] : [
+        el("p", { class: "mhead" }, t("CRIAR COM IA", "BUILD WITH AI")),
+        el("div", { class: "tpl-tk tpl-ai" }, el("div", { class: "tpl-ai-row" }, aiIn,
+          el("button", { type: "button", class: "btn primary sm", onmousedown: (e: Event) => e.preventDefault(), onclick: aiGo }, t("Criar", "Build"))),
+          el("div", { class: "tpl-res" }, t("O ASK escolhe os painéis, monta o layout e abre numa aba nova; você ajusta depois.",
+                                            "ASK picks the panels, builds the layout and opens it in a new tab; you adjust it afterwards."))),
+        el("hr"),
+      ]),
       ...(opts.only ? [] : [
         el("p", { class: "mhead" }, t("NOVO WORKSPACE", "NEW WORKSPACE")),
         el("div", { role: "menuitem", class: "tpl-empty", onmousedown: (e: Event) => { e.preventDefault(); close(); host.newEmpty(); } },

@@ -1,5 +1,5 @@
 // REIA — "faz backtest das suas hipóteses em minutos": an AI of the KRNS family, in a panel (tab) of its own, with the
-// kit's controls and tables (layout in addon.css). Type the hypothesis in plain language: the AI (the user's Anthropic key, on a
+// kit's controls and tables (layout in addon.css). Type the hypothesis in plain language: the AI (the user's AI key, on a
 // click) translates it into HYPO's spec (hypo.py: /api/hypo/parse), which you check or edit; ▶ runs the event study
 // (/api/hypo/run, no AI): forward returns after the signal days with t / Welch / bootstrap p-values, effect size,
 // in/out-of-sample split, the "trade the signal" curve vs buy & hold and the multiple-testing caveats.
@@ -35,8 +35,8 @@ register({
   usage: "REIA [TICKER]",
   examples: ["REIA", "REIA PETR4"],
   help: [
-    "Reia (KRNS AI) — faz backtest das suas hipóteses em minutos. Escreva a hipótese em português (ex.: “PETR4 sobe na semana seguinte quando o Ibovespa cai mais de 2% num dia”): ✦ Traduzir com IA transforma o texto na especificação do HYPO (condições sobre o ativo ou outro: retorno de n pregões, gap, média móvel, RSI, estado de vol GARCH, regime HMM, dia da semana, mês), que você confere ou edita; ▶ Rodar faz o estudo de eventos — retorno futuro em 1, 5, 10 e 21 pregões depois dos dias de sinal, comparado com os demais dias (t, Welch, p-valor bootstrap, d de Cohen, Bonferroni), dentro × fora da amostra e a curva “operar o sinal” × comprar e segurar. A tradução usa sua chave Anthropic (modelo mais barato, sob demanda, dentro do teto diário do ASK); rodar não usa IA. Exemplos prontos rodam sem IA. Testar muitas variações aumenta a chance de achados por acaso: confira fora da amostra.",
-    "Reia (KRNS AI) — back-tests your hypotheses in minutes. Write the hypothesis in plain language (e.g. “PETR4 rises over the next week when the Ibovespa falls more than 2% in a day”): ✦ Translate with AI turns the text into HYPO's spec (conditions on the security or another one: n-session return, gap, moving average, RSI, GARCH vol state, HMM regime, weekday, month), which you check or edit; ▶ Run does the event study — forward returns 1, 5, 10 and 21 sessions after the signal days against the other days (t, Welch, bootstrap p-value, Cohen's d, Bonferroni), in × out of sample and the “trade the signal” curve × buy & hold. The translation uses your Anthropic key (cheapest model, on demand, within ASK's daily ceiling); running uses no AI. Ready-made examples run without AI. Trying many variants raises the odds of chance findings: check out of sample.",
+    "Reia (KRNS AI) — faz backtest das suas hipóteses em minutos. Escreva a hipótese em português (ex.: “PETR4 sobe na semana seguinte quando o Ibovespa cai mais de 2% num dia”): ✦ Traduzir com IA transforma o texto na especificação do HYPO (condições sobre o ativo ou outro: retorno de n pregões, gap, média móvel, RSI, estado de vol GARCH, regime HMM, dia da semana, mês), que você confere ou edita; ▶ Rodar faz o estudo de eventos — retorno futuro em 1, 5, 10 e 21 pregões depois dos dias de sinal, comparado com os demais dias (t, Welch, p-valor bootstrap, d de Cohen, Bonferroni), dentro × fora da amostra e a curva “operar o sinal” × comprar e segurar. A tradução usa sua chave de IA (modelo mais barato, sob demanda, dentro do teto diário do ASK); rodar não usa IA. Exemplos prontos rodam sem IA. Testar muitas variações aumenta a chance de achados por acaso: confira fora da amostra.",
+    "Reia (KRNS AI) — back-tests your hypotheses in minutes. Write the hypothesis in plain language (e.g. “PETR4 rises over the next week when the Ibovespa falls more than 2% in a day”): ✦ Translate with AI turns the text into HYPO's spec (conditions on the security or another one: n-session return, gap, moving average, RSI, GARCH vol state, HMM regime, weekday, month), which you check or edit; ▶ Run does the event study — forward returns 1, 5, 10 and 21 sessions after the signal days against the other days (t, Welch, bootstrap p-value, Cohen's d, Bonferroni), in × out of sample and the “trade the signal” curve × buy & hold. The translation uses your AI key (cheapest model, on demand, within ASK's daily ceiling); running uses no AI. Ready-made examples run without AI. Trying many variants raises the odds of chance findings: check out of sample.",
   ],
   async render(v: View) {
     v.subtitle(t("Backtest de hipóteses", "Hypothesis back-tests"));
@@ -178,8 +178,8 @@ register({
             el("div", { class: "adn-h" }, el("b", {}, t("Sua hipótese", "Your hypothesis"))),
             text,
             el("div", { class: "adn-row" }, el("label", {}, subject), btnAi),
-            el("div", { class: "adn-note" }, t("A tradução usa sua chave Anthropic (modelo mais barato, dentro do teto diário). Você confere antes de rodar.",
-                                               "The translation uses your Anthropic key (cheapest model, within the daily ceiling). You check it before running.")),
+            el("div", { class: "adn-note" }, t("A tradução usa sua chave de IA (modelo mais barato, dentro do teto diário). Você confere antes de rodar.",
+                                               "The translation uses your AI key (cheapest model, within the daily ceiling). You check it before running.")),
             parseOut),
           el("section", { class: "adn-card" },
             el("div", { class: "adn-h" }, el("b", {}, t("Exemplos (sem IA)", "Examples (no AI)"))),

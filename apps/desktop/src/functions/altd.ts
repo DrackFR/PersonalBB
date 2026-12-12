@@ -90,7 +90,7 @@ const METHODS: Record<string, [string, string]> = { none: ["sem ajuste", "none"]
 const methodName = (m: string | null | undefined) => (m && METHODS[m] ? t(...METHODS[m]) : m || "—");
 const HISTORY: Record<string, [string, string, string, string]> = {
   backfilled: ["histórico", "backfilled", "Histórico completo vindo da fonte.", "Full history from the source."],
-  captured: ["capturado", "captured", "O histórico começa quando o PersonalBB passou a capturar esta série.", "History starts when PersonalBB began capturing this series."],
+  captured: ["capturado", "captured", "O histórico começa quando o Sentinel passou a capturar esta série.", "History starts when Sentinel began capturing this series."],
   on_demand: ["sob demanda", "on demand", "Buscado quando você abre a tela.", "Fetched when you open the screen."],
 };
 

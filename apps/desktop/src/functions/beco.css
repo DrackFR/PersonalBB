@@ -1,4 +1,4 @@
-/* BECO (PersonalBB Economics hub, beco.ts) and FEDS (Fed Sentiment Tracker, feds.ts). Tokens only (design/tokens.css),
+/* BECO (Sentinel Economics hub, beco.ts) and FEDS (Fed Sentiment Tracker, feds.ts). Tokens only (design/tokens.css),
    no literal colours and no theme selectors: one rule set for both themes. Hawkish = warm (--series-5, red), dovish =
    cool (--series-4, blue), set once on each screen root as --feds-hawk / --feds-dove; cells and highlights mix them
    into the panel colour with color-mix. */

@@ -149,7 +149,7 @@ def render(msg: dict) -> dict:
 
 
 def _price_estimate(model: str, tokens: int, out_tokens: int = 2500) -> float:
-    pin, pout, _ = ai.PRICES.get(model, ai.PRICES["claude-opus-5-5"])
+    pin, pout, _ = ai.price_of(model)  # the active provider's model for it
     return round((tokens * pin + out_tokens * pout) / 1e6, 4)
 
 
@@ -159,7 +159,7 @@ def estimate(q: dict) -> dict:
     block, info = _doc(q.get("sha", ""), q.get("kind", ""), q.get("title"))
     cached = store.kv_get(_sum_key(q["sha"], s["model"]))
     n = ai.count_tokens({"model": s["model"], "messages": [{"role": "user", "content": [block, {"type": "text", "text": SUMMARY_PROMPT}]}]})
-    return {**info, "tokens": n, "model": s["model"], "est_usd": _price_estimate(s["model"], n), "cached": bool(cached),
+    return {**info, "tokens": n, "model": ai.served_model(s["model"], s), "est_usd": _price_estimate(s["model"], n), "cached": bool(cached),
             "spent_today": round(ai.spent(), 4), "budget_usd": s["budget_usd"]}
 
 

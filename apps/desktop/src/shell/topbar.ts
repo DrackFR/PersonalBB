@@ -1,4 +1,10 @@
-// The terminal's top rows under the tab strip (2026-11-24):
+// The top bar (Sentinel look, 2026-12-12). In the main window everything sits in ONE bar, the workspace strip
+// (shell/wstabs.ts): the Sentinel lockup, the workspace tabs and "+", the wide search "Buscar ou perguntar à IA (Ctrl+K)"
+// with the ✦ IA button (`cmd`, moved there by main.ts) and, at the right end, HIST, Menu de Funções, language, theme and
+// the avatar, whose menu is the old "≡ Options" (`right`). The navigation row and the Launchpad strip below are hidden
+// there (every panel header carries the same controls); a popped-out window, which has no workspace strip, keeps the
+// navigation row, the search under it and "≡ Opções".
+// What the rows were on the terminal chrome (2026-11-24), still true for the popped-out window:
 //  * the navigation row (.tb-nav, solid charcoal): ‹ › of the active panel, its security ▾ (recent securities, related
 //    functions — the last one used when the function takes none), its function ▾ (picker) and "Related Functions Menu";
 //    "✉ Message", pop out ▾ and the yellow "? ▾" help at the right. The panel parts hide while no panel is open.
@@ -17,9 +23,11 @@
 // The person carries a dot when the account needs attention (license ending, pending password change, offline), ≡ Options one
 // when notices are unseen; both repaint whenever account.ts re-reads the session.
 import "./shell.css";
+import "../design/classic/shell.css";
+import "../design/classic/extra.css";
 import { accountAlert, SESSION_EVENT } from "../account";
 import { isTauri } from "../api";
-import { setTheme, type Theme } from "../design/theme";
+import { THEME_SET, setTheme, type Theme } from "../design/theme";
 import { secLabel } from "../command";
 import { t } from "../format";
 import { history, settings } from "../state";
@@ -51,6 +59,7 @@ const ICONS: Record<string, string> = {
   close: '<path d="M4 4l8 8M12 4l-8 8"/>',
   pin: '<path d="M9.6 2.4l4 4-1.9.9-2.5 2.5.4 2.6-1 1-6-6 1-1 2.6.4 2.5-2.5z"/><path d="M5 11l-2.6 2.6"/>',
   // added with the UI rewrite (2026-11-11)
+  sparkle: '<path d="M8 1.8l1.5 4.7 4.7 1.5-4.7 1.5L8 14.2l-1.5-4.7L1.8 8l4.7-1.5z"/>',
   sun: '<circle cx="8" cy="8" r="2.8"/><path d="M8 1.8v1.4M8 12.8v1.4M1.8 8h1.4M12.8 8h1.4M3.6 3.6l1 1M11.4 11.4l1 1M3.6 12.4l1-1M11.4 4.6l1-1"/>',
   bell: '<path d="M4.2 11V7.4a3.8 3.8 0 0 1 7.6 0V11l1.2 1.3H3z"/><path d="M6.6 13.6a1.5 1.5 0 0 0 2.8 0"/>',
   layout: '<rect x="2.5" y="2.5" width="11" height="11" rx="1.2"/><path d="M8 2.5v11M8 8h5.5"/>',
@@ -140,12 +149,18 @@ export interface TopbarHost {
   launchpad?(cmd: "LP" | "BLP"): void;
   /** Open the Launcher and take this window off the screen (a browser tab stays). */
   collapse?(): void;
+  /** ✦ IA: open the assistant (ASK) with the text typed in the search, or empty. */
+  ai?(text: string): void;
+  /** Whether an AI key is connected (null: not known yet); the ✦ IA button shows it. */
+  aiReady?(): boolean | null;
 }
 
 export interface Topbar {
   /** The navigation row, the command line and the Launchpad strip. */
   root: HTMLElement;
   input: HTMLInputElement;
+  /** The search box (search icon, #cmd, ✦ IA): in the command row until main.ts moves it into the workspace strip. */
+  cmd: HTMLElement;
   /** The window controls (launcher toggle, ≡ Options): in the navigation row until main.ts moves them into the workspace
    *  tab strip. */
   right: HTMLElement;
@@ -154,7 +169,7 @@ export interface Topbar {
 }
 
 /** The two themes: [value, pt, en]. */
-export const THEMES: [Theme, string, string][] = [["dark", "Escuro", "Dark"], ["light", "Claro", "Light"]];
+export const THEMES: [Theme, string, string][] = [["dark", "Moderno", "Modern"], ["classic", "Clássico", "Classic"]];
 
 /** Options of the host listed in ≡ Options itself; more than this many open as a group. */
 const INLINE = 16;
@@ -206,16 +221,20 @@ export function windowItems(host: TopbarHost): MenuItem[] {
 export function createTopbar(host: TopbarHost): Topbar {
   const input = el("input", { id: "cmd", type: "text", spellcheck: "false", autocomplete: "off" }) as HTMLInputElement;
   const soloLbl = el("span", { class: "tb-solo" });
-  const prompt = el("span", { class: "tb-prompt", "aria-hidden": "true" });
+  const prompt = el("span", { class: "tb-prompt", "aria-hidden": "true" }, svgIcon("search", 14));
+  const aiDot = el("i", { class: "tb-ai-dot", hidden: true });
+  const aiTx = el("span", { class: "tb-ai-t" });
+  const aiBtn = el("button", { type: "button", class: "tb-ai", onclick: () => { const q = input.value.trim(); input.value = ""; host.ai?.(q); } },
+    svgIcon("sparkle", 13), aiTx, aiDot);
   const caret = el("i", { class: "tb-caret", "aria-hidden": "true" });
   const mirror = el("span", { class: "tb-mirror", "aria-hidden": "true" });
   const cmdBox = el("div", { class: "tb-cmd", "data-tauri-drag-region": "false",
                              onmousedown: (e: MouseEvent) => {
                                // the prompt and the padding focus the input (search.ts adds its spinner here)
                                const tg = e.target as Element;
-                               if (tg === cmdBox || tg === prompt) { e.preventDefault(); input.focus(); }
+                               if (tg === cmdBox || prompt.contains(tg)) { e.preventDefault(); input.focus(); }
                              } },
-    prompt, input, mirror, caret);
+    prompt, input, mirror, caret, ...(host.ai ? [aiBtn] : []));
 
   // The block cursor: a mirror of the text before the insertion point gives its place; hidden while text is selected.
   function placeCaret() {
@@ -254,7 +273,22 @@ export function createTopbar(host: TopbarHost): Topbar {
   const optTx = el("span");
   const optDot = el("i", { class: "tb-dot", hidden: true });
   const optBtn = el("button", { type: "button", class: "tb-opts", "aria-haspopup": "menu", onclick: () => openOptions() }, svgIcon("menu", 14), optTx, optDot);
-  const right = el("div", { class: "tb-right", "data-tauri-drag-region": "false" }, ...(host.solo ? [] : [userBtn, launchBtn]), optBtn);
+  // The main window's right end, as in the reference: HIST, Menu de Funções, language, theme, avatar (its menu is Options).
+  const histTx = el("span"), galTx = el("span");
+  const histBtn = el("button", { type: "button", class: "tb-tx tb-hist", "aria-haspopup": "menu",
+                                 onclick: () => openMenu(histBtn, histItems(), { plain: true, alignRight: true }) }, svgIcon("history", 15), histTx);
+  const galBtn = el("button", { type: "button", class: "tb-tx tb-gal", onclick: () => host.openGallery() }, svgIcon("grid", 15), galTx);
+  const langBtn = el("button", { type: "button", class: "tb-ib tb-lang", onclick: () => host.run(`:lang ${settings.lang === "en" ? "pt" : "en"}`) }, svgIcon("globe", 15));
+  const themeBtn = el("button", { type: "button", class: "tb-ib tb-theme", onclick: () => { setTheme(settings.theme === "classic" ? "dark" : "classic"); paint(); } });
+  const avatarTx = el("b");
+  const avatarDot = el("i", { class: "tb-dot", hidden: true });
+  const avatarBtn = el("button", { type: "button", class: "tb-avatar", "aria-haspopup": "menu", onclick: () => openOptions() }, avatarTx, avatarDot);
+  // Moderno: the reference's right end (the person and the Launcher button live in the avatar's menu). Clássico: the
+  // person, the Launcher button and "≡ Options", as the terminal chrome had them. paint() swaps them with the theme.
+  const right = el("div", { class: "tb-right", "data-tauri-drag-region": "false" });
+  const classic = () => settings.theme === "classic";
+  const rightEnd = () => (host.solo ? [optBtn] : classic() ? [userBtn, launchBtn, optBtn] : [histBtn, galBtn, langBtn, themeBtn, avatarBtn]);
+  const optAnchor = () => (host.solo || classic() ? optBtn : avatarBtn);
 
   // ---- "BLP <GO> to Open in Launchpad" ----
   const blpBtn = el("button", { type: "button", class: "tb-blp", onclick: () => host.launchpad?.("BLP") });
@@ -279,7 +313,7 @@ export function createTopbar(host: TopbarHost): Topbar {
   }
 
   // ---- ≡ Options: one short menu; the long groups open in its place ("▸"), with "◂ Options" to come back ----
-  const drop = (items: MenuItem[]) => openMenu(optBtn, items, { plain: true, alignRight: true });
+  const drop = (items: MenuItem[]) => openMenu(optAnchor(), items, { plain: true, alignRight: true });
   function openOptions() { drop(optionsMenu()); }
   /** An item that opens `items` in the menu's place (menu items run on mousedown, whose document handler would close a
    *  menu opened right here). */
@@ -295,6 +329,7 @@ export function createTopbar(host: TopbarHost): Topbar {
     const built: MenuItem[] = [
       ...(host.solo ? [] : [
         { label: t("Launcher (LP)", "Launcher (LP)"), head: "LAUNCHPAD", run: () => host.launchpad?.("LP") },
+        ...(host.collapse && isTauri ? [{ label: t("Recolher para o Launcher", "Collapse to the Launcher"), run: () => host.collapse?.() }] : []),
         { label: t("Abrir esta função no Launchpad (BLP)", "Open this function in Launchpad (BLP)"), disabled: !host.activeCommand(), run: () => host.launchpad?.("BLP") },
         group("Workspaces", () => workspaceItems(host), { head: t("TELA", "SCREEN"), sep: true }),
         group(t("Janelas e painéis", "Windows and panels"), () => windowItems(host)),
@@ -304,8 +339,9 @@ export function createTopbar(host: TopbarHost): Topbar {
       group(t("Favoritos", "Favorites"), favItems),
       group(t("Histórico de comandos", "Command history"), histItems),
       group(`${t("Avisos", "Notices")}${unseen ? ` · ${unseen}` : ""}`, noticeItems),
-      { label: t("Mensagens", "Messages"), run: () => host.navAct?.("message", optBtn) },
+      { label: t("Mensagens", "Messages"), run: () => host.navAct?.("message", optAnchor()) },
       ...(markets.length ? [group(t("Horários de mercado", "Market hours"), marketItems)] : []),
+      ...(host.ai ? [{ label: t("Assistente de IA (ASK)", "AI assistant (ASK)"), run: () => host.ai?.("") }] : []),
       { label: t("Configurações…", "Settings…"), run: () => host.openSettings(), head: t("PREFERÊNCIAS", "PREFERENCES"), sep: true },
       ...THEMES.map(([th, pt, en]) => ({ label: `${t("Tema", "Theme")}: ${t(pt, en)}`, checked: settings.theme === th, run: () => { setTheme(th); paint(); } })),
       { label: settings.lang === "en" ? "Português (pt-BR)" : "English (en-US)", run: () => host.run(`:lang ${settings.lang === "en" ? "pt" : "en"}`) },
@@ -358,9 +394,14 @@ export function createTopbar(host: TopbarHost): Topbar {
     ];
   }
 
-  // Idle: an empty black box, as on the terminal; while the search dropdown is open, what can be typed.
+  // Idle: "Buscar ou perguntar à IA (Ctrl+K)", as in the reference; while the search dropdown is open, what can be typed.
   const paintHint = () => {
-    input.placeholder = input.getAttribute("aria-expanded") === "true" ? t("Buscar ativos, funções ou comandos (PETR4 CHART)", "Search securities, functions or commands (PETR4 CHART)") : "";
+    const open = input.getAttribute("aria-expanded") === "true";
+    // Clássico: an empty black box while idle, as on the terminal.
+    if (classic()) input.placeholder = open ? t("Buscar ativos, funções ou comandos (PETR4 CHART)", "Search securities, functions or commands (PETR4 CHART)") : "";
+    else input.placeholder = open
+      ? t("Ativo, função, comando (PETR4 CHART) ou uma pergunta para a IA", "Security, function, command (PETR4 CHART) or a question for the AI")
+      : host.ai ? t("Buscar ou perguntar à IA (Ctrl+K)", "Search or ask the AI (Ctrl+K)") : t("Buscar (Ctrl+K)", "Search (Ctrl+K)");
   };
 
   /** The active panel in the navigation row. The security and the related functions show on market-wide functions too. */
@@ -403,7 +444,30 @@ export function createTopbar(host: TopbarHost): Topbar {
     // a browser tab cannot leave the screen: there the button only opens the Launcher
     launchBtn.title = isTauri ? t("Recolher para o Launcher", "Collapse to the Launcher") : t("Abrir o Launcher", "Open the Launcher");
     launchBtn.setAttribute("aria-label", launchBtn.title);
-    blpRow.hidden = host.solo;
+    blpRow.hidden = classic() ? host.solo : true; // the Launchpad strip is part of the classic chrome only (Options and BLP open it in both)
+    const end = rightEnd();
+    if (right.children.length !== end.length || end.some((b, i) => right.children[i] !== b)) right.replaceChildren(...end);
+    paintHint();
+    histTx.textContent = "HIST";
+    histBtn.title = t("Histórico de comandos", "Command history");
+    galTx.textContent = t("Menu de Funções", "Function Menu");
+    galBtn.title = t("Todas as funções, por categoria", "Every function, by category");
+    langBtn.title = settings.lang === "en" ? "Português (pt-BR)" : "English (en-US)";
+    themeBtn.replaceChildren(svgIcon("moon", 15));
+    themeBtn.title = t("Mudar para o tema Clássico (terminal)", "Switch to the Classic (terminal) theme");
+    const who = host.userName();
+    avatarTx.textContent = (who ?? "S").trim().charAt(0).toUpperCase() || "S";
+    avatarDot.hidden = !(n.alrt + n.salt || alert);
+    avatarDot.classList.toggle("warn", !!alert && !(n.alrt + n.salt));
+    avatarBtn.title = [who ?? t("Opções e conta", "Options and account"), n.alrt + n.salt ? `ALRT ${n.alrt} · SALT ${n.salt}` : null, alert].filter(Boolean).join(" · ");
+    for (const b of [histBtn, galBtn, langBtn, themeBtn, avatarBtn]) b.setAttribute("aria-label", b.title);
+    const ready = host.aiReady?.() ?? null;
+    aiTx.textContent = t("IA", "AI");
+    aiDot.hidden = ready !== false;
+    aiBtn.classList.toggle("off", ready === false);
+    aiBtn.title = ready === false ? t("Conectar a IA (chave da Anthropic ou da OpenAI)", "Connect the AI (an Anthropic or OpenAI key)")
+      : t("Perguntar à IA: ela responde, abre telas e monta painéis (ASK)", "Ask the AI: it answers, opens screens and builds panels (ASK)");
+    aiBtn.setAttribute("aria-label", aiBtn.title);
     blpBtn.textContent = t("BLP <GO> para abrir no Launchpad", "BLP <GO> to Open in Launchpad");
     blpBtn.title = t("Abrir a função ativa em uma janela própria (BLP)", "Open the active function in a window of its own (BLP)");
     blpOut.title = t("Abrir o Launcher (LP)", "Open the Launcher (LP)");
@@ -422,7 +486,8 @@ export function createTopbar(host: TopbarHost): Topbar {
     cmdBox.title = f2 ? t("Ctrl+K, F2 ou / focam a busca", "Ctrl+K, F2 or / focus the search") : t("Ctrl+K ou / focam a busca", "Ctrl+K or / focus the search");
   }
   addEventListener(SESSION_EVENT, paint);
+  addEventListener(THEME_SET, paint); // the Settings screen and :theme change it too
   paint();
   requestAnimationFrame(placeCaret); // the rows have a place only after the caller mounts them
-  return { root, input, right, paint };
+  return { root, input, cmd: cmdBox, right, paint };
 }

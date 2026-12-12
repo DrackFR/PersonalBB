@@ -118,7 +118,7 @@ register({
       if (!body.isConnected) v.body.replaceChildren(body);
       if (d) v.setExport(() => tableExport(`fhldu_${identifier}_${d.quarter}`, rows, cols));
       v.subtitle([identifier, d?.issuer?.name, d?.quarter].filter(Boolean).join(" · "));
-      v.status({ source: status.fixture ? "PersonalBB fixtures" : "SEC Form N-PORT", base: d?.quarter });
+      v.status({ source: status.fixture ? "Sentinel fixtures" : "SEC Form N-PORT", base: d?.quarter });
     }
 
     async function follow(afterBuild: boolean) {

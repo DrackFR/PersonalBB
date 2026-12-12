@@ -37,7 +37,7 @@ import time
 import uuid
 from collections import OrderedDict
 
-from . import store
+from . import ai_openai, store
 from .net import SourceError, now_iso
 
 # User settings (ai.DEFAULTS gets these; ASK → Ajustes edits them). Why these values: docs/ask-cost.md § Defaults.
@@ -370,7 +370,7 @@ def _curve(body: dict, in_tokens: int) -> dict:
 
     fixed = total(0)
     return {"fixed": fixed, "slope": (total(1_000_000) - fixed) / 1e6, "web": web, "ttl": ttl, "fallback": fallback,
-            "priced_as": model if model in ai.PRICES else dearest(),
+            "priced_as": model if model in ai.PRICES else ai_openai.priced(model) or dearest(),
             "known_input": lambda usage, out: _known(model, usage, out, web, fallback, attempt),
             "streamed": lambda served, prog, est_input: _streamed(served or model, ttl, est_input, prog)}
 
@@ -438,7 +438,7 @@ def actual_cost(req_model: str, msg: dict) -> tuple[float, str | None]:
             models.add(m)
             by_attempt += ai.cost_of(m, it)
         cost = max(cost, by_attempt)
-    unknown = sorted(m for m in models if m not in ai.PRICES and m not in ai.FALLBACK_PRICES)
+    unknown = sorted(m for m in models if m not in ai.PRICES and m not in ai.FALLBACK_PRICES and not ai_openai.priced(m))
     note = f"sem preço na tabela: {', '.join(unknown)} cobrado como {dearest()}" if unknown else None
     return cost, note
 
@@ -804,7 +804,7 @@ def policy(s: dict | None = None) -> dict:
     except sqlite3.OperationalError:  # a read-only state database (schema newer than this worker): no reservations
         spent, hold, est, over, n_open = ai.spent(day), 0.0, (0, 0.0), 0, 0
         streamed, bg_spent, bg_hold = 0, 0.0, 0.0
-    out_only = _curve({**ai.base_body(s["model"], "low", 0), "max_tokens": 0}, 0)
+    out_only = _curve({**ai.base_body(ai.served_model(s["model"], s), "low", 0), "max_tokens": 0}, 0)
     return {
         "day": day, "clock": "BRT (UTC−3)", "budget_usd": float(s["budget_usd"]),
         "spent_today": round(spent, 4), "reserved_now": round(hold, 4), "open_calls": int(n_open),

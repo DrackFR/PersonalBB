@@ -22,8 +22,8 @@ const STATE: Record<string, [pt: string, en: string]> = {
 const steps = () => el("ol", { class: "mt5-steps" },
   el("li", {}, t("Abra o MetaTrader 5 da sua corretora (o mesmo que você usa para operar) e faça login normalmente.",
     "Open your broker's MetaTrader 5 (the one you trade with) and log in as usual.")),
-  el("li", {}, t("Deixe-o aberto: o PersonalBB se conecta ao terminal já aberto e só lê cotações — nunca abre o terminal, nunca faz login, nunca envia ordens nem lê saldo, posições ou histórico.",
-    "Leave it open: PersonalBB attaches to the running terminal and only reads quotes — it never starts the terminal, never logs in, never sends orders and never reads balance, positions or history.")),
+  el("li", {}, t("Deixe-o aberto: o Sentinel se conecta ao terminal já aberto e só lê cotações — nunca abre o terminal, nunca faz login, nunca envia ordens nem lê saldo, posições ou histórico.",
+    "Leave it open: Sentinel attaches to the running terminal and only reads quotes — it never starts the terminal, never logs in, never sends orders and never reads balance, positions or history.")),
   el("li", {}, t("Com o terminal conectado, cabeçalho (compra / venda), DOM, TAS e o CHART intraday dos ativos da B3 passam a usar o MT5; fechado, voltam às fontes de antes.",
     "While the terminal is connected, the header (bid / ask), DOM, TAS and CHART intraday of B3 securities use MT5; when it is closed they go back to the previous sources.")),
   el("li", {}, t("Os dados são da licença da sua corretora: uso pessoal, não distribuir.", "The data come under your broker's licence: personal use, do not redistribute.")));

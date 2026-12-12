@@ -329,13 +329,13 @@ function showLogin(s: Session) {
 
   const langs: [string, "pt" | "en"][] = [["Português", "pt"], ["English", "en"]];
   const relang = (code: "pt" | "en") => { settings.lang = code; saveSettings(); showLogin(s); };
-  const wrap = el("div", { class: "lg-wrap", role: "dialog", "aria-label": "PersonalBB login" },
-    el("div", { class: "lg-title" }, `PERSONALBB: ${t("Entrar", "Login")}`),
+  const wrap = el("div", { class: "lg-wrap", role: "dialog", "aria-label": "Sentinel login" },
+    el("div", { class: "lg-title" }, `SENTINEL: ${t("Entrar", "Login")}`),
     keyBar({ CANC: () => { inputs().forEach((i) => { i.value = ""; }); focusFirst(); }, AJUDA: help, MENU: help,
              GO: () => form()?.requestSubmit(), CONN: contact, PADR: () => relang("pt"),
              TAB: () => { const list = inputs(); list[(list.indexOf(document.activeElement as HTMLInputElement) + 1) % list.length]?.focus(); } }),
     el("div", { class: "lg-body" },
-      el("div", { class: "lg-left" }, el("div", { class: "lg-brand" }, "PersonalBB"), card),
+      el("div", { class: "lg-left" }, el("div", { class: "lg-brand" }, "Sentinel"), card),
       el("div", { class: "lg-right" },
         el("div", { class: "lg-h" }, t("Idioma das funções e da análise:", "Language for analytics functions:")),
         el("div", { class: "lg-langs" }, ...langs.map(([label, code]) =>
@@ -346,8 +346,8 @@ function showLogin(s: Session) {
     el("div", { class: "lg-foot" },
       el("div", { class: "lg-ids" }, `${t("Dispositivo", "Device")} ${s.device} | ${t("Versão", "Version")} ${VERSION} | ${s.device_label}`),
       el("div", { class: "lg-legal" }, t(
-        "PersonalBB é um terminal pessoal de pesquisa. Os dados vêm de fontes públicas e das chaves de API cadastradas por cada usuário; nada aqui é recomendação de investimento.",
-        "PersonalBB is a personal research terminal. Data comes from public sources and from the API keys each user saves; nothing here is investment advice."))));
+        "Sentinel é um terminal pessoal de pesquisa. Os dados vêm de fontes públicas e das chaves de API cadastradas por cada usuário; nada aqui é recomendação de investimento.",
+        "Sentinel is a personal research terminal. Data comes from public sources and from the API keys each user saves; nothing here is investment advice."))));
   document.body.append(wrap);
   paint();
 }

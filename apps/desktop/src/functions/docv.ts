@@ -8,7 +8,7 @@ import { API_BASE, api, post, qs } from "../api";
 import { register } from "../command";
 import { bilingual, date as fmtDate, dateTime, num, t } from "../format";
 import { openMenu, type MenuItem } from "../menus";
-import { needsKeyCard } from "../needskey";
+import { aiKeyCard } from "../shell/aiconnect";
 import { chevron, numberKeys } from "../screen";
 import { load, save, settings } from "../state";
 import type { View } from "../types";
@@ -585,7 +585,7 @@ h3{font-size:12pt}table{border-collapse:collapse;font-size:8.5pt}td{border:1px s
       document.body.append(frame);
     }
 
-    // ---- translation (the user's Anthropic key; docsearch.translate)
+    // ---- translation (the user's AI key; docsearch.translate)
     function translateMenu(): MenuItem[] {
       const d = cur();
       if (!d?.a?.blocks.length) return [{ label: t("Sem texto para traduzir", "No text to translate"), disabled: true, run: () => {} }];
@@ -601,7 +601,7 @@ h3{font-size:12pt}table{border-collapse:collapse;font-size:8.5pt}td{border:1px s
       try {
         const st = await api("/api/ai/status", { signal: v.signal });
         if (!st.key) {
-          docDialog(v, t("Traduzir", "Translate"), [needsKeyCard("anthropic", "Anthropic (Claude)", { run: (c) => v.run(c), why: t("A tradução usa a sua chave da Anthropic; custo por uso.", "Translation uses your Anthropic key; pay per use.") })]);
+          docDialog(v, t("Traduzir", "Translate"), [aiKeyCard({ why: t("A tradução usa a sua chave de IA; custo por uso.", "Translation uses your AI key; pay per use.") })]);
           return;
         }
         if (st.consent && st.consent.given === false) {
@@ -617,8 +617,8 @@ h3{font-size:12pt}table{border-collapse:collapse;font-size:8.5pt}td{border:1px s
           const e = await post("/api/docsearch/translate", { url: d.rec.url, ids: queue.slice(i, i + 400), lang, estimate: true });
           Object.assign(est, { pending: est.pending + e.pending, chars: est.chars + e.chars, est_usd: est.est_usd + e.est_usd, model: e.model, items: { ...est.items, ...e.items } });
         }
-        if (est.pending && !(await ask(t("Traduzir", "Translate"), t(`Traduzir ${est.pending} parágrafos (${num(est.chars, 0)} caracteres) com ${est.model}: cerca de US$ ${num(est.est_usd, 4)}. Os textos vão para a Anthropic.`,
-          `Translate ${est.pending} paragraphs (${num(est.chars, 0)} characters) with ${est.model}: about US$ ${num(est.est_usd, 4)}. The text is sent to Anthropic.`), t("Traduzir", "Translate")))) return;
+        if (est.pending && !(await ask(t("Traduzir", "Translate"), t(`Traduzir ${est.pending} parágrafos (${num(est.chars, 0)} caracteres) com ${est.model}: cerca de US$ ${num(est.est_usd, 4)}. Os textos vão para o provedor de IA.`,
+          `Translate ${est.pending} paragraphs (${num(est.chars, 0)} characters) with ${est.model}: about US$ ${num(est.est_usd, 4)}. The text is sent to the AI provider.`), t("Traduzir", "Translate")))) return;
         if (d.trLang !== lang) d.tr.clear();
         d.trLang = lang;
         d.trBusy = true;

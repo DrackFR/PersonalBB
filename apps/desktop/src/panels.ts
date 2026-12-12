@@ -1382,12 +1382,13 @@ class Panel {
 /** :tabs words (the old tab strip's grey/black background): still accepted, no visual meaning in the new look. */
 const TAB_STRIP: Record<string, "grey" | "black"> = { grey: "grey", gray: "grey", cinza: "grey", black: "black", preto: "black", preta: "black" };
 
-/** :theme words: "dark" (default) and "light"; every word of the removed themes (The Terminal, Alternative Terminal,
- *  modern, navy…) answers with dark, the light variants with light. */
+/** :theme words: Moderno ("dark", the default) and Clássico ("classic", the terminal look); the words of the retired
+ *  light theme answer with Moderno. */
 const THEME_WORDS: Record<string, Theme> = {
-  dark: "dark", escuro: "dark", classic: "dark", classico: "dark", "clássico": "dark", terminal: "dark", "the-terminal": "dark",
-  alternative: "dark", alt: "dark", "alternative-terminal": "dark", modern: "dark", moderno: "dark", navy: "dark", slate: "dark",
-  light: "light", claro: "light", "modern-light": "light", "moderno-claro": "light",
+  modern: "dark", moderno: "dark", sentinel: "dark", dark: "dark", escuro: "dark", navy: "dark", slate: "dark",
+  classic: "classic", classico: "classic", "clássico": "classic", terminal: "classic", "the-terminal": "classic", bloomberg: "classic",
+  alternative: "classic", alt: "classic", "alternative-terminal": "classic",
+  light: "dark", claro: "dark", "modern-light": "dark", "moderno-claro": "dark",
 };
 
 export class PanelManager {
@@ -1549,7 +1550,7 @@ export class PanelManager {
     const token = `${Date.now().toString(36)}c${Math.random().toString(36).slice(2, 5)}`;
     save(`pbb.solo.${token}`, [{ ...this.blank(), id: 1, group, ctx }]);
     const r = windowRect();
-    const ok = await openPanelWindow(token, `${ctxToCommand(ctx)} — PersonalBB`, r.w, r.h, { x: r.x + 28, y: r.y + 28 });
+    const ok = await openPanelWindow(token, `${ctxToCommand(ctx)} — Sentinel`, r.w, r.h, { x: r.x + 28, y: r.y + 28 });
     if (!ok) try { localStorage.removeItem(`pbb.solo.${token}`); } catch { /* storage unavailable */ }
     return ok;
   }
@@ -1558,7 +1559,7 @@ export class PanelManager {
     if (this.solo || p.s.detached) return;
     const token = `${Date.now().toString(36)}${p.s.id}`;
     save(`pbb.solo.${token}`, [{ ...p.s, back: [], detached: undefined }]);
-    const title = p.s.ctx ? `${ctxToCommand(p.s.ctx)} — PersonalBB` : "PersonalBB";
+    const title = p.s.ctx ? `${ctxToCommand(p.s.ctx)} — Sentinel` : "Sentinel";
     if (!(await openPanelWindow(token, title))) {
       try { localStorage.removeItem(`pbb.solo.${token}`); } catch { /* storage unavailable */ }
       return toast(t("Não foi possível abrir a janela (pop-ups bloqueados?)", "Could not open the window (pop-ups blocked?)"));
@@ -1694,7 +1695,7 @@ export class PanelManager {
     for (const [i, w] of list.entries()) {
       const token = `${Date.now().toString(36)}r${i}`;
       save(`pbb.solo.${token}`, [{ ...w.panel, id: 1, detached: undefined }]);
-      const title = w.panel.ctx ? `${ctxToCommand(w.panel.ctx)} — PersonalBB` : "PersonalBB";
+      const title = w.panel.ctx ? `${ctxToCommand(w.panel.ctx)} — Sentinel` : "Sentinel";
       if (!(await openPanelWindow(token, title, w.rect.w, w.rect.h, { x: w.rect.x, y: w.rect.y }))) {
         try { localStorage.removeItem(`pbb.solo.${token}`); } catch { /* storage unavailable */ }
       }
@@ -1993,7 +1994,7 @@ export class PanelManager {
     if (where === "window") {
       const token = `${Date.now().toString(36)}w${s.id}`;
       save(`pbb.solo.${token}`, [s]);
-      if (!(await openPanelWindow(token, "PersonalBB"))) {
+      if (!(await openPanelWindow(token, "Sentinel"))) {
         try { localStorage.removeItem(`pbb.solo.${token}`); } catch { /* storage unavailable */ }
         toast(t("Não foi possível abrir a janela (pop-ups bloqueados?)", "Could not open the window (pop-ups blocked?)"));
       }
@@ -2063,7 +2064,7 @@ export class PanelManager {
     if (this.solo) return this.openCopy(ctx);
     const token = `${Date.now().toString(36)}w${Math.random().toString(36).slice(2, 5)}`;
     save(`pbb.solo.${token}`, [{ ...this.blank(), id: 1, ctx }]);
-    const ok = await openPanelWindow(token, `${ctxToCommand(ctx)} — PersonalBB`);
+    const ok = await openPanelWindow(token, `${ctxToCommand(ctx)} — Sentinel`);
     if (!ok) try { localStorage.removeItem(`pbb.solo.${token}`); } catch { /* storage unavailable */ }
     return ok;
   }
@@ -3249,10 +3250,10 @@ export class PanelManager {
       applyPalette(PALETTE_WORDS[v]);
     }
     else if (key === "theme" && THEME_WORDS[v]) {
-      // Two themes: dark (default) and light. The words of the removed themes still answer (THEME_WORDS).
+      // Two themes: Moderno (default) and Clássico (THEME_WORDS).
       setTheme(THEME_WORDS[v]);
-    } else return toast(t(":lang pt|en · :tz <IANA> · :alias on|off · :snap on|off · :windows on|off · :ribbon on|off · :theme dark|light (escuro | claro) · :palette default|cb · :keys app|bloomberg · :favbar on|off",
-                          ":lang pt|en · :tz <IANA> · :alias on|off · :snap on|off · :windows on|off · :ribbon on|off · :theme dark|light · :palette default|cb · :keys app|bloomberg · :favbar on|off"));
+    } else return toast(t(":lang pt|en · :tz <IANA> · :alias on|off · :snap on|off · :windows on|off · :ribbon on|off · :theme modern|classic (moderno | clássico) · :palette default|cb · :keys app|bloomberg · :favbar on|off",
+                          ":lang pt|en · :tz <IANA> · :alias on|off · :snap on|off · :windows on|off · :ribbon on|off · :theme modern|classic · :palette default|cb · :keys app|bloomberg · :favbar on|off"));
     saveSettings();
     toast(`:${key} ${key === "theme" ? settings.theme : key === "palette" ? palette() : value}`);
     this.redraw();

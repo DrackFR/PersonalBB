@@ -1,4 +1,4 @@
-/* PersonalBB base layer (Bloomberg look, 2026-11-24): reset, page, typography, links, focus, scrollbars, selection, and the
+/* Sentinel base layer (Bloomberg look, 2026-11-24): reset, page, typography, links, focus, scrollbars, selection, and the
    font roles of the FONTS screen. Every colour is a token of design/tokens.css (both themes from one rule set); the
    bundled faces (@font-face) live in shell/shell.css. Component classes are in design/kit.css. */
 

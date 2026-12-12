@@ -657,7 +657,7 @@ export function icsText(events: CalEvent[], o: { lang: Lang; now?: number; name?
   const stamp = icsStamp(new Date(o.now ?? Date.now()).toISOString());
   const L = o.lang === "en" ? 1 : 0;
   const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//PersonalBB//Economic Calendars//EN", "CALSCALE:GREGORIAN", "METHOD:PUBLISH",
-                 `X-WR-CALNAME:${icsEsc(o.name ?? (L ? "PersonalBB Economic Calendar" : "Calendário econômico PersonalBB"))}`];
+                 `X-WR-CALNAME:${icsEsc(o.name ?? (L ? "Sentinel Economic Calendar" : "Calendário econômico Sentinel"))}`];
   for (const e of events) {
     const per = periodLabel(e, o.lang);
     const summary = `${e.country} ${e.title[L]}${per ? ` (${per})` : ""}`;
@@ -669,7 +669,7 @@ export function icsText(events: CalEvent[], o: { lang: Lang; now?: number; name?
       e.revised?.value != null ? `${L ? "Revised" : "Revisado"}: ${fmtVal(e.revised, e.digits)}` : null,
       `${L ? "Relevance" : "Relevância"}: ${relevanceOf(e)}/4`,
       `${L ? "Source" : "Fonte"}: ${e.source ?? "—"}`,
-      L ? "Computed by PersonalBB" : "Calculado pelo PersonalBB",
+      L ? "Computed by Sentinel" : "Calculado pelo Sentinel",
     ].filter(Boolean).join("\n");
     lines.push("BEGIN:VEVENT", `UID:${icsEsc(e.id)}@personalbb`, `DTSTAMP:${stamp}`);
     if (e.at && e.time_known !== false) {

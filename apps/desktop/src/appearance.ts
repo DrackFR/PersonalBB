@@ -5,6 +5,7 @@
 // Every window applies them at load (main.ts imports this module) and follows a change made in another window (the
 // settings window) through the "storage" event. The rows themselves are drawn by settingsdialog.ts (Geral).
 import "./appearance.css";
+import "./design/classic/appearance.css";
 import { THEME_SET, setTheme, type Theme } from "./design/theme";
 import { FONTS_CHANGED, fontAvailable, resetFont, roleFont, useSystemFont } from "./fonts";
 import { t } from "./format";
@@ -24,7 +25,7 @@ export const WIDGET_STYLES: [WidgetStyle, L][] = [
 ];
 
 export const TAB_SHAPES: [TabShape, L][] = [
-  ["folder", ["Bloomberg — borda inclinada (padrão)", "Bloomberg — slanted edge (Default)"]],
+  ["folder", ["Padrão do tema", "Theme default"]],
   ["rounded", ["Segue os cantos", "Follows the corners"]],
   ["cut", ["Canto cortado", "Cut corner"]],
   ["square", ["Reto", "Square"]],
@@ -35,7 +36,7 @@ export const TAB_SHAPES: [TabShape, L][] = [
 /** Selected-tab fills: [dark theme, light theme], white text on every one; "bloomberg" = the terminal's light grey with
  *  black text (kit.css, no override). */
 export const TAB_COLORS: { id: string; label: L; fill?: [string, string] }[] = [
-  { id: "bloomberg", label: ["Bloomberg — cinza-claro (padrão)", "Bloomberg — light grey (Default)"] },
+  { id: "bloomberg", label: ["Padrão do tema", "Theme default"] },
   { id: "blue", label: ["Azul", "Blue"], fill: ["var(--accent-fill)", "var(--accent-fill)"] },
   { id: "green", label: ["Verde", "Green"], fill: ["#1f8a5b", "#137a4f"] },
   { id: "teal", label: ["Turquesa", "Teal"], fill: ["#13827f", "#0d7370"] },
@@ -59,12 +60,12 @@ export const COLOR_KEYS: { key: string; label: L; token: string }[] = [
   { key: "down", label: ["Baixa", "Down"], token: "--down" },
 ];
 
-export interface ColorTheme { id: string; name: string; base: Theme; colors: Record<string, string>; builtin?: boolean }
+export interface ColorTheme { id: string; name: string; base: "dark" | "light"; colors: Record<string, string>; builtin?: boolean }
 
 /** Built-in colour themes. "default" is the plain dark / light design (follows the theme toggle); each other one is
  *  built on one base and switching it on switches the theme to that base. */
 export const BUILTIN_THEMES: ColorTheme[] = [
-  { id: "default", name: "PersonalBB", base: "dark", colors: {}, builtin: true },
+  { id: "default", name: "Sentinel", base: "dark", colors: {}, builtin: true },
   { id: "midnight", name: "Midnight", base: "dark", builtin: true, colors: {
     desk: "#1a2130", base: "#0b1018", panel: "#0f1622", raised: "#162030", border: "#213048", text: "#dfe6f0", muted: "#8692a6",
     accent: "#5fa8ff", up: "#3fbf8a", down: "#f0606a" } },
@@ -77,13 +78,11 @@ export const BUILTIN_THEMES: ColorTheme[] = [
   { id: "contrast", name: "High contrast", base: "dark", builtin: true, colors: {
     desk: "#1a1a1a", base: "#000000", panel: "#000000", raised: "#121212", border: "#4d4d4d", text: "#ffffff", muted: "#bdbdbd",
     accent: "#6cb2ff", up: "#3ddc84", down: "#ff5c5c" } },
-  { id: "paper", name: "Paper", base: "light", builtin: true, colors: {
-    desk: "#d6d1c4", base: "#ebe7dd", panel: "#fbf9f4", raised: "#f2eee5", border: "#ddd7ca", text: "#222019", muted: "#6a6559",
-    accent: "#2a5db0", up: "#17804f", down: "#c0392b" } },
 ];
 
 // ---------------------------------------------------------------------------------------------------------- the state
-const customs = (): ColorTheme[] => (Array.isArray(settings.customThemes) ? settings.customThemes : []);
+// Colour themes are variants of Moderno ("dark"); the ones built on the retired light theme are not offered any more.
+const customs = (): ColorTheme[] => (Array.isArray(settings.customThemes) ? settings.customThemes.filter((x) => x.base !== "light") : []);
 export const allThemes = (): ColorTheme[] => [...BUILTIN_THEMES, ...customs()];
 /** The active colour theme ("default" when unset or unknown). */
 export function activeTheme(): ColorTheme {
@@ -207,7 +206,8 @@ export function applyAppearance() {
   if (ws === "current") delete r.dataset.widgetStyle; else r.dataset.widgetStyle = ws;
   const shape = settings.tabShape ?? "folder";
   if (shape === "folder") delete r.dataset.tabShape; else r.dataset.tabShape = shape;
-  r.dataset.corners = settings.corners === "rounded" ? "rounded" : "square"; // square unless the user chose rounded
+  // Moderno: rounded unless the user chose square. Clássico: square, as the terminal look was.
+  r.dataset.corners = settings.theme === "classic" || settings.corners === "square" ? "square" : "rounded";
   if (settings.density === "compact" || settings.density === "comfortable") r.dataset.density = settings.density; else delete r.dataset.density;
   if (settings.proseFont === false) r.dataset.prose = "mono"; else delete r.dataset.prose;
   if (settings.tickFlash === false) r.dataset.tickFlash = "off"; else delete r.dataset.tickFlash;
@@ -254,7 +254,7 @@ window.addEventListener("storage", (e) => {
   try { next = JSON.parse(e.newValue) ?? {}; } catch { return; }
   let changed = false;
   for (const k of KEYS) {
-    const v = next[k] ?? (k === "corners" ? "square" : undefined); // the default is not stored
+    const v = next[k] ?? (k === "corners" ? "rounded" : undefined); // the default is not stored
     if (JSON.stringify(v) === JSON.stringify(settings[k])) continue;
     (settings as unknown as Record<string, unknown>)[k] = v;
     changed = true;
@@ -372,7 +372,7 @@ export function appearanceRows(row: Row, repaint: () => void): HTMLElement[] {
     row(t("Cantos", "Corners"),
         t("Retos remove o arredondamento de painéis, dos cartões e painéis dentro deles, botões, campos, menus e diálogos. Pontos de status e marcadores redondos continuam redondos.",
           "Square removes the rounding of panels, the cards and panels inside them, buttons, fields, menus and dialogs. Status dots and round markers stay round."),
-        select(settings.corners === "rounded" ? "rounded" : "square", [["square", t("Retos (padrão)", "Square (Default)")], ["rounded", t("Arredondados", "Rounded")]],
+        select(settings.corners === "square" ? "square" : "rounded", [["rounded", t("Arredondados (padrão)", "Rounded (Default)")], ["square", t("Retos", "Square")]],
                (v) => { settings.corners = v; commit(); }, t("Cantos", "Corners"))),
     fontRow(row),
     fontSizeRow(row),
@@ -445,13 +445,13 @@ function hex(v: string): string {
   return rgb ? `#${rgb.slice(1, 4).map((n) => Number(n).toString(16).padStart(2, "0")).join("")}` : "#000000";
 }
 
-const nameOf = (th: ColorTheme) => (isDefault(th) ? t("PersonalBB (padrão)", "PersonalBB (Default)") : th.name);
+const nameOf = (th: ColorTheme) => (isDefault(th) ? t("Sentinel (padrão)", "Sentinel (Default)") : th.name);
 
 /** A custom copy of `from` (all its colours resolved), made active; returns it. */
 function copyOf(from: ColorTheme, name?: string): ColorTheme {
   const base = isDefault(from) ? (settings.theme === "light" ? "light" : "dark") : from.base;
   const taken = new Set(allThemes().map((x) => x.name));
-  let n = name ?? `${isDefault(from) ? "PersonalBB" : from.name} ${t("(cópia)", "(custom)")}`;
+  let n = name ?? `${isDefault(from) ? "Sentinel" : from.name} ${t("(cópia)", "(custom)")}`;
   for (let i = 2; taken.has(n); i++) n = `${name ?? from.name} ${i}`;
   const th: ColorTheme = { id: `c${Date.now().toString(36)}`, name: n, base, colors: resolved(from) };
   settings.customThemes = [...customs(), th];

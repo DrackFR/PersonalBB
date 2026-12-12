@@ -9,7 +9,7 @@ import { dateTime, t } from "../format";
 import { settings } from "../state";
 import type { View } from "../types";
 import { closeMenu, menuAnchor, openMenu, type MenuItem } from "../menus";
-import { needsKeyCard } from "../needskey";
+import { aiKeyCard } from "../shell/aiconnect";
 import { el, fill, toast } from "../ui";
 import { canView, openDoc } from "./docview";
 import type { Story } from "./news-core";
@@ -228,7 +228,7 @@ export function openStory(v: View, rows: any[], index: number, prefs: NewsPrefs)
       tr ? [el("p", { class: "nwr-trh" }, tr.title), tr.lead ? el("p", {}, tr.lead) : null,
         el("span", { class: "nwr-ailbl" }, `${aiState.model || "AI"}${tr.cached ? t(" · em cache", " · cached") : tr.cost ? ` · US$ ${tr.cost.toFixed(4)}` : ""}`)]
         : ts?.pending ? el("p", { class: "nwr-ailbl" }, t("Traduzindo…", "Translating…"))
-          : ts?.error ? (!ts.consent && /chave|_key|api key/i.test(ts.error) ? needsKeyCard("anthropic", "Anthropic (IA)", { run: (c) => v.run(c), why: errText({ message: ts.error }), compact: true })
+          : ts?.error ? (!ts.consent && /chave|_key|api key/i.test(ts.error) ? aiKeyCard({ why: errText({ message: ts.error }), compact: true })
             : el("p", { class: "down" }, errText({ message: ts.error }), " ",
               ts.consent ? el("button", { type: "button", class: "nwr-sb", onclick: () => void import("./ai").then((m) => m.openConsent()) }, t("Ver e concordar", "Review and agree")) : null,
               el("button", { type: "button", class: "nwr-sb", onclick: () => { trState.delete(trKey(g)); void translate(g); } }, t("Tentar de novo", "Retry"))))

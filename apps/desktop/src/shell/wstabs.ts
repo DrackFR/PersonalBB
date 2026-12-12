@@ -1,4 +1,6 @@
-// Workspace tab strip (terminal chrome, 2026-11-24): the first row of the window, a charcoal bar with one square tab per
+// The top bar (Sentinel look, 2026-12-12): the Sentinel lockup, one quiet rounded tab per open workspace, "+", the wide
+// search with ✦ IA in the middle (topbar.ts `cmd`, passed in as `mid`) and the right-end buttons (`tail`).
+// As first written (terminal chrome, 2026-11-24): the first row of the window, a charcoal bar with one square tab per
 // open workspace ("screen") — "WEI World Equity Indices ×": the mnemonic of its panel in small bold, then the screen's
 // name (the active panel's function on a built-in workspace, the workspace's own name on yours); the active one flush with
 // the navigation row below, the others darker blocks —, then `+` to create a new empty workspace, and at the right end of
@@ -10,9 +12,13 @@
 // In the Tauri window the strip is the title bar (titlebar.ts mountTitlebarContent): empty space drags the window,
 // so the tabs and buttons opt out of the drag region. In a browser it is the first row of #app (#wstabs).
 import "./wstabs.css";
+import "../design/classic/wstabs.css";
 import { t } from "../format";
 import { openMenu, type MenuItem } from "../menus";
+import { THEME_SET } from "../design/theme";
+import { settings } from "../state";
 import { el } from "../ui";
+import { brandLockup } from "./brand";
 import { svgIcon, workspaceItems, type TopbarHost, type WorkspaceInfo } from "./topbar";
 
 export interface WsTabsHost extends TopbarHost {
@@ -35,11 +41,23 @@ export interface WsTabs { root: HTMLElement; paint(): void }
 /** Names of screens on the active tab where the function's title is not the terminal's. */
 const SCREENS: Record<string, [pt: string, en: string]> = { WEI: ["Índices de ações mundiais", "World Equity Indices"] };
 
-export function createWsTabs(host: WsTabsHost, tail?: HTMLElement): WsTabs {
+export function createWsTabs(host: WsTabsHost, tail?: HTMLElement, mid?: HTMLElement): WsTabs {
   const list = el("div", { class: "wst-list", role: "tablist", "aria-label": t("Workspaces", "Workspaces") });
   const add = el("button", { type: "button", class: "wst-ib wst-add", "data-tauri-drag-region": "false",
     onclick: (e: MouseEvent) => (host.newMenu && !e.ctrlKey && !e.metaKey ? host.newMenu(e.currentTarget as HTMLElement) : host.newWorkspace()) }, svgIcon("plus", 16));
-  const root = el("div", { class: "wst", "data-tauri-drag-region": "deep" }, list, add, el("div", { class: "wst-fill" }), tail ?? null);
+  const root = el("div", { class: "wst", "data-tauri-drag-region": "deep" }, el("div", { class: "wst-brand" }, brandLockup(16)), list, add,
+    el("div", { class: "wst-fill" }), tail ?? null);
+  // The search box sits in the middle of this bar in the Moderno theme and in its own row under it, where topbar.ts
+  // built it, in the Clássico theme.
+  if (mid) {
+    const home = mid.parentElement, after = mid.nextSibling, fill2 = el("div", { class: "wst-fill" });
+    const dock = () => {
+      if (settings.theme === "classic") { fill2.remove(); if (home && mid.parentElement !== home) home.insertBefore(mid, after); }
+      else if (mid.parentElement !== root) { root.insertBefore(fill2, tail ?? null); root.insertBefore(mid, fill2); }
+    };
+    dock();
+    addEventListener(THEME_SET, dock);
+  }
   let editing: string | null = null;
 
   // Vertical wheel scrolls the strip sideways when it overflows.
@@ -167,7 +185,7 @@ export function createWsTabs(host: WsTabsHost, tail?: HTMLElement): WsTabs {
       if (to < 0) to = tabs.length - 1;
       else if (to > from) to -= 1;
       node.style.transform = `translateX(${dx}px)`;
-      const shift = rects[from].width + 1; // the 1 px gap of .wst-list
+      const shift = rects[from].width + 3; // the 3 px gap of .wst-list
       tabs.forEach((n, i) => {
         if (n === node) return;
         const s = from < to && i > from && i <= to ? -shift : from > to && i >= to && i < from ? shift : 0;

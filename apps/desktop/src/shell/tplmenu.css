@@ -5,6 +5,8 @@
 .tpl-menu .tpl-empty:hover { background: var(--bg-active); }
 .tpl-tk { display: flex; flex-direction: column; gap: 4px; padding: 2px 8px 6px; }
 .tpl-in { width: 100%; box-sizing: border-box; }
+.tpl-ai-row { display: flex; gap: 6px; }
+.tpl-ai-row .tpl-in { flex: 1 1 auto; min-width: 0; width: auto; }
 .tpl-res { min-height: 14px; color: var(--text-muted); font-size: var(--fs-xs); white-space: normal; }
 .tpl-res.ok { color: var(--up); }
 .tpl-res.err { color: var(--down); }

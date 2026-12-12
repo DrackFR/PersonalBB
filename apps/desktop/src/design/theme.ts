@@ -4,11 +4,15 @@
 //   - anything painted from tokens at creation time (a canvas, a chart) repaints through onThemeChange().
 import { saveSettings, settings } from "../state";
 
-export type Theme = "dark" | "light";
+/** Two themes since 2026-12-12 (user decision): "dark" is Moderno (the Sentinel look), "classic" is Clássico (the terminal
+ *  look as it was before it, frozen in design/classic/*.css). "light" is no longer a theme the user can choose: it is the
+ *  paper palette the exports force for a moment (tear sheets, panel export), built on the modern rules. */
+export type Theme = "dark" | "classic" | "light";
 
 const root = () => document.documentElement;
 
-export const theme = (): Theme => (root().dataset.theme === "light" ? "light" : "dark");
+export const theme = (): Theme => { const v = root().dataset.theme; return v === "light" || v === "classic" ? v : "dark"; };
+export const isClassic = (): boolean => theme() === "classic";
 export const isLight = (): boolean => theme() === "light";
 
 /** Current value of a design token ("--up" or "up"), trimmed; `fallback` when it is not defined. */

@@ -8,7 +8,7 @@ import { api, post, qs } from "../api";
 import { register } from "../command";
 import { t } from "../format";
 import type { MenuItem } from "../menus";
-import { needsKeyCard } from "../needskey";
+import { aiKeyCard } from "../shell/aiconnect";
 import { actBtn, head, menuAct, numberKeys, redBar } from "../screen";
 import { settings } from "../state";
 import type { View } from "../types";
@@ -64,7 +64,7 @@ register({
       return [
         { label: t("Copiar texto", "Copy text"), run: () => void copyText(text(), t("Resumo copiado", "Summary copied")) },
         { label: t("Copiar como Markdown", "Copy as Markdown"), run: () => void copyText(markdown(r, d!.related, d!.label), t("Markdown copiado", "Markdown copied")) },
-        { label: t("Rascunho de e-mail", "E-mail draft"), run: () => { window.open(mailto({ title: r.headline, summary: text(), url: null, publisher: "PersonalBB · AIOD" }), "_self"); } },
+        { label: t("Rascunho de e-mail", "E-mail draft"), run: () => { window.open(mailto({ title: r.headline, summary: text(), url: null, publisher: "Sentinel · AIOD" }), "_self"); } },
         { label: `${t("Notas deste resumo…", "Notes on this summary…")}${notesOf(s).length ? ` (${notesOf(s).length})` : ""}`, sep: true, run: () => notesDialog(v, s) },
         { label: t("Adicionar à tese (TESE) — texto copiado", "Add to thesis (TESE) — text copied"), run: () => { void copyText(text(), t("Texto copiado: cole na tese", "Text copied: paste it into the thesis")); v.run(`TESE ${sec}`); } },
         { label: t(`Criar alerta de ${sec}…`, `Create an alert on ${sec}…`), sep: true, run: () => alertDialog(v, { ticker: sec, words: d!.short, note: r.headline.slice(0, 200) }) },
@@ -110,7 +110,7 @@ register({
         aiBusy ? t("Escrevendo…", "Writing…") : note?.paragraph ? t("✦ Reescrever parágrafo (IA)", "✦ Rewrite paragraph (AI)") : t("✦ Escrever parágrafo (IA)", "✦ Write paragraph (AI)"));
       if (!d.ai_key && !note?.paragraph)
         return el("div", { class: "aiod-ai" }, el("span", { class: "aiod-mut" }, t("Parágrafo opcional por IA: ", "Optional AI paragraph: ")),
-          needsKeyCard("anthropic", t("Anthropic (IA)", "Anthropic (AI)"), { run: (c) => v.run(c), compact: true }));
+          aiKeyCard({ compact: true }));
       const kids: (HTMLElement | string)[] = [btn];
       if (note?.disabled) {
         const consent = /consent|consentimento|aceit/i.test(note.disabled);

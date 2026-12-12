@@ -1,0 +1,159 @@
+/* GENERATED (2026-12-12) from main@e54af68: the tokens of design/tokens.css as they were before the Sentinel look,
+   for the Classico theme. The palette blocks beat the modern :root by specificity; the theme-independent blocks
+   (sizes, radii, fonts, the W monitor's greys) keep the specificity of :root and win by order, so density,
+   prose and the colour-blind palette still apply on top. Imported right after tokens.css (main.ts). */
+
+:root[data-theme="classic"] {
+  color-scheme: dark;
+  /* surfaces */
+  --bg-base: #000000;        /* window, splash, dialogs' backdrop */
+  --bg-panel: #000000;       /* panel body */
+  --bg-sunken: #000000;      /* wells: chart area, code, inset boxes */
+  --bg-desk: #232d3b;        /* the steel-blue Launchpad desk behind the panels */
+  --bg-topbar: #141414;      /* navigation row under the tab strip */
+  --bg-raised: #1c1c1c;      /* menus, popovers, cards */
+  --bg-hover: #252525;
+  --bg-active: #2e2e2e;      /* pressed, open menu button, selected nav item */
+  --hdr: #2b2b2b;            /* table header row, section strip, panel title bar */
+  --hdr-text: #d0d0d0;
+  --tabstrip: #3d3d3d;       /* charcoal tab strip of the window (row 1) … */
+  --tabstrip-text: #e0e0e0;
+  --tabstrip-tab: #2c2c2c;   /* … an inactive tab on it, and its hover blocks … */
+  --tabstrip-on: #141414;    /* … and the active tab, flush with the navigation row below (= --bg-topbar) */
+  --tabstrip-on-text: #f5f5f5;
+  --overlay: rgba(0, 0, 0, .6);
+  /* the terminal's own colours */
+  --bb-amber: #f29100; --bb-on-amber: #000000; --bb-amber-text: #f59c24;
+  --bb-redbar: #870e1e; --bb-redbar-hi: #9a1722; --bb-redbar-border: #532026; --bb-on-redbar: #ffffff;
+  --bb-blue: #0b57b5; --bb-blue-hi: #2b78e4; --bb-on-blue: #ffffff;
+  --bb-cyan: #5cc8ff; --bb-yellow: #f5cc00; --bb-on-yellow: #000000; --bb-lime: #e0e868;
+  --bb-chrome: #c4c4c4; --bb-modal-bar: #c8c8c8; --bb-modal-text: #111111;
+  --bb-cmd-bg: #000000; --bb-cmd-border: #1e3a5f; --bb-cmd-focus: #3b78e7; --bb-cmd-cursor: #2b64d8;
+  /* lines */
+  --border: #2e2e2e;
+  --border-strong: #555555;
+  --border-faint: #1a1a1a;
+  /* text */
+  --text-primary: #efefef;
+  --text-secondary: #c8c8c8;
+  --text-muted: #8f8f8f;
+  --text-faint: #5c5c5c;     /* placeholders, disabled, zero values */
+  /* meaning */
+  --up: #29c75a;
+  --down: #f03e3e;
+  --up-soft: rgba(41, 199, 90, 0.16);
+  --down-soft: rgba(240, 62, 62, 0.16);
+  --heat-up: #23883a;        /* filled cells (white text) */
+  --heat-down: #b8222a;
+  --on-heat: #ffffff;
+  --warn: #f59c24;
+  --warn-soft: rgba(245, 156, 36, 0.16);
+  --info: #5cc8ff;
+  --mnemonic: #f59c24;       /* function codes (DES, FA, GIP) in search, menus, links */
+  --fixture: #a78bfa;        /* demo-data badge */
+  --logo-plate: #f4f4f4;     /* light tile behind a company logo */
+  /* accent (cobalt): selection, links, focus, primary action */
+  --accent: #3b82f6;
+  --accent-fill: #0b57b5;
+  --accent-fill-hover: #2b78e4;
+  --on-accent: #ffffff;
+  --accent-soft: rgba(59, 130, 246, 0.16);
+  --focus: #3b78e7;
+  /* controls */
+  --btn: #3a3a3a;
+  --btn-hover: #4b4b4b;
+  --btn-text: #f0f0f0;
+  --seg: #404040;
+  --seg-text: #e2e2e2;
+  --switch-off: #444444;
+  --field-bg: #f29100;       /* editable fields are solid amber with black text */
+  --field-text: #000000;
+  --field-border: #7a4900;
+  --field-ph: #4a2a00;
+  --field-cap: #2b2b2b;      /* the dark arrow box at the right end of a select */
+  --field-cap-text: #d0d0d0;
+  --btn-hi: rgba(255, 255, 255, .14);  /* bevel of the grey buttons: light top-left, dark bottom-right */
+  --btn-lo: rgba(0, 0, 0, .55);
+  --check-bg: #2c2c2c;
+  --check-border: #6e6e6e;
+  --shortcut: var(--accent-fill);
+  --shortcut-hover: var(--accent-fill-hover);
+  --on-shortcut: #ffffff;
+  /* charts (read when a chart is created; repaint on theme change) */
+  --chart-bg: #000000;
+  --chart-grid: #1e242d;
+  --chart-dots: #565d68;        /* dotted grid of the price chart (charts.ts) */
+  --chart-axis: #b8bec8;
+  --chart-line: #e4eef8;
+  --chart-area-top: rgba(8, 60, 114, 0.5);      /* one flat navy (#041e39 on black) */
+  --chart-area-bottom: rgba(8, 60, 114, 0.5);
+  --chart-candle-up: #29c75a;
+  --chart-candle-down: #f03e3e;
+  --chart-volume: #5d7ea6;
+  --chart-volume-up: rgba(93, 126, 166, 0.85);
+  --chart-volume-down: rgba(93, 126, 166, 0.55);
+  --chart-accent: #f29100;
+  --chart-ma50: #b0b0b0;
+  --chart-seas-past: #d0d0d0, #a0a0a0, #787878, #5a5a5a, #454545;
+  --series-1: #e4eef8; --series-2: #e6c229; --series-3: #00d23c; --series-4: #3b82f6;
+  --series-5: #f03e3e; --series-6: #5cc8ff; --series-7: #c58af9; --series-8: #f29100;
+  /* link groups A–F */
+  --g-a: #f29100; --g-b: #29c75a; --g-c: #3b82f6; --g-d: #c58af9; --g-e: #e6c229; --g-f: #5cc8ff;
+  /* elevation */
+  --shadow-pop: 0 8px 22px rgba(0, 0, 0, .65), 0 0 0 1px rgba(255, 255, 255, .05);
+  --shadow-window: 0 4px 14px rgba(0, 0, 0, .55);
+  /* scrollbars */
+  --sb-track: #141414; --sb-thumb: #4a4a4a; --sb-thumb-hover: #666666;
+  /* ASK mascot (functions/aimascot.ts): always a white penguin; the line is his outline (none needed on dark) */
+  --mascot-body: #ffffff; --mascot-shade: #d6d6d3; --mascot-beak: #f2a444; --mascot-eye: #121212;
+  --mascot-line: transparent;
+}
+
+:root:where([data-theme="classic"]) {
+  /* square corners everywhere (Settings → Corners: "rounded" restores the radii and --r-on, appearance.css) */
+  --r-xs: 0px;   /* heat cells, badges */
+  --r-sm: 0px;   /* buttons, inputs, tabs, menu items */
+  --r-md: 0px;   /* panels, menus, popovers */
+  --r-lg: 0px;   /* cards, dialogs */
+  --r-on: 0;     /* every literal radius is written calc(Npx * var(--r-on, 1)); 50% / 999px shapes are round on purpose */
+  --fs-scale: 1;       /* Settings → Geral → Font size (appearance.ts sets it on <html>); scales the type and the heights below */
+  --h-ctl: calc(21px * var(--fs-scale));       /* buttons, inputs, selects, segments in toolbars */
+  --h-ctl-lg: calc(26px * var(--fs-scale));    /* forms in dialogs / settings */
+  --row-h: 20px;       /* table / list row before the font scale; Settings → Density: html[data-density] below */
+  --h-row: calc(var(--row-h) * var(--fs-scale));  /* table row (kit table.grid th/td, .kvt and the list rows that read it) */
+  --h-title: 24px;     /* panel title bar */
+  --h-topbar: 26px;    /* navigation row; the command line below it and the tab strip above it have their own heights */
+  --gap-desk: 3px;     /* between panels */
+  --pad: 6px;          /* panel content padding */
+  --fs-xs: calc(10px * var(--fs-scale));
+  --fs-sm: calc(11px * var(--fs-scale));
+  --fs: calc(12px * var(--fs-scale));          /* body */
+  --fs-md: calc(13px * var(--fs-scale));       /* panel-level headings, hero labels */
+  --fs-lg: calc(16px * var(--fs-scale));
+  --fs-xl: calc(21px * var(--fs-scale));       /* KPI figures */
+  --ls-caps: .04em;    /* letter-spacing of uppercase captions */
+  /* Fonts per text role (FONTS screen): fonts.ts sets each --font-<role> to `"Family",` or leaves it blank. */
+  --font-body: ; --font-head: ; --font-num: ; --font-cmd: ; --font-fixed: ; --font-mono: ; --font-prose-user: ;
+  --sans: var(--font-body) "Inter PBB", "Segoe UI", Arial, Helvetica, sans-serif;
+  --mono: var(--sans);
+  --fixed: var(--font-fixed) "JetBrains Mono PBB", "JetBrains Mono", "Cascadia Mono", Consolas, ui-monospace, monospace;
+  --stack-head: var(--font-head) var(--sans);
+  --stack-num: var(--font-num) var(--sans);
+  --stack-cmd: var(--font-cmd) var(--sans);
+  /* Prose: the reading surfaces (news headlines, DESC business summary, ASK answers; utility class .prose, rules in
+     appearance.css): the user's prose font, then the bundled Inter, then the system UI stack. Settings → Appearance →
+     Reading font can put them in the fixed face (html[data-prose="mono"]). */
+  --font-prose: var(--font-prose-user) "Inter PBB", "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  /* Cell flash when a price ticks (ui.ts flashTick; the kit's td.flash-up/down): up/down tokens mixed into transparent. */
+  --tick-ms: 900ms;
+  --tick-mix: 42%;
+}
+
+:root:where([data-theme="classic"]) { --w-chrome: #201e20; --w-tab: #2f2d2f; --w-hdr: #2f2d2f; --w-hdr-text: #b9b7b9; --w-grp: #383639; --w-line: #232123; --w-btn: linear-gradient(#5a585a, #464446); --w-btn-text: #ececec;
+  --w-btn-hover: linear-gradient(#6a686a, #545254); --w-up: #3aa750; --w-up-hi: #54ef6e; --w-dn: #be1430; --w-dn-hi: #ff2044; --w-on: #04170a; --w-bar-up: #108a3a; --w-bar-dn: #a6112f; --w-axis: #4a484a; }
+
+:root[data-theme="classic"] {
+  --stage-idea: #8fa3bf; --stage-wip: #c79cff; --stage-active: #5fd35f; --stage-approved: #5cc8ff;
+  --stage-invested: #f5e14a; --stage-exited: #f2a65a; --stage-passed: #8a8a8a; --on-stage: #000000;
+  --rms-calc-bg: #0d1a33; --rms-calc-hdr: #12254a;
+}

@@ -1,0 +1,50 @@
+/* GENERATED (2026-12-12) from main@e54af68: shell/wstabs.css as it was before the Sentinel look, applied only under the
+   Classico theme (html[data-theme="classic"]). The classic theme is frozen: fix bugs here, put new work in the
+   modern file. Zero added specificity (:where); root selectors use `&`. */
+:where(html[data-theme="classic"]) {
+/* Workspace tab strip (wstabs.ts): the first row of the window (inside the Tauri title bar, or #wstabs in a browser). A
+   charcoal bar (--tabstrip) with square tabs standing on its lower edge — the active one (--tabstrip-on) flush with the
+   navigation row below, "WEI World Equity Indices ×" with the mnemonic in small bold; the others darker blocks
+   (--tabstrip-tab) —, then +, the empty rest (a window drag region in Tauri) and, at the right end, the window controls
+   (topbar.ts .tb-right, styled in shell.css). */
+.wst { box-sizing: border-box; flex: 1 1 auto; min-width: 0; display: flex; align-items: stretch; height: calc(28px * var(--fs-scale)); padding: 0; gap: 0;
+  background: var(--tabstrip); color: var(--tabstrip-text); font: var(--fs-md)/1 var(--mono); user-select: none; -webkit-user-select: none; }
+.titlebar-content > .wst { height: auto; } /* the title bar sets the height */
+.wst-list { flex: 0 1 auto; min-width: 0; display: flex; align-items: stretch; gap: 1px; margin-top: 3px; padding-left: 4px; overflow-x: auto; overflow-y: hidden;
+  scrollbar-width: none; }
+.wst-list::-webkit-scrollbar { display: none; }
+.wst-fill { flex: 1 1 auto; min-width: 24px; }
+
+.wst-tab { position: relative; flex: none; display: flex; align-items: center; gap: 6px; min-width: 60px; max-width: 260px; padding: 0 5px 0 8px;
+  border-radius: 0; background: var(--tabstrip-tab); color: var(--tabstrip-text); cursor: pointer; outline: none; white-space: nowrap; }
+.wst-tab:hover { background: color-mix(in srgb, var(--tabstrip-tab) 60%, var(--tabstrip-on)); }
+.wst-tab.on { min-width: 190px; background: var(--tabstrip-on); color: var(--tabstrip-on-text); }
+.wst-tab:focus-visible { box-shadow: inset 0 0 0 1px var(--focus); }
+.wst-fn { flex: none; font-size: .84em; font-weight: 700; letter-spacing: .02em; }
+.wst-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; line-height: 1.3; }
+/* an edited built-in workspace (the menu's " *") */
+.wst-mod { flex: none; width: 5px; height: 5px; margin-right: -2px; border-radius: 50%; background: var(--warn); }
+
+.wst-x { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 17px; height: 17px; margin-left: auto; padding: 0;
+  border: 0; border-radius: 0; background: none; color: inherit; cursor: pointer; opacity: 0; }
+.wst-tab:hover .wst-x, .wst-tab.on .wst-x, .wst-tab:focus-within .wst-x { opacity: .9; }
+.wst-x svg { stroke-width: 2; }
+.wst-x:hover { opacity: 1; background: color-mix(in srgb, currentColor 20%, transparent); }
+.wst-x .ico { display: inline-flex; }
+
+.wst-edit { width: 10ch; min-width: 6ch; max-width: 180px; height: 18px; padding: 0 3px; border: 1px solid var(--focus); border-radius: 0;
+  background: var(--field-bg); color: var(--field-text); font: inherit; outline: none; }
+
+.wst-ib { flex: none; align-self: stretch; display: inline-flex; align-items: center; justify-content: center; width: 28px; padding: 0;
+  border: 0; border-radius: 0; background: none; color: var(--tabstrip-text); cursor: pointer; }
+.wst-ib:hover, .wst-ib.open { background: var(--tabstrip-tab); }
+.wst-ib:focus-visible { outline: 1px solid var(--focus); outline-offset: -1px; }
+.wst-ib .ico { display: inline-flex; }
+.wst-add { margin-left: 1px; }
+.wst-add svg { stroke-width: 1.9; stroke-linecap: butt; }
+
+/* drag to reorder */
+.wst.dragging .wst-tab { transition: transform .12s ease; }
+.wst.dragging .wst-tab.drag { transition: none; z-index: 1; cursor: grabbing; box-shadow: 0 0 0 1px var(--tabstrip-on); }
+@media (prefers-reduced-motion: reduce) { .wst.dragging .wst-tab { transition: none; } }
+}

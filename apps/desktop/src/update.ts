@@ -3,7 +3,7 @@
 //    the signed feed (latest.json in DrackFR/PersonalBB-releases); a newer version downloads in the background (the
 //    strip shows the progress), its signature is checked, and the strip then offers "Restart to update": the shell
 //    stops the worker, runs the installer in passive mode (a small progress window, no questions) and the installer
-//    reopens PersonalBB. Nothing installs without that click; "Later" hides the strip until the next start.
+//    reopens Sentinel. Nothing installs without that click; "Later" hides the strip until the next start.
 //  * Fallback (updater disabled: debug/dev builds, no public key, a plain browser, or the feed failing): the
 //    version the administrator published (GET /api/app/info, license.py, pbb_app_info) with a "Download ↗" link that
 //    opens in the default browser through the shell's open_external command. A dismissed version stays hidden on
@@ -110,7 +110,7 @@ function showNative(st: NativeUpdate): void {
   const ready = st.phase === "ready";
   const status = el("span", { class: "upd-local" });
   const restart = el("button", { type: "button", class: "btn primary sm",
-    title: t("Fecha o PersonalBB, instala a nova versão e o abre de novo", "Closes PersonalBB, installs the new version and opens it again") },
+    title: t("Fecha o Sentinel, instala a nova versão e o abre de novo", "Closes Sentinel, installs the new version and opens it again") },
     t("Reiniciar para atualizar", "Restart to update")) as HTMLButtonElement;
   restart.onclick = async () => {
     restart.disabled = true;
@@ -129,7 +129,7 @@ function showNative(st: NativeUpdate): void {
     status,
     st.notes ? el("span", { class: "upd-notes", title: st.notes }, st.notes) : el("span", { class: "upd-notes" }),
     ready ? restart : null,
-    ready ? el("button", { type: "button", class: "btn sm", title: t("Instala na próxima vez que o PersonalBB abrir e encontrar a atualização", "Installs the next time PersonalBB starts and finds the update"),
+    ready ? el("button", { type: "button", class: "btn sm", title: t("Instala na próxima vez que o Sentinel abrir e encontrar a atualização", "Installs the next time Sentinel starts and finds the update"),
       onclick: () => { later = true; hide(); } }, t("Depois", "Later")) : null,
   );
   status.textContent = t(`(você usa a ${st.current})`, `(you have ${st.current})`);

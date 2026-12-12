@@ -470,3 +470,26 @@
 .gp-frames { display: inline-flex; gap: 6px; }
 .gp-frames > span { display: inline-flex; }
 .gp-frames .gp-field { max-width: 9ch; }
+
+/* ---- Sentinel skin (SEN-2, 2026-12-12): the GP keys are outlined mono chips on the panel colour, not flat grey blocks;
+   the pressed key is the outlined green of the kit. Same boxes for fitRow (charttools.ts), which measures them. ------ */
+:where(html:not([data-theme="classic"])) {
+.gp-chrome, &:root[data-theme="light"] .gp-chrome { --gp-strip: var(--bg-panel); --gp-key: transparent; --gp-rule: transparent; }
+.gp-toolbar { box-sizing: border-box; height: calc(25px * var(--fs-scale)); gap: 3px; padding: 2px 6px; border-top: 1px solid var(--border-faint); border-bottom: 1px solid var(--border); }
+.gp-ranges, .gp-types { gap: 2px; }
+.gp-chrome .gp-toolbar :is(.ct-per, .ct-btn, .ct-bs, .ct-type, .gp-typemore, .ct-fbtn, .ct-content, .ct-icon) { padding: 0 7px; border: 1px solid var(--border); border-radius: var(--r-xs); background: transparent; color: var(--text-secondary);
+  font-family: var(--fixed); font-size: var(--fs-sm); letter-spacing: .02em; }
+.gp-chrome .gp-toolbar :is(.ct-type, .gp-typemore, .ct-cc, .gp-cog) { padding: 0 4px; }
+.gp-chrome .gp-toolbar .ct-type { margin-left: 4px; background: transparent; }
+.gp-chrome .gp-toolbar .ct-type + .ct-type { margin-left: 0; }
+.gp-chrome .gp-toolbar .ct-fbtn { padding: 0 10px; }
+.gp-chrome .gp-toolbar :is(.ct-per, .ct-btn, .ct-bs, .ct-type, .gp-typemore, .ct-fbtn, .ct-content, .ct-icon):hover:not(:disabled),
+.gp-chrome .gp-toolbar :is(.ct-btn, .ct-icon, .ct-cc).open { border-color: var(--border-strong); background: var(--bg-hover); color: var(--text-primary); }
+.gp-chrome .gp-toolbar :is(.ct-per, .ct-fbtn, .ct-type, .gp-edit):is(.on, [aria-pressed="true"]),
+.gp-chrome .gp-toolbar :is(.ct-per, .ct-fbtn, .ct-type, .gp-edit):is(.on, [aria-pressed="true"]):hover { border-color: color-mix(in srgb, var(--accent) 60%, transparent); background: var(--accent-soft); color: var(--accent); }
+.gp-chrome .gp-toolbar.k1 :is(.ct-per, .ct-bs, .ct-fbtn, .ct-btn) { padding: 0 5px; font-size: var(--fs-sm); }
+.gp-toolbar .ct-cmp > input { border: 1px solid var(--border); border-radius: var(--r-xs); font-family: var(--fixed); font-size: var(--fs-sm); }
+.gp-params { padding: 0 6px; }
+.gp-params .date-in, .gp-field { border-radius: var(--r-xs); }
+.gp-undo { border-radius: var(--r-xs); color: var(--text-secondary); }
+}

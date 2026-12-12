@@ -1171,6 +1171,24 @@ INVENTORY: dict[str, dict] = {
         existing_tests=["test_ai.py", "test_ai_exposure.py"], fixtures_gap="provider, not a data source", canary_gap="keyed, paid",
         unverified=["rate"]),
 
+    "openai": dict(
+        name="OpenAI (GPT)", kind="ai", registered=True,
+        modules=["ai_openai.py", "ai.py"],
+        endpoints=["https://api.openai.com/v1"],
+        auth="key_required", auth_note="OPENAI_API_KEY as a Bearer token; stays in the worker",
+        coverage="the same AI features as Anthropic when chosen as the provider (ASK, summaries, filing questions, "
+                 "natural-language SQL); no web search",
+        delay=_d("realtime", "streamed answers", "code"),
+        revision="not applicable",
+        fallback=[], fallback_note="none: the AI features are off without the active provider's key",
+        cache=[], cache_note="requests are sent with store=false; conversations are stored in sqlite (class never for ASK itself)",
+        rate=_r("per-key limits of the user's plan; every call reserves its worst-case cost against the worker's daily ceiling"),
+        policy=_p("sqlite_cache", "not_applicable", NEVER, [r"^/api/ai/status$", r"^/api/ai/conv$"],
+                  "receives the user's prompts and the tool results ai_exposure allows, only after the user's consent "
+                  "for this provider; never receives never-class data"),
+        existing_tests=["test_ai_openai.py"], fixtures_gap="provider, not a data source", canary_gap="keyed, paid",
+        unverified=["rate"]),
+
     # ---------------- read by the worker, no SOURCES panel row
     "ecb": dict(
         name="ECB (câmbio de referência e curva de juros)", kind="macro", registered=False,

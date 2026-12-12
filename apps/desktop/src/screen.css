@@ -1,69 +1,76 @@
-/* The screen kit (screen.ts), shared by FIN, DES, TOP, NSN, SEAR, MODL, WSL and others, in the terminal's look: the
-   crimson bar of a screen (.fa-bar: security on amber, numbered menus in white, the title at the right), the line of
-   amber fields (.fa-line, .fa-lbl, .fa-pick / .fa-fld), folder tabs (.seg.fa-tabs, styled by the kit), sub-tabs
+/* Two themes (2026-12-12): everything below is the Moderno look and applies only while the theme is not
+   "classic"; design/classic/screen.css holds the classic (terminal) rules. The wrapper adds no specificity and a
+   selector that names the root itself is written with `&` (html&[…], &:root[…]). @keyframes / @font-face stay
+   above the wrapper (they cannot be nested). */
+:where(html:not([data-theme="classic"])) {
+/* The screen kit (screen.ts), shared by FIN, DES, TOP, NSN, SEAR, MODL, WSL and others, in the Sentinel look: the
+   action bar of a screen (.fa-bar: the security in a dark chip, numbered menus, the title at the right), the line of
+   fields (.fa-line, .fa-lbl, .fa-pick / .fa-fld), tabs (.seg.fa-tabs, styled by the kit), sub-tabs
    (.fa-subs), sections (.scr-box with a .sect header and a "| GP »" link), label/value rows (.scr-kv, .scr-strip) and
    page tabs (.tabs.scr-ptabs, styled by the kit). Tokens only (design/tokens.css); one rule set for both themes. */
 
 /* The screen's header replaces the panel toolbar's own security field */
-html:root:not(#_) .ptool:has(.fa-head) { display: block; padding: 0; }
-html:root:not(#_) .ptool:has(.fa-head) > .secfield { display: none; }
+html&:root:not(#_) .ptool:has(.fa-head) { display: block; padding: 0; }
+html&:root:not(#_) .ptool:has(.fa-head) > .secfield { display: none; }
 
 .fa-head { display: flex; flex-direction: column; min-width: 0; font: var(--fs)/1.2 var(--sans); color: var(--text-primary); user-select: none; }
 
-/* ---- the crimson bar (redBar) ---------------------------------------------------------------------------------- */
-.fa-bar { display: flex; align-items: stretch; gap: 0; min-height: calc(24px * var(--fs-scale)); padding: 0; overflow: hidden; white-space: nowrap;
+/* ---- the action bar (redBar: the name is the terminal's) -------------------------------------------------------- */
+.fa-bar { display: flex; align-items: center; gap: 2px; min-height: calc(30px * var(--fs-scale)); padding: 0 4px; overflow: hidden; white-space: nowrap;
   border-bottom: 1px solid var(--bb-redbar-border); background: var(--bb-redbar); color: var(--bb-on-redbar);
-  font-size: var(--fs-md); }
-/* The security on amber: a field as wide as its label (secbox.ts). It takes the mouse only while typed in, so the box
+  font-size: var(--fs); }
+/* The security in a dark chip: a field as wide as its label (secbox.ts). It takes the mouse only while typed in, so the box
    keeps its right-click and drag. */
-.fa-sec { display: inline-grid; align-items: stretch; flex: none; min-width: min(176px, 34%); max-width: 46%; margin: 1px 2px 1px 0; overflow: hidden;
-  background: var(--bb-amber); color: var(--bb-on-amber); cursor: text; }
-.fa-sec::after { content: attr(data-label); grid-area: 1 / 1; visibility: hidden; padding: 0 12px 0 4px; white-space: pre; }
-.fa-sec > input.fa-sec-in { grid-area: 1 / 1; width: 100%; min-width: 0; height: 100%; margin: 0; padding: 0 3px; border: 0; border-radius: 0; outline: 0; box-shadow: none;
+.fa-sec { display: inline-grid; align-items: stretch; flex: none; box-sizing: border-box; min-width: min(176px, 34%); max-width: 46%; height: calc(22px * var(--fs-scale)); margin: 0 4px 0 0; overflow: hidden;
+  border: 1px solid var(--border-strong); border-radius: var(--r-sm); background: var(--field-bg); color: var(--text-primary);
+  font: 600 var(--fs-sm)/1 var(--stack-title); letter-spacing: .03em; cursor: text; }
+.fa-sec::after { content: attr(data-label); grid-area: 1 / 1; visibility: hidden; padding: 0 14px 0 7px; white-space: pre; }
+.fa-sec > input.fa-sec-in { grid-area: 1 / 1; width: 100%; min-width: 0; height: 100%; margin: 0; padding: 0 7px; border: 0; border-radius: 0; outline: 0; box-shadow: none;
   background: none; color: inherit; font: inherit; line-height: 1; text-overflow: ellipsis; pointer-events: none; }
-.fa-sec:hover { background: color-mix(in srgb, var(--bb-amber) 88%, #fff); }
-.fa-sec:focus-within { background: #fea027; color: #000; box-shadow: inset 0 0 0 1px #672600; }
+.fa-sec:hover { border-color: var(--text-muted); }
+.fa-sec:focus-within { border-color: var(--focus); box-shadow: 0 0 0 1px var(--focus); }
 .fa-sec:focus-within > input.fa-sec-in { text-overflow: clip; pointer-events: auto; }
-.fa-sec > input.fa-sec-in::selection { background: #0b57b5; color: #fff; }
-/* … and the SECURITIES it finds: a charcoal box under the bar in both themes */
-.secdd { position: fixed; z-index: 1100; box-sizing: border-box; overflow: auto; overscroll-behavior: contain; padding: 14px 0 12px;
-  border: 1px solid #9b9b9b; border-radius: 0; background: #1e1e1e; color: #dcdcdb; color-scheme: dark; font: var(--fs-md)/1.25 var(--sans); user-select: none; cursor: default; }
+.fa-sec > input.fa-sec-in::selection { background: var(--bb-blue); color: var(--bb-on-blue); }
+/* … and the SECURITIES it finds: a raised sheet under the bar */
+.secdd { position: fixed; z-index: 1100; box-sizing: border-box; overflow: auto; overscroll-behavior: contain; margin-top: 4px; padding: 8px 0;
+  border: 1px solid var(--border-strong); border-radius: var(--r-md); background: var(--bg-raised); color: var(--text-secondary); box-shadow: var(--shadow-pop); font: var(--fs-md)/1.25 var(--sans); user-select: none; cursor: default; }
 .secdd[hidden] { display: none; }
-.secdd-h { padding: 0 15px 2px; color: #fff; }
-.secdd-row { display: grid; grid-template-columns: 118px minmax(0, 1fr); column-gap: 12px; padding: 1px 12px 1px 26px; white-space: nowrap; cursor: pointer; }
-.secdd-row[aria-selected="true"] { background: #3a3a3a; }
+.secdd-h { padding: 2px 14px 4px; color: var(--text-muted); font: 500 var(--fs-xs)/1.2 var(--stack-title); letter-spacing: var(--ls-caps); text-transform: uppercase; }
+.secdd-row { display: grid; grid-template-columns: 118px minmax(0, 1fr); column-gap: 12px; padding: 3px 12px 3px 14px; white-space: nowrap; cursor: pointer; }
+.secdd-row[aria-selected="true"] { background: var(--bg-active); }
 .secdd-s { overflow: hidden; text-overflow: ellipsis; }
-.secdd-n { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: #f59c24; }
+.secdd-n { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--text-muted); }
 .secdd-row b { font-weight: 700; }
-.secdd-s b { color: #fff; }
-.secdd-no { padding: 1px 12px 1px 26px; color: #9a9a9a; }
+.secdd-s { color: var(--text-primary); font-family: var(--stack-title); }
+.secdd-s b { color: var(--accent); }
+.secdd-no { padding: 3px 12px 3px 14px; color: var(--text-muted); }
 .fa-title { display: inline-flex; align-items: center; gap: 8px; min-width: 0; margin-left: auto; padding: 0 8px 0 12px; overflow: hidden; text-overflow: ellipsis;
-  color: var(--bb-on-redbar); font-size: var(--fs-md); }
+  color: var(--text-secondary); font: 500 var(--fs-sm)/1 var(--stack-title); letter-spacing: var(--ls-caps); text-transform: uppercase; }
 .fa-title .muted, .fa-title .fa-note { color: inherit; opacity: .8; }
-.scr-popout { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 20px; height: 18px; padding: 0; border: 0; background: none;
+.scr-popout { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 22px; height: 20px; padding: 0; border: 0; border-radius: var(--r-xs); background: none;
   color: inherit; cursor: pointer; opacity: .92; }
-.scr-popout:hover { opacity: 1; background: rgba(255, 255, 255, .16); }
+.scr-popout:hover { opacity: 1; background: var(--bg-active); }
 .scr-popout:focus-visible { outline: 1px solid var(--bb-on-redbar); outline-offset: -1px; }
 .scr-popout svg { display: block; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: square; }
 body.solo .scr-popout { display: none; }
-/* The bar's buttons: white on crimson with a dark divider between them. .fa-act comes with the kit's .btn.sm.ghost, or
+/* The bar's buttons: quiet rounded text buttons. .fa-act comes with the kit's .btn.sm.ghost, or
    on its own where a function builds the button by hand (storyreader, mna, sear). */
-.fa-act, .btn.ghost.fa-act { display: inline-flex; align-items: center; gap: 5px; flex: none; height: auto; padding: 0 8px; border: 0;
-  border-right: 1px solid var(--bb-redbar-border); box-shadow: inset -1px 0 0 rgba(255, 255, 255, .10); border-radius: 0; background: transparent;
-  color: var(--bb-on-redbar); font: inherit; font-size: var(--fs-md); line-height: 1; white-space: nowrap; cursor: pointer; }
-.fa-act:hover:not(:disabled), .fa-act.open, .btn.ghost.fa-act:hover:not(:disabled), .btn.ghost.fa-act.open { background: rgba(255, 255, 255, .14); color: var(--bb-on-redbar); }
-.fa-act:disabled { opacity: 1; color: color-mix(in srgb, var(--bb-on-redbar) 45%, var(--bb-redbar)); cursor: default; }
+.fa-act, .btn.ghost.fa-act { display: inline-flex; align-items: center; gap: 5px; flex: none; height: calc(22px * var(--fs-scale)); padding: 0 8px; border: 0;
+  box-shadow: none; border-radius: var(--r-sm); background: transparent;
+  color: var(--text-secondary); font: inherit; font-size: var(--fs); line-height: 1; white-space: nowrap; cursor: pointer; }
+.fa-act:hover:not(:disabled), .fa-act.open, .btn.ghost.fa-act:hover:not(:disabled), .btn.ghost.fa-act.open { background: var(--bb-redbar-hi); color: var(--bb-on-redbar); }
+.fa-act:disabled { opacity: 1; color: var(--text-faint); cursor: default; }
 .fa-act:focus-visible { outline: 1px solid var(--bb-on-redbar); outline-offset: -2px; }
-/* a hand-built bar outside a crimson one keeps readable buttons */
+/* a hand-built bar outside an action bar keeps readable buttons */
 .fa-act:not(.fa-bar .fa-act) { height: var(--h-ctl); border-right-color: var(--border); color: var(--btn-text); }
 .fa-act:not(.fa-bar .fa-act):hover:not(:disabled) { background: var(--btn-hover); color: var(--text-primary); }
 /* the printed number: "94)" — smaller and a shade quieter than the words */
 .scr-n { margin-right: 4px; color: var(--text-muted); font-size: .88em; font-weight: 400; font-variant-numeric: tabular-nums; }
-.fa-bar .scr-n { margin-right: 0; color: inherit; opacity: .82; }
+.fa-bar .scr-n { margin-right: 0; color: var(--text-muted); opacity: 1; font-family: var(--stack-title); }
 :is(.fa-tab, .fa-sub, .tab) > .scr-n { margin-right: 0; color: inherit; opacity: .62; }
 .fa-sub { display: inline-flex; align-items: center; gap: 4px; }
 .fa-bar .fa-lbl { color: var(--bb-on-redbar); }
-.fa-bar .fa-adj { align-self: center; border-color: rgba(255, 255, 255, .5); color: var(--bb-on-redbar); }
+.fa-bar .fa-adj { align-self: center; border-color: var(--border-strong); color: var(--bb-on-redbar); }
 .fa-bar :is(.fa-pick, .fa-fld, .field) { align-self: center; border-color: var(--bb-redbar-border); }
 .fa-dd, .fa-arrow { display: inline-flex; align-items: center; flex: none; color: inherit; }
 .fa-dd svg, .fa-arrow svg { width: 7px; height: 5px; fill: currentColor; stroke: none; }
@@ -86,11 +93,11 @@ body.solo .scr-popout { display: none; }
 .fa-fld:focus { border-color: var(--focus); box-shadow: 0 0 0 1px var(--focus); }
 .fa-fld::placeholder { color: var(--field-ph); }
 .fa-num { width: 40px; text-align: right; }
-/* pickField: black text on amber and a dark cap with the chevron at the right end */
+/* pickField: the value and a cap with the chevron at the right end */
 .fa-pick, .field.sm.fa-pick { display: inline-flex; align-items: stretch; gap: 0; box-sizing: border-box; width: auto; height: calc(19px * var(--fs-scale)); padding: 0;
   border: 1px solid var(--field-border); border-radius: var(--r-sm); background: var(--field-bg); color: var(--field-text); font: inherit;
   text-align: left; white-space: nowrap; cursor: pointer; overflow: hidden; }
-.fa-pick:hover { border-color: var(--bb-amber-text); }
+.fa-pick:hover { border-color: var(--text-muted); }
 .fa-pick:focus-visible { outline: 0; border-color: var(--focus); box-shadow: 0 0 0 1px var(--focus); }
 .fa-pick > .fa-fld { flex: 1 1 auto; min-width: 0; height: auto; padding: 0 6px 0 4px; border: 0; border-radius: 0; background: none; color: inherit; }
 .fa-pick > .fa-arrow { justify-content: center; width: 16px; margin-left: auto; background: var(--field-cap); color: var(--field-cap-text); }
@@ -98,42 +105,39 @@ body.solo .scr-popout { display: none; }
 .fa-pick.fa-cur > .fa-fld { min-width: 30px; }
 
 /* ---- tabs (tabsRow: the kit's folder tabs) and sub-tabs (subsRow) ------------------------------------------------ */
-.fa-tabs { display: flex; align-self: stretch; min-width: 0; padding: 3px 0 0; border-bottom: 1px solid var(--bb-folder-line); overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
-.fa-subs { display: flex; align-items: stretch; gap: 1px; flex: none; height: calc(20px * var(--fs-scale)); border-bottom: 1px solid var(--border-strong);
+.fa-tabs { display: flex; align-self: stretch; min-width: 0; padding: 4px 6px; border-bottom: 1px solid var(--bb-folder-line); overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+.fa-subs { display: flex; align-items: center; gap: 2px; flex: none; height: calc(26px * var(--fs-scale)); padding: 0 6px; border-bottom: 1px solid var(--border);
   background: var(--bg-panel); overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
 .fa-head > .fa-subs:last-child { border-bottom: 0; }
-.fa-sub { flex: none; padding: 0 12px; border: 0; border-radius: 0; background: none; color: var(--text-secondary);
+.fa-sub { flex: none; height: calc(20px * var(--fs-scale)); padding: 0 10px; border: 0; border-radius: var(--r-sm); background: none; color: var(--text-secondary);
   font: inherit; font-size: var(--fs); white-space: nowrap; cursor: pointer; }
 .fa-sub:hover:not(:disabled, .on) { background: var(--bg-hover); color: var(--text-primary); }
-.fa-sub.on { background: var(--bb-blue); color: var(--bb-on-blue); }
+.fa-sub.on { background: var(--bg-active); color: var(--text-primary); }
 .fa-sub:disabled { color: var(--text-faint); cursor: default; }
 .fa-sub:focus-visible { outline: 1px solid var(--focus); outline-offset: -2px; }
-/* sub-tabs under tabs: a band in the open tab's grey, flush with it; the open sub-tab a blue block */
-.fa-head:has(.fa-tabs):has(.fa-subs) .fa-tabs { border-bottom-color: transparent; padding-bottom: 0; margin-bottom: -1px; }
-.fa-head:has(.fa-tabs) .fa-subs { position: relative; border-bottom: 0; background: var(--tab-fill); }
-.fa-head:has(.fa-tabs) .fa-sub:not(.on) { color: var(--on-tab); }
-.fa-head:has(.fa-tabs) .fa-sub:hover:not(:disabled, .on) { background: color-mix(in srgb, var(--tab-fill) 82%, #fff); color: var(--on-tab); }
+/* sub-tabs under tabs: a quiet line of their own */
+.fa-head:has(.fa-tabs):has(.fa-subs) .fa-tabs { border-bottom-color: var(--border-faint); }
 .fa-head:has(.fa-tabs) .fa-sub:disabled { opacity: .5; }
 
 /* ---- sections, label/value rows, link lines (box, boxHead, kvRow, fnLink) --------------------------------------- */
 .scr-page { padding: 4px var(--pad) var(--pad); font: var(--fs)/1.3 var(--sans); color: var(--text-primary); }
 .scr-box { display: flex; flex-direction: column; min-width: 0; }
 .scr-bh { display: flex; align-items: center; gap: 6px; min-width: 0; }
-.scr-bt { flex: 0 1 auto; min-width: 0; overflow: hidden; color: var(--bb-amber-text); text-overflow: ellipsis; white-space: nowrap; }
+.scr-bt { flex: 0 1 auto; min-width: 0; overflow: hidden; color: var(--text-secondary); text-overflow: ellipsis; white-space: nowrap; }
 .scr-bh .scr-n { color: var(--text-primary); opacity: .85; }
-/* The function link of a section: "| GP »" in white, right after the title */
+/* The function link of a section: "| GP »", right after the title */
 .scr-bl { display: inline-flex; align-items: center; flex: none; height: 16px; padding: 0 2px; border: 0; border-radius: var(--r-xs);
-  background: none; color: var(--text-primary); font: inherit; font-weight: 600; text-transform: none; cursor: pointer; }
+  background: none; color: var(--mnemonic); font: inherit; font-weight: 600; text-transform: none; cursor: pointer; }
 .scr-bh .scr-bl::before { content: "|"; margin-right: 6px; color: var(--text-muted); font-weight: 400; }
 .scr-bl::after { content: "»"; margin-left: 4px; color: var(--text-secondary); }
-.scr-bl:hover { color: var(--bb-cyan); }
+.scr-bl:hover { color: var(--text-primary); }
 .scr-bl:focus-visible { outline: 1px solid var(--focus); outline-offset: 1px; }
-.scr-kv { display: flex; align-items: baseline; gap: 8px; min-height: 18px; padding: 0 4px; line-height: 18px; white-space: nowrap; }
+.scr-kv { display: flex; align-items: baseline; gap: 8px; min-height: 20px; padding: 0 var(--pad); line-height: 20px; white-space: nowrap; }
 .scr-k { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--bb-amber-text); }
 .scr-kx { margin-left: 6px; color: var(--text-secondary); }
 .scr-v { margin-left: auto; overflow: hidden; text-overflow: ellipsis; color: var(--text-primary); text-align: right; font-variant-numeric: tabular-nums; }
 .scr-v.missing { color: var(--text-faint); }
-.scr-fl { display: flex; align-items: center; gap: 8px; min-height: 18px; padding: 0 4px; color: var(--bb-amber-text); white-space: nowrap; cursor: pointer; }
+.scr-fl { display: flex; align-items: center; gap: 8px; min-height: 20px; padding: 0 var(--pad); color: var(--bb-amber-text); white-space: nowrap; cursor: pointer; }
 .scr-flt { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .scr-fl:hover .scr-flt { color: var(--text-primary); text-decoration: underline; text-underline-offset: 2px; }
 .scr-fl:focus-visible { outline: 1px solid var(--focus); outline-offset: -1px; }
@@ -165,8 +169,9 @@ body.solo .scr-popout { display: none; }
 .scr-split > .scr-side { width: 320px; flex: none; overflow: auto; display: flex; flex-direction: column; gap: 6px; }
 /* Small figure tables inside sections */
 .scr-tbl { width: 100%; border-collapse: collapse; font-size: var(--fs); font-variant-numeric: tabular-nums; }
-.scr-tbl th { height: 19px; padding: 0 5px; border-bottom: 1px solid var(--border-strong); background: var(--hdr); color: var(--hdr-text); font-weight: 400; text-align: right; white-space: nowrap; }
+.scr-tbl th { height: 20px; padding: 0 6px; border-bottom: 1px solid var(--border); background: var(--hdr); color: var(--hdr-text); font-weight: 400; text-align: right; white-space: nowrap; }
 .scr-tbl td { height: 18px; padding: 0 5px; border-bottom: 1px solid var(--border-faint); text-align: right; }
 .scr-tbl th:first-child, .scr-tbl td:first-child { text-align: left; }
-.scr-tbl td:first-child { color: var(--bb-amber-text); }
+.scr-tbl td:first-child { color: var(--text-primary); }
 .scr-note { padding: 3px 2px; color: var(--text-muted); font-size: var(--fs-sm); line-height: 1.4; }
+}

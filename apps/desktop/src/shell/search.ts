@@ -1,6 +1,7 @@
 // Search palette for the terminal command line and individual panel windows. The focused input owns the visible
 // list and its requests. Arrows move, Enter runs, Tab completes, Escape clears, and Ctrl+←/→ switches Search and ASK.
 import "./search.css";
+import "../design/classic/search.css";
 import { api } from "../api";
 import { hasFullHelp, loadHelp, looksLikeTicker, lookup, macroId, parse, QUALIFIERS, registry, secLabel, withMarket } from "../command";
 import { t } from "../format";
@@ -363,8 +364,8 @@ export function installSearch(input: HTMLInputElement, host: SearchHost, opts: {
       rows.length ? rowEl(rows[0], 0)
         : el("div", { class: "sx-empty" }, t("Escreva uma pergunta em linguagem natural — por exemplo: como foi o resultado da PETR4 no último trimestre?",
                                              "Write a question in plain language — e.g. how did PETR4's last quarter go?")),
-      el("div", { class: "sx-note" }, t("O ASK responde com os dados do terminal e cita as fontes; usa a sua chave Anthropic (custo por uso).",
-                                        "ASK answers from the terminal's data and cites its sources; it uses your Anthropic key (pay per use).")));
+      el("div", { class: "sx-note" }, t("O ASK responde com os dados do terminal e cita as fontes; usa a sua chave de IA (custo por uso).",
+                                        "ASK answers from the terminal's data and cites its sources; it uses your AI key (pay per use).")));
     open();
     mark();
     if (isOpen()) cancelPrices();
