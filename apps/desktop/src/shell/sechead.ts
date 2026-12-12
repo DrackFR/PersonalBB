@@ -43,6 +43,9 @@ export interface SecHeadOpts {
   /** true (default): the strip asks the shared quote cache for the price. false: the function loaded the price itself
    *  and feeds the strip with update() (also update(null) when that failed, so the strip reads "—" instead of waiting). */
   own?: boolean;
+  /** DESC's strip, as the terminal prints it (des.css): signal bars (the freshness button) and the market gauge lead row
+   *  2, the volume is written in full, the change has no percentage and the sizes read "1x6". */
+  terminal?: boolean;
 }
 
 export interface SecHead {
@@ -76,6 +79,21 @@ const atText = (x: string) => {
   } catch { return when(x); }
 };
 
+const SVGNS = "http://www.w3.org/2000/svg";
+function icon(box: string, d: string, cls: string): SVGSVGElement {
+  const svg = document.createElementNS(SVGNS, "svg");
+  svg.setAttribute("viewBox", box);
+  svg.setAttribute("aria-hidden", "true");
+  svg.setAttribute("class", cls);
+  const p = document.createElementNS(SVGNS, "path");
+  p.setAttribute("d", d);
+  svg.append(p);
+  return svg;
+}
+/** Four rising bars (the terminal's feed mark) and its round gauge. */
+const barsIcon = () => icon("0 0 14 12", "M0 9h2.4v3H0zM3.8 6h2.4v6H3.8zM7.6 3h2.4v9H7.6zM11.4 0h2.4v12h-2.4z", "sh-bars");
+const gaugeIcon = () => icon("0 0 16 16", "M8 2.5a6 6 0 1 0 0 12 6 6 0 0 0 0-12M8 8.5V4.8M2.6 8.5h1.8M11.6 8.5h1.8M4.2 4.7l1.2 1.2M11.8 4.7l-1.2 1.2", "sh-gauge");
+
 export function securityHeader(v: View, o: SecHeadOpts): SecHead {
   const sec = o.sec;
   const kind = marketOf(sec);
@@ -103,15 +121,16 @@ export function securityHeader(v: View, o: SecHeadOpts): SecHead {
   const fVol = field("vol", "Vol", t("Volume", "Volume")), fO = field("o", "O", t("Abertura", "Open")), fH = field("h", "H", t("Máxima", "High")),
         fL = field("l", "L", t("Mínima", "Low")), fVal = field("val", "Val", t("Valor negociado ≈ volume × último preço", "Traded value ≈ volume × last price"));
   const dotIcon = el("i", { class: "sh-dot unknown", "aria-hidden": "true" });
-  const dotBtn = el("button", { type: "button", class: "sh-fresh", "aria-haspopup": "dialog", "aria-expanded": "false" }, dotIcon);
-  const root = el("div", { class: "sechead", role: "group", "aria-label": t("Resumo do ativo", "Security summary") },
+  const term = !!o.terminal;
+  const dotBtn = el("button", { type: "button", class: "sh-fresh", "aria-haspopup": "dialog", "aria-expanded": "false" }, term ? barsIcon() : dotIcon);
+  const root = el("div", { class: `sechead${term ? " sh-term" : ""}`, role: "group", "aria-label": t("Resumo do ativo", "Security summary") },
     el("div", { class: "sh-rows" },
       el("div", { class: "sh-1" },
         el("span", { class: "sh-id", "data-sec": sec, title: secLabel(sec) },
           el("i", { class: "sh-tag", "aria-hidden": "true" }), logo(sec, 16), el("b", { class: "sh-tk" }, shortLabel(sec))),
         cur, px, chg, spark, ba),
-      el("div", { class: "sh-2" }, mkt, at, fVol.el, fO.el, fH.el, fL.el, fVal.el)),
-    dotBtn);
+      el("div", { class: "sh-2" }, term ? dotBtn : null, mkt, at, fVol.el, fO.el, fH.el, fL.el, fVal.el)),
+    term ? null : dotBtn);
 
   const state = (): DotState => freshnessState({ badge: status.badge, cached: !!cached, stale: q?.stale, ingested: status.ingested ?? q?.ingested, nowMs: Date.now() });
   const phase = () => marketPhase(kind, marketState(kind));
@@ -127,36 +146,45 @@ export function securityHeader(v: View, o: SecHeadOpts): SecHead {
     px.className = `sh-px${dir}`;
     px.replaceChildren(...(dir && last != null ? [el("span", { class: "sh-ar", "aria-hidden": "true" }, c.dir === "up" ? "↑" : "↓")] : []), fmtNum(last, digits, loc));
     chg.className = `sh-chg${dir}`;
-    chg.replaceChildren(c.abs, ...(c.pct === "—" ? [] : [el("span", { class: "sh-pct" }, c.pct)]));
+    chg.replaceChildren(c.abs, ...(c.pct === "—" || term ? [] : [el("span", { class: "sh-pct" }, c.pct)]));
     const pts = q?.spark ?? extra?.spark ?? [];
     spark.replaceChildren(...(pts.length > 2 ? [sparkline([...pts], 56, 15, c.dir === "down" ? "var(--down)" : "var(--up)")] : []));
+    if (term) spark.firstElementChild?.setAttribute("viewBox", "0 0 56 15");  // des.css sizes it with the panel
     const bid = q?.bid ?? book?.bid ?? null, ask = q?.ask ?? book?.ask ?? null, hasBa = bid != null || ask != null;
     const bidSize = q?.bidSize ?? book?.bid_size, askSize = q?.askSize ?? book?.ask_size;
     const size = (x: number | null | undefined) => (x == null ? "—" : Math.abs(x) >= 100 ? fmtNum(x, 0, loc) : new Intl.NumberFormat(loc, { maximumFractionDigits: 3 }).format(x));
     const baDigits = [bid, ask].some((x) => x != null && Math.abs(x) < 20 && Math.abs(x * 100 - Math.round(x * 100)) > 1e-9) ? 4 : digits;
     ba.className = `sh-ba${hasBa ? "" : " none"}`;
-    ba.textContent = `${fmtNum(bid, baDigits, loc)} / ${fmtNum(ask, baDigits, loc)}${bidSize != null || askSize != null ? `  ${size(bidSize)} x ${size(askSize)}` : ""}`;
+    const sizes = bidSize != null || askSize != null;
+    ba.replaceChildren(...(term
+      ? [`${fmtNum(bid, baDigits, loc)}/${fmtNum(ask, baDigits, loc)}`, ...(sizes ? [el("span", { class: "sh-sz" }, `${size(bidSize)}x${size(askSize)}`)] : [])]
+      : [`${fmtNum(bid, baDigits, loc)} / ${fmtNum(ask, baDigits, loc)}${sizes ? `  ${size(bidSize)} x ${size(askSize)}` : ""}`]));
     ba.title = hasBa ? [t("Compra / venda", "Bid / ask"), book?.source ? `${t("fonte", "source")} ${book.source}` : "", book?.time ? when(book.time) : "", book?.note ?? ""].filter(Boolean).join(" · ")
       : book?.note ? `${t("Compra / venda", "Bid / ask")}: ${book.note}` : t("Compra / venda: a fonte não informa", "Bid / ask: not given by the source");
     const p = phase();
     const m = marketState(kind);
     mkt.className = `sh-mkt ${p}`;
-    mkt.replaceChildren(...(ex ? [el("span", { class: "sh-ex" }, ex)] : []), t(...PHASE_TEXT[p]));
+    if (term) mkt.replaceChildren(gaugeIcon());
+    else mkt.replaceChildren(...(ex ? [el("span", { class: "sh-ex" }, ex)] : []), t(...PHASE_TEXT[p]));
     mkt.title = p === "live" ? t("Negocia 24/7", "Trades 24/7") : m ? marketTitle(m) : t("Estado do mercado indisponível", "Market state unavailable");
+    if (term) mkt.title = `${t(...PHASE_TEXT[p])} · ${mkt.title}`;
     // "d" = delayed while the market trades, "c" = the close
     at.hidden = !q?.date;
-    at.replaceChildren(...(q?.date ? [el("span", { class: "sh-l" }, t("Às", "At")), atText(q.date),
+    // the terminal prints a past day as "12/11" (month first in English)
+    const day = q?.date && term && q.date.length <= 10 ? `${q.date.slice(settings.lang === "en" ? 5 : 8, settings.lang === "en" ? 7 : 10)}/${q.date.slice(settings.lang === "en" ? 8 : 5, settings.lang === "en" ? 10 : 7)}` : null;
+    at.replaceChildren(...(q?.date ? [el("span", { class: "sh-l" }, t("Às", "At")), day ?? atText(q.date),
       el("span", { class: "sh-d" }, p === "open" ? "d" : p === "closed" || p === "after" || p === "pre" ? "c" : "")] : []));
     at.title = q?.date ? `${t("Último preço em", "Last price at")} ${when(q.date)}` : "";
     const vol = q?.volume ?? extra?.volume ?? null;
     const fig = (x: number | null | undefined) => (x == null || !Number.isFinite(x) ? null : fmtNum(x, digits, loc));
-    fVol.set(vol == null ? null : big(vol));
+    fVol.set(vol == null ? null : term ? fmtNum(vol, 0, loc) : big(vol));
     fO.set(fig(q?.open ?? extra?.open));
     fH.set(fig(q?.high ?? extra?.high));
     fL.set(fig(q?.low ?? extra?.low));
     fVal.set(vol == null || last == null ? null : big(vol * last));
     const s = state();
     dotIcon.className = `sh-dot ${s}`;
+    if (term) dotBtn.dataset.state = s;
     dotBtn.title = `${t("Atualização", "Freshness")}: ${t(...DOT_TEXT[s])}`;
     dotBtn.setAttribute("aria-label", `${t("Atualização", "Freshness")}: ${t(...DOT_TEXT[s])} — ${t("clique para detalhes", "click for details")}`);
     if (pop) pop.fill();

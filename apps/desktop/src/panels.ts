@@ -480,6 +480,8 @@ class Panel {
     this.root.addEventListener("pbb:load-security", (e) => this.mgr.dropSecurity(this, (e as CustomEvent<string>).detail));
     // The pop-out mark of a screen's crimson bar (screen.ts): the panel's own window, or a copy of it in another one.
     this.root.addEventListener("pbb:popout", () => void this.mgr.popOut(this));
+    // DESC's own "Related Functions Menu" button on the title line (des.ts).
+    this.root.addEventListener("pbb:related", (e) => this.openRelatedMenu(e.target as HTMLElement));
     // The tab strip: a dragged tab drops between tabs (a bar marks the spot).
     this.tabsEl.addEventListener("dragover", (e) => {
       if (!this.mgr.dragTab) return;

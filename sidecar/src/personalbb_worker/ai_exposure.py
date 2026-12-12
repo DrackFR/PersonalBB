@@ -812,6 +812,10 @@ ROUTES: dict[str, dict[str, str]] = {
         r"^/api/analyst/([A-Za-z0-9.\-]+)$": PUBLIC,
         r"^/api/analyst$": PUBLIC,
     },
+    # DES: the security's public profile (Yahoo quoteSummary, OpenFIGI)
+    "desprofile": {
+        r"^/api/des/([A-Za-z0-9.\-]+)$": PUBLIC,
+    },
     # DCFMC (W5-1): Monte Carlo over dcf.calc with the query's typed assumptions (never the saved cases); refresh=1
     # forces the DCF/WACC rebuild (SIDE_EFFECT_WHEN)
     "dcfmc": {

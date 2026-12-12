@@ -1,24 +1,27 @@
-// DESC (DES) — security description in the terminal's layout: the crimson bar (98 Report · 99 Contact IR, "Page 1/4 ·
-// Security Description: Equity" at the right), the Profile / Issue Info / Ratios / Revenue & EPS tabs (Page Up / Page
-// Down), and on the profile the amber company line with its identifiers, a description built from the registry, the
-// numbered sections ("8) Price Chart | GP »", "6) …", multiples, dividends, corporate info, analysts, trading) and the
-// suggested functions at the foot. Only facts from the sources are shown: a missing one reads "—".
+// DESC (DES) — security description exactly as the terminal prints it: the title line, the two quote rows, the crimson
+// bar (98 Report · 99 Contact IR, "Page 1/5 · Security Description: Equity"), the Profile / Issue Info / Ratios /
+// Revenue & EPS / ESG tabs (Page Up / Page Down) and, on the profile, the company line with its FIGI, the business
+// summary and three columns: price chart and price figures, estimates and dividend, corporate info, management and
+// depositary receipts (desterm.ts draws them). Below the fold: multiples, analyst and FactSet consensus and the brapi
+// v2 view. Only facts from the sources are shown: a missing one reads "—".
 import { api, qs } from "../api";
 import type { PricesV1 } from "../contracts.gen";
 import { register, secLabel } from "../command";
 import { tickerBox } from "./brapitkr";
-import { big, curSym, date, num, srcText, t } from "../format";
+import { big, date, num, srcText, t } from "../format";
 import type { MenuItem } from "../menus";
 import type { View } from "../types";
-import { actBtn, box, boxHead, fnLink, head, kvRow, menuAct, numberKeys, redBar, tabsRow } from "../screen";
+import { actBtn, box, boxHead, fnLink, head, kvRow, menuAct, numberKeys, redBar } from "../screen";
 import { el, loading, showError, sourceBadge } from "../ui";
 import { suggestedStrip } from "./actbar";
 import "./des.css";
-import { logo } from "../design/marks";
 import { securityHeader } from "../shell/sechead";
 import { fsConfigured, fsForwardMemo, fsNotice, fsSupported, fsValues } from "./factsetkit";
 import "./factset.css";
 import * as brief from "./secbrief";
+import {
+  abbrev, bare, drawChart, gap, officerRows, priceStats, row, sect, shortDate, summary, terminalChrome, type DesProfile, type PriceStats,
+} from "./desterm";
 
 /** Short names of the SCORE input fields (keys of fscores.FIELDS, which SCORE's full payload sends as `fields`; the
  *  summary sends only the keys). An unknown key shows as is. */
@@ -68,7 +71,7 @@ async function fillFactSet(v: View, target: HTMLElement, sec: string, price: num
     const fy1 = f.fy1.label, fy2 = f.fy2?.label;
     const m = (a: number | null) => (a == null ? null : `${num(a, 2)}x`);
     const p = (a: number | null) => (a == null ? null : `${num(a * 100, 2)}%`);
-    target.replaceChildren(box(boxHead(16, t("Consenso FactSet", "FactSet Consensus"), { label: "FH", run: open }),
+    target.replaceChildren(box(boxHead(20, t("Consenso FactSet", "FactSet Consensus"), { label: "FH", run: open }),
       kvRow(t("P/L FY1 / FY2", "P/E FY1 / FY2"), x.fs_pe1 != null || x.fs_pe2 != null ? `${m(x.fs_pe1) ?? "—"} / ${m(x.fs_pe2) ?? "—"}` : null),
       kvRow(t("LPA FY1 / FY2", "EPS FY1 / FY2"), x.fs_eps1 != null ? `${num(x.fs_eps1, 2)} / ${x.fs_eps2 != null ? num(x.fs_eps2, 2) : "—"}` : null, `(${cur})`),
       kvRow(t("Cresc. LPA FY2", "EPS growth FY2"), x.fs_eps_g != null ? el("span", { class: x.fs_eps_g >= 0 ? "scr-up" : "scr-down" }, p(x.fs_eps_g)!) : null),
@@ -143,115 +146,7 @@ function briefRow(v: View, sec: string): HTMLElement {
   return wrap;
 }
 
-const PAGES: [string, string, string][] = [["P1", "Perfil", "Profile"], ["P2", "Emissão", "Issue Info"], ["P3", "Indicadores", "Ratios"], ["P4", "Receita e LPA", "Revenue & EPS"]];
-
-/** Price chart periods: label pt/en and days back from the last bar ("ytd": since 1 January). */
-const PERIODS: [string, string, string, number | "ytd"][] = [
-  ["1M", "1M", "1M", 31], ["3M", "3M", "3M", 92], ["6M", "6M", "6M", 183], ["YTD", "No ano", "YTD", "ytd"], ["1Y", "1A", "1Y", 365], ["2Y", "2A", "2Y", 731],
-];
-const PERIOD_KEY = "pbb.des.period";
-
-interface Bar { date: string; close: number | null; adj_close?: number | null; volume?: number | null; split_adj?: number; close_raw?: number | null }
-
-/** Closes in today's shares: US bars carry each bar's factor of later splits (split_adj, from the split events);
- *  sources that already give split-adjusted closes send none. A B3 bar with close_raw is already restated by the
- *  worker (contract prices.v1): never divided again. */
-function splitAdjusted(b: Bar[]): Bar[] {
-  return b.map((x) => (x.split_adj && x.close != null && x.close_raw == null ? { ...x, close: x.close / x.split_adj } : x));
-}
-
-/** Price figures from daily bars: 1-day change, 52-week high/low with dates, year to date, 12-month total return.
- *  The 52-week and 12-month figures need a year of bars; with less they are left out (the quote's own 52-week range
- *  is shown instead). */
-function priceStats(bars: Bar[]) {
-  const b = splitAdjusted(bars.filter((x) => x.close != null).sort((x, y) => (x.date < y.date ? -1 : x.date > y.date ? 1 : 0)));
-  if (!b.length) return null;
-  const last = b[b.length - 1], prev = b[b.length - 2];
-  const cut = new Date(Date.parse(last.date) - 365 * 864e5).toISOString().slice(0, 10);
-  const full = b[0].date <= cut;
-  const yr = b.filter((x) => x.date >= cut);
-  const hi = full ? yr.reduce((a, x) => (x.close! > a.close! ? x : a), yr[0]) : null;
-  const lo = full ? yr.reduce((a, x) => (x.close! < a.close! ? x : a), yr[0]) : null;
-  const ytdBase = [...b].reverse().find((x) => x.date < `${last.date.slice(0, 4)}-01-01`);
-  const adj = (x: Bar) => x.adj_close ?? x.close!;
-  const yearAgo = full ? b.find((x) => x.date >= cut) : undefined;
-  return {
-    last: last.close!, date: last.date, chg: prev ? last.close! - prev.close! : null, pct: prev ? (last.close! / prev.close! - 1) * 100 : null,
-    hi, lo, ytd: ytdBase ? last.close! - ytdBase.close! : null, ytdPct: ytdBase ? (last.close! / ytdBase.close! - 1) * 100 : null,
-    tr12: yearAgo ? (adj(last) / adj(yearAgo) - 1) * 100 : null, volume: last.volume ?? null, series: yr, all: b,
-  };
-}
-
-const SVG = "http://www.w3.org/2000/svg";
-const svgEl = <K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, string | number>) => {
-  const n = document.createElementNS(SVG, tag);
-  for (const [k, x] of Object.entries(attrs)) n.setAttribute(k, String(x));
-  return n;
-};
-
-/** The profile's price chart, drawn at the host's size (redrawn when it changes): an area under the close line, the
- *  last price marked on the right-hand scale, months below. Colours are the chart tokens, through the des-c* classes
- *  of des.css, so the chart follows the theme by itself. */
-function drawChart(host: HTMLElement, bars: Bar[]) {
-  const W = Math.max(160, Math.round(host.clientWidth)), H = Math.max(100, Math.round(host.clientHeight));
-  const svg = svgEl("svg", { viewBox: `0 0 ${W} ${H}`, width: W, height: H, class: "des-chart", "aria-hidden": "true" });
-  const v = bars.map((x) => x.close!);
-  if (v.length < 2) { host.replaceChildren(svg); return; }
-  const padR = 56, padB = 18, padT = 8;
-  const hi = Math.max(...v), lo = Math.min(...v), span = hi - lo || Math.abs(hi) || 1;
-  const x = (i: number) => (i / (v.length - 1)) * (W - padR - 1);
-  const y = (p: number) => padT + ((hi - p) / span) * (H - padB - padT);
-  const dp = hi < 10 ? 2 : hi < 1000 ? 2 : 0;
-  // horizontal grid and the price scale
-  for (let k = 0; k <= 4; k++) {
-    const p = lo + (span * k) / 4, yy = y(p);
-    svg.append(svgEl("line", { x1: 0, x2: W - padR, y1: yy.toFixed(1), y2: yy.toFixed(1), class: "des-cg" }));
-    const tx = svgEl("text", { x: W - padR + 6, y: (yy + 3.5).toFixed(1), class: "des-ct" });
-    tx.textContent = num(p, dp);
-    svg.append(tx);
-  }
-  const pts = v.map((p, i) => `${x(i).toFixed(1)},${y(p).toFixed(1)}`).join(" ");
-  const gid = `desg${Math.random().toString(36).slice(2, 8)}`;
-  const grad = svgEl("linearGradient", { id: gid, x1: 0, x2: 0, y1: 0, y2: 1 });
-  grad.append(svgEl("stop", { offset: 0, class: "des-cs0" }), svgEl("stop", { offset: 1, class: "des-cs1" }));
-  const defs = svgEl("defs", {});
-  defs.append(grad);
-  svg.append(defs,
-    svgEl("polygon", { points: `0,${H - padB} ${pts} ${x(v.length - 1).toFixed(1)},${H - padB}`, fill: `url(#${gid})` }),
-    svgEl("polyline", { points: pts, class: "des-cl" }));
-  // the last price: a dotted line across and its figure on the scale
-  const ly = y(v[v.length - 1]);
-  svg.append(svgEl("line", { x1: 0, x2: W - padR, y1: ly.toFixed(1), y2: ly.toFixed(1), class: "des-clast" }),
-    svgEl("rect", { x: W - padR + 2, y: (ly - 8).toFixed(1), width: padR - 4, height: 16, class: "des-cbox" }));
-  const lt = svgEl("text", { x: W - padR + 6, y: (ly + 3.5).toFixed(1), class: "des-cbt" });
-  lt.textContent = num(v[v.length - 1], dp);
-  svg.append(lt);
-  // month labels: every month on short ranges, every quarter on long ones
-  const step = bars.length > 300 ? 3 : bars.length > 130 ? 2 : 1;
-  let month = "", lastX = -99;
-  bars.forEach((b, i) => {
-    const m = b.date.slice(0, 7);
-    if (m !== month && i > 0 && (Number(m.slice(5)) - 1) % step === 0 && x(i) - lastX > 46 && x(i) < W - padR - 20) {
-      const tx = svgEl("text", { x: x(i).toFixed(1), y: H - 4, "text-anchor": "middle", class: "des-ct" });
-      tx.textContent = m.slice(5) === "01"
-        ? m.slice(0, 4)
-        : new Date(`${m}-15`).toLocaleDateString(t("pt-BR", "en-US"), { month: "short" }).replace(".", "");
-      svg.append(tx);
-      lastX = x(i);
-    }
-    month = m;
-  });
-  host.replaceChildren(svg);
-}
-
-/** The bars of one chart period (`all` sorted oldest first). */
-function periodBars(all: Bar[], p: number | "ytd"): Bar[] {
-  if (!all.length) return all;
-  const last = all[all.length - 1].date;
-  const from = p === "ytd" ? `${last.slice(0, 4)}-01-01` : new Date(Date.parse(last) - p * 864e5).toISOString().slice(0, 10);
-  const out = all.filter((x) => x.date >= from);
-  return out.length >= 2 ? out : all.slice(-2);
-}
+const PAGES: [string, string, string][] = [["P1", "Perfil", "Profile"], ["P2", "Emissão", "Issue Info"], ["P3", "Indicadores", "Ratios"], ["P4", "Receita e LPA", "Revenue & EPS"], ["P5", "ESG", "ESG"]];
 
 /** One paragraph from the registry facts (BR: CVM FCA; US: SEC/Finnhub profile). Never invented: unknown parts are left out. */
 function describe(d: any): string {
@@ -310,11 +205,6 @@ function perpBoxes(d: any, cur: string, monitor: () => void): HTMLElement[] {
   ];
 }
 
-/** A group of label/value rows under a muted caption (the key metrics columns). */
-const group = (caption: string, ...rows: (HTMLElement | null)[]) =>
-  el("div", { class: "des-grp" }, el("div", { class: "des-gc" }, caption), ...rows.filter((r): r is HTMLElement => !!r));
-
-/** A small chain icon for the site link (currentColor). */
 /** An old code the worker resolved through brapi v2 (/api/security: resolution, resolved_from): said, never hidden. */
 function resolvedNote(d: any): HTMLElement | null {
   const r = d.resolution;
@@ -324,22 +214,16 @@ function resolvedNote(d: any): HTMLElement | null {
     t(pt, en ?? pt));
 }
 
-function linkIcon() {
-  const svg = svgEl("svg", { viewBox: "0 0 16 16", width: 12, height: 12, "aria-hidden": "true", class: "des-li" });
-  svg.append(svgEl("path", { d: "M6.5 9.5l3-3M7 4.5l1.3-1.3a2.6 2.6 0 0 1 3.7 3.7L10.7 8.2M9 11.5l-1.3 1.3a2.6 2.6 0 0 1-3.7-3.7L5.3 7.8" }));
-  return svg;
-}
-
 register({
   name: "DESC",
   title: ["Descrição do ativo", "Security description"],
   needsSecurity: true,
   aliases: ["DES"],
-  tails: ["P1", "P2", "P3", "P4"],
-  usage: "<TICKER> DESC [P1–P4]",
+  tails: ["P1", "P2", "P3", "P4", "P5"],
+  usage: "<TICKER> DESC [P1–P5]",
   help: [
-    "Descrição do ativo no leiaute do terminal: Perfil (nome, classificação, descrição a partir do cadastro, gráfico de 1 ano, máxima/mínima de 52 semanas, variação no ano, valor de mercado, múltiplos, proventos, informações corporativas, consenso de analistas e retorno total de 12 meses), Emissão (códigos e cadastro), Indicadores (das demonstrações como arquivadas) e Receita e LPA (5 exercícios). Page Down/Page Up trocam de página; os números dos quadros (6, 8, 9, 12, 14…) abrem a função ao lado. Numa ação da B3 o Perfil traz ainda a Visão brapi v2, carregada depois da página: receita por atividade (22 SEGM), controle e free float (23 OWNN / HDS), próximo resultado (24 ERN), as 3 notícias mais recentes com importância ≥ 3 (25 CN), o dinheiro dos fundos no ativo e a variação do mês (26 CROWD) e o saldo dos insiders em 6 meses (27 INS); um quadro sem dados não aparece. Fontes: CVM (FCA), SEC, brapi/Tiingo, Finnhub (EUA).",
-    "Security description in the terminal's layout: Profile (name, classification, a description from the registry, 1-year chart, 52-week high/low, year-to-date change, market cap, multiples, dividends, corporate info, analyst consensus and 12-month total return), Issue Info (codes and registry), Ratios (from the as-filed statements) and Revenue & EPS (5 fiscal years). Page Down/Page Up switch pages; the box numbers (6, 8, 9, 12, 14…) open the function beside them. On a B3 equity the Profile also has the brapi v2 view, loaded after the page: revenue by activity (22 SEGM), control and free float (23 OWNN / HDS), next earnings (24 ERN), the 3 latest stories with importance ≥ 3 (25 CN), fund money in the security and the month's change (26 CROWD) and the insiders' 6-month net flow (27 INS); a box without data is left out. Sources: CVM (FCA), SEC, brapi/Tiingo, Finnhub (US).",
+    "Descrição do ativo no leiaute do terminal: Perfil (nome e FIGI, classificação, resumo do negócio, gráfico de 1 ano com preço, máxima/mínima de 52 semanas, variação no ano, valor de mercado, ações e posições vendidas; estimativas e proventos; dados corporativos, administração, retorno de 12 meses, beta e recibos de depósito), Emissão (códigos e cadastro), Indicadores (das demonstrações como arquivadas), Receita e LPA (5 exercícios) e ESG (notas de governança). Page Down/Page Up trocam de página; os números dos quadros (6 BI, 8 CHART, 9 EE, 12 DIV, 14 site, 15–18 MGMT) abrem a função ao lado. Abaixo da primeira tela: múltiplos (10), consenso de analistas (19 ANR), consenso FactSet (20 FH) e, numa ação da B3, a Visão brapi v2: receita por atividade (22 SEGM), controle e free float (23 OWNN / HDS), próximo resultado (24 ERN), as 3 notícias mais recentes com importância ≥ 3 (25 CN), o dinheiro dos fundos no ativo (26 CROWD) e o saldo dos insiders em 6 meses (27 INS). Fontes: Yahoo (perfil e estimativas), OpenFIGI, CVM (FCA), SEC, brapi/Tiingo, Finnhub (EUA); recibos de depósito não têm fonte gratuita.",
+    "Security description in the terminal's layout: Profile (name and FIGI, classification, business summary, 1-year chart with price, 52-week high/low, year-to-date change, market cap, shares and short interest; estimates and dividend; corporate info, management, 12-month return, beta and depositary receipts), Issue Info (codes and registry), Ratios (from the as-filed statements), Revenue & EPS (5 fiscal years) and ESG (governance scores). Page Down/Page Up switch pages; the box numbers (6 BI, 8 CHART, 9 EE, 12 DIV, 14 website, 15–18 MGMT) open the function beside them. Below the first screen: multiples (10), analyst consensus (19 ANR), FactSet consensus (20 FH) and, on a B3 equity, the brapi v2 view: revenue by activity (22 SEGM), control and free float (23 OWNN / HDS), next earnings (24 ERN), the 3 latest stories with importance ≥ 3 (25 CN), fund money in the security (26 CROWD) and the insiders' 6-month net flow (27 INS). Sources: Yahoo (profile and estimates), OpenFIGI, CVM (FCA), SEC, brapi/Tiingo, Finnhub (US); depositary receipts have no free source.",
   ],
   async render(v) {
     const sec = v.ctx.security ?? "";
@@ -362,15 +246,20 @@ register({
     const kind = lbl.endsWith(" Crypto") ? t("Cripto", "Crypto") : lbl.endsWith(" Index") ? t("Índice", "Index")
       : lbl.endsWith(" Comdty") ? t("Commodity", "Commodity") : lbl.endsWith(" Curncy") ? t("Moeda", "Currency") : t("Ação", "Equity");
     const pgTip = t("Page Up / Page Down", "Page Up / Page Down");
+    const chrome = terminalChrome(v, /(Equity|Index|Comdty|Curncy|Crypto)$/.exec(lbl)?.[1]);
+    const equity = !/ (Index|Comdty|Curncy|Crypto)$/.test(lbl) && !/\.PERP$/.test(sec);
     v.tool.replaceChildren(head(
-      redBar({ sec, acts: [actBtn(98, t("Relatório", "Report"), run("TEAR")), menuAct(99, t("Contato RI", "Contact IR"), ir)],
+      redBar({ sec, acts: [actBtn(98, t("Relatório", "Report"), run("TEAR")), menuAct(99, t("Contato RI", "Contact IR"), ir, false)],
                right: [el("span", { class: "des-pg" }, `${t("Página", "Page")} ${page + 1}/${PAGES.length}`), `${t("Descrição do ativo", "Security Description")}: ${kind}`] }),
-      el("div", { class: "des-tabs", title: pgTip }, tabsRow(PAGES.map(([, pt, en], i) => ({ label: t(pt, en), on: i === page, run: () => goPage(i) }))))));
+      el("div", { class: "dt-tabs", role: "tablist", title: pgTip }, ...PAGES.map(([, pt, en], i) =>
+        el("button", { type: "button", class: `dt-tab${i === page ? " on" : ""}`, role: "tab", "aria-selected": String(i === page), onclick: () => goPage(i) }, t(pt, en))))));
     const openSite = () => { if (site) window.open(site.startsWith("http") ? site : `https://${site}`, "_blank"); };
     const keys: Record<number, () => void> = page === 2
       ? { 1: run("FIN RAT RENT"), 2: run("FIN RAT CRED"), 3: run("FIN RAT VALU"), 98: run("TEAR") }
-      : { 6: run("FIN"), 8: run("CHART"), 9: run("FIN RAT VALU"), 12: run("DIV"), 14: openSite, 15: run("EST"), 16: run("FH"), 98: run("TEAR"),
-          ...(page === 0 && brief.isB3(sec) ? { 22: () => v.run(`SEGM ${sec}`), 23: () => v.run(`OWNN ${sec}`), 24: run("ERN"), 25: run("CN"), 26: () => v.run("CROWD"), 27: run("INS") } as Record<number, () => void> : {}) };
+      : page > 0 ? { 98: run("TEAR") }
+      : { 6: run("BI"), 8: run("CHART"), 9: run("EE"), 10: run("FIN RAT VALU"), 12: run("DIV"), 14: openSite, 15: run("MGMT"), 16: run("MGMT"), 17: run("MGMT"),
+          18: run("MGMT"), 19: run("ANR"), 20: run("FH"), 98: run("TEAR"),
+          ...(brief.isB3(sec) ? { 22: () => v.run(`SEGM ${sec}`), 23: () => v.run(`OWNN ${sec}`), 24: run("ERN"), 25: run("CN"), 26: () => v.run("CROWD"), 27: run("INS") } as Record<number, () => void> : {}) };
     // 99 opens a menu: after numberKeys has closed the menus of the number just typed.
     numberKeys(v, (n) => (keys[n] ? (keys[n](), true)
       : n === 99 ? (setTimeout(() => (v.tool.querySelector('[data-n="99"]') as HTMLElement | null)?.click()), true) : false));
@@ -380,7 +269,7 @@ register({
     }, { signal: v.signal });  // the body outlives this render
     // The shared security header (logo, ticker, price, change, market state, freshness) leads the screen; the price comes
     // from the bars and quote this screen loads below, so it asks for none of its own.
-    const hd = securityHeader(v, { sec, own: false });
+    const hd = securityHeader(v, { sec, own: false, terminal: true });
     loading(v, "CVM / SEC");
     try {
       const [d, px, dv] = await Promise.all([
@@ -391,9 +280,9 @@ register({
       const s = d.security, c = d.company ?? {}, q = d.quote ?? {}, m = d.metrics;
       site = c.weburl ?? d.coin?.homepage ?? null;
       v.subtitle(s.name ?? "");
+      chrome.name(c.name ?? s.name ?? sec);
       const ps = px?.bars ? priceStats(px.bars) : null;
       const cur = s.currency ?? (s.market === "US" ? "USD" : "BRL");
-      const sym = curSym(cur);
       // open / high / low of the last bar when it carries a real range (single-value series have open = high = low = close)
       const lb = px?.bars?.length ? px.bars[px.bars.length - 1] : null;
       const ranged = !!lb && lb.high != null && lb.low != null && lb.high > 0 && lb.low > 0 && !(lb.high === lb.low && lb.open === lb.close);
@@ -403,15 +292,23 @@ register({
         : q.price != null ? { last: q.price, chg: null, pct: null, currency: cur, date: q.time ? String(q.time) : null, source: q.source ?? s.source,
                               ingested: q.ingested_at ?? s.ingested_at, stale: !!q.stale, volume: q.volume ?? null } : null);
       const mcap = q.market_cap ?? d.market_cap ?? d.coin?.mcap ?? null;
-      const name = c.name ?? s.name ?? s.ticker ?? sec;
       const perp = s.market === "PERP";
+      let prof: DesProfile | null = null;
+      const chartHost = el("div", { class: "dt-chart", role: "button", tabindex: "0", title: t("Abrir o gráfico (CHART)", "Open the chart (CHART)"),
+                                    onclick: run("CHART"), onkeydown: (e: KeyboardEvent) => { if (e.key === "Enter") run("CHART")(); } });
+      const paint = () => { if (ps && chartHost.isConnected) drawChart(chartHost, ps.all.slice(-253)); };
+      const profile = el("div", {});
+      let fitDesc = () => {};
+      // B3: Yahoo has no next announcement date for most names; the ERN calendar (filed or estimated) stands in.
+      let ern: DesProfile["earnings"] = null;
+      const fillProfile = () => {
+        const x = { s, c, q, m, d, ps, dv, cur, mcap, prof, ern, perp, equity, sec, site, chartHost, openSite, run, goPage };
+        const built = profileView(x);
+        fitDesc = built.fit;
+        profile.replaceChildren(built.el);
+        requestAnimationFrame(() => { fitDesc(); paint(); });
+      };
       const page0 = () => {
-        // Dividends: trailing-12-month cash per share over the last price.
-        const cut = new Date(Date.parse(ps?.date ?? new Date().toISOString().slice(0, 10)) - 365 * 864e5).toISOString().slice(0, 10);
-        const divs = (dv?.items ?? []).filter((x: any) => x.rate != null && (x.ex_date ?? "") >= cut && !/BONIF|DESDOB|GRUP|SPLIT/i.test(x.label ?? ""));
-        const ttm = divs.reduce((a: number, x: any) => a + x.rate, 0);
-        const lastDiv = (dv?.items ?? []).filter((x: any) => x.rate != null && !/BONIF|DESDOB|GRUP|SPLIT/i.test(x.label ?? ""))
-          .reduce((a: any, x: any) => (!a || (x.ex_date ?? "") > (a.ex_date ?? "") ? x : a), null);
         const total = d.consensus ? ["strongBuy", "buy", "hold", "sell", "strongSell"].reduce((a, k) => a + (d.consensus[k] ?? 0), 0) : 0;
         // Analyst consensus: Yahoo Finance (/api/analyst: counts, mean target, upside, FY1 EPS), filled after the page
         // draws; the Finnhub counts of /api/security show meanwhile and stay when Yahoo has nothing.
@@ -433,119 +330,28 @@ register({
               if (rows.length) body.replaceChildren(...rows);
             }).catch(() => { if (!fin.length) body.replaceChildren(el("div", { class: "scr-kv" }, el("span", { class: "scr-grey" }, t("Sem consenso na fonte", "No consensus from the source")))); });
           }
-          return box(boxHead(15, t("Consenso de analistas", "Analyst Consensus"), { label: "ANR", run: run("ANR") }), body);
+          return box(boxHead(19, t("Consenso de analistas", "Analyst Consensus"), { label: "ANR", run: run("ANR") }), body);
         };
-        const id = s.market === "US" ? ["CIK", s.cik] : s.isin ? ["ISIN", s.isin] : ["CNPJ", s.cnpj ?? c.cnpj];
-        const where = [c.city && (c.uf ? `${c.city}/${c.uf}` : c.city), c.country ?? (!s.market && (s.cd_cvm || c.cd_cvm) ? "Brasil" : null)].filter(Boolean).join(", ");
-        const siteText = site ? site.replace(/^https?:\/\//, "").replace(/\/$/, "") : "";
-
-        // ---- hero: name, class, site, identifier, classification (the price, change and time are in the shared header)
-        const hero = el("div", { class: "des-hero" },
-          el("div", { class: "des-brand" }, logo(s.ticker ?? sec, 40), el("div", { class: "des-id" },
-            el("div", { class: "des-name" }, el("span", { class: "des-nm", title: name }, name), el("span", { class: "badge manual des-kind" }, kind)),
-            el("div", { class: "des-sub" },
-              site ? el("button", { type: "button", class: "des-site", title: t("Abrir o site (tecla 14)", "Open the website (key 14)"), onclick: openSite }, linkIcon(), siteText) : null,
-              id[1] ? el("span", { class: "des-si" }, el("span", { class: "des-cap" }, id[0]), ` ${id[1]}`) : null,
-              c.sector || c.industry ? el("span", { class: "des-si" }, el("span", { class: "des-cap" }, t("Classificação", "Classification")), ` ${c.industry ?? c.sector}`) : null))));
-
-        // ---- description with "See more" (the Issue Info page holds the registry in full)
-        const text = describe(d);
-        const desc = text ? el("div", { class: "des-dw" },
-          el("p", { class: "des-desc", title: t("Montado a partir do cadastro da fonte (CVM FCA / SEC)", "Built from the source's registry (CVM FCA / SEC)") }, text),
-          el("button", { type: "button", class: "des-more", onclick: () => goPage(1) }, t("Ver mais", "See more"))) : null;
-
-        // ---- price chart: period control and the chart (click: CHART)
-        let per = "1Y";
-        try { per = localStorage.getItem(PERIOD_KEY) ?? "1Y"; } catch { /* storage off */ }
-        if (!PERIODS.some((p) => p[0] === per)) per = "1Y";
-        const chartHost = el("div", { class: "des-cw", role: "button", tabindex: "0", title: t("Abrir o gráfico (CHART)", "Open the chart (CHART)"),
-                                      onclick: run("CHART"), onkeydown: (e: KeyboardEvent) => { if (e.key === "Enter") run("CHART")(); } });
-        const segHost = el("span", { class: "des-per" });
-        const paint = () => { if (ps && chartHost.isConnected) drawChart(chartHost, periodBars(ps.all, PERIODS.find((p) => p[0] === per)![3])); };
-        const paintSeg = () => {
-          segHost.replaceChildren(el("div", { class: "seg sm", role: "group", "aria-label": t("Período", "Period") }, ...PERIODS.map(([k, pt, en]) =>
-            el("button", { type: "button", class: k === per ? "on" : "", "aria-pressed": String(k === per), onclick: () => {
-              per = k;
-              try { localStorage.setItem(PERIOD_KEY, k); } catch { /* storage off */ }
-              paintSeg(); paint();
-            } }, t(pt, en)))));
-        };
-        paintSeg();
-        if (ps) {
-          const ro = new ResizeObserver(() => requestAnimationFrame(paint));
-          ro.observe(chartHost);
-          v.onDispose(() => ro.disconnect());
-        }
-        const chartHead = (seg: HTMLElement | null) => {
-          const h = boxHead(8, t("Gráfico de preços", "Price Chart"), { label: "GP", run: run("CHART") });
-          h.classList.add("des-ch");
-          if (seg) h.append(el("span", { class: "fa-gap" }), seg);
-          return h;
-        };
-        const chart = el("section", { class: "scr-box des-chartbox" },
-          chartHead(ps ? segHost : null),
-          ps ? chartHost : el("div", { class: "scr-kv" }, el("span", { class: "scr-k" }, t("Sem histórico de preços", "No price history"))));
-
-        // ---- key metrics: grouped columns
-        const keyMetrics = el("section", { class: "scr-box des-km" },
-          perp ? boxHead(6, t("Indicadores-chave", "Key metrics"), { label: "PERP", run: run("PERP") }) : boxHead(6, t("Indicadores-chave", "Key metrics"), { label: "FA", run: run("FIN") }),
-          el("div", { class: "des-groups" },
-            group(t("Preço", "Price"),
-              kvRow(t("Px/Var 1D", "Px/Chg 1D"), ps ? `${num(ps.last, ps.last < 1 ? 4 : 2)}/${ps.pct != null ? `${ps.pct >= 0 ? "+" : ""}${num(ps.pct, 2)}%` : "—"}` : q.price != null ? num(q.price, 2) : null, `(${cur})`),
-              kvRow(t("Máx 52 sem", "52 Wk H"), ps?.hi ? num(ps.hi.close, 2) : !s.market && q.high52 != null ? num(q.high52, 2) : null, ps?.hi ? el("span", { class: "scr-up" }, `(${date(ps.hi.date)})`) : null),
-              kvRow(t("Mín 52 sem", "52 Wk L"), ps?.lo ? num(ps.lo.close, 2) : !s.market && q.low52 != null ? num(q.low52, 2) : null, ps?.lo ? el("span", { class: "scr-down" }, `(${date(ps.lo.date)})`) : null),
-              kvRow(t("Var. no ano/%", "YTD Change/%"), ps?.ytd != null ? `${num(ps.ytd, 2)}/${num(ps.ytdPct, 2)}%` : null)),
-            group(t("Mercado", "Market"),
-              kvRow(t("Valor de mercado", "Mkt Cap"), mcap ? `${sym} ${big(mcap)}` : null, `(${cur})`),
-              kvRow(t("Volume", "Volume"), (ps?.volume ?? q.volume) != null ? big(ps?.volume ?? q.volume) : null),
-              perp ? null : kvRow(t("Retorno total 12M", "12M Tot Ret"), ps?.tr12 != null ? `${num(ps.tr12, 2)}%` : null),
-              perp ? null : kvRow("Beta", m?.beta != null ? num(m.beta, 2) : null))));
-
-        // ---- sections
-        const boxes: HTMLElement[] = perp ? [
-          ...perpBoxes(d, cur, run("PERP")),
-          box(boxHead(21, t("Negociação", "Trading")),
-            kvRow(t("Plataforma", "Venue"), s.mic), kvRow(t("Moeda", "Currency"), cur), kvRow(t("Colateral", "Collateral"), s.collateral),
-            kvRow(t("Negocia desde", "Trading since"), s.live_since ? date(s.live_since) : null),
-            kvRow(t("Horário", "Hours"), "24/7"),
-            kvRow(t("Última vela", "Last candle"), ps ? date(ps.date) : null)),
-        ] : [
-          box(boxHead(9, t("Múltiplos", "Multiples"), { label: "FIN", run: run("FIN RAT VALU") }),
+        fillProfile();
+        // below the fold: what the terminal's first screen has no room for
+        const extras = perp ? [] : [
+          box(boxHead(10, t("Múltiplos", "Multiples"), { label: "FIN", run: run("FIN RAT VALU") }),
             el("div", { class: "des-rat" },
-              kvRow("P/L", m?.pe != null ? num(m.pe, 2) : null),
-              kvRow("P/VP", m?.pb != null ? num(m.pb, 2) : null),
+              kvRow(t("P/L", "P/E"), m?.pe != null ? num(m.pe, 2) : null),
+              kvRow(t("P/VP", "P/B"), m?.pb != null ? num(m.pb, 2) : null),
               kvRow(t("P/Receita", "P/Sales"), m?.ps != null ? num(m.ps, 2) : null),
               kvRow("EV/EBITDA", m?.ev_ebitda != null ? num(m.ev_ebitda, 2) : null),
-              kvRow(t("LPA 12M", "T12M EPS"), m?.eps_ttm != null ? num(m.eps_ttm, 2) : null, `(${cur})`),
               kvRow("ROE", m?.roe != null ? `${num(m.roe, 1)}%` : null)),
             // SCORE line (Piotroski / Altman / Beneish, latest fiscal year): filled after the page draws.
             el("div", { class: "des-score", hidden: true })),
-          box(boxHead(12, t("Proventos", "Dividend"), { label: "DIV", run: run("DIV") }),
-            kvRow(t("Dividend yield 12M", "Ind Gross Yield"), ps && ttm ? `${num((ttm / ps.last) * 100, 2)}%` : dv ? t("N.D.", "N.A.") : null),
-            lastDiv ? kvRow(t("Último provento", "Last dividend"), `${num(lastDiv.rate, 4)}`, `(${date(lastDiv.ex_date)})`) : el("div", { class: "scr-kv" }, el("span", { class: "scr-k" }, t("Sem proventos em dinheiro", "No cash dividends"))),
-            kvRow(t("Proventos em 12M", "Payments in 12M"), dv ? String(divs.length) : null)),
-          box(boxHead(13, t("Informações corporativas", "Corporate Info")),
-            site ? el("div", { class: "scr-kv" }, el("span", { class: "scr-k" }, t("Site", "Website")),
-              el("button", { type: "button", class: "scr-v des-sitev", title: t("Abrir o site (tecla 14)", "Open the website (key 14)"), onclick: openSite }, siteText)) : null,
-            where ? kvRow(t("Sede", "Location"), where) : null,
-            s.market === "US" ? kvRow(t("Bolsa", "Exchange"), c.situation) : kvRow(t("Situação", "Status"), c.situation),
-            s.market === "US" ? kvRow("IPO", c.ipo ? date(c.ipo) : null) : kvRow(t("Controle", "Control"), c.control)),
           anrBox(),
           // FactSet consensus (filled after the page draws, when a FactSet key is saved; display only).
           el("div", { class: "des-fs", hidden: true }),
-          box(boxHead(21, t("Negociação", "Trading")),
-            kvRow(t("Bolsa", "Exchange"), s.mic),
-            kvRow(t("Moeda", "Currency"), cur),
-            kvRow(t("Último pregão", "Last session"), ps ? date(ps.date) : q.time ? date(String(q.time)) : null)),
         ];
-        const pageEl = el("div", { class: "des-page des-p0" },
-          el("div", { class: "des-top" },
-            el("div", { class: "des-left" }, resolvedNote(d), hero, desc, chart),
-            el("div", { class: "des-right" }, keyMetrics, el("div", { class: "des-boxes" }, ...boxes))),
+        return el("div", { class: "des-page des-p0" }, resolvedNote(d), profile,
+          extras.length && equity ? el("div", { class: "des-boxes des-x" }, ...extras) : null,
           // brapi v2 blocks (B3 equities): drawn empty, filled after the page is on screen.
           !perp && !s.market && brief.isB3(sec) ? briefRow(v, sec) : null);
-        requestAnimationFrame(paint);
-        return pageEl;
       };
       const page1 = () => el("div", { class: "des-page" },
         el("div", { class: "des-boxes des-b3" },
@@ -562,15 +368,38 @@ register({
               q.brapi_v2_error ? `${t("brapi v2 não respondeu; v1", "brapi v2 did not answer; v1")}: ${q.brapi_v2_error}` : undefined), kvRow(t("Ingerido", "Ingested"), q.ingested_at ? date(q.ingested_at) : null)),
           tickerBox(v, s.ticker ?? sec)),
         describe(d) ? el("section", { class: "scr-box des-full" }, el("div", { class: "sect" }, t("Descrição", "Description")), el("p", { class: "des-desc des-open" }, describe(d))) : null);
-      const body = el("div", { class: "des-center" }, page === 0 ? page0() : page === 1 ? page1() : el("div", { class: "des-page" }, el("div", { class: "skeleton" }, el("div"), el("div"))));
+      const body = el("div", { class: "des-center" }, page === 0 ? page0() : page === 1 ? page1() : page === 4 ? esgPage(null) : el("div", { class: "des-page" }, el("div", { class: "skeleton" }, el("div"), el("div"))));
       const plain = /\.(CRYPTO|PERP|IDX|CMD|FX|YF)$/.test(sec) || sec.startsWith("^");
       const foot = suggestedStrip(plain ? [["GP", t("Gráfico de preços", "Price chart"), run("CHART")], ["HP", t("Preços históricos", "Historical prices"), run("HP")], ["SEAR", t("Pesquisar no terminal", "Search the terminal"), () => v.run("SEAR")]]
         : [["FA", t("Demonstrações financeiras", "Financial analysis"), run("FIN")], ["GP", t("Gráfico de preços", "Price chart"), run("CHART")], ["ANR", t("Recomendações de analistas", "Analyst recommendations"), run("ANR")], ["DVD", t("Dividendos e proventos", "Dividends and splits"), run("DIV")], ["SKPI", t("KPIs setoriais (reguladores BR)", "BR regulator sector KPIs"), run("SKPI")]]);
-      v.body.replaceChildren(el("div", { class: "des-wrap" }, el("div", { class: "des-scroll" }, body), foot));
+      v.body.replaceChildren(el("div", { class: "des-wrap" }, el("div", { class: "des-scroll" }, body, foot)));
       v.status({ source: srcText([s.source, q.source, d.metrics ? "Finnhub" : null].filter(Boolean).join(" + ")), ingested: q.ingested_at ?? s.ingested_at,
                  base: d.brapi_error,
                  ...sourceBadge(q.source ?? s.source, q.ingested_at, 30, q.stale) });
-      if (page >= 2) body.replaceChildren(await statsPage(v, sec, page, cur));
+      if (page === 2 || page === 3) body.replaceChildren(await statsPage(v, sec, page, cur));
+      if (page === 0) {
+        const ro = new ResizeObserver(() => requestAnimationFrame(() => { fitDesc(); paint(); }));
+        ro.observe(chartHost);
+        v.onDispose(() => ro.disconnect());
+        void document.fonts.ready.then(() => fitDesc());
+      }
+      if (equity && page === 0 && brief.isB3(sec)) {
+        void brief.earnings(sec).then((e) => {
+          if (!e?.next || v.signal.aborted) return;
+          ern = { date: e.next.date, estimated: /estim/i.test(e.next.status ?? "") };
+          fillProfile();
+        });
+      }
+      // The profile's own source (Yahoo + OpenFIGI) comes after the page is drawn: a slow Yahoo never holds the screen.
+      if (equity && (page === 0 || page === 4)) {
+        api<DesProfile>(`/api/des/${encodeURIComponent(sec)}`, { signal: v.signal }).then((p) => {
+          prof = p;
+          site = p.website ?? site;
+          chrome.name(p.figi_name ?? c.name ?? s.name ?? sec);
+          if (page === 0) fillProfile();
+          else body.replaceChildren(esgPage(p));
+        }).catch(() => { /* no profile for this security: its figures stay "—" */ });
+      }
       const fsBox = body.querySelector<HTMLElement>(".des-fs");
       if (page === 0 && fsBox && fsSupported(sec)) void fillFactSet(v, fsBox, sec, ps?.last ?? q.price ?? null, cur, run("FH"));
       // Brazil has no market-data multiples: fill the section from the as-filed statements (FIN RAT, latest fiscal year).
@@ -639,4 +468,125 @@ async function statsPage(v: View, sec: string, page: number, cur: string): Promi
       bars(t("LPA", "EPS"), row("k15")),
       bars(t("Lucro líquido", "Net income"), row("k13")),
       bars(t("Fluxo de caixa livre", "Free cash flow"), row("k19"))));
+}
+
+/** Page 5: the governance scores of the profile (ISS QualityScore through Yahoo, 1 = lowest risk, 10 = highest). No free
+ *  source publishes environmental or social scores. */
+function esgPage(p: DesProfile | null): HTMLElement {
+  const g = p?.governance ?? {};
+  const score = (k: string) => (g[k] != null ? `${g[k]}/10` : null);
+  return el("div", { class: "des-page" },
+    el("div", { class: "des-boxes des-b3" },
+      box(boxHead(null, t("Governança (ISS QualityScore)", "Governance (ISS QualityScore)")),
+        kvRow(t("Risco geral", "Overall risk"), score("overallRisk")), kvRow(t("Auditoria", "Audit"), score("auditRisk")),
+        kvRow(t("Conselho", "Board"), score("boardRisk")), kvRow(t("Remuneração", "Compensation"), score("compensationRisk")),
+        kvRow(t("Direitos dos acionistas", "Shareholder rights"), score("shareHolderRightsRisk"))),
+      box(boxHead(null, t("Ambiental e social", "Environmental and social")),
+        kvRow(t("Ambiental", "Environmental"), null), kvRow(t("Social", "Social"), null))),
+    el("div", { class: "des-note" }, t("1 = menor risco, 10 = maior (Yahoo). Notas ambientais e sociais não têm fonte gratuita.",
+      "1 = lowest risk, 10 = highest (Yahoo). Environmental and social scores have no free source.")));
+}
+
+/** The first screen of the profile: company and classification lines, business summary, three columns. */
+function profileView(x: {
+  s: any; c: any; q: any; m: any; d: any; ps: PriceStats | null; dv: any; cur: string; mcap: number | null; prof: DesProfile | null;
+  ern: DesProfile["earnings"]; perp: boolean; equity: boolean; sec: string; site: string | null; chartHost: HTMLElement; openSite: () => void;
+  run: (fn: string) => () => void; goPage: (i: number) => void;
+}): { el: HTMLElement; fit: () => void } {
+  const { s, c, q, m, d, ps, dv, cur, prof: p, perp, equity, run } = x;
+  const name = p?.figi_name ?? c.name ?? s.name ?? s.ticker ?? x.sec;
+  const industry = p?.industry ?? c.industry ?? c.sector ?? (perp && s.category_label ? t(s.category_label[0], s.category_label[1]) : null);
+  const text = p?.description ?? describe(d);
+  const desc = text ? summary(text, () => x.goPage(1)) : null;
+
+  // ---- column 1: price chart and price figures
+  const n2 = (a: number) => num(a, Math.abs(a) < 1 ? 4 : 2);
+  const sign = (a: number) => (a >= 0 ? "+" : "");
+  const pxChg = ps ? `${n2(ps.last)}/${ps.pct != null ? bare(`${sign(ps.pct)}${num(ps.pct, 2)}%`) : "—"}` : q.price != null ? n2(q.price) : null;
+  const hi = ps?.hi?.value ?? (!s.market ? q.high52 : null), lo = ps?.lo?.value ?? (!s.market ? q.low52 : null);
+  const cap = p?.market_cap || x.mcap || null;
+  const col1 = el("div", { class: "dt-col" },
+    sect(8, t("Gráfico de preços", "Price Chart"), { label: "GP", run: run("CHART") }),
+    ps ? x.chartHost : el("div", { class: "dt-chart dt-none" }, t("Sem histórico de preços", "No price history")),
+    row(`${t("Px/Var 1D", "Px/Chg 1D")} (${cur})`, pxChg),
+    row(t("Máx 52 sem", "52 Wk H"), hi != null ? n2(hi) : null, { at: 128, mid: ps?.hi ? `(${shortDate(ps.hi.date)})` : null, midCls: "dt-up" }),
+    row(t("Mín 52 sem", "52 Wk L"), lo != null ? n2(lo) : null, { at: 128, mid: ps?.lo ? `(${shortDate(ps.lo.date)})` : null }),
+    row(t("Var. no ano/%", "YTD Change/%"), ps?.ytd != null ? `${num(ps.ytd, 2)}/${num(ps.ytdPct, 2)}%` : null, { cls: "dt-rule" }),
+    row(t("Valor merc.", "Mkt Cap"), abbrev(cap), { at: 146, mid: `(${cur})` }),
+    ...(equity ? [
+      row(t("Ações/Float", "Shrs Out/Float"), p?.shares != null ? `${abbrev(p.shares, true)}/${abbrev(p.float, true) ?? "—"}` : null),
+      row(t("Vendido/% float", "SI/% of Float"), p?.short != null ? `${abbrev(p.short, true)}/${p.short_pct != null ? `${num(p.short_pct, 2)}%` : "—"}` : null),
+      row(t("Dias p/ cobrir", "Days to Cover"), p?.short_ratio != null ? num(p.short_ratio, 1) : null),
+    ] : [row(t("Volume", "Volume"), (ps?.volume ?? q.volume) != null ? big(ps?.volume ?? q.volume) : null)]));
+
+  if (!equity) {
+    // Perpetuals, coins, indices: the chart column as above, their own figures beside it.
+    const boxes = perp ? perpBoxes(d, cur, run("PERP")) : [box(boxHead(13, t("Informações", "Information")),
+      kvRow(t("Moeda", "Currency"), cur), kvRow(t("Bolsa", "Exchange"), s.mic), kvRow(t("Último pregão", "Last session"), ps ? date(ps.date) : null),
+      x.site ? kvRow(t("Site", "Website"), el("button", { type: "button", class: "dt-link", onclick: x.openSite }, x.site.replace(/^https?:\/\//, "").replace(/\/$/, ""))) : null)];
+    return {
+      el: el("div", {}, el("div", { class: "dt-name" }, el("span", { class: "dt-nm" }, name)),
+        desc?.el ?? null, el("div", { class: "dt-grid" }, col1, ...boxes.map((b) => el("div", { class: "dt-col des-page" }, b)))),
+      fit: desc?.fit ?? (() => {}),
+    };
+  }
+
+  // ---- column 2: estimates and dividend (dividends: trailing-12-month cash per share over the last price)
+  const cut = new Date(Date.parse(ps?.date ?? new Date().toISOString().slice(0, 10)) - 365 * 864e5).toISOString().slice(0, 10);
+  const paid = (dv?.items ?? []).filter((y: any) => y.rate != null && !/BONIF|DESDOB|GRUP|SPLIT/i.test(y.label ?? ""));
+  const ttm = paid.filter((y: any) => (y.ex_date ?? "") >= cut).reduce((a: number, y: any) => a + y.rate, 0);
+  const lastDiv = paid.reduce((a: any, y: any) => (!a || (y.ex_date ?? "") > (a.ex_date ?? "") ? y : a), null);
+  const yld = p?.dividend_yield ?? (ps && ttm ? (ttm / ps.last) * 100 : null);
+  const pays = !!(p?.dividend_rate || ttm);
+  const f2 = (a: number | null | undefined) => (a == null ? null : num(a, 2));
+  const next = p?.earnings ?? x.ern;
+  const per = p?.est_period ? `${p.est_period.slice(5, 7)}/${p.est_period.slice(2, 4)}` : null;
+  const col2 = el("div", { class: "dt-col" },
+    sect(9, t("Estimativas", "Estimates"), { label: "EE", run: run("EE") }),
+    row(t("Data", "Date"), shortDate(next?.date), { at: 185, mid: next?.estimated ? "(E)" : null }),
+    row(t("P/L", "P/E"), f2(p?.pe ?? m?.pe)),
+    row(t("P/L est.", "Est P/E"), f2(p?.pe_est), { at: 149, mid: per }),
+    row(t("LPA 12M", "T12M EPS"), f2(p?.eps_ttm ?? m?.eps_ttm), { at: 149, mid: `(${cur})` }),
+    row(t("LPA est.", "Est EPS"), f2(p?.eps_est)),
+    row(t("PEG est.", "Est PEG"), f2(p?.peg)),
+    gap(),
+    sect(12, t("Proventos", "Dividend"), { label: "DVD", run: run("DIV") }),
+    row(t("Yield bruto ind.", "Ind Gross Yield"), yld != null && pays ? `${num(yld, 2)}%` : p || dv ? "N.A." : null),
+    gap(),
+    ...(pays
+      ? [row(t("Dvd/ação ind.", "Ind Dvd/Shr"), f2(p?.dividend_rate ?? ttm), { at: 149, mid: `(${cur})` }),
+         row(t("Último", "Last Dvd"), lastDiv ? num(lastDiv.rate, 4) : null, { at: 149, mid: lastDiv ? shortDate(lastDiv.ex_date) : null, cls: "dt-rule" }),
+         gap()]
+      : [el("div", { class: "dt-r" }, el("span", { class: "dt-k" }, p || dv ? t("Sem proventos em dinheiro", "No cash dividends") : "—")), gap(true), gap()]),
+    row(t("Multiclasse (EV)", "Multi-shares (EV)"), p?.multi_share == null ? null : p.multi_share ? "Y" : "N"));
+
+  // ---- column 3: corporate info, management, depositary receipts
+  const site = x.site ? x.site.replace(/^https?:\/\//, "").replace(/\/$/, "") : null;
+  const where = p?.city ? [p.city, p.state, p.country].filter(Boolean).join(", ")
+    : [c.city && (c.uf ? `${c.city}/${c.uf}` : c.city), c.country].filter(Boolean).join(", ");
+  const beta = p?.beta ?? m?.beta;
+  const col3 = el("div", { class: "dt-col" },
+    sect(13, t("Dados corporativos", "Corporate Info")),
+    el("div", { class: "dt-r" }, el("span", { class: "dt-n" }, "14)"),
+      site ? el("button", { type: "button", class: "dt-link", title: t("Abrir o site (tecla 14)", "Open the website (key 14)"), onclick: x.openSite }, site) : el("span", { class: "dt-v missing" }, "—")),
+    el("div", { class: "dt-r" }, el("span", { class: "dt-k dt-ell", title: where }, where || "—")),
+    el("div", { class: "dt-r" }, el("span", { class: "dt-k" }, t("Empreg.", "Empls")), el("span", { class: "dt-w" }, p?.employees != null ? num(p.employees, 0) : "—")),
+    sect(15, t("Administração", "Management"), { label: "MGMT", run: run("MGMT") }),
+    ...officerRows(p, run("MGMT")),
+    row(t("Ret. total 12M", "12M Tot Ret"), ps?.tr12 != null ? `${num(ps.tr12, 2)}%` : null, { cls: "dt-top" }),
+    row(t("Beta vs SPX", "Beta vs SPX"), f2(beta)),
+    sect(21, t("Recibos de depósito", "Depositary Receipts")),
+    row(t("Recibos ativos", "Active Receipts"), null, { title: t("Sem fonte gratuita", "No free source") }));
+
+  const cls = industry ? el("span", { class: "dt-cls" }, el("span", { class: "dt-k" }, t("Classificação", "Classification")), ` ${industry}`) : null;
+  return {
+    el: el("div", {},
+      el("div", { class: "dt-name" }, el("span", { class: "dt-nm", title: name }, name),
+        el("span", {}, el("span", { class: "dt-k" }, "FIGI"), el("span", { class: "dt-w" }, p?.figi ?? "—"))),
+      el("div", { class: "dt-bi" }, el("button", { type: "button", class: "dt-primer", onclick: run("BI") },
+        el("span", { class: "dt-n" }, "6)"), t("Introdução BI Research", "BI Research Primer"), el("i", {}, "|"), "BICO", el("i", {}, "»")), cls),
+      desc?.el ?? null,
+      el("div", { class: "dt-grid" }, col1, col2, col3)),
+    fit: desc?.fit ?? (() => {}),
+  };
 }
