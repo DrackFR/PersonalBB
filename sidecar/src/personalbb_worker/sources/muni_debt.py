@@ -186,6 +186,94 @@ def ca_events() -> tuple[dict, str, bool]:
     return cached("muni:ca:events", TTL, fetch)
 
 
+# ------------------------------------------------------------------ California rating changes between sales
+
+# Debt types whose rating is the issuer's own credit (conduit, special-tax and short-term paper are left out).
+OWN_CREDIT = ("General Obligation Bond", "Public Enterprise Revenue Bond", "Certificate of Participation/Leases",
+              "Public Lease Revenue Bond", "Sales Tax Revenue Bond")
+SCALES = {
+    "S&P": ("AAA", "AA+", "AA", "AA-", "A+", "A", "A-", "BBB+", "BBB", "BBB-", "BB+", "BB", "BB-", "B+", "B", "B-",
+            "CCC+", "CCC", "CCC-", "CC", "C", "D"),
+    "Moody's": ("Aaa", "Aa1", "Aa2", "Aa3", "A1", "A2", "A3", "Baa1", "Baa2", "Baa3", "Ba1", "Ba2", "Ba3", "B1", "B2",
+                "B3", "Caa1", "Caa2", "Caa3", "Ca", "C"),
+}
+SCALES["Fitch"] = SCALES["S&P"]
+_AGENCY_FIELDS = (("S&P", "SPRating"), ("Moody's", "MoodysRating"), ("Fitch", "FitchRating"))
+_DISTRICT = re.compile(r"(?:(?:school facilities )?improvement district|zone)\s*(?:no\.?\s*)?[0-9A-Z]{1,3}\b", re.I)
+CHANGES_TTL = 7 * 86400
+
+
+def underlying(rating: str | None, enhancement: str | None, agency: str) -> str | None:
+    """The issuer's own long-term rating at a sale. An insured sale reads "AA/A+" (insurer / underlying): the second
+    is taken. A rating that only reflects an insurer or a bank, a short-term one or a split one is None."""
+    text = re.sub(r"\s*\(.*?\)", "", str(rating or "")).strip()
+    kind = str(enhancement or "None")
+    if kind == "Insurance":
+        if "/" not in text:
+            return None
+        text = text.split("/")[-1].strip()
+    elif kind != "None":
+        return None
+    return text if text in SCALES[agency] else None
+
+
+def rating_changes(records: list[dict]) -> list[dict]:
+    """Changes of an issuer's rating by one agency between two successive sales of the same kind of debt (same issuer,
+    debt type, repayment source, lien and improvement district). The action happened some time between the two sales."""
+    series: dict = {}
+    for r in records:
+        day = _day(r.get("SaleDate"))
+        if not day or r.get("DebtType") not in OWN_CREDIT:
+            continue
+        district = _DISTRICT.search(f"{r.get('IssueName') or ''} {r.get('ProjectSeriesOrName') or ''}")
+        key = (r.get("Issuer"), r.get("DebtType"), r.get("SourceofRepayment"), r.get("SeniorOrSubordinate"),
+               district.group(0).lower() if district else "")
+        for agency, field in _AGENCY_FIELDS:
+            grade = underlying(r.get(field), r.get("EnhancementType"), agency)
+            if grade:
+                series.setdefault((key, agency), {}).setdefault(day, {})[grade] = r
+    out = []
+    for (key, agency), days in series.items():
+        previous = None
+        for day in sorted(days):
+            if len(days[day]) != 1:  # series of one sale that disagree say nothing
+                continue
+            grade, r = next(iter(days[day].items()))
+            if previous and previous[1] != grade:
+                scale = SCALES[agency]
+                out.append({"agency": agency, "issuer": key[0], "debt_type": key[1], "repayment": key[2],
+                            "county": r.get("IssuerCounty"), "from": previous[1], "to": grade,
+                            "action": "upgrade" if scale.index(grade) < scale.index(previous[1]) else "downgrade",
+                            "notches": abs(scale.index(grade) - scale.index(previous[1])),
+                            "from_date": previous[0], "to_date": day, "issue": r.get("IssueName"), "id": r.get("CDIACNumber")})
+            previous = (day, grade)
+    return sorted(out, key=lambda x: (x["to_date"], x["issuer"] or "", x["agency"]), reverse=True)
+
+
+def ca_rating_changes(today: date, years: int = 6) -> tuple[dict, str, bool]:
+    """{"rows", "since", "sales"} from every sale of own-credit debt reported to CDIAC in the last `years`."""
+    since = date(today.year - years, 1, 1).isoformat()
+    if fixture_mode():
+        base = {"Issuer": "Sample Unified School District", "DebtType": "General Obligation Bond", "EnhancementType": "None",
+                "SourceofRepayment": "Property Tax Revenues", "IssuerCounty": "Sample", "IssueName": "GO Bonds"}
+        records = [{**base, "CDIACNumber": "FX-20", "SaleDate": (today - timedelta(days=500)).isoformat(), "MoodysRating": "Aa3"},
+                   {**base, "CDIACNumber": "FX-21", "SaleDate": (today - timedelta(days=40)).isoformat(), "MoodysRating": "Aa2"}]
+        return _fx({"rows": rating_changes(records), "since": since, "sales": len(records)})
+
+    def fetch():
+        filters = {"SoldStatus": {"type": "StringOneOf", "options": ["Sold"]},
+                   "SaleDate": {"type": "DateOnOrAfter", "minimum": since},
+                   "DebtType": {"type": "StringOneOf", "options": list(OWN_CREDIT)}}
+        records: list = []
+        for page in range(1, 11):
+            d = _dw_post("issues", dw_body(filters, "SaleDate", True, 2000, "", page))
+            records += d["records"]
+            if not d["records"] or len(records) >= (d.get("totalMatchingRecords") or 0):
+                break
+        return {"rows": rating_changes(records), "since": since, "sales": len(records)}
+    return cached("muni:ca:ratingchanges", CHANGES_TTL, fetch)
+
+
 # ------------------------------------------------------------------ Texas and New York (Socrata)
 
 def _soql(base: str, source: str, **params) -> list:

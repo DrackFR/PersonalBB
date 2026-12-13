@@ -57,6 +57,24 @@ class Math(unittest.TestCase):
         self.assertNotIn("kbd", got["quota"])
         self.assertEqual(len(got["compare"]["months"]), 6)
         self.assertTrue(got["compare"]["rows"])
+        self.assertEqual((got["surveys"][0]["agency"], got["surveys"][0]["change_kbd"]), ("Reuters", -120.0))
+
+
+class Surveys(unittest.TestCase):
+    def test_figures_read_from_headlines(self):
+        self.assertEqual(O.read_figure("OPEC+ output rose by 0.5 million barrels per day in October")["change_kbd"], 500.0)
+        self.assertEqual(O.read_figure("OPEC production drops to 27.4 mb/d - Argus survey"), {"change_kbd": None, "level_mbd": 27.4})
+        self.assertEqual(O.read_figure("OPEC output down 90,000 bpd")["change_kbd"], -90.0)
+        self.assertEqual(O.read_figure("OPEC meets on output policy"), {"change_kbd": None, "level_mbd": None})
+
+    def test_rows_keep_output_news_with_an_agency_or_figure(self):
+        rows = O.survey_rows([{"date": "2026-12-02", "title": "OPEC oil output survey for November", "domain": "reuters.com"},
+                              {"date": "2026-12-03", "title": "OPEC+ ministers agree to meet", "domain": "reuters.com"},
+                              {"date": "2026-12-04", "title": "Opec production climbs 60,000 b/d: Platts", "domain": "spglobal.com"},
+                              {"date": "2026-12-05", "title": "Opec production climbs 60,000 b/d: Platts!", "domain": "x.com"},
+                              {"date": "2026-12-06", "title": "Oil prices rise 2%", "domain": "x.com"}])
+        self.assertEqual([(r["date"], r["agency"], r["change_kbd"]) for r in rows],
+                         [("2026-12-04", "S&P Global Platts", 60.0), ("2026-12-02", "Reuters", None)])
 
 
 if __name__ == "__main__":

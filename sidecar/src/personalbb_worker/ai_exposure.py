@@ -1062,6 +1062,7 @@ ROUTES: dict[str, dict[str, str]] = {
         r"^/api/emit/([A-Za-z0-9.\-]+(?: US)?)$": PUBLIC,
     },
     "esg": {
+        r"^/api/esg/([A-Za-z0-9.\-]+(?: (?:US|BZ))?)/scores$": PUBLIC,
         r"^/api/esg/([A-Za-z0-9.\-]+(?: (?:US|BZ))?)$": PUBLIC,
     },
     "oas": {
@@ -1083,6 +1084,7 @@ ROUTES: dict[str, dict[str, str]] = {
         r"^/api/nim$": PUBLIC,
     },
     "muni": {
+        r"^/api/muni/offers$": PUBLIC,
         r"^/api/muni/actions$": PUBLIC,
         r"^/api/muni/calendar$": PUBLIC,
         r"^/api/muni/search$": PUBLIC,
@@ -1174,6 +1176,13 @@ ROUTES: dict[str, dict[str, str]] = {
     "ratefut": {
         r"^/api/ratefut$": PUBLIC,
         r"^/api/ratefut/hedge$": PUBLIC,
+    },
+    "countryreport": {
+        r"^/api/eiu/([^/]{2,40})$": PUBLIC,
+    },
+    "energyboard": {
+        r"^/api/nrgb$": PUBLIC,
+        r"^/api/nrgb/otc$": PUBLIC,
     },
     "stormwatch": {
         r"^/api/gcas$": PUBLIC,
@@ -2407,7 +2416,7 @@ KV: dict[str, str] = {
     # US REITs and FII documents: cached per REIT / fund the user opened
     "reitus": PERSONAL, "fiidocs": PERSONAL,
     "rfr": PUBLIC, "fwcm": PUBLIC, "sovm": PUBLIC,  # free rates: caches of public fixings and curves
-    "nrg": PUBLIC, "swpc": PUBLIC, "ratefut": PUBLIC, "cbrt": PUBLIC, "esma": PUBLIC, "wmk": PUBLIC, "sovcds": PUBLIC, "pmi": PUBLIC, "bnm": PUBLIC, "flows": PUBLIC, "oecdboard": PUBLIC, "bbt": PUBLIC, "muni": PUBLIC, "esg": PUBLIC,  # energy screens' caches of public files (sources/energyfeeds.py)
+    "nrg": PUBLIC, "eurex": PUBLIC, "eiu": PUBLIC, "nrgb": PUBLIC, "pvmo": PUBLIC, "swpc": PUBLIC, "ratefut": PUBLIC, "cbrt": PUBLIC, "esma": PUBLIC, "wmk": PUBLIC, "sovcds": PUBLIC, "pmi": PUBLIC, "bnm": PUBLIC, "flows": PUBLIC, "oecdboard": PUBLIC, "bbt": PUBLIC, "muni": PUBLIC, "esg": PUBLIC,  # energy screens' caches of public files (sources/energyfeeds.py)
     "newsthemes:custom": PERSONAL,  # MCN: the user's custom news channels  # BI VIEW: cached AI views and daily multiples snapshots, built with the user's KPI readings
     # ALTD: the user's mapping overrides (altd:map:<SEC>) and the 8-K read marks of the tickers opened (altd:kpi8k:);
     # its signal caches are keyed by the articles, search terms, domains and apps of the companies opened or mapped

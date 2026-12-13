@@ -1,13 +1,16 @@
-"""US refinery incidents by refinery and unit (REFO), from two federal public files (checked live 2026-12-12).
+"""US refinery incidents by refinery and unit (REFO), from public files (checked live 2026-12-12).
 
 - US Coast Guard National Response Center, "FOIA" yearly workbooks (nrc.uscg.mil/FOIAFiles/CYyy.xlsx, keyless, updated
   weekly, ~12 MB): every release, fire and upset reported by telephone, with the company, place, time, cause, whether
   there was a fire and the caller's description. The reports are initial and not verified by any agency.
 - EIA Refinery Capacity Report (refcapYY.xlsx, yearly): capacity of each operable refinery by unit.
 
+- SEC EDGAR: the refiners' own 8-K earnings releases, searched for turnarounds (needs the user's SEC contact).
+
 A report is kept when the place is a refinery. The unit, the kind of event and the EIA refinery are read from the text
-and the address here (so they are approximate), and the unit's capacity is the EIA's, not a volume confirmed offline:
-no free source says how much capacity is down or when it returns (IIR, Genscape and Wood Mackenzie sell that).
+and the address here (so they are approximate). `incidents` estimates what is offline (the EIA nameplate of the unit
+after a fire or shutdown: an upper bound) and the return from later start-up reports and headlines; `planned` reads the
+turnarounds the refiners announce. Metered offline volume per unit (IIR, Genscape, Wood Mackenzie) is only sold.
 
 Every function returns (data, ingested_at, stale) from the cache; in fixtures mode a small deterministic set."""
 
@@ -287,6 +290,248 @@ def enrich(rows: list[dict], refineries: list[dict]) -> list[dict]:
         out.append({**row, "refinery": f"{ref['company']} — {ref['site']}" if ref else None, "padd": ref["padd"] if ref else None,
                     "crude_bpd": crude, "unit_cap": cap, "unit_measure": measure})
     return sorted(out, key=lambda r: (r["date"] or "", r["time"] or "", r["id"]), reverse=True)
+
+
+# ------------------------------------------------------------------ offline volume and return (estimate)
+
+_STARTUP = re.compile(r"START(?:ING|ED)?[ -]?UP|RE-?START(?:ING|ED)?\b|RETURN(?:ED|ING)? TO SERVICE|BACK (?:ON[ -]?LINE|IN SERVICE)")
+_BACK = re.compile(r"\b(?:restarts|restarted|resumes|resumed|back online|back in service|returns? to (?:normal|service))\b", re.I)
+_EXPECT = re.compile(r"\b(?:expect\w*|plans?|aims?|set|due|could|may|will|to)\b[^.;]{0,40}?\b(?:restart|resume|return)\w*\b"
+                     r"|\b(?:restart|return)\w*\b[^.;]{0,30}?\b(?:expected|planned|due)\b", re.I)
+_DOWN_FOR = re.compile(r"\b(?:for|in|within|about|around|at least|up to)\s+(\d{1,3}|a|two|three|four|five|six)\s*[- ]?(day|week|month)s?\b", re.I)
+_UNTIL = re.compile(r"\b(?:in|until|by|early|mid|late)[ -](?:early |mid[ -]|late )?(January|February|March|April|May|June|July|August|September|"
+                    r"October|November|December|next week|next month)\b", re.I)
+_WORDS = {"a": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6}
+
+
+def headline_timing(title: str) -> dict:
+    """What a headline says about a restart: {"restarted": bool, "expected": bool, "days": int|None, "when": str|None}."""
+    text = title or ""
+    expected = bool(_EXPECT.search(text))
+    down = _DOWN_FOR.search(text)
+    days = None
+    if down:
+        count = _WORDS.get(down.group(1).lower()) or int(down.group(1))
+        days = count * {"day": 1, "week": 7, "month": 30}[down.group(2).lower()]
+    until = _UNTIL.search(text)
+    return {"restarted": bool(_BACK.search(text)) and not expected, "expected": expected, "days": days,
+            "when": until.group(1) if until else None}
+
+
+def _names_refinery(title: str, refinery: str) -> bool:
+    """A headline names the refinery's town (the "company — SITE" label's site) and speaks of a refinery or a unit."""
+    company, _, site = refinery.partition(" — ")
+    text = title.upper()
+    if not site or not re.search(rf"\b{re.escape(site.upper())}\b", text):
+        return False
+    return bool(_REFINERY.search(text) or _tokens(company) & _tokens(text) or unit_of(text))
+
+
+def incidents(rows: list[dict], headlines: list[dict], today: date, cluster_days: int = 7, open_days: int = 21) -> list[dict]:
+    """One line per refinery and unit event, with the capacity estimated offline and what is known of the return.
+
+    Reports of the same refinery and unit within `cluster_days` of each other are one incident. A fire or shutdown is
+    taken as the whole unit out (its EIA nameplate: an upper bound, not a measured volume); upsets count no volume.
+    A fire whose report names no unit is listed with no volume.
+    Return: a later NRC report of the unit starting up, or a headline naming the refinery that says it restarted
+    ("back"), or one that gives the expected restart or length ("expected"). Without any of these an incident younger
+    than `open_days` is "open" and counted, an older one "unknown" and not counted."""
+    by: dict[tuple, list[dict]] = {}
+    for r in sorted((r for r in rows if r.get("refinery") and r["date"]), key=lambda r: (r["date"], r["time"] or "")):
+        unit = None if r.get("unit") in ("flare", "tank") else r.get("unit")
+        if unit or r["kind"] == "fire":  # a fire is listed even when the report names no process unit
+            by.setdefault((r["refinery"], unit), []).append(r if unit else {**r, "unit_cap": None, "unit_measure": None})
+    out = []
+    for (refinery, unit), reports_ in by.items():
+        current = None
+        for r in reports_:
+            day = date.fromisoformat(r["date"])
+            startup = r["kind"] != "fire" and bool(_STARTUP.search((r.get("description") or "").upper()))
+            if current and startup and not current["return_date"] and day > date.fromisoformat(current["start"]):
+                current.update(return_date=r["date"], return_source=f"NRC {r['id']} (partida / start-up)")
+                continue
+            if current and (day - date.fromisoformat(current["last_report"])).days <= cluster_days:
+                current["reports"] += 1
+                current["last_report"] = r["date"]
+                if r["kind"] in ("fire", "shutdown") and current["kind"] != "fire":
+                    current["kind"] = r["kind"]
+                continue
+            if r["kind"] not in ("fire", "shutdown", "upset"):
+                continue
+            current = {"refinery": refinery, "state": r.get("state"), "padd": r.get("padd"), "unit": unit, "kind": r["kind"],
+                       "start": r["date"], "last_report": r["date"], "reports": 1, "capacity": r.get("unit_cap"),
+                       "measure": r.get("unit_measure"), "crude_bpd": r.get("crude_bpd"), "return_date": None,
+                       "return_source": None, "expected": None, "expected_days": None, "url": None}
+            out.append(current)
+    for item in out:
+        start = date.fromisoformat(item["start"])
+        named = sorted((h for h in headlines if h.get("date") and h["date"] >= item["start"]
+                        and _names_refinery(h.get("title") or "", item["refinery"])), key=lambda h: h["date"])
+        for h in named:
+            said = headline_timing(h["title"])
+            if said["restarted"] and not item["return_date"]:
+                item.update(return_date=h["date"], return_source=h.get("domain") or "GDELT", url=h.get("url"))
+            elif (said["expected"] or said["days"]) and not item["expected"]:
+                item.update(expected=h["title"], expected_days=said["days"], url=item["url"] or h.get("url"))
+        if item["return_date"]:
+            item["status"] = "back"
+        elif item["expected"]:
+            item["status"] = "expected"
+        else:
+            item["status"] = "open" if (today - start).days <= open_days else "unknown"
+        counts = item["kind"] in ("fire", "shutdown") and item["measure"] == "b/d"
+        item["offline_bpd"] = item["capacity"] if counts and item["status"] in ("open", "expected") else None
+        end = date.fromisoformat(item["return_date"]) if item["return_date"] else None
+        item["days_out"] = (end - start).days if end else None
+        item["lost_barrels"] = item["capacity"] * item["days_out"] if counts and end else None
+    return sorted(out, key=lambda x: (x["start"], x["refinery"]), reverse=True)
+
+
+def offline_summary(items: list[dict]) -> dict:
+    """Capacity estimated out now (open or expected incidents, one per refinery and unit), in b/d, total and by PADD.
+    A crude unit out and its downstream units are different streams: the crude figure is reported apart."""
+    seen, crude, secondary, padds = set(), 0.0, 0.0, {}
+    for x in items:
+        key = (x["refinery"], x["unit"])
+        if not x.get("offline_bpd") or key in seen:
+            continue
+        seen.add(key)
+        if x["unit"] == "crude":
+            crude += x["offline_bpd"]
+        else:
+            secondary += x["offline_bpd"]
+        padds[x.get("padd") or "—"] = padds.get(x.get("padd") or "—", 0.0) + x["offline_bpd"]
+    return {"crude_bpd": crude, "secondary_bpd": secondary, "units": len(seen), "by_padd": padds}
+
+
+# ------------------------------------------------------------------ planned turnarounds (the refiners' own filings)
+
+REFINERS = ("VLO", "MPC", "PSX", "PBF", "DINO", "DK", "CVI", "PARR")
+EDGAR_PAGE = "https://efts.sec.gov/LATEST/search-index"
+_MONTHS = ("january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december")
+_QUARTER = {"first": 1, "second": 2, "third": 3, "fourth": 4}
+_WINDOW = re.compile(r"\b(?:(?P<qw>first|second|third|fourth)[ -]quarter(?:\s+(?:of\s+)?(?P<qy>20\d\d))?"
+                     r"|Q(?P<qn>[1-4])(?:\s*(?:of\s+)?['’]?(?P<qy2>20\d\d|\d\d))?"
+                     r"|(?P<half>first|second) half(?:\s+(?:of\s+)?(?P<hy>20\d\d))?"
+                     r"|(?:in|during|beginning|starting|late|early|mid)[ -](?P<month>January|February|March|April|May|June|July|August|"
+                     r"September|October|November|December)(?:\s+(?P<my>20\d\d))?"
+                     r"|(?:in|to|into|during)\s+(?P<year>20\d\d))\b", re.I)
+_DONE = re.compile(r"\b(?:completed|finished|concluded)\b", re.I)
+_MOVED = re.compile(r"\b(?:move[ds]?|moving|defer\w*|postpon\w*|shift\w*|reschedul\w*|push\w*)\b", re.I)
+_AHEAD = re.compile(r"\b(?:will|plan\w*|schedul\w*|expect\w*|begin\w*|upcoming|next|until)\b", re.I)
+_LENGTH = re.compile(r"\b(\d{1,3})[ -](day|week)s?\b", re.I)
+
+
+def units_of(text: str) -> list[str]:
+    up = (text or "").upper()
+    return [uid for uid, rx, _, _ in UNITS if uid not in ("flare", "tank", "boiler") and re.search(rx, up)]
+
+
+def window_of(match, year: int) -> tuple[str, str, str]:
+    """(label, first day, last day) of one timing phrase; `year` when the phrase names none."""
+    g = match.groupdict()
+    if g["qw"] or g["qn"]:
+        q = _QUARTER[g["qw"].lower()] if g["qw"] else int(g["qn"])
+        y = g["qy"] or g["qy2"]
+        y = year if not y else int(y) + (2000 if int(y) < 100 else 0)
+        m0 = (q - 1) * 3 + 1
+        return f"{y}-Q{q}", date(y, m0, 1).isoformat(), (date(y + (q == 4), (m0 + 2) % 12 + 1, 1) - timedelta(days=1)).isoformat()
+    if g["half"]:
+        h, y = _QUARTER[g["half"].lower()], int(g["hy"] or year)
+        return f"{y}-H{h}", date(y, 1 if h == 1 else 7, 1).isoformat(), date(y, 6, 30).isoformat() if h == 1 else date(y, 12, 31).isoformat()
+    if g["month"]:
+        m, y = _MONTHS.index(g["month"].lower()) + 1, int(g["my"] or year)
+        return f"{y}-{m:02d}", date(y, m, 1).isoformat(), (date(y + (m == 12), m % 12 + 1, 1) - timedelta(days=1)).isoformat()
+    y = int(g["year"])
+    return str(y), date(y, 1, 1).isoformat(), date(y, 12, 31).isoformat()
+
+
+def turnaround_rows(sentences_: list[str], refineries: list[dict], filer: str, filed: str) -> list[dict]:
+    """Turnarounds a filer's sentences describe, matched to its own EIA refineries (town or state name) and units.
+    Sentences naming neither a refinery of the filer nor a unit, or no timing, are left out (boilerplate)."""
+    mine = [r for r in refineries if _tokens(f"{r['company']} {r['corp']}") & _tokens(filer)]
+    out, seen = [], set()
+    year = int((filed or "2000")[:4])
+    states = {v: k for k, v in STATES.items()}
+    for text in sentences_:
+        low = text.lower()
+        if "turnaround" not in low and "planned maintenance" not in low:
+            continue
+        sites = [r for r in mine if re.search(rf"\b{re.escape(r['site'])}\b", text, re.I)]
+        if not sites:
+            sites = [r for r in mine if r["state"] in states and re.search(rf"\b{states[r['state']]}\b", text)
+                     and sum(1 for x in mine if x["state"] == r["state"]) == 1]
+        units = units_of(text)
+        found = list(_WINDOW.finditer(text))
+        if not found or not (sites or units):
+            continue
+        moved = bool(_MOVED.search(text))
+        status = "moved" if moved else "completed" if _DONE.search(text) and not _AHEAD.search(text) else "planned"
+        pick = found[-1] if moved else found[0]
+        label, start, end = window_of(pick, year)
+        length = _LENGTH.search(text)
+        days = int(length.group(1)) * (7 if length.group(2).lower() == "week" else 1) if length else None
+        for ref in sites or [None]:
+            caps = [unit_capacity(ref, u) for u in units] if ref else []
+            cap = sum(v for v, m in caps if v and m == "b/d") or None
+            key = (ref["site"] if ref else None, tuple(units), label, status)
+            if key in seen:
+                continue
+            seen.add(key)
+            out.append({"company": filer, "refinery": f"{ref['company']} — {ref['site']}" if ref else None, "units": units,
+                        "status": status, "window": label, "start": start, "end": end, "days": days, "capacity_bpd": cap,
+                        "crude_bpd": ref["units"].get("OPERATING CAPACITY") if ref else None, "text": text[:600], "filed": filed})
+    return out
+
+
+def _turnaround_sentences(url: str) -> list[str]:
+    """The sentences of one filing exhibit that speak of a turnaround (the document itself is not kept)."""
+    from .. import docviewer, doctext
+    from .kpi8k import sentences
+    stamp, data = docviewer.fetch_transient(url)
+    _, blocks, _ = doctext.blocks_of(data, stamp["kind"])
+    return [s.strip() for b in blocks for s in sentences(b.get("text") or "")
+            if re.search(r"turnaround|planned maintenance", s, re.I)][:80]
+
+
+def planned(today: date, refineries: list[dict], days: int = 150) -> tuple[dict, str, bool]:
+    """{"rows", "filings"}: turnarounds in the last earnings releases (8-K exhibits) of the large US refiners, found by
+    SEC full-text search. Needs the user's SEC contact, as every SEC request does."""
+    if fixture_mode():
+        y, filed = today.year + 1, today.isoformat()
+        rows = turnaround_rows([f"Sample Refining plans a turnaround of the Port Arthur coker in the first quarter of {y} "
+                                "lasting about 45 days."], refineries, "Sample Refining", filed)
+        return {"rows": [{**r, "ticker": "SMPL", "url": None} for r in rows], "filings": 1}, now_iso(), False
+    from . import edgar, edgar_fts
+    edgar._headers()  # says to set the contact before anything is asked
+    ciks = {}
+    for ticker in REFINERS:
+        row = edgar.lookup(ticker)
+        if row:
+            ciks[str(row["cik"]).zfill(10)] = ticker
+    page, ingested, stale = edgar_fts.search(ttl=86400, q="turnaround refinery", forms=("8-K",), ciks=list(ciks),
+                                             since=(today - timedelta(days=days)).isoformat(), until=today.isoformat(), sort="date")
+    taken: dict[str, int] = {}
+    rows, filings = [], 0
+    for item in sorted(page["items"], key=lambda x: x["date"] or "", reverse=True):
+        cik = str(item["cik"]).zfill(10)
+        if cik not in ciks or taken.get(cik, 0) >= 2 or filings >= 14:
+            continue
+        taken[cik] = taken.get(cik, 0) + 1
+        filings += 1
+        try:
+            found, _, _ = cached(f"refo:turnaround:{item['id']}", 30 * 86400, lambda url=item["url"]: _turnaround_sentences(url))
+        except (SourceError, OSError, ValueError):
+            continue
+        rows += [{**r, "ticker": ciks[cik], "url": item["url"]}
+                 for r in turnaround_rows(found, refineries, item["company"], item["date"])]
+    seen, out = set(), []
+    for r in rows:  # newest filing first: a later release replaces what an older one said of the same work
+        key = (r["refinery"], tuple(r["units"]), r["window"][:4])
+        if key not in seen:
+            seen.add(key)
+            out.append(r)
+    return {"rows": sorted(out, key=lambda r: (r["start"], r["refinery"] or "")), "filings": filings}, ingested, stale
 
 
 # ------------------------------------------------------------------ loading

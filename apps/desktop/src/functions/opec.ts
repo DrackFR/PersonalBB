@@ -16,7 +16,9 @@ interface Compare { id: string; name_pt: string; name_en: string; member: boolea
   jodi_month: string | null; jodi_pct: number | null }
 interface Sources { months: string[]; rows: Compare[]; members_eia: (number | null)[]; members_jodi: (number | null)[];
   members_reporting: number[]; members: number }
-interface Data { totals: Total[]; countries: Country[]; compare: Sources; forecast_from: string | null; issue: string | null;
+interface Survey { date: string | null; agency: string | null; title: string; url: string | null; domain: string | null;
+  change_kbd: number | null; level_mbd: number | null }
+interface Data { totals: Total[]; countries: Country[]; compare: Sources; surveys: Survey[]; forecast_from: string | null; issue: string | null;
   quota: { month: string; published: string; source: string; url: string } }
 
 const name = (r: { name_pt: string; name_en: string }) => t(r.name_pt, r.name_en);
@@ -48,8 +50,26 @@ function sourcesSection(c: Sources) {
       c.months.map((month, i) => `${month} ${c.members_reporting[i]}/${c.members}`).join(" · ")));
 }
 
+/** The monthly production surveys as headlines report them; the figure is read from the title. */
+function surveysSection(rows: Survey[]) {
+  const link = (r: Survey) => (r.url ? el("a", { href: r.url, target: "_blank", rel: "noreferrer noopener" }, r.title) : r.title);
+  return section(t("Sondagens de produção na imprensa (3 meses, GDELT)", "Production surveys in the press (3 months, GDELT)"),
+    rows.length
+      ? scroll(table<Survey>(rows, [
+        { key: "date", label: t("Data", "Date"), fmt: (x) => x ?? "—" },
+        { key: "agency", label: t("Fonte citada", "Source named"), fmt: (x) => x ?? "—" },
+        { key: "change_kbd", label: t("Variação (mil b/d)", "Change (kb/d)"), num: true, fmt: (x) => (x == null ? "—" : el("span", { class: "nrg-calc" }, signed(x, 0))) },
+        { key: "level_mbd", label: t("Nível (mb/d)", "Level (mb/d)"), num: true, fmt: (x) => (x == null ? "—" : el("span", { class: "nrg-calc" }, n(x, 2))) },
+        { key: "title", label: t("Manchete", "Headline"), fmt: (_, r) => link(r), raw: (r) => r.title },
+        { key: "domain", label: t("Veículo", "Outlet"), fmt: (x) => x ?? "—" },
+      ]))
+      : el("div", { class: "nrg-note" }, t("Nenhuma manchete sobre sondagens no período.", "No survey headline in the period.")),
+    el("div", { class: "nrg-note" }, t("Números lidos do título (aproximados): abra o link para conferir os países e o mês.",
+      "Figures read from the title (approximate): open the link to check the countries and month.")));
+}
+
 async function screen(v: View) {
-  await page<Data & Prov>(v, "EIA STEO · JODI", "/api/opec", (d) => {
+  await page<Data & Prov>(v, "EIA STEO · JODI · GDELT", "/api/opec", (d) => {
     const lines = (ids: string[]) => {
       const g = ids.map((id) => d.totals.find((x) => x.id === id)).filter((x): x is Total => !!x);
       const a = align(g.map((x) => x.points));
@@ -66,6 +86,7 @@ async function screen(v: View) {
       section(t("Produção de petróleo bruto: estimativa e previsão da EIA", "Crude oil production: EIA estimate and forecast"),
         el("div", { class: "nrg-two" }, lines(["copr_opec", "copr_opecplus"]), lines(["cops_opec", "padi_opec"]))),
       sourcesSection(d.compare),
+      surveysSection(d.surveys ?? []),
       section(`${t("Por país (mb/d)", "By country (mb/d)")} — ${t("produção exigida para", "required production for")} ${d.quota.month}`,
         scroll(table<Country>(d.countries, [
           { key: "name", label: t("País", "Country"), fmt: (_, r) => name(r), raw: (r) => name(r) },
@@ -83,7 +104,7 @@ async function screen(v: View) {
         ]))),
       el("div", { class: "nrg-note" }, `${t("Produção exigida", "Required production")}: ${d.quota.source} `,
         el("a", { href: d.quota.url, target: "_blank", rel: "noreferrer noopener" }, d.quota.url)),
-      el("div", { class: "nrg-note" }, t("A tabela de 'fontes secundárias' da OPEP sai no relatório mensal, que recusa leitura automática (a EIA é uma dessas fontes; Argus, Platts e as demais são pagas): ", "OPEC's 'secondary sources' table is in its monthly report, which refuses automated reading (EIA is one of those sources; Argus, Platts and the others are paid): "),
+      el("div", { class: "nrg-note" }, t("A média de 'fontes secundárias' da OPEP sai no relatório mensal, que recusa leitura automática (a EIA é uma dessas fontes; as sondagens da imprensa acima citam outras): ", "OPEC's 'secondary sources' average is in its monthly report, which refuses automated reading (EIA is one of those sources; the press surveys above quote others): "),
         el("a", { href: "https://publications.opec.org/momr", target: "_blank", rel: "noreferrer noopener" }, "OPEC MOMR")),
       notes(d, t("A EIA não prevê país a país: a diferença usa a estimativa mais recente, com o mês ao lado. Não são as 'fontes secundárias' da OPEP",
         "EIA does not forecast country by country: the gap uses the newest estimate, with its month beside it. These are not OPEC's 'secondary sources'")));
@@ -100,8 +121,8 @@ register({
   usage: "OPEC",
   examples: ["OPEC"],
   help: [
-    "Produção de petróleo bruto da OPEP e da OPEP+: estimativa e previsão da EIA (STEO), capacidade ociosa, o que cada país declara à JODI, as duas fontes lado a lado por país e mês e a produção exigida do último comunicado da OPEP (tabela fixa, com data e link). A diferença entre estimativa e exigida é calculada aqui.",
-    "Crude oil production of OPEC and OPEC+: EIA's estimate and forecast (STEO), spare capacity, what each country reports to JODI, both sources side by side by country and month and the required production of OPEC's latest announcement (a static table, with date and link). The gap between estimate and required is computed here.",
+    "Produção de petróleo bruto da OPEP e da OPEP+: estimativa e previsão da EIA (STEO), capacidade ociosa, o que cada país declara à JODI, as duas fontes lado a lado por país e mês, as sondagens de produção publicadas na imprensa (Reuters, Platts, Argus, Bloomberg) e a produção exigida do último comunicado da OPEP (tabela fixa, com data e link). A diferença entre estimativa e exigida é calculada aqui.",
+    "Crude oil production of OPEC and OPEC+: EIA's estimate and forecast (STEO), spare capacity, what each country reports to JODI, both sources side by side by country and month, the production surveys the press publishes (Reuters, Platts, Argus, Bloomberg) and the required production of OPEC's latest announcement (a static table, with date and link). The gap between estimate and required is computed here.",
   ],
   render: (v) => screen(v),
 });

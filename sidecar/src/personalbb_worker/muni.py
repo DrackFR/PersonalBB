@@ -1,10 +1,12 @@
-"""STGO / CDRA / SMUN / SPLY / MNPL: US municipal market from public data.
+"""STGO / CDRA / SMUN / SPLY / MNPL / PICK: US municipal market from public data.
 
   GET /api/muni/actions?q=   Dated municipal rating news: headlines naming an agency and an action (GDELT, last 3 months;
                              parsed here, so approximate), Fitch's last state actions, and California reserve draws and
-                             defaults (CDIAC DebtWatch).
+                             defaults (CDIAC DebtWatch). view=changes: California rating changes by agency, dated by the
+                             two bond sales between which each happened (CDIAC DebtWatch).
   GET /api/muni/calendar     New-issue pipeline: California sales reported as proposed (issuers must report them before
-                             pricing), by week, and the last 45 days of sales with ratings, TIC and underwriter.
+                             pricing) plus the calendars two advisors and Philadelphia publish (sources/muni_calendars.py),
+                             by week, with the coverage stated; California's last 45 days of sales with ratings and TIC.
   GET /api/muni/search?q=    Securities by issuer, issue or CUSIP: California issues (DebtWatch), Texas local debt
                              outstanding, New York authority issues with CUSIP, and the municipal holdings of four ETFs
                              (SEC N-PORT: CUSIP, coupon, maturity, price; needs the user's SEC contact).
@@ -16,8 +18,12 @@
                              outstanding, state & local government net issuance (quarterly flow, SAAR) and who holds the
                              market — households, mutual funds, money funds, ETFs, US banks, foreign investors — with
                              shares and their change over a year.
-Not covered: MSRB EMMA (per-CUSIP trades and offerings) refuses automated clients; the national 30-day visible
-supply and dealer offerings (Bond Buyer / Ipreo) and muni yield curves (MMD / ICE) are paid.
+  GET /api/muni/offers?state=&q=   Bonds offered now by one dealer (FMSbonds' public list; sources/muni_offers.py):
+                             state, ratings, coupon, maturity, price, yields, with the current and taxable-equivalent
+                             yields computed here and the median yield by maturity band.
+Not covered: MSRB EMMA (per-CUSIP trades) refuses automated clients; the inventory of other dealers and of dealer
+platforms needs an account; the national 30-day visible supply (Bond Buyer / Ipreo) and muni yield curves (MMD / ICE)
+are paid.
 """
 
 import re
@@ -27,7 +33,9 @@ from datetime import date, timedelta
 from . import config, fixtures
 from .net import SourceError, now_iso
 from .sources import gdelt
+from .sources import muni_calendars as mc
 from .sources import muni_debt as md
+from .sources import muni_offers
 from .sources import us_state_ratings as sr
 
 FRED = "https://fred.stlouisfed.org/series/"
@@ -158,8 +166,8 @@ def h_supply(q):
     return {**supply_view(data), **meta, "url": FRED + TOTAL, "fetched_at": now_iso(),
             "notes": [{"pt": "Contas financeiras do Fed (Z.1, tabela L.212), trimestral, US$ bi. Emissão líquida = fluxo trimestral anualizado dos governos estaduais e locais.",
                        "en": "Fed Financial Accounts (Z.1, table L.212), quarterly, US$ bn. Net issuance = state & local governments' quarterly flow, annualized."},
-                      {"pt": "Calendário de novas emissões: MNPL (Califórnia). A oferta visível nacional e as ofertas de dealers (Bond Buyer / EMMA) não têm fonte gratuita.",
-                       "en": "New-issue calendar: MNPL (California). The national visible supply and dealer offerings (Bond Buyer / EMMA) have no free source."}]}
+                      {"pt": "Calendário de novas emissões: MNPL (Califórnia, NY, Meio-Oeste e Filadélfia). A oferta visível nacional e as ofertas de dealers (Bond Buyer / EMMA) não têm fonte gratuita.",
+                       "en": "New-issue calendar: MNPL (California, NY, Midwest and Philadelphia). The national visible supply and dealer offerings (Bond Buyer / EMMA) have no free source."}]}
 
 
 # ------------------------------------------------------------------ rating actions
@@ -226,7 +234,35 @@ def _attempt(errors: list, fn, *a):
         return None
 
 
+def changes_view(rows: list[dict], term: str, limit: int = 300) -> dict:
+    """California's dated rating changes, filtered by issuer or county, with counts of the last 12 months by agency."""
+    t = (term or "").strip().lower()
+    picked = [r for r in rows if not t or t in f"{r['issuer']} {r['county']} {r['issue']}".lower()]
+    since = (date.today() - timedelta(days=365)).isoformat()
+    year: dict = {}
+    for r in picked:
+        if r["to_date"] >= since:
+            a = year.setdefault(r["agency"], {"agency": r["agency"], "upgrades": 0, "downgrades": 0})
+            a["upgrades" if r["action"] == "upgrade" else "downgrades"] += 1
+    return {"rows": picked[:limit], "total": len(picked), "year": [year[k] for k in sorted(year)]}
+
+
+def h_changes(q):
+    """GET /api/muni/actions?view=changes: rating changes by agency seen between successive California sales. A view of
+    its own because the first read of six years of sales takes some seconds."""
+    term = (q.get("q") or "").strip()[:80]
+    fixture = config.MODE == "fixtures"
+    data, ingested, stale = md.ca_rating_changes(date.today())
+    return {**changes_view(data["rows"], term), "q": term, "since": data["since"], "sales": data["sales"], "computed": True,
+            "source": fixtures.SOURCE if fixture else md.DEBTWATCH, "url": md.DW_PAGE, "ingested_at": ingested, "stale": stale,
+            "fixture": fixture, "fetched_at": now_iso(),
+            "notes": [{"pt": "Califórnia: mudança do rating de uma agência entre duas vendas do mesmo emissor (mesmo tipo de dívida, fonte de pagamento e distrito), como informado ao CDIAC. A ação ocorreu em algum momento entre as duas datas; a data da agência não é conhecida. Ratings de seguradora, de banco e de curto prazo ficam de fora.",
+                       "en": "California: a change in one agency's rating between two sales of the same issuer (same debt type, repayment source and district), as reported to CDIAC. The action happened some time between the two dates; the agency's own date is not known. Insurer, bank and short-term ratings are left out."}]}
+
+
 def h_actions(q):
+    if q.get("view") == "changes":
+        return h_changes(q)
     term = (q.get("q") or "").strip()[:80]
     errors: list = []
     fixture = config.MODE == "fixtures"
@@ -282,21 +318,66 @@ def calendar_view(proposed: list[dict], today: date) -> dict:
             "deals_30d": sum(1 for r in upcoming if r["sale_date"] <= horizon)}
 
 
+# Where each calendar comes from and what it covers: (source, state, pt, en).
+COVERAGE = ((md.DEBTWATCH, "CA", "Califórnia: toda venda proposta por emissor público (registro oficial)",
+             "California: every sale a public issuer has proposed (official register)"),
+            (mc.FISCAL, "NY", "Nova York: vendas competitivas dos clientes da Fiscal Advisors",
+             "New York: competitive sales of Fiscal Advisors' clients"),
+            (mc.EHLERS, "MN, WI…", "Meio-Oeste: vendas competitivas dos clientes da Ehlers",
+             "Midwest: competitive sales of Ehlers' clients"),
+            (mc.PHILA, "PA", "Cidade de Filadélfia: vendas planejadas da própria cidade (por mês)",
+             "City of Philadelphia: the city's own planned sales (by month)"))
+
+
+def other_states(today: date, errors: list) -> tuple[list[dict], list[dict], set[str]]:
+    """(dated sales from today on, sales with a month or no date yet, sources that answered) outside California."""
+    dated, undated, ok = [], [], set()
+    for source in mc.PAGES:
+        got = _attempt(errors, mc.upcoming, source)
+        if not got:
+            continue
+        ok.add(source)
+        for r in got[0]["rows"]:
+            if r["sale_date"]:
+                if r["sale_date"] >= today.isoformat():
+                    dated.append(r)
+            elif not r["sale_month"] or r["sale_month"] >= today.isoformat()[:7]:
+                undated.append(r)
+    return dated, sorted(undated, key=lambda r: (r["sale_month"] or "9999", -(r["principal"] or 0))), ok
+
+
+def coverage_rows(upcoming: list[dict], undated: list[dict], ok: set[str]) -> list[dict]:
+    out = []
+    for source, state, pt, en in COVERAGE:
+        mine = [r for r in upcoming + undated if r["source"] == source]
+        out.append({"source": source, "state": state, "area_pt": pt, "area_en": en, "ok": source in ok, "sales": len(mine),
+                    "principal": sum(r["principal"] or 0 for r in mine), "url": md.DW_PAGE if source == md.DEBTWATCH else mc.PAGES[source]})
+    return out
+
+
 def h_calendar(q):
     errors: list = []
     today = date.today()
     fixture = config.MODE == "fixtures"
-    proposed, ingested, stale = md.ca_proposed(today)
-    sold = []
+    proposed, sold, ingested, stale = [], [], None, False
+    got = _attempt(errors, md.ca_proposed, today)
+    if got:
+        proposed, ingested, stale = [{**r, "source": md.DEBTWATCH} for r in got[0]["rows"]], got[1], got[2]
+    ca_ok = got is not None
     got = _attempt(errors, md.ca_sold, today)
     if got:
         sold = sorted(got[0]["rows"], key=lambda r: (r["sale_date"] or "", r["principal"] or 0), reverse=True)
         stale = stale or got[2]
-    return {**calendar_view(proposed["rows"], today), "sold": sold, "errors": errors, "computed": True,
-            "source": fixtures.SOURCE if fixture else md.DEBTWATCH, "url": md.DW_PAGE, "ingested_at": ingested, "stale": stale,
-            "fixture": fixture, "fetched_at": now_iso(),
-            "notes": [{"pt": "Só a Califórnia: o emissor informa a venda proposta ao CDIAC (cerca de 30 dias antes). A data é a prevista e pode mudar; o calendário nacional de 30 dias (Bond Buyer / Ipreo) é pago.",
-                       "en": "California only: issuers report a proposed sale to CDIAC (about 30 days ahead). The date is expected and can move; the national 30-day calendar (Bond Buyer / Ipreo) is paid."}]}
+    dated, undated, ok = other_states(today, errors)
+    view = calendar_view(proposed + dated, today)
+    return {**view, "sold": sold, "undated": undated, "coverage": coverage_rows(view["upcoming"], undated, ok | ({md.DEBTWATCH} if ca_ok else set())),
+            "errors": errors, "computed": True,
+            "source": fixtures.SOURCE if fixture else " · ".join(x[0] for x in COVERAGE), "url": md.DW_PAGE,
+            "ingested_at": ingested, "stale": stale, "fixture": fixture, "fetched_at": now_iso(),
+            "notes": [{"pt": "Não é o calendário nacional: cobre a Califórnia inteira (o emissor informa a venda ao CDIAC cerca de 30 dias antes) e o que consultorias e cidades publicam em NY, no Meio-Oeste e na Filadélfia. Datas são previstas e podem mudar.",
+                       "en": "Not the national calendar: all of California (issuers report a sale to CDIAC about 30 days ahead) plus what advisors and cities publish for NY, the Midwest and Philadelphia. Dates are expected and can move."},
+                      {"pt": "O calendário nacional completo (Bond Buyer / Ipreo) é pago; EMMA recusa robôs; os calendários da Grant Street, BondLink e Parity proíbem leitura automática ou pedem login.",
+                       "en": "The complete national calendar (Bond Buyer / Ipreo) is paid; EMMA refuses robots; the Grant Street, BondLink and Parity calendars forbid automated reading or need a login."}]}
 
 
 # ------------------------------------------------------------------ security search
@@ -355,5 +436,44 @@ def h_search(q):
                        "en": "Price = value ÷ par in the fund's holdings at the report date; yield is computed to maturity and ignores calls."}]}
 
 
+# ------------------------------------------------------------------ dealer offerings
+
+TAX_RATE = 0.37  # top US federal bracket, for the taxable-equivalent yield
+BANDS = ((0, 5, "0-5"), (5, 10, "5-10"), (10, 20, "10-20"), (20, 30, "20-30"), (30, 200, "30+"))
+
+
+def offers_view(rows: list[dict], today: date, state: str = "", term: str = "") -> dict:
+    """The offering list filtered by state and description, with the computed yields and the median by maturity band."""
+    term = term.strip().upper()
+    state = state.strip().upper()
+    out = []
+    for r in rows:
+        if (state and r["state"] != state) or (term and term not in r["description"].upper()):
+            continue
+        years = None if not r["maturity"] else round((date.fromisoformat(r["maturity"]) - today).days / 365.25, 1)
+        current = None if not r["price"] or r["coupon"] is None else round(r["coupon"] / r["price"] * 100, 3)
+        # an AMT bond is not tax-free for every holder: no taxable equivalent for it
+        tey = None if r["wcy"] is None or r["mark"] == "AMT" else round(r["wcy"] / (1 - TAX_RATE), 3)
+        out.append({**r, "years": years, "current_yield": current, "tey": tey, "rated": bool(r["moodys"] or r["sp"])})
+    bands = []
+    for lo, hi, label in BANDS:
+        ys = [r["wcy"] for r in out if r["wcy"] is not None and r["years"] is not None and lo <= r["years"] < hi]
+        if ys:
+            bands.append({"band": label, "bonds": len(ys), "median_wcy": round(statistics.median(ys), 3), "low": min(ys), "high": max(ys)})
+    return {"rows": out, "bands": bands, "states": sorted({r["state"] for r in rows if r["state"]}), "total": len(rows)}
+
+
+def h_offers(q):
+    rows, ingested, stale = muni_offers.offers()
+    fixture = config.MODE == "fixtures"
+    view = offers_view(rows, date.today(), q.get("state") or "", (q.get("q") or "")[:80])
+    return {**view, "tax_rate": TAX_RATE, "computed": True, "source": fixtures.SOURCE if fixture else muni_offers.SOURCE,
+            "url": muni_offers.PAGE, "ingested_at": ingested, "stale": stale, "fixture": fixture,
+            "notes": [{"pt": "Ofertas de UMA corretora (FMSbonds), lista pública, sujeitas a venda prévia; o preço para negociar é o dela. A lista não traz CUSIP. O estoque de outras corretoras e das plataformas exige conta.",
+                       "en": "Offerings of ONE dealer (FMSbonds), public list, subject to prior sale; the price to deal on is theirs. The list has no CUSIP. Other dealers' inventory and dealer platforms need an account."},
+                      {"pt": "Calculados aqui: rendimento corrente = cupom ÷ preço; equivalente tributável = pior rendimento ÷ (1 − 37%), sem títulos AMT.",
+                       "en": "Computed here: current yield = coupon ÷ price; taxable equivalent = worst-case yield ÷ (1 − 37%), AMT bonds excluded."}]}
+
+
 ROUTES_GET = [(r"^/api/muni/ratings$", h_ratings), (r"^/api/muni/supply$", h_supply), (r"^/api/muni/actions$", h_actions),
-              (r"^/api/muni/calendar$", h_calendar), (r"^/api/muni/search$", h_search)]
+              (r"^/api/muni/calendar$", h_calendar), (r"^/api/muni/search$", h_search), (r"^/api/muni/offers$", h_offers)]

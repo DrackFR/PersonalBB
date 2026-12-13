@@ -116,7 +116,6 @@ register({
     "Um país numa tela: juro básico, inflação e juro real (calculado), câmbio e índice de ações no ano, ratings, prêmio de risco (Damodaran), reservas em meses de importação, investimento direto, a tabela macro do FMI (WEO) com projeções e os indicadores de governança do Banco Mundial (WGI). Fontes e datas em cada bloco; o que a fonte não cobre fica em branco.",
     "One country on one screen: policy rate, inflation and real rate (computed), currency and equity index year to date, ratings, risk premium (Damodaran), reserves in months of imports, direct investment, the IMF WEO macro table with forecasts and the World Bank governance indicators (WGI). Sources and dates on every block; what a source does not cover stays blank.",
   ],
-  aliases: ["EIU"],
   render: (v) => country(v),
 });
 

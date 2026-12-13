@@ -7,8 +7,9 @@ Futures, keyless, delayed or end of day:
               EURIBOR and 3-month SONIA strips.
   OSE (JPX)   the exchange's daily settlement-price CSV (rfr_feeds.jpx_settlements): 5, 10 and 20-year JGB futures
               and the 3-month TONA strip.
-  Eurex       Bund, Bobl, Schatz, Buxl, OAT, BTP: the product pages load quotes from a token-gated vendor widget, with
-              no open file — listed as unavailable.
+  Eurex       Bund, Bobl, Schatz, Buxl, OAT, long and short BTP: the daily settlement and open interest of the
+              product pages' own data call (sources/eurex.py; end of day, personal use, 30 s between requests, so on a
+              cold start the products arrive one by one and are listed as pending meanwhile).
 Implied rate of a STIR future = 100 − price. Bond futures: implied yield = the yield at which a bond with the contract's
 notional coupon and a typical cheapest-to-deliver term is worth the futures price (a CTD proxy: the real CTD, its
 conversion factor and the repo carry are not modelled), and DV01 per contract = that bond's price change for −1 bp ×
@@ -45,6 +46,13 @@ BONDS = [
     ("JB5", "JGB 5 anos", "5-Year JGB", "OSE", "JPY", ("jpx", "JBM"), 100_000_000, 3.0, 2, 4.1),
     ("JB10", "JGB 10 anos", "10-Year JGB", "OSE", "JPY", ("jpx", "JBL"), 100_000_000, 6.0, 2, 7.1),
     ("JB20", "JGB 20 anos (super longo)", "20-Year JGB (super-long)", "OSE", "JPY", ("jpx", "JBS"), 100_000_000, None, 2, None),
+    ("FGBS", "Euro-Schatz", "Euro-Schatz", "Eurex", "EUR", ("eurex", "FGBS"), 100_000, 6.0, 1, 1.9),
+    ("FGBM", "Euro-Bobl", "Euro-Bobl", "Eurex", "EUR", ("eurex", "FGBM"), 100_000, 6.0, 1, 4.7),
+    ("FGBL", "Euro-Bund", "Euro-Bund", "Eurex", "EUR", ("eurex", "FGBL"), 100_000, 6.0, 1, 9.0),
+    ("FGBX", "Euro-Buxl", "Euro-Buxl", "Eurex", "EUR", ("eurex", "FGBX"), 100_000, 4.0, 1, 25.0),
+    ("FBTS", "Euro-BTP curto", "Short-Term Euro-BTP", "Eurex", "EUR", ("eurex", "FBTS"), 100_000, 6.0, 1, 2.5),
+    ("FBTP", "Euro-BTP longo", "Long-Term Euro-BTP", "Eurex", "EUR", ("eurex", "FBTP"), 100_000, 6.0, 1, 9.0),
+    ("FOAT", "Euro-OAT", "Euro-OAT", "Eurex", "EUR", ("eurex", "FOAT"), 100_000, 6.0, 1, 9.5),
 ]
 # id, name pt/en, exchange, currency, source spec, value of 1 bp per contract
 STIRS = [
@@ -54,8 +62,7 @@ STIRS = [
     ("SONIA", "SONIA 3 meses", "3-Month SONIA", "ICE", "GBP", ("ice", 20484, 23565), 12.5),
     ("TONA", "TONA 3 meses", "3-Month TONA", "OSE", "JPY", ("jpx", "TOA3M"), 2500.0),
 ]
-UNAVAILABLE = [("FGBL", "Bund (Eurex)"), ("FGBM", "Bobl (Eurex)"), ("FGBS", "Schatz (Eurex)"), ("FGBX", "Buxl (Eurex)"),
-               ("FOAT", "OAT (Eurex)"), ("FBTP", "BTP (Eurex)"), ("CGB", "CGB 10Y (Montréal)")]
+UNAVAILABLE = [("CGB", "CGB 10Y (Montréal)")]
 SWAP_OF = {"USD": "USD-SOFR", "EUR": "EUR-ESTR", "GBP": "GBP-SONIA", "JPY": "JPY-TONA", "CHF": "CHF-SARON", "BRL": "BRL-CDI"}
 
 
@@ -126,7 +133,8 @@ def _yahoo_strip_symbols(root: str, sfx: str, months: tuple, n: int, today: date
 def _fixture() -> dict:
     today = date.today()
     bonds = {b[0]: {"last": p, "prev": p - 0.1, "date": today.isoformat(), "month": None}
-             for b, p in zip(BONDS, (103.5, 107.9, 111.2, 114.0, 117.5, 121.0, 99.0, 95.7, 88.0, 104.1, 129.2, 92.5))}
+             for b, p in zip(BONDS, (103.5, 107.9, 111.2, 114.0, 117.5, 121.0, 99.0, 95.7, 88.0, 104.1, 129.2, 92.5,
+                                     105.2, 113.5, 124.6, 108.0, 105.2, 114.5, 112.6))}
     stirs = {s[0]: [{"month": f"{today.year + (today.month - 1 + k * 3) // 12}-{(today.month - 1 + k * 3) % 12 + 1:02d}",
                      "last": 96.0 + 0.05 * k, "prev": 96.0 + 0.05 * k - 0.01, "date": today.isoformat()} for k in range(8)] for s in STIRS}
     return {"bonds": bonds, "stirs": stirs, "errors": {}, "jpx_date": today.isoformat()}
@@ -189,6 +197,34 @@ def _load() -> dict:
     return {"bonds": bonds, "stirs": stirs, "errors": errors, "jpx_date": jpx_date}
 
 
+def eurex_quotes(records: dict) -> dict:
+    """{root: quote} of the month with the most volume (else the nearest) in each Eurex record."""
+    out = {}
+    for root, rec in records.items():
+        months = rec.get("months") or []
+        if not months:
+            continue
+        m = max(months, key=lambda x: x.get("volume") or 0) if any(x.get("volume") for x in months) else months[0]
+        prev = ((rec.get("prev") or {}).get("settle") or {}).get(m["month"])
+        out[root] = {"last": m["settle"], "prev": prev, "date": rec["date"], "month": m["month"], "volume": m.get("volume"), "oi": m.get("oi")}
+    return out
+
+
+def _with_eurex(data: dict) -> dict:
+    """`data` plus the Eurex futures, read from their own cache on every call (they may still be arriving)."""
+    if config.MODE == "fixtures":
+        return data
+    from .sources import eurex
+    errors = dict(data.get("errors") or {})
+    try:
+        records, pending = eurex.snapshot()
+    except (SourceError, OSError) as e:
+        records, pending = {}, list(eurex.PRODUCTS)
+        errors["Eurex"] = str(e)
+    errors.update({f"Eurex {k}": v for k, v in eurex.errors.items()})
+    return {**data, "bonds": {**data["bonds"], **eurex_quotes(records)}, "errors": errors, "pending": pending}
+
+
 def bond_rows(data: dict) -> list[dict]:
     out = []
     for bid, pt, en, exch, ccy, spec, size, cpn, freq, ctd in BONDS:
@@ -199,7 +235,8 @@ def bond_rows(data: dict) -> list[dict]:
         out.append({"id": bid, "name": [pt, en], "exchange": exch, "currency": ccy, "last": last, "prev": q.get("prev"),
                     "chg": last - q["prev"] if last is not None and q.get("prev") is not None else None, "date": q.get("date"),
                     "month": q.get("month"), "size": size, "coupon": cpn, "ctd_years": ctd, "implied_yield": y, "dv01": dv,
-                    "source": {"yahoo": "Yahoo Finance", "ice": "ICE", "jpx": "JPX"}[spec[0]]})
+                    "volume": q.get("volume"), "oi": q.get("oi"),
+                    "source": {"yahoo": "Yahoo Finance", "ice": "ICE", "jpx": "JPX", "eurex": "Eurex"}[spec[0]]})
     return out
 
 
@@ -217,15 +254,16 @@ def stir_rows(data: dict) -> list[dict]:
 def h_futures(q):
     """GET /api/ratefut — bond futures (implied yield, DV01) and STIR strips (implied rates) across exchanges."""
     data, _, _ = (_load(), None, None) if config.MODE == "fixtures" else cached("ratefut:all", TTL, _load)
+    data = _with_eurex(data)
     return {"bonds": bond_rows(data), "stirs": stir_rows(data), "errors": data.get("errors") or {}, "jpx_date": data.get("jpx_date"),
-            "unavailable": [{"id": i, "name": n} for i, n in UNAVAILABLE], "fixture": config.MODE == "fixtures", "fetched_at": now_iso(),
-            "source": "Yahoo Finance (CME/CBOT) · ICE · JPX",
+            "unavailable": [{"id": i, "name": n} for i, n in UNAVAILABLE], "pending": data.get("pending") or [], "fixture": config.MODE == "fixtures", "fetched_at": now_iso(),
+            "source": "Yahoo Finance (CME/CBOT) · ICE · Eurex · JPX",
             "note": {"pt": "Yahoo e ICE com atraso (uso pessoal); JPX = ajuste do dia anterior. Rendimento implícito e DV01 dos futuros de "
                            "títulos por um título nocional (cupom do contrato, prazo típico do mais barato para entregar): aproximação, sem "
-                           "fator de conversão nem carrego. Eurex (Bund, Bobl, Schatz, Buxl, OAT, BTP) sem fonte aberta.",
+                           "fator de conversão nem carrego. Eurex: ajuste do último pregão (uso pessoal); o Δ aparece a partir do 2º pregão lido.",
                      "en": "Yahoo and ICE delayed (personal use); JPX = previous settlement. Bond-futures implied yield and DV01 from a "
                            "notional bond (contract coupon, typical cheapest-to-deliver term): an approximation, without conversion factor "
-                           "or carry. Eurex (Bund, Bobl, Schatz, Buxl, OAT, BTP) has no open source."}}
+                           "or carry. Eurex: last trading day's settlement (personal use); Δ shows from the second day read."}}
 
 
 # ------------------------------------------------------------------ hedge

@@ -101,8 +101,8 @@ function render(dflt: Tab) {
 }
 
 const HELP: [string, string] = [
-  "Painel de soberanos: juro de 10 anos de 30 países (média mensal OECD via FRED, mais o fechamento diário de EUA, Reino Unido, Japão, Canadá e Brasil), variações de 1 e 12 meses, spreads contra Alemanha e EUA, ratings de S&P, Moody's e Fitch com nota média, e dívida/PIB do FMI (WEO). Aba Histórico: juro e spreads de um país (HIST DE, HIST IT…). Aba Futuros: futuros de Treasuries e de SOFR (cotação com atraso); Eurex, Gilt e JGB não têm fonte gratuita.",
-  "Sovereign panel: 10-year yields of 30 countries (OECD monthly average via FRED, plus the daily close for the US, UK, Japan, Canada and Brazil), 1 and 12-month changes, spreads vs Germany and the US, S&P, Moody's and Fitch ratings with an average score, and IMF WEO debt/GDP. History tab: yield and spreads of one country (HIST DE, HIST IT…). Futures tab: Treasury and SOFR futures (delayed quotes); Eurex, Gilt and JGB have no free feed.",
+  "Painel de soberanos: juro de 10 anos de 30 países (média mensal OECD via FRED, mais o fechamento diário de EUA, Reino Unido, Japão, Canadá e Brasil), variações de 1 e 12 meses, spreads contra Alemanha e EUA, ratings de S&P, Moody's e Fitch com nota média, e dívida/PIB do FMI (WEO). Aba Histórico: juro e spreads de um país (HIST DE, HIST IT…). Aba Futuros: futuros de Treasuries e de SOFR (cotação com atraso); Eurex: veja WIR; Gilt e JGB não entram nesta aba.",
+  "Sovereign panel: 10-year yields of 30 countries (OECD monthly average via FRED, plus the daily close for the US, UK, Japan, Canada and Brazil), 1 and 12-month changes, spreads vs Germany and the US, S&P, Moody's and Fitch ratings with an average score, and IMF WEO debt/GDP. History tab: yield and spreads of one country (HIST DE, HIST IT…). Futures tab: Treasury and SOFR futures (delayed quotes); Eurex: see WIR; Gilt and JGB are not on this tab.",
 ];
 
 register({ name: "SOVM", title: ["Painel de soberanos", "Sovereign panel"], usage: "SOVM [PANEL|HIST <país> [Y n]|FUT]",

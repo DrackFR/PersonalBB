@@ -95,6 +95,67 @@ class Reading(unittest.TestCase):
         self.assertEqual(R.match_refinery(row, refineries)["company"], "OTHER")
 
 
+class Offline(unittest.TestCase):
+    def row(self, day, kind="fire", unit="coker", text="FIRE ON THE COKER", rid="1"):
+        return {"id": rid, "date": day, "time": "10:00", "state": "TX", "padd": "3", "refinery": "SAMPLE CO \u2014 PORT TOWN",
+                "unit": unit, "kind": kind, "description": text, "unit_cap": 40000.0, "unit_measure": "b/d", "crude_bpd": 100000.0}
+
+    def test_reports_of_one_event_are_one_incident_counted_while_open(self):
+        rows = [self.row("2026-12-01"), self.row("2026-12-03", "upset", text="SMOKE", rid="2")]
+        got = R.incidents(rows, [], date(2026, 12, 10))
+        self.assertEqual(len(got), 1)
+        self.assertEqual((got[0]["reports"], got[0]["status"], got[0]["offline_bpd"]), (2, "open", 40000.0))
+        old = R.incidents(rows, [], date(2027, 2, 1))[0]
+        self.assertEqual((old["status"], old["offline_bpd"]), ("unknown", None))
+        summary = R.offline_summary(got)
+        self.assertEqual((summary["secondary_bpd"], summary["crude_bpd"], summary["by_padd"]), (40000.0, 0.0, {"3": 40000.0}))
+
+    def test_a_fire_without_a_unit_is_listed_with_no_volume(self):
+        got = R.incidents([self.row("2026-12-01", unit="flare"), self.row("2026-12-01", "upset", "flare", rid="2")], [], date(2026, 12, 5))
+        self.assertEqual([(i["unit"], i["kind"], i["offline_bpd"], i["status"]) for i in got], [(None, "fire", None, "open")])
+
+    def test_a_later_start_up_report_ends_the_incident(self):
+        rows = [self.row("2026-11-01"), self.row("2026-11-21", "maintenance", text="FLARING DURING START-UP OF THE COKER", rid="9")]
+        got = R.incidents(rows, [], date(2026, 12, 10))[0]
+        self.assertEqual((got["status"], got["return_date"], got["days_out"]), ("back", "2026-11-21", 20))
+        self.assertEqual(got["lost_barrels"], 800000.0)
+        self.assertIsNone(got["offline_bpd"])
+
+    def test_headlines_give_the_return_or_the_expected_one(self):
+        self.assertEqual(R.headline_timing("Coker expected to restart in two weeks at Port Town refinery")["days"], 14)
+        self.assertFalse(R.headline_timing("Refinery expected to restart unit in January")["restarted"])
+        self.assertTrue(R.headline_timing("Port Town refinery restarts coker")["restarted"])
+        heads = [{"date": "2026-11-05", "title": "Port Town refinery coker restart expected in December", "domain": "x.com", "url": "u"},
+                 {"date": "2026-11-05", "title": "Port Town football team restarts season", "domain": "y.com"}]
+        got = R.incidents([self.row("2026-11-01")], heads, date(2026, 12, 10))[0]
+        self.assertEqual((got["status"], got["offline_bpd"], got["url"]), ("expected", 40000.0, "u"))
+        heads.append({"date": "2026-11-20", "title": "Port Town refinery restarts coker after fire", "domain": "x.com"})
+        got = R.incidents([self.row("2026-11-01")], heads, date(2026, 12, 10))[0]
+        self.assertEqual((got["status"], got["days_out"]), ("back", 19))
+
+
+class Turnarounds(unittest.TestCase):
+    MINE = [{"company": "SAMPLE REFINING CO", "corp": "SAMPLE HOLDINGS", "site": site, "state": state, "padd": "3",
+             "units": {"OPERATING CAPACITY": 150000.0, "CAT HYDROCRACKING, GAS OIL": 30000.0}}
+            for site, state in (("MARTINEZ", "CA"), ("TOLEDO", "OH"))]
+
+    def test_timing_units_and_status(self):
+        said = ["We completed the Martinez turnaround in the first quarter.",
+                "We elected to move the scheduled Martinez second quarter hydrocracker turnaround to the end of the third quarter.",
+                "We plan to push the planned Toledo turnaround into 2027 and expect it to take 40 days.",
+                "Turnaround costs are expensed as incurred.",
+                "The weather was bad in the first quarter."]
+        got = R.turnaround_rows(said, self.MINE, "Sample Holdings Inc. (SMPL)", "2026-08-01")
+        self.assertEqual([(r["refinery"].split(" \u2014 ")[1], r["status"], r["window"]) for r in got],
+                         [("MARTINEZ", "completed", "2026-Q1"), ("MARTINEZ", "moved", "2026-Q3"), ("TOLEDO", "moved", "2027")])
+        self.assertEqual((got[1]["capacity_bpd"], got[1]["start"], got[1]["end"]), (30000.0, "2026-07-01", "2026-09-30"))
+        self.assertEqual(got[2]["days"], 40)
+
+    def test_another_company_refinery_is_not_matched(self):
+        got = R.turnaround_rows(["A turnaround of the Toledo hydrocracker is planned for Q2 2027."], self.MINE, "Other Corp", "2026-08-01")
+        self.assertEqual((got[0]["refinery"], got[0]["capacity_bpd"], got[0]["window"]), (None, None, "2027-Q2"))
+
+
 class Route(unittest.TestCase):
     def test_fixture_route(self):
         with mock.patch.object(config, "MODE", "fixtures"):
@@ -105,6 +166,10 @@ class Route(unittest.TestCase):
         self.assertEqual(got["rows"][0]["unit_cap"], 80000.0)
         self.assertEqual(got["refineries"][0]["fires"], 1)
         self.assertEqual(got["capacity_year"], date.today().year)
+        self.assertTrue(got["incidents"])
+        self.assertEqual(got["turnarounds"][0]["ticker"], "SMPL")
+        self.assertTrue(got["turnarounds"][0]["refinery"].endswith("PORT ARTHUR"))
+        self.assertGreaterEqual(got["offline"]["units"], 0)
         with mock.patch.object(config, "MODE", "fixtures"), self.assertRaises(ValueError):
             energystats.h_outages({"days": "x"})
 

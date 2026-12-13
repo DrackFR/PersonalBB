@@ -11,7 +11,7 @@ Ratings S&P, Moody's and Fitch long-term foreign-currency ratings from the publi
 Debt    IMF WEO general government gross debt, % of GDP (GGXWDG_NGDP), current year (WEO estimate, flagged).
 Risk    A ranking aid, not a model: spread vs UST and Bund, rating score, debt/GDP side by side, sorted by spread vs UST.
 Futures Treasury futures continuous front contracts (CBOT 2/5/10/Ultra-10/30/Ultra-30-year, 3-month SOFR) from Yahoo
-        Finance (unofficial, delayed). Eurex Bund/Bobl/Schatz and ICE Long Gilt have no free feed: listed as unavailable.
+        Finance (unofficial, delayed). Eurex, ICE gilt and JGB futures are in WIR (ratefut.py); Montréal CGB has no free feed.
 """
 
 from datetime import date, timedelta
@@ -48,8 +48,7 @@ FUTURES = [("ZT=F", "Treasury 2 anos", "2-Year T-Note", "CBOT"), ("ZF=F", "Treas
            ("ZN=F", "Treasury 10 anos", "10-Year T-Note", "CBOT"), ("TN=F", "Ultra 10 anos", "Ultra 10-Year T-Note", "CBOT"),
            ("ZB=F", "T-Bond 30 anos", "30-Year T-Bond", "CBOT"), ("UB=F", "Ultra T-Bond", "Ultra T-Bond", "CBOT"),
            ("SR3=F", "SOFR 3 meses", "3-Month SOFR", "CME")]
-NOT_FREE = [("FGBL", "Bund (Eurex)", "Bund (Eurex)"), ("FGBM", "Bobl (Eurex)", "Bobl (Eurex)"), ("FGBS", "Schatz (Eurex)", "Schatz (Eurex)"),
-            ("FBTP", "BTP (Eurex)", "BTP (Eurex)"), ("R", "Long Gilt (ICE)", "Long Gilt (ICE)"), ("JGB", "JGB 10 anos (OSE)", "10-Year JGB (OSE)")]
+NOT_FREE = [("CGB", "CGB 10 anos (Montréal)", "10-Year CGB (Montréal)")]
 
 
 # ------------------------------------------------------------------ pure
@@ -226,8 +225,8 @@ def h_futures(q):
                      "implied_rate": 100 - last if sym == "SR3=F" and last is not None else None})
     return {"rows": rows, "unavailable": [{"symbol": s, "name": [pt, en]} for s, pt, en in NOT_FREE], "error": error,
             "source": "Yahoo Finance (não oficial, com atraso / unofficial, delayed)", "fetched_at": now_iso(),
-            "note": {"pt": "Sem fonte gratuita para Eurex (Bund/Bobl/Schatz/BTP), ICE Long Gilt e JGB da OSE.",
-                     "en": "No free feed for Eurex (Bund/Bobl/Schatz/BTP), ICE Long Gilt or OSE JGB futures."}}
+            "note": {"pt": "Futuros da Eurex (Bund, Bobl, Schatz, BTP…), Gilts (ICE) e JGB (OSE): veja WIR. Sem fonte gratuita:",
+                     "en": "Eurex (Bund, Bobl, Schatz, BTP…), gilt (ICE) and JGB (OSE) futures: see WIR. No free feed:"}}
 
 
 ROUTES_GET = [(r"^/api/sovm$", h_sovm), (r"^/api/sovm/history$", h_history), (r"^/api/sovm/futures$", h_futures)]

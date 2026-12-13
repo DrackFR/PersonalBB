@@ -1,5 +1,5 @@
 // WBF / HG (worker: ratefut.py). Rate futures across exchanges — CME/CBOT (Treasury futures, SOFR 3M and Fed funds
-// strips), ICE (gilts, EURIBOR 3M, SONIA 3M), OSE (JGB futures, TONA 3M) — with implied rates, the bond futures' implied
+// strips), ICE (gilts, EURIBOR 3M, SONIA 3M), Eurex (Schatz, Bobl, Bund, Buxl, BTP, OAT), OSE (JGB futures, TONA 3M) — with implied rates, the bond futures' implied
 // yield and DV01 per contract, and the DV01 hedge of a position (typed DV01, a bond or a swap) with futures and swaps.
 import { api, qs } from "../api";
 import { register } from "../command";
@@ -17,7 +17,7 @@ const signed = (x: number | null | undefined) => el("span", { class: signCls(x) 
 const money = (x: number | null | undefined) => (x == null ? "—" : num(x, 0));
 
 async function renderFut(v: View, root: HTMLElement) {
-  loading(v, "CME · ICE · JPX");
+  loading(v, "CME · ICE · Eurex · JPX");
   let d: any;
   try { d = await api(`/api/ratefut`, { signal: v.signal, timeoutMs: 180_000 }); } catch (e) { return showError(v, e); }
   const bondCols: Col<any>[] = [
@@ -29,6 +29,7 @@ async function renderFut(v: View, root: HTMLElement) {
     { key: "implied_yield", label: t("Taxa implícita", "Implied yield"), num: true,
       fmt: (x, r) => (x == null ? "—" : calc(pc(x, 3), t(`Título nocional ${r.coupon}% de ${r.ctd_years} anos ao preço do futuro (aprox. do CTD)`, `Notional ${r.coupon}% bond of ${r.ctd_years} years at the futures price (CTD proxy)`))) },
     { key: "dv01", label: t("DV01 / contrato", "DV01 / contract"), num: true, fmt: (x, r) => (x == null ? "—" : calc(`${money(x)} ${r.currency}`, t("Variação por −1 bp do título nocional × tamanho", "Change for −1 bp of the notional bond × size"))) },
+    { key: "oi", label: t("Contratos em aberto", "Open interest"), num: true, fmt: (x) => money(x) },
     { key: "date", label: t("Data", "Date"), fmt: (x, r) => `${date(x)} · ${r.source}` },
   ];
   const stirCards = (d.stirs as any[]).filter((s) => s.strip.length).map((s) => {
@@ -43,6 +44,7 @@ async function renderFut(v: View, root: HTMLElement) {
   root.replaceChildren(
     card(t("Futuros de títulos", "Bond futures"), table(d.bonds, bondCols, { kit: false })),
     el("div", { class: "alt-grid2" }, ...stirCards),
+    d.pending?.length ? el("div", { class: "alt-note" }, `${t("Eurex: ainda chegando (um pedido a cada 30 s; abra de novo em alguns instantes)", "Eurex: still arriving (one request every 30 s; reopen in a moment)")}: ${d.pending.join(", ")}`) : "",
     el("div", { class: "alt-note" }, `${t("Sem fonte aberta", "No open source")}: ${d.unavailable.map((u: any) => u.name).join(", ")}`),
     errorsNote(d.errors) ?? "", el("div", { class: "alt-note" }, tr([d.note.pt, d.note.en])));
   v.status({ source: d.source, event: d.jpx_date ? `JPX ${date(d.jpx_date)}` : null, ...sourceBadge("WBF", d.fetched_at, 30, !!d.fixture) });
@@ -95,7 +97,7 @@ async function renderHedge(v: View, root: HTMLElement) {
     out.replaceChildren(el("div", { class: "alt-note" }, t("Informe a taxa do título (ou escolha DV01 direto ou swap) e calcule.", "Give the bond's yield (or pick DV01 typed or swap) and compute.")));
     return;
   }
-  loading(v, "CME · ICE · JPX · DTCC");
+  loading(v, "CME · ICE · Eurex · JPX · DTCC");
   let d: any;
   try { d = await api(`/api/ratefut/hedge?${qs(q)}`, { signal: v.signal, timeoutMs: 180_000 }); } catch (e) { return showError(v, e); }
   const cols: Col<any>[] = [
@@ -117,7 +119,7 @@ async function renderHedge(v: View, root: HTMLElement) {
     card(t("Hedge com futuros", "Futures hedge"), d.futures.length ? table(d.futures, cols, { kit: false }) : el("div", { class: "alt-note" }, t("Sem futuro com preço nesta moeda.", "No priced future in this currency."))),
     d.swaps ? card(`${t("Hedge com swap", "Swap hedge")} · ${d.swap_curve}`, table(d.swaps, swapCols, { kit: false })) : "",
     errorsNote(d.errors) ?? "", el("div", { class: "alt-note" }, tr([d.method.pt, d.method.en])));
-  v.status({ source: "CME · ICE · JPX · DTCC", ...sourceBadge("HG", d.fetched_at, 30, !!d.fixture) });
+  v.status({ source: "CME · ICE · Eurex · JPX · DTCC", ...sourceBadge("HG", d.fetched_at, 30, !!d.fixture) });
 }
 
 function render(dflt: Tab) {
@@ -131,14 +133,14 @@ function render(dflt: Tab) {
 }
 
 const HELP: [string, string] = [
-  "Futuros de juros de várias bolsas, sem chave: CME/CBOT (Treasuries 2, 5, 10 anos, Ultra 10, T-Bond, Ultra Bond; strips de SOFR 3M e Fed funds), ICE (Long, Medium e Short Gilt; strips de EURIBOR 3M e SONIA 3M) e OSE (JGB 5, 10 e 20 anos; strip de TONA 3M), com taxa implícita, rendimento implícito e DV01 por contrato dos futuros de títulos (título nocional como aproximação do mais barato para entregar). Eurex fica indisponível (sem fonte aberta). Aba Hedge (HG): o DV01 de uma posição — digitado, de um título (face, cupom, vencimento, taxa) ou de um swap (prazo, nocional, lado) — e quantos contratos de cada futuro, ou que nocional de swap, o anulam.",
-  "Rate futures across exchanges, keyless: CME/CBOT (2, 5, 10-year Treasuries, Ultra 10, T-Bond, Ultra Bond; 3M SOFR and Fed funds strips), ICE (Long, Medium and Short Gilt; 3M EURIBOR and 3M SONIA strips) and OSE (5, 10 and 20-year JGB; 3M TONA strip), with implied rates, and the bond futures' implied yield and DV01 per contract (a notional bond as cheapest-to-deliver proxy). Eurex is unavailable (no open source). Hedge tab (HG): a position's DV01 — typed, from a bond (face, coupon, maturity, yield) or from a swap (tenor, notional, side) — and how many contracts of each future, or what swap notional, offset it.",
+  "Futuros de juros de várias bolsas, sem chave: CME/CBOT (Treasuries 2, 5, 10 anos, Ultra 10, T-Bond, Ultra Bond; strips de SOFR 3M e Fed funds), ICE (Long, Medium e Short Gilt; strips de EURIBOR 3M e SONIA 3M), Eurex (Schatz, Bobl, Bund, Buxl, OAT, BTP curto e longo; ajuste do último pregão) e OSE (JGB 5, 10 e 20 anos; strip de TONA 3M), com taxa implícita, rendimento implícito e DV01 por contrato dos futuros de títulos (título nocional como aproximação do mais barato para entregar). Aba Hedge (HG): o DV01 de uma posição — digitado, de um título (face, cupom, vencimento, taxa) ou de um swap (prazo, nocional, lado) — e quantos contratos de cada futuro, ou que nocional de swap, o anulam.",
+  "Rate futures across exchanges, keyless: CME/CBOT (2, 5, 10-year Treasuries, Ultra 10, T-Bond, Ultra Bond; 3M SOFR and Fed funds strips), ICE (Long, Medium and Short Gilt; 3M EURIBOR and 3M SONIA strips), Eurex (Schatz, Bobl, Bund, Buxl, OAT, short and long BTP; last day's settlement) and OSE (5, 10 and 20-year JGB; 3M TONA strip), with implied rates, and the bond futures' implied yield and DV01 per contract (a notional bond as cheapest-to-deliver proxy). Hedge tab (HG): a position's DV01 — typed, from a bond (face, coupon, maturity, yield) or from a swap (tenor, notional, side) — and how many contracts of each future, or what swap notional, offset it.",
 ];
 const TAILS = [...TABS.map((x) => x[0]), ...CCYS, "BOND", "SWAP", "DV01", "FACE", "CPN", "MAT", "YLD", "TENOR", "N", "PAY", "RECEIVE"];
 
 register({
   name: "WBF",
-  title: ["Futuros de juros (CME, ICE, OSE)", "Rate futures (CME, ICE, OSE)"],
+  title: ["Futuros de juros (CME, ICE, Eurex, OSE)", "Rate futures (CME, ICE, Eurex, OSE)"],
   usage: "WBF [FUT|HEDGE]",
   tails: TAILS,
   examples: ["WBF", "WBF HEDGE USD DV01 10000"],

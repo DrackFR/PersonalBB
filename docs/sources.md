@@ -46,7 +46,12 @@ Fields marked *unverified* were written from provider documentation or memory, n
 | `portflows` | Fluxos de carteira (MoF Japão, BCE) *(no panel row)* | none | allowed | public | sqlite_cache | tests: test_macro_boards.py | gap |
 | `cbr_survey` | Banco da Rússia (pesquisa monetária) *(no panel row)* | none | allowed | public | sqlite_cache | tests: test_macro_boards.py | gap |
 | `muni_debt` | Dívida municipal EUA (CDIAC DebtWatch, Texas BRB, dados abertos de NY, SEC N-PORT) *(no panel row)* | none | allowed | public | sqlite_and_raw_cache | tests: test_muni.py | gap |
-| `refinery_events` | Incidentes em refinarias (US Coast Guard NRC, EIA Refinery Capacity Report) *(no panel row)* | none | allowed | public | sqlite_and_raw_cache | tests: test_refinery_events.py | gap |
+| `refinery_events` | Incidentes em refinarias (US Coast Guard NRC, EIA Refinery Capacity Report, 8-K no SEC EDGAR) *(no panel row)* | none | allowed | public | sqlite_and_raw_cache | tests: test_refinery_events.py | gap |
+| `wba_sbti` | World Benchmarking Alliance (Social Benchmark) e SBTi (metas de clima) *(no panel row)* | none | personal_use | public | sqlite_cache | tests: test_esg.py | gap |
+| `infolink` | InfoLink (preços à vista da cadeia solar) *(no panel row)* | none | personal_use | public | sqlite_cache | tests: test_solarpv.py | gap |
+| `muni_offers` | FMSbonds (lista pública de ofertas de munis) *(no panel row)* | none | personal_use | public | sqlite_cache | tests: test_muni.py | gap |
+| `eurex` | Eurex (estatísticas do dia) *(no panel row)* | none | personal_use | public | sqlite_cache | tests: test_ratefut.py | gap |
+| `muni_calendars` | Calendários de emissões municipais (Ehlers, Fiscal Advisors, Filadélfia) *(no panel row)* | none | personal_use | public | sqlite_cache | tests: test_muni.py | gap |
 | `fnet` | B3 Fundos.NET (documentos de FIIs) *(no panel row)* | none | allowed | public | sqlite_cache | tests: test_fiidocs.py | gap |
 | `bcb` | Banco Central SGS | none | allowed | public | sqlite_cache | bcb | bcb_sgs |
 | `news` | Notícias Brasil | none | personal_use | personal | sqlite_cache | tests: test_newsfeed.py | news_rss |
@@ -742,12 +747,12 @@ Fields marked *unverified* were written from provider documentation or memory, n
 - **Kind**: market_data; read by the worker, no SOURCES panel row
 - **Endpoints**: `https://debtwatch.treasurer.ca.gov/api/dataset/issues/search`, `https://data.texas.gov/resource/3qmf-seku.json`, `https://data.ny.gov/resource/83xh-6x8i.json`, `https://www.sec.gov/cgi-bin/browse-edgar`
 - **Auth**: none — public APIs; the SEC N-PORT part needs the SEC_USER_AGENT of the edgar entry
-- **Coverage**: California muni issues, proposed sales and defaults; Texas local debt; New York authority issues with CUSIP; holdings of 4 muni ETFs
+- **Coverage**: California muni issues, proposed sales and defaults; Texas local debt; New York authority issues with CUSIP; holdings of 4 muni ETFs; California rating changes by agency between successive sales
 - **Delay**: irregular — California as issuers report; Texas yearly; New York to fiscal year 2024; N-PORT about two months (basis: docs)
 - **Revisions**: issuers amend their reports
 - **Automatic fallback**: none — none
 - **Manual alternatives**: none
-- **Cache**: 6h `sources/muni_debt.py:TTL` (ttl); 7d `sources/muni_debt.py:NPORT_TTL` (ttl)
+- **Cache**: 6h `sources/muni_debt.py:TTL` (ttl); 7d `sources/muni_debt.py:NPORT_TTL` (ttl); 7d `sources/muni_debt.py:CHANGES_TTL` (ttl)
 - **Rate limits**: none documented
 - **Storage / export / ASK**: sqlite_and_raw_cache / allowed / public — dados oficiais públicos
 - **Declared exceptions**: none
@@ -757,12 +762,12 @@ Fields marked *unverified* were written from provider documentation or memory, n
 - **Canary**: none — no canary yet
 - **Unverified**: nothing flagged
 
-## Incidentes em refinarias (US Coast Guard NRC, EIA Refinery Capacity Report) (`refinery_events`)
+## Incidentes em refinarias (US Coast Guard NRC, EIA Refinery Capacity Report, 8-K no SEC EDGAR) (`refinery_events`)
 
 - **Kind**: alt; read by the worker, no SOURCES panel row
-- **Endpoints**: `https://nrc.uscg.mil/FOIAFiles/CY{yy}.xlsx`, `https://www.eia.gov/petroleum/refinerycapacity/`
-- **Auth**: none — public files
-- **Coverage**: releases, fires and upsets reported by telephone at US refineries; capacity of each refinery by unit
+- **Endpoints**: `https://nrc.uscg.mil/FOIAFiles/CY{yy}.xlsx`, `https://www.eia.gov/petroleum/refinerycapacity/`, `https://efts.sec.gov/LATEST/search-index`
+- **Auth**: none — public files; the planned-turnaround part needs the SEC_USER_AGENT of the edgar entry
+- **Coverage**: releases, fires and upsets reported by telephone at US refineries; capacity of each refinery by unit; planned turnarounds the large refiners announce in 8-K releases
 - **Delay**: scheduled — the NRC file is refreshed weekly; the capacity report is yearly (basis: docs)
 - **Revisions**: initial reports, later updates arrive as new reports
 - **Automatic fallback**: none — none
@@ -774,6 +779,106 @@ Fields marked *unverified* were written from provider documentation or memory, n
 - **Declared gaps**: none
 - **Routes checked against ai_exposure**: `^/api/doe/outages$`
 - **Fixtures**: none; older tests: test_refinery_events.py; gap: fixtures mode and synthetic workbooks inside test_refinery_events.py
+- **Canary**: none — no canary yet
+- **Unverified**: nothing flagged
+
+## World Benchmarking Alliance (Social Benchmark) e SBTi (metas de clima) (`wba_sbti`)
+
+- **Kind**: alt; read by the worker, no SOURCES panel row
+- **Endpoints**: `https://www.worldbenchmarkingalliance.org/latest/data-set-2024-social-benchmark`, `https://files.sciencebasedtargets.org/production/files/companies-excel.xlsx`
+- **Auth**: none — public files
+- **Coverage**: social scores of about 2,000 large companies (WBA, 2024) and company climate targets (SBTi)
+- **Delay**: irregular — WBA yearly; SBTi file updated weekly (basis: docs)
+- **Revisions**: publishers restate
+- **Automatic fallback**: none — none
+- **Manual alternatives**: none
+- **Cache**: 30d `sources/esgratings.py:TTL` (ttl)
+- **Rate limits**: none documented; code gaps `WBA` 1.0s, `SBTi` 1.0s
+- **Storage / export / ASK**: sqlite_cache / personal_use / public — WBA CC BY 4.0; SBTi só uso pessoal/não comercial, com crédito
+- **Declared exceptions**: none
+- **Declared gaps**: none
+- **Routes checked against ai_exposure**: `^/api/esg/([A-Za-z0-9.\-]+(?: (?:US|BZ))?)/scores$`
+- **Fixtures**: none; older tests: test_esg.py; gap: fixtures mode and small workbooks inside test_esg.py
+- **Canary**: none — no canary yet
+- **Unverified**: nothing flagged
+
+## InfoLink (preços à vista da cadeia solar) (`infolink`)
+
+- **Kind**: market_data; read by the worker, no SOURCES panel row
+- **Endpoints**: `https://www.infolink-group.com/spot-price/`
+- **Auth**: none — public page
+- **Coverage**: weekly spot quotes of polysilicon, wafer, cell and module (visible table only)
+- **Delay**: scheduled — weekly (basis: docs)
+- **Revisions**: not revised here
+- **Automatic fallback**: none — none
+- **Manual alternatives**: none
+- **Cache**: 12h `sources/pvspot.py:TTL` (ttl)
+- **Rate limits**: none documented
+- **Storage / export / ASK**: sqlite_cache / personal_use / public — os termos pedem citação; só uso pessoal
+- **Declared exceptions**: none
+- **Declared gaps**: none
+- **Routes checked against ai_exposure**: `^/api/pvmo$`
+- **Fixtures**: none; older tests: test_solarpv.py; gap: fixtures mode and a trimmed page inside test_solarpv.py
+- **Canary**: none — no canary yet
+- **Unverified**: delay
+
+## FMSbonds (lista pública de ofertas de munis) (`muni_offers`)
+
+- **Kind**: market_data; read by the worker, no SOURCES panel row
+- **Endpoints**: `https://fmbnd.investor.trading2.fast-trade.com/fmsbonds/bondsearch.do?bondfinder=all&listOfferings.x=true`
+- **Auth**: none — public page, no login
+- **Coverage**: municipal bonds one dealer offers now: state, ratings, coupon, maturity, price, yields; no CUSIP
+- **Delay**: irregular — as the dealer updates its list (basis: docs)
+- **Revisions**: offerings are withdrawn when sold
+- **Automatic fallback**: none — none
+- **Manual alternatives**: none
+- **Cache**: 6h `sources/muni_offers.py:TTL` (ttl)
+- **Rate limits**: none documented
+- **Storage / export / ASK**: sqlite_cache / personal_use / public — conteúdo da corretora, só uso pessoal
+- **Declared exceptions**: none
+- **Declared gaps**: none
+- **Routes checked against ai_exposure**: `^/api/muni/offers$`
+- **Fixtures**: none; older tests: test_muni.py; gap: fixtures mode and sample rows inside test_muni.py
+- **Canary**: none — no canary yet
+- **Unverified**: nothing flagged
+
+## Eurex (estatísticas do dia) (`eurex`)
+
+- **Kind**: market_data; read by the worker, no SOURCES panel row
+- **Endpoints**: `https://www.eurex.com/api/v1/overallstatistics/{pid}`
+- **Auth**: none — public JSON, no key
+- **Coverage**: daily settlement, volume and open interest of the Bund, Bobl, Schatz, Buxl, BTP and OAT futures
+- **Delay**: eod — published after the session (basis: code)
+- **Revisions**: overwrite; the previous day's settlements are kept for the change
+- **Automatic fallback**: none — stale cache is served when a refresh fails
+- **Manual alternatives**: none
+- **Cache**: 6h `sources/eurex.py:TTL` (ttl)
+- **Rate limits**: robots.txt Crawl-delay: 30; code gaps `Eurex` 30.0s
+- **Storage / export / ASK**: sqlite_cache / personal_use / public — termos do site: uso pessoal e não comercial
+- **Declared exceptions**: none
+- **Declared gaps**: none
+- **Routes checked against ai_exposure**: `^/api/ratefut$`, `^/api/ratefut/hedge$`
+- **Fixtures**: none; older tests: test_ratefut.py; gap: fixtures mode and trimmed samples inside test_ratefut.py
+- **Canary**: none — no canary yet
+- **Unverified**: nothing flagged
+
+## Calendários de emissões municipais (Ehlers, Fiscal Advisors, Filadélfia) (`muni_calendars`)
+
+- **Kind**: calendar; read by the worker, no SOURCES panel row
+- **Endpoints**: `https://www.ehlers-inc.com/bond-sales/`, `https://www.fiscaladvisors.com/bond-and-note-sales/`, `https://www.phila.gov/programs/investor-information/bond-calendar/`
+- **Auth**: none — public pages, no key
+- **Coverage**: upcoming competitive sales of two municipal advisors' clients and the City of Philadelphia's planned sales
+- **Delay**: irregular — as each publisher updates its page (basis: code)
+- **Revisions**: overwrite
+- **Automatic fallback**: none — none
+- **Manual alternatives**: none
+- **Cache**: 6h `sources/muni_calendars.py:TTL` (ttl)
+- **Rate limits**: Ehlers robots.txt Crawl-delay: 10; code gaps `Ehlers` 10.0s
+- **Storage / export / ASK**: sqlite_cache / personal_use / public — páginas de terceiros: uso pessoal, com link
+- **Declared exceptions**: none
+- **Declared gaps**: none
+- **Routes checked against ai_exposure**: `^/api/muni/calendar$`
+- **Fixtures**: none; older tests: test_muni.py; gap: fixtures mode and trimmed samples inside test_muni.py
 - **Canary**: none — no canary yet
 - **Unverified**: nothing flagged
 
@@ -2967,12 +3072,12 @@ Fields marked *unverified* were written from provider documentation or memory, n
 - **Revisions**: corrections and cancellations inside a session's file are applied; those disseminated on later days are not
 - **Automatic fallback**: none — none: DTCC is the only publisher of these files used here
 - **Manual alternatives**: none
-- **Cache**: 400d `sources/sdr_fx.py:KEEP_TTL` (ttl); 2h `sources/sdr_fx.py:MISS_TTL` (ttl)
+- **Cache**: 400d `sources/sdr_fx.py:KEEP_TTL` (ttl); 2h `sources/sdr_fx.py:MISS_TTL` (ttl); 30d `sources/sdr_energy.py:TTL` (ttl)
 - **Rate limits**: none documented; code gaps `DTCC SDR` 0.08s
 - **Storage / export / ASK**: sqlite_cache / allowed / public — public dissemination required by CFTC part 43 / SEC Regulation SBSR
 - **Declared exceptions**: none
 - **Declared gaps**: none
-- **Routes checked against ai_exposure**: `^/api/sdr/volumes$`, `^/api/swpc$`, `^/api/swpc/curve$`, `^/api/swpc/history$`, `^/api/swpc/inflation$`, `^/api/swpc/vol$`, `^/api/swpc/policy$`, `^/api/fwcm$`, `^/api/fwcm/surface$`, `^/api/fwcm/compare$`, `^/api/ilbe$`, `^/api/dlib/price$`, `^/api/ratefut/hedge$`, `^/api/rfr/term$`, `^/api/rfr/em$`, `^/api/rfr/mm$`
+- **Routes checked against ai_exposure**: `^/api/sdr/volumes$`, `^/api/swpc$`, `^/api/swpc/curve$`, `^/api/swpc/history$`, `^/api/swpc/inflation$`, `^/api/swpc/vol$`, `^/api/swpc/policy$`, `^/api/fwcm$`, `^/api/fwcm/surface$`, `^/api/fwcm/compare$`, `^/api/ilbe$`, `^/api/dlib/price$`, `^/api/ratefut/hedge$`, `^/api/rfr/term$`, `^/api/rfr/em$`, `^/api/rfr/mm$`, `^/api/nrgb/otc$`
 - **Fixtures**: none; older tests: test_sdr.py; gap: covered by test_sdr.py
 - **Canary**: none — no canary yet
 - **Unverified**: nothing flagged

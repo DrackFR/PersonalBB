@@ -12,12 +12,30 @@ the required production: the row carries both months and the screen shows them.
 `compare` puts the sources side by side by member and month, the way the monthly report's secondary-source table does:
 EIA's estimate (one of those secondary sources) against what each country reports to JODI, the difference, and each
 against the required production. The other secondary sources (Argus, S&P Global Platts, Energy Intelligence, Wood
-Mackenzie, Rystad, IHS) are paid, and OPEC's own table refuses automated reading. ROUTES_GET: /api/opec."""
+Mackenzie, Rystad, IHS) are paid, and OPEC's own table refuses automated reading (opec.org, momr. and publications.
+all answer 403 to automated clients).
 
-from datetime import date
+`surveys` adds the monthly production surveys as the press reports them (Reuters, Platts, Argus, Bloomberg…): the
+headlines of the last three months from GDELT that speak of OPEC output, with the figure read from the title when it
+states one (change or level; approximate, open the link). ROUTES_GET: /api/opec."""
+
+import re
+from datetime import date, timedelta
 
 from . import energymath as m
-from .sources import energyfeeds as feeds
+from .sources import energyfeeds as feeds, gdelt
+
+SURVEY_QUERY = 'OPEC (output OR production OR pumping) sourcelang:english'
+SURVEY_AGENCIES = (("Reuters", r"\breuters\b"), ("S&P Global Platts", r"\bplatts\b|s&p global|spglobal"), ("Argus", r"\bargus"),
+                   ("Bloomberg", r"\bbloomberg\b"), ("Energy Intelligence", r"energy intelligence"),
+                   ("OPEC (fontes secundárias / secondary sources)", r"secondary sources"))
+_FIGURE = re.compile(r"(?<![\w.])(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)\s*(million|mn|m|thousand|k)?[\s-]*"
+                     r"(barrels?[ -](?:per|a)[ -]day|bpd|b/d|mbpd|mb/d|kbd|kb/d)", re.I)
+_DOWN = re.compile(r"\b(?:fall|falls|fell|drop|drops|dropped|down|cut|cuts|slump|slumps|declines?|declined|dips?|dipped|lower|"
+                   r"lowered|sheds?|plunge[sd]?|tumble[sd]?)\b", re.I)
+_UP = re.compile(r"\b(?:rise|rises|rose|up|gains?|gained|increase[sd]?|jumps?|jumped|climbs?|climbed|boosts?|boosted|higher|adds?|"
+                 r"added|surges?|surged|rebounds?|rebounded)\b", re.I)
+_OUTPUT = re.compile(r"\b(?:output|production|pump|pumps|pumped|pumping|supply)\b", re.I)
 
 QUOTA = {
     "month": "2026-12", "published": "2026-11-01",
@@ -116,6 +134,54 @@ def compare(series: dict, forecast_from: str | None, jodi: dict, quota: dict = Q
             "members": len(members)}
 
 
+def read_figure(title: str) -> dict:
+    """{"change_kbd", "level_mbd"} of a headline's first barrels-a-day figure; both None when it states none."""
+    out = {"change_kbd": None, "level_mbd": None}
+    hit = _FIGURE.search(title or "")
+    if not hit:
+        return out
+    value, scale, unit = float(hit.group(1).replace(",", "")), (hit.group(2) or "").lower(), hit.group(3).lower()
+    if scale in ("million", "mn", "m") or unit in ("mbpd", "mb/d"):
+        kbd = value * 1000
+    elif scale in ("thousand", "k") or unit in ("kbd", "kb/d"):
+        kbd = value
+    else:
+        kbd = value / 1000
+    level = bool(re.search(r"\b(?:to|at)$", title[:hit.start()].rstrip(), re.I))
+    sign = -1 if _DOWN.search(title) else 1 if _UP.search(title) else 0
+    if level or (not sign and kbd >= 5000):
+        out["level_mbd"] = round(kbd / 1000, 3)
+    elif sign:
+        out["change_kbd"] = round(sign * kbd, 1)
+    return out
+
+
+def survey_rows(items: list[dict]) -> list[dict]:
+    """Newest first: headlines on OPEC output that name a survey agency or state a barrels-a-day figure."""
+    out, seen = [], set()
+    for it in items:
+        title = re.sub(r"\s+", " ", it.get("title") or "").strip()
+        key = re.sub(r"\W+", "", title.lower())[:80]
+        if key in seen or "opec" not in title.lower() or not _OUTPUT.search(title):
+            continue
+        where = f"{title} {it.get('domain') or ''}".lower()
+        agency = next((name for name, rx in SURVEY_AGENCIES if re.search(rx, where)), None)
+        figure = read_figure(title)
+        if not agency and figure["change_kbd"] is None and figure["level_mbd"] is None:
+            continue
+        seen.add(key)
+        out.append({"date": it.get("date"), "agency": agency, "title": title, "url": it.get("url"), "domain": it.get("domain"), **figure})
+    return sorted(out, key=lambda r: r["date"] or "", reverse=True)[:60]
+
+
+def _surveys() -> list[dict]:
+    if feeds.fixture_mode():
+        day = (date.today() - timedelta(days=8)).isoformat()
+        return survey_rows([{"date": day, "title": "OPEC output fell 120,000 bpd in the month, survey finds (fixture)",
+                             "url": "https://example.com/opec", "domain": "reuters.com"}])
+    return survey_rows(gdelt.articles(SURVEY_QUERY, timespan="3months", maxrecords=250)["items"])
+
+
 def h_opec(q):
     errors: list = []
     data, ingested, stale = feeds.steo_oil()
@@ -135,10 +201,12 @@ def h_opec(q):
             continue
         month, value = last_actual(s, start)
         totals.append({"id": code, "name_pt": pt, "name_en": en, "month": month, "mbd": value, "points": m.points(s, "", 3)})
+    surveys = feeds.attempt(errors, _surveys)
     return {"totals": totals, "countries": country_rows(series, start, jodi), "compare": compare(series, start, jodi),
+            "surveys": surveys or [],
             "computed": True, "forecast_from": start, "issue": data["issue"],
             "quota": {k: v for k, v in QUOTA.items() if k != "kbd"}, "unit": "mb/d", "errors": errors,
-            **feeds.prov("EIA STEO (estimativa/estimate) · JODI (declarado/reported)", "https://www.eia.gov/outlooks/steo/", ingested, stale)}
+            **feeds.prov("EIA STEO (estimativa/estimate) · JODI (declarado/reported) · GDELT", "https://www.eia.gov/outlooks/steo/", ingested, stale)}
 
 
 ROUTES_GET = [(r"^/api/opec$", h_opec)]

@@ -9,6 +9,10 @@ from pathlib import Path
 from unittest import mock
 
 from personalbb_worker import config, muni
+from personalbb_worker.net import SourceError
+from personalbb_worker.sources import muni_offers as mo
+from personalbb_worker.net import SourceError
+from personalbb_worker.sources import muni_calendars as mc
 from personalbb_worker.sources import muni_debt as md
 from personalbb_worker.sources import us_state_ratings as sr
 
@@ -112,6 +116,106 @@ class Registers(unittest.TestCase):
         self.assertEqual(md.latest_filing(atom), ("0001-26-2", "2026-10-28"))
 
 
+class RatingChanges(unittest.TestCase):
+    def sale(self, day, **kw):
+        return {"Issuer": "Sample USD", "DebtType": "General Obligation Bond", "SourceofRepayment": "Property Tax Revenues",
+                "EnhancementType": "None", "IssueName": "GO Bonds", "SaleDate": f"{day}T00:00:00", "CDIACNumber": day, **kw}
+
+    def test_underlying_rating_only(self):
+        self.assertEqual(md.underlying("AA/A+", "Insurance", "S&P"), "A+")
+        self.assertIsNone(md.underlying("AA", "Insurance", "S&P"))  # the insurer's rating only
+        self.assertIsNone(md.underlying("AA+", "Letter of Credit", "S&P"))
+        self.assertIsNone(md.underlying("A-1+", None, "S&P"))
+        self.assertIsNone(md.underlying("Baa1/Baa2", "None", "Moody's"))
+        self.assertEqual(md.underlying("Aa1 (Series A-T only)", None, "Moody's"), "Aa1")
+
+    def test_changes_between_sales(self):
+        records = [self.sale("2022-03-01", SPRating="A+", MoodysRating="A1"),
+                   self.sale("2023-03-01", SPRating="AA/A+", EnhancementType="Insurance"),  # same underlying
+                   self.sale("2024-03-01", SPRating="AA-", MoodysRating="A2"),
+                   self.sale("2025-03-01", SPRating="BBB", IssueName="GO Bonds, School Facilities Improvement District No. 2"),
+                   self.sale("2025-04-01", SPRating="A", DebtType="Conduit Revenue Bond")]
+        got = md.rating_changes(records)
+        self.assertEqual([(r["agency"], r["from"], r["to"], r["action"], r["notches"], r["from_date"], r["to_date"]) for r in got],
+                         [("S&P", "A+", "AA-", "upgrade", 1, "2023-03-01", "2024-03-01"),
+                          ("Moody's", "A1", "A2", "downgrade", 1, "2022-03-01", "2024-03-01")])
+
+    def test_view_of_the_actions_route(self):
+        with mock.patch.object(config, "MODE", "fixtures"), \
+                mock.patch.object(socket.socket, "connect", side_effect=AssertionError("network used")):
+            got = muni.h_actions({"view": "changes"})
+            self.assertEqual((got["rows"][0]["agency"], got["rows"][0]["action"]), ("Moody's", "upgrade"))
+            self.assertEqual(got["year"], [{"agency": "Moody's", "upgrades": 1, "downgrades": 0}])
+            self.assertEqual(muni.h_actions({"view": "changes", "q": "nowhere"})["total"], 0)
+
+
+def offer_row(state, description, coupon, maturity, mark, ytm, wcy, to, price, sp="", qty="45"):
+    cells = [state, "", sp, f"{qty}&nbsp;", "", f'<a href="/fmsbonds/bondorder.do?brokerageId=10&amp;bondInventoryId=1">{description}</a>',
+             coupon, maturity, mark, ytm, wcy, to, price]
+    return "<tr>\n" + "".join(f'<td align="center" nowrap>\n\t{c}\n</td>' for c in cells) + "</tr>"
+
+
+class Offers(unittest.TestCase):
+    PAGE = ("<table><tr><td>State</td><td>Moody</td></tr><tr height='13'><td></td></tr>"
+            + offer_row("FL", "CYPRESS MILL CDD FL SPECIAL", "4.500", "12/15/2030", "", "4.500", "4.500", "", "99.999")
+            + offer_row("TX", "PRINCETON TX SPL ASSMNT REV", "5.000", "09/01/2041", "", "4.800", "4.000", "C", "102.000", sp="AA")
+            + offer_row("FL", "CAPITAL PROJS FL FIN AUTH", "6.000", "07/01/2061", "AMT", "5.681", "5.350", "C", "104.805")
+            + "</table>")
+
+    def test_parse_the_printable_list(self):
+        rows = mo.parse(self.PAGE)
+        self.assertEqual(len(rows), 3)
+        self.assertEqual(rows[1], {"state": "TX", "moodys": None, "sp": "AA", "qty": 45.0, "description": "PRINCETON TX SPL ASSMNT REV",
+                                   "coupon": 5.0, "maturity": "2041-09-01", "mark": None, "ytm": 4.8, "wcy": 4.0, "to": "C", "price": 102.0})
+        with self.assertRaises(SourceError):
+            mo.parse("<html>blocked</html>")
+
+    def test_view_filters_and_computed_yields(self):
+        rows = mo.parse(self.PAGE)
+        v = muni.offers_view(rows, date(2026, 12, 12))
+        first, amt = v["rows"][0], v["rows"][2]
+        self.assertEqual(first["tey"], round(4.5 / 0.63, 3))
+        self.assertEqual(first["current_yield"], round(4.5 / 99.999 * 100, 3))
+        self.assertIsNone(amt["tey"])  # AMT bonds have no taxable equivalent
+        self.assertEqual([b["band"] for b in v["bands"]], ["0-5", "10-20", "30+"])
+        fl = muni.offers_view(rows, date(2026, 12, 12), state="fl", term="capital")
+        self.assertEqual((len(fl["rows"]), fl["total"], fl["states"]), (1, 3, ["FL", "TX"]))
+
+    def test_route_in_fixtures(self):
+        with mock.patch.object(config, "MODE", "fixtures"), \
+                mock.patch.object(socket.socket, "connect", side_effect=AssertionError("network used")):
+            out = muni.h_offers({"state": "FL"})
+        self.assertTrue(out["rows"] and out["fixture"])
+        self.assertTrue(all(r["state"] == "FL" for r in out["rows"]))
+
+
+class Calendars(unittest.TestCase):
+    def test_ehlers_cards(self):
+        page = ('<h2>Upcoming Client Sale Dates</h2><span class="bond-card__tag-label">City of Sample, Minnesota</span>'
+                '<h3 class="bond-card__title">$16,955,000.00 General Obligation Bonds, Series 2027A</h3><strong>Sale Date &amp; Time</strong>'
+                '<div>December 14 2026, 10:00 AM CT</div><a href="https://x/pos1.pdf">POS</a><h2>Client Bond Issuance Results</h2>'
+                '<span class="bond-card__tag-label">City of Old, Wisconsin</span><h3 class="bond-card__title">$1.00 Notes</h3>')
+        got = mc.parse_ehlers(page)
+        self.assertEqual([(r["state"], r["issuer"], r["issue"], r["principal"], r["sale_date"], r["url"]) for r in got],
+                         [("MN", "City of Sample", "General Obligation Bonds, Series 2027A", 16955000.0, "2026-12-14", "https://x/pos1.pdf")])
+        with self.assertRaises(SourceError):
+            mc.parse_ehlers("<html></html>")
+
+    def test_fiscal_advisors_blocks(self):
+        page = ('<h1>Bond &amp; Note Sales</h1><div class="result"><h3>Sample - Town of, New York</h3><span><strong>Type of Issue:</strong> Bond Anticipation Notes</span>'
+                '<span><strong>Amount:</strong> $0</span><span><strong>Sale/Pricing Date:</strong> February 11, 2027</span>'
+                '<table><tr><th>Sale Method</th><td>Competitive</td></tr></table><a href="/assets/a-NOS.pdf">NOS</a></div>')
+        r = mc.parse_fiscal(page)[0]
+        self.assertEqual((r["state"], r["principal"], r["sale_date"], r["sale_type"]), ("NY", None, "2027-02-11", "Competitive"))
+        self.assertEqual(r["url"], "https://www.fiscaladvisors.com/assets/a-NOS.pdf")
+
+    def test_philadelphia_table(self):
+        page = ('<h3>Upcoming sales</h3><table><tr><th>Issue name</th></tr><tr><td>Water Bonds</td><td>$500,000,000</td>'
+                '<td>New money</td><td>January 2027</td></tr><tr><td>Lease Bonds</td><td>$35,000,000</td><td>New money</td><td>TBD</td></tr></table>')
+        self.assertEqual([(r["issue"], r["principal"], r["sale_date"], r["sale_month"]) for r in mc.parse_phila(page)],
+                         [("Water Bonds", 500e6, None, "2027-01"), ("Lease Bonds", 35e6, None, None)])
+
+
 class Routes(unittest.TestCase):
     def test_new_fixture_routes(self):
         with mock.patch.object(config, "MODE", "fixtures"), \
@@ -122,6 +226,9 @@ class Routes(unittest.TestCase):
             self.assertTrue(a["events"] and a["fixture"])
             c = muni.h_calendar({})
             self.assertTrue(c["upcoming"] and c["sold"] and c["weeks"])
+            self.assertEqual({r["state"] for r in c["upcoming"]}, {"CA", "NY", "MN"})
+            self.assertEqual([x["ok"] for x in c["coverage"]], [True] * 4)
+            self.assertEqual(c["undated"][0]["state"], "PA")
             s = muni.h_search({"q": "sample"})
             self.assertTrue(s["ca"]["rows"] and s["tx"]["rows"] and s["ny"]["rows"])
             self.assertTrue(muni.h_search({"q": "california"})["funds"]["rows"])

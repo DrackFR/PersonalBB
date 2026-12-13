@@ -32,6 +32,7 @@ export const FN_CATS: Readonly<Record<string, readonly [Cat, Pic]>> = {
   IFMO: ["macro", "table"], COUN: ["macro", "grid"], EMRV: ["macro", "table"], WFII: ["macro", "bars"],
   EQRP: ["macro", "table"], SURV: ["macro", "table"], CPFC: ["macro", "table"],
   NRGP: ["market", "table"], CRKS: ["market", "line"], CARC: ["market", "line"],
+  EIU: ["macro", "grid"], NRGB: ["market", "table"], PICK: ["macro", "table"],
   WS: ["macro", "heat"], OIS: ["macro", "table"], NSV: ["macro", "heat"], VCUB: ["macro", "heat"], BBAM: ["macro", "table"], BBTI: ["macro", "table"],
   EMMR: ["macro", "table"], SWIL: ["macro", "curve"], ILBI: ["macro", "table"], IRDD: ["macro", "table"], WBF: ["macro", "table"], HG: ["macro", "table"],
   RATC: ["macro", "list"], RATT: ["macro", "matrix"], SRSK: ["macro", "table"], WCDM: ["macro", "table"],

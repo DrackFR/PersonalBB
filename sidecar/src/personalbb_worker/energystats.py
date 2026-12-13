@@ -523,6 +523,17 @@ def by_refinery(rows: list[dict]) -> list[dict]:
     return sorted(out.values(), key=lambda x: (x["last"] or "", x["n"]), reverse=True)
 
 
+RESTART_QUERY = "refinery (restart OR restarts OR resume OR \"back online\") sourcelang:english"
+
+
+def _restart_headlines() -> list[dict]:
+    """Restart news of the last three months (any title naming a refinery or a unit), for the incidents' return."""
+    if feeds.fixture_mode():
+        return [{"date": date.today().isoformat(), "title": "Sample refinery in Port Arthur expects to restart coker in two weeks (fixture)",
+                 "url": None, "domain": "example.com"}]
+    return gdelt.articles(RESTART_QUERY, timespan="3months", maxrecords=250)["items"]
+
+
 def _outage_headlines() -> list[dict]:
     if feeds.fixture_mode():
         return [{"date": date.today().isoformat(), "title": "Sample refinery shuts unit for maintenance (fixture)",
@@ -552,18 +563,30 @@ def h_outages(q):
     rows = refinery_events.enrich(data["rows"], refineries)
     matched = [r for r in rows if r["refinery"]]
     headlines = feeds.attempt(errors, _outage_headlines)
-    return {"days": days, "rows": matched[:500], "unmatched": [r for r in rows if not r["refinery"]][:100],
+    restarts = feeds.attempt(errors, _restart_headlines)
+    items = refinery_events.incidents(rows, (headlines or []) + (restarts or []), date.today())
+    plan = feeds.attempt(errors, refinery_events.planned, date.today(), refineries) if refineries else None
+    turnarounds = plan[0]["rows"] if plan else []
+    today = date.today().isoformat()
+    under_way = [r for r in turnarounds if r["status"] != "completed" and r["start"] <= today <= r["end"]]
+    return {"incidents": items[:300], "offline": refinery_events.offline_summary(items),
+            "turnarounds": turnarounds, "turnaround_filings": plan[0]["filings"] if plan else None,
+            "turnaround_now_bpd": sum(r["capacity_bpd"] or 0 for r in under_way),
+            "days": days, "rows": matched[:500], "unmatched": [r for r in rows if not r["refinery"]][:100],
             "refineries": by_refinery(matched), "headlines": headlines or [],
             "capacity_year": cap[0]["year"] if cap else None, "computed": True, "errors": errors,
             "notes": {
                 "pt": "Relatos iniciais, não verificados, feitos por telefone ao National Response Center. Unidade, tipo e "
-                      "refinaria são lidos do texto (aproximado). A capacidade é a nominal da EIA para a unidade citada, "
-                      "não o volume parado; volume parado, data de retorno e paradas programadas só em serviços pagos "
-                      "(IIR, Genscape).",
+                      "refinaria são lidos do texto (aproximado). Volume fora = capacidade nominal (EIA) da unidade após "
+                      "incêndio ou parada: um teto estimado, não medido. Retorno: relato posterior de partida ou manchete; "
+                      "sem nada disso, conta como fora por 21 dias. Paradas programadas: o que as refinadoras publicam "
+                      "(8-K, pede o contato SEC). Volume medido por unidade só em serviços pagos (IIR, Genscape).",
                 "en": "Initial, unverified telephone reports to the National Response Center. Unit, kind and refinery are read "
-                      "from the text (approximate). The capacity is the EIA nameplate of the unit named, not the volume "
-                      "offline; offline volume, restart date and planned turnarounds are only sold (IIR, Genscape)."},
-            **feeds.prov("US Coast Guard NRC · EIA Refinery Capacity Report · GDELT", refinery_events.NRC_PAGE, ingested, stale)}
+                      "from the text (approximate). Offline = the EIA nameplate of the unit after a fire or shutdown: an "
+                      "estimated upper bound, not measured. Return: a later start-up report or a headline; with neither, it "
+                      "counts as offline for 21 days. Planned turnarounds: what the refiners publish (8-K, needs the SEC "
+                      "contact). Metered offline volume per unit is only sold (IIR, Genscape)."},
+            **feeds.prov("US Coast Guard NRC · EIA Refinery Capacity Report · GDELT · SEC EDGAR", refinery_events.NRC_PAGE, ingested, stale)}
 
 
 ROUTES_GET = [

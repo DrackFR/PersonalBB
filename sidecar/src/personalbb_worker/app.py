@@ -941,7 +941,7 @@ ROUTE_MODULES = (
     "agri", "barge", "commrv", "commexp", "fxfix",  # AGRI/CCAL, BARG, CRVP, AGEX, FXFIX/BDXY/XNDF
     "rfr", "fwcm", "ilbe", "coc", "sovm", "dlib",  # RFR/BTMM, FWCM/GC3D/ICVS, ILBE, COC/HZ1/ASW/PDH1/YLDH, SOVM/WIR, DLIB
     "cbpanel", "fomsdiff", "fcicli", "countrypanel", "eqrp", "wfii", "survfc", "cpfc",  # central banks, conditions, countries, forecasts
-    "energyprices", "energystats", "powermarket", "carbonmarket", "opecmarket", "biofuels", "stormwatch", "swapcurves", "ratefut", "sovratings", "sovrisk", "worldmkts", "pmiboard", "byfc", "islm", "oecdboard", "bbt", "ddishist", "indstats", "secsegments", "commresearch", "techsummary", "fxintraday", "fxbasis", "fxndf", "fxem", "fxecr", "oas", "pxam", "bondrv", "strnotes", "nim", "muni", "powerflows", "solarpv", "emissions", "esg",  # energy screens (docs/energy.md)
+    "energyprices", "energystats", "powermarket", "carbonmarket", "opecmarket", "biofuels", "stormwatch", "countryreport", "energyboard", "swapcurves", "ratefut", "sovratings", "sovrisk", "worldmkts", "pmiboard", "byfc", "islm", "oecdboard", "bbt", "ddishist", "indstats", "secsegments", "commresearch", "techsummary", "fxintraday", "fxbasis", "fxndf", "fxem", "fxecr", "oas", "pxam", "bondrv", "strnotes", "nim", "muni", "powerflows", "solarpv", "emissions", "esg",  # energy screens (docs/energy.md)
 )
 
 

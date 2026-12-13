@@ -1,5 +1,6 @@
-"""ESG: what a company itself reports, from free sources. No third-party ESG score: MSCI, Sustainalytics, ISS and S&P
-ratings are paid, and no score is made up here.
+"""ESG: what a company itself reports, plus the company assessments that are openly published. MSCI, Sustainalytics,
+S&P and CDP ratings are paid or forbid automated reading (terms checked 2026-12-12), so they are not read; no score is
+made up here.
 
 GET /api/esg/<ticker>
   B3     CVM Formulário de Referência (dados abertos, ODbL; the zip HDS and MGMT cache): self-declared gender, race and
@@ -8,16 +9,24 @@ GET /api/esg/<ticker>
          assets Climate TRACE links to the company.
   Others EPA GHGRP facility emissions under the company as parent (US only) and Climate TRACE assets.
 Shares are computed over the people who answered (those without an answer are counted apart), so they are marked as
-computed. Companies report on their own basis and may leave tables blank."""
+computed. Companies report on their own basis and may leave tables blank.
+
+GET /api/esg/<ticker>/scores (sources/esgratings.py and the app's Yahoo client)
+  wba    World Benchmarking Alliance social score out of 20 (CC BY 4.0) with its sector peers; rank, percentile,
+         average and median are computed here.
+  sbti   Science Based Targets initiative: status of the company's climate targets.
+  iss    ISS Governance QualityScore (deciles, 1 = lower governance risk) as Yahoo's company profile carries it
+         (unofficial, personal use). Yahoo gives none for B3 listings, and it no longer serves Sustainalytics scores.
+A company a source does not cover is null with its note, never zero."""
 
 import json
 import zipfile
-from datetime import date
+from datetime import date, datetime, timezone
 
 from . import co2, config, emissions, holders, members, secmaster, store
 from .net import SourceError, now_iso
 from .sources import energyfeeds as feeds
-from .sources import ghgrp
+from .sources import esgratings, ghgrp, yahoo
 
 VERSION = 1
 INDEXES = ("ISEE", "ICO2", "IGCX", "IGNM", "ITAG")
@@ -160,8 +169,8 @@ def h_esg(q, ticker):
     errors: list = []
     out = {"ticker": t, "market": "BR" if brazil else "US", "diversity": None, "year": None, "indexes": [], "ghgrp": None,
            "computed": True, "scores": None,
-           "scores_note": "Notas ESG (MSCI, Sustainalytics, ISS, S&P) são pagas; nenhuma nota é calculada aqui. / "
-                          "ESG ratings are paid; none is made up here."}
+           "scores_note": "Notas publicadas em /scores (WBA, SBTi, ISS); MSCI, Sustainalytics, S&P e CDP não são lidas. / "
+                          "Published assessments at /scores (WBA, SBTi, ISS); MSCI, Sustainalytics, S&P and CDP are not read."}
     ingested, stale, name = None, False, None
     if brazil:
         sec = holders._security(t)
@@ -183,4 +192,115 @@ def h_esg(q, ticker):
     return out
 
 
-ROUTES_GET = [(r"^/api/esg/([A-Za-z0-9.\-]+(?: (?:US|BZ))?)$", h_esg)]
+# ------------------------------------------------------------------ published assessments
+
+ISS_FIELDS = (("overall", "overallRisk"), ("audit", "auditRisk"), ("board", "boardRisk"), ("compensation", "compensationRisk"),
+              ("shareholder_rights", "shareHolderRightsRisk"))
+
+
+def identity(t: str, key: str, brazil: bool, profile: dict, errors: list) -> dict:
+    """Names, ISIN (issuer prefix for B3) and LEI used to find the company in each source."""
+    price = profile.get("price") or {}
+    names = [price.get("longName"), price.get("shortName")]
+    isins, leis = [], []
+    if brazil:
+        isins.append("BR" + t[:4])
+        try:
+            names.append(holders._security(t).get("name"))
+        except LookupError as e:
+            errors.append(str(e))
+    else:
+        try:
+            got = secmaster.ids_for(key)
+            names.append(got.get("name"))
+            isins.append(got.get("isin"))
+            leis.append(got.get("lei"))
+        except Exception as e:  # noqa: BLE001 — registry unavailable: matching goes on by name
+            errors.append(f"IDS: {e}")
+    return {"names": [x for x in names if x], "isins": [x for x in isins if x], "leis": [x for x in leis if x]}
+
+
+def peer_view(rows: list[dict], row: dict) -> dict:
+    """Where `row` stands among the companies of its sector: rank (1 = best), percentile (share of the others scoring
+    the same or less), average, median and the peers shown (top five plus the same country's)."""
+    group = sorted((r for r in rows if r["sector"] == row["sector"]), key=lambda r: (-r["score"], r["name"]))
+    values = sorted(r["score"] for r in group)
+    others = len(group) - 1
+    mid = len(values) // 2
+    median = values[mid] if len(values) % 2 else (values[mid - 1] + values[mid]) / 2
+    shown = group[:5] + [r for r in group[5:] if r["country"] == row["country"]][:8]
+    if row not in shown:
+        shown.append(row)
+    return {"sector": row["sector"], "n": len(group), "rank": 1 + sum(1 for r in group if r["score"] > row["score"]),
+            "percentile": sum(1 for r in group if r is not row and r["score"] <= row["score"]) / others * 100 if others else None,
+            "average": sum(values) / len(values), "median": median,
+            "rows": [{"rank": 1 + sum(1 for x in group if x["score"] > r["score"]), "name": r["name"], "country": r["country"],
+                      "score": r["score"], "year": r["year"], "self": r is row}
+                     for r in sorted(shown, key=lambda r: (-r["score"], r["name"]))]}
+
+
+def wba_view(who: dict, errors: list) -> tuple[dict | None, str | None, bool]:
+    got = feeds.attempt(errors, esgratings.wba)
+    if not got:
+        return None, None, False
+    rows, ingested, stale = got
+    row = esgratings.match(rows, who["names"], who["isins"], who["leis"])
+    out = {"covered": bool(row), "universe": len(rows), "license": esgratings.WBA_LICENSE, "url": esgratings.WBA_PAGE}
+    if row:
+        out.update(name=row["name"], year=row["year"], score=row["score"], max=20, human_rights=row["human_rights"],
+                   decent_work=row["decent_work"], ethics=row["ethics"], benchmark=row["benchmark"], peers=peer_view(rows, row))
+    return out, ingested, stale
+
+
+def sbti_view(who: dict, errors: list) -> tuple[dict | None, str | None, bool]:
+    got = feeds.attempt(errors, esgratings.sbti)
+    if not got:
+        return None, None, False
+    rows, ingested, stale = got
+    row = esgratings.match(rows, who["names"], who["isins"], who["leis"])
+    out = {"covered": bool(row), "universe": len(rows), "license": esgratings.SBTI_LICENSE, "url": esgratings.SBTI_PAGE}
+    if row:
+        out.update({k: row[k] for k in ("name", "sector", "near_status", "near_class", "near_year", "long_status", "long_year",
+                                        "netzero_status", "netzero_year", "updated")})
+    return out, ingested, stale
+
+
+def iss_view(profile: dict) -> dict:
+    """The five deciles of the profile; covered False when Yahoo sends none (every B3 listing today)."""
+    asset = profile.get("assetProfile") or {}
+    values = {k: asset.get(src) for k, src in ISS_FIELDS}
+    epoch = asset.get("governanceEpochDate")
+    return {"covered": any(v is not None for v in values.values()), **values,
+            "date": datetime.fromtimestamp(epoch, timezone.utc).date().isoformat() if epoch else None,
+            "license": yahoo.LABEL, "url": "https://finance.yahoo.com"}
+
+
+def yahoo_profile(t: str, brazil: bool, errors: list) -> dict:
+    if config.MODE == "fixtures":
+        return {"price": {"longName": "Exemplo Energia" if brazil else "Exemplo Energy Corp"},
+                "assetProfile": {} if brazil else {"overallRisk": 4, "auditRisk": 2, "boardRisk": 5, "compensationRisk": 6,
+                                                   "shareHolderRightsRisk": 3, "governanceEpochDate": 1767225600}}
+    try:
+        res, _, _ = yahoo.summary_cached(f"{t}.SA" if brazil else t, ("assetProfile", "price"))
+        return res
+    except (SourceError, LookupError) as e:
+        errors.append(f"Yahoo: {e}")
+        return {}
+
+
+def h_scores(q, ticker):
+    t, key = emissions.security_id(ticker)
+    brazil = bool(holders._TICKER.match(t))
+    errors: list = []
+    profile = yahoo_profile(t, brazil, errors)
+    who = identity(t, key, brazil, profile, errors)
+    wba, wba_at, wba_stale = wba_view(who, errors)
+    sbti, sbti_at, sbti_stale = sbti_view(who, errors)
+    out = {"ticker": t, "market": "BR" if brazil else "US", "name": who["names"][0] if who["names"] else None, "wba": wba,
+           "sbti": sbti, "iss": iss_view(profile), "computed": True, "errors": errors}
+    out.update(feeds.prov("WBA · SBTi · ISS via Yahoo", esgratings.WBA_PAGE, wba_at or sbti_at or now_iso(), wba_stale or sbti_stale))
+    return out
+
+
+ROUTES_GET = [(r"^/api/esg/([A-Za-z0-9.\-]+(?: (?:US|BZ))?)$", h_esg),
+              (r"^/api/esg/([A-Za-z0-9.\-]+(?: (?:US|BZ))?)/scores$", h_scores)]

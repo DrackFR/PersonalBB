@@ -5,7 +5,7 @@ keyless public data. A missing value is null and shows as "—". Computed number
 
 | Function | Aliases and tab mnemonics | Worker |
 | --- | --- | --- |
-| `NRGP [PRECOS\|TIPOS\|PRACAS\|BTU\|CRACKS\|SPREADS\|CARVAO\|RVP\|GLOBAL\|BRASIL]` | `NRGB`; `CRUD`, `NATG`, `EGAS`, `BTU`, `COAL`, `RVP`, `CRKS`, `CARC` | `energyprices.py` |
+| `NRGP [PRECOS\|TIPOS\|PRACAS\|BTU\|CRACKS\|SPREADS\|CARVAO\|RVP\|GLOBAL\|BRASIL]` | `CRUD`, `NATG`, `EGAS`, `BTU`, `COAL`, `RVP`, `CRKS`, `CARC` | `energyprices.py` |
 | `DOE [PETROLEO\|GAS\|SONDAS\|REFINO\|PARADAS\|CALENDARIO\|BOLETINS\|LNG\|QUEIMA\|MUNDO]` | `BOIL`; `APIS`, `LNG`, `BURN`, `ENST`, `FDM`, `RIG`, `REFO`, `NRGZ` (`BGAS`), `ECO10` | `energystats.py` |
 | `NRGF [root]`, `NRGS [root] [from] [to]`, `CLOP`, `SWPP`, `CMBQ`, `NRG`, `OIL` | | `commcurve.py` (`/api/comm/energy`) |
 | `ENRG [PETROLEO\|GAS\|ELETRICIDADE] [words]` | | `newsthemes.py` |
@@ -43,7 +43,7 @@ can fail on its own, `errors`.
 | `/api/doe/rigs` | | `rows[]`: total, oil, gas, onshore, offshore |
 | `/api/doe/refining` | | `us` (utilisation with band, capacity, inputs), `br` (refineries, total, feed) |
 | `/api/doe/calendar` | | `rows[]`: date, time, name, rule, tab, days |
-| `/api/doe/outages` | `days` (7–365, default 90) | `rows[]` (refinery reports matched to the EIA list: date, refinery, kind, unit, unit capacity, description), `unmatched[]`, `refineries[]`, `headlines[]`, `capacity_year` |
+| `/api/doe/outages` | `days` (7–365, default 90) | `rows[]` (refinery reports matched to the EIA list: date, refinery, kind, unit, unit capacity, description), `unmatched[]`, `refineries[]`, `headlines[]`, `capacity_year`; `incidents[]` (status, `offline_bpd`, return), `offline{}`, `turnarounds[]`, `turnaround_filings`, `turnaround_now_bpd` |
 | `/api/doe/releases` | | `groups[]` (api, eia, rigs): `rows[]` with last (actual, consensus, previous, surprise), next, points |
 | `/api/doe/lng` | | `months[]` [month, Bcf, cargoes], `countries[]`, `terminals[]` (12 months), `cargoes[]`, `last_month` |
 | `/api/doe/burn` | | `rows[]`: STEO gas consumption by sector and exports, history and forecast, `forecast_from` |
@@ -64,7 +64,7 @@ can fail on its own, `errors`.
 | `/api/carx/cdm` | | registered, hosts, types, years, issuance, Brazil's projects |
 | `/api/carx/markets` | | `rows[]` (every trading system: price local/US$/EUR, date, 12-month change, history), `proxies[]` (listed carbon funds) |
 | `/api/carx/voluntary` | | `registry[]`, `scope[]`, `country[]`, `issued_by_year`, `retired_by_year`, `top[]`, `brazil[]`, `tokens[]` |
-| `/api/opec` | | `totals[]`, `countries[]` (estimate, JODI, required, gap), `compare` (EIA and JODI by member and month, difference, share of required, member totals), `quota`, `forecast_from` |
+| `/api/opec` | | `totals[]`, `countries[]` (estimate, JODI, required, gap), `compare` (EIA and JODI by member and month, difference, share of required, member totals), `surveys[] {date, agency, title, url, domain, change_kbd, level_mbd}`, `quota`, `forecast_from` |
 | `/api/biom` | | `weekly[]`, `us_monthly[]`, `br`, `parity[]` |
 | `/api/biom/credits` | | `cbio` (price, volume, monthly volume-weighted price, retired, stock), `rins[]` (D4, D5, D6 front settlement) |
 | `/api/storm` | | `storms[]`, `events[]`, `assets[]` (with `forecast[]`), `forecast[]`, `counts`, `nhc_ok` |
@@ -133,11 +133,25 @@ can fail on its own, `errors`.
   with a required production. Difference = EIA − JODI in the newest month with both; "/ required" = newest figure ÷
   required production of the announced month (not OPEC's conformity, which is measured against cut baselines). The
   member total is shown only for months every member has.
+* **OPEC press surveys** (`opecmarket.survey_rows`): GDELT headlines of three months that speak of OPEC output and name a
+  survey agency (Reuters, Platts, Argus, Bloomberg, Energy Intelligence, "secondary sources") or state a barrels-a-day
+  figure; change or level is read from the title (approximate).
 * **REFO incidents** (`sources/refinery_events.py`): an NRC report is kept when its object is a refinery, the text says
   "refinery" or the company is a refining one (food, sugar and metal refineries are left out); a later "update to report
   N" replaces N. Unit (FCC, coker, crude, …, flare) and kind (fire, shutdown, upset, maintenance, release) are read from
   the text. The EIA refinery is the one in the same state whose town or company words match; when none or more than one
   fits, the report is listed as unmatched. Unit capacity is the EIA nameplate (calendar day, else stream day).
+* **REFO offline volume** (`refinery_events.incidents`): reports of one refinery and unit within 7 days are one
+  incident. After a fire or shutdown the whole unit is taken as out, so the figure is the EIA nameplate: an estimated
+  upper bound, not a measured volume (upsets count nothing). Return: a later NRC report of the unit starting up, or a
+  headline naming the town that says it restarted; a headline with an expected date or length marks it "expected".
+  With none of these it counts as offline for 21 days and is "unknown" after that. Lost volume = capacity × days out.
+* **REFO planned turnarounds** (`refinery_events.planned`): SEC full-text search for 8-K releases of VLO, MPC, PSX,
+  PBF, DINO, DK, CVI and PARR in the last 150 days (two filings per company at most); sentences with "turnaround" or
+  "planned maintenance" that carry a timing and name one of the filer's refineries or a unit. Timing, status (planned,
+  moved, completed) and length are read from the wording; capacity is the EIA nameplate of the units named. Needs the
+  user's SEC contact; without it the rest of REFO still works. Only companies that write about turnarounds in their
+  releases appear.
 * **UNTC**: volume, mass and energy meet through typical densities and IPCC 2006 net calorific values; crude density
   from API gravity, 141.5 / (API + 131.5) × 0.999016.
 * **STORM / GCAS**: great-circle distance from each asset to the last reported position of an event (radius by kind)
@@ -153,11 +167,11 @@ can fail on its own, `errors`.
   plants for the Brazilian spark spread (`powermarket.GAS_PLANTS`, reviewed 2026-12-12), EIA AEO2025 LCOE headline
   values, energy assets (`stormwatch.ASSETS`), unit and product factors (`untc-core.ts`).
 * Not available free and redistributable: inter-dealer broker quotes, agency crude and LNG assessments (Platts, Argus),
-  freight indices, live tanker positions, refinery offline volume, restart dates and planned turnarounds (IIR,
-  Genscape, Wood Mackenzie; the Texas TCEQ event database fails certificate checks and is only linked; REFO shows
-  unverified incident reports instead), planned power-unit outage calendars, voluntary carbon prices by project, agency ESG
-  ratings, OPEC's own secondary-source production table (opec.org and the monthly report refuse automated clients; of
-  its sources only EIA's estimate is free), hourly plant gas burn.
+  freight indices, live tanker positions, metered refinery offline volume per unit (IIR, Genscape, Wood Mackenzie;
+  REFO estimates it instead; the Texas TCEQ event database fails the TLS handshake and Louisiana DEQ answers 403),
+  planned power-unit outage calendars, voluntary carbon prices by project, agency ESG
+  ratings, OPEC's own secondary-source average (opec.org, the monthly report and IEA answer 403 to automated clients;
+  Nigeria's regulator serves its data through a path its robots.txt disallows), hourly plant gas burn.
 * ERCOT (refuses requests from outside the US; its API needs registration) and SPP publish nothing reachable here.
   The NYISO parser follows the documented file and was not checked live (the host did not resolve). PJM needs
   `PJM_API_KEY`.

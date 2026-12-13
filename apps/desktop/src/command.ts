@@ -14,7 +14,7 @@ export const QUALIFIERS = new Set(["EQ", "EQUITY", "FX", "FUT", "IDX", "FUND", "
 export const TICKER_MNEMONICS: ReadonlySet<string> = new Set([
   "OIL", "COAL", "BTU", "LNG", "ICE", "VOLT", "BOIL", "RIG", "STRM", "NRG", "CPF", "FDM",  // energy
   "BOE", "BOC", "RBA",                                                    // central banks
-  "OIS", "SW", "SS", "CG", "CRV", "CMX", "FPA", "MSM", "BBT", "WS", "HG", "BYFC", "EMKT", "TECH", "NIM", "SND", "ESG",             // rates
+  "OIS", "SW", "SS", "CG", "CRV", "CMX", "FPA", "MSM", "BBT", "PICK", "WS", "HG", "BYFC", "EMKT", "TECH", "NIM", "SND", "ESG",             // rates
 ]);
 /** True when `next` names a market or a yellow key ("US", "BZ", "EQUITY", "CMDTY"…) after a ticker-like function code. */
 export const yellowKeyed = (word: string, next?: string): boolean =>

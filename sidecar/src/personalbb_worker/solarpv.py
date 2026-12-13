@@ -1,4 +1,4 @@
-"""PVMO: solar PV module prices from public statistics.
+"""PVMO: solar PV spot and module prices from public sources.
 
 Sources (keyless, formats checked on 2026-12-12):
   EIA "Monthly Solar Photovoltaic Module Shipments" table 3: average value (US$ per peak watt) of the modules shipped by
@@ -6,16 +6,19 @@ Sources (keyless, formats checked on 2026-12-12):
   Comex Stat: Brazil's imports of NCM 85414300 (cells assembled in modules), FOB US$ and kg by month.
   UN Comtrade (preview API): China's exports of HS 854143 to the world by year, US$ and kg.
   Our World in Data "solar-pv-prices": long history of the module cost per watt (IRENA / Nemet), yearly.
-Unit values are not quotes: they are the average customs or shipment value of whatever mix crossed the border. US$/Wp
+  InfoLink Consulting's public weekly spot page (sources/pvspot.py): polysilicon, wafer, cell and module quotes, with
+      the history this app has collected itself.
+The customs and shipment unit values are not quotes: they are the average customs or shipment value of whatever mix crossed the border. US$/Wp
 from US$/kg is computed with WATTS_PER_KG (about what a current 550-620 Wp module gives per kilogram) and marked so.
-Spot quotes by technology, wafer and cell (InfoLink, PVInsights, OPIS, BNEF) are paid and not shown.
+Daily indices, InfoLink's padlocked regional rows and premium history, and PVInsights, OPIS and BNEF quotes are paid
+and not shown.
 ROUTES_GET: /api/pvmo."""
 
 from datetime import date, timedelta
 
 from .kvcache import cached
 from .net import SourceError, cached_file, get_json, post_json
-from .sources import eia_outlook
+from .sources import eia_outlook, pvspot
 from .sources import energyfeeds as feeds
 
 EIA = "EIA"
@@ -191,6 +194,28 @@ def build(eia: dict | None, br: list, cn: list, world: list) -> dict:
             "watts_per_kg": WATTS_PER_KG}
 
 
+# The four headline quotes: (stage id, words the item must have, Portuguese, English).
+HEADLINES = (("poly", ("Mono-grade polysilicon (USD)",), "Polissilício", "Polysilicon"),
+             ("wafer", ("Wafer", "(USD)"), "Wafer tipo N", "N-type wafer"),
+             ("cell", ("TOPCon Cell - China export", "(USD)"), "Célula TOPCon (exportação)", "TOPCon cell (export)"),
+             ("module", ("Mono TOPCon Module (USD)",), "Módulo TOPCon", "TOPCon module"))
+
+
+def spot_block(errors: list) -> dict | None:
+    """This week's visible InfoLink quotes, their collected history and one headline per stage of the chain."""
+    got = feeds.attempt(errors, pvspot.spot)
+    if not got:
+        return None
+    snap, history, ingested, stale = got
+    heads = []
+    for key, words, pt, en in HEADLINES:
+        row = next((r for r in snap["rows"] if all(w in r["item"] for w in words)), None)
+        if row:
+            heads.append({"id": key, "name_pt": pt, "name_en": en, **{k: row[k] for k in ("item", "unit", "currency", "avg", "chg_pct")}})
+    return {"date": snap["date"], "rows": snap["rows"], "headlines": heads, "history": {r["item"]: history.get(r["item"], [])
+            for r in snap["rows"]}, "source": "InfoLink Consulting", "url": pvspot.URL, "ingested_at": ingested, "stale": bool(stale)}
+
+
 def h_pvmo(q):
     errors: list = []
     stamps, stale = [], False
@@ -212,11 +237,12 @@ def h_pvmo(q):
         cn, when, old = china_exports(errors)
         stale = stale or old
         world = world_history(errors)
-    if not (eia or br or cn or world):
+    spot = spot_block(errors)
+    if not (eia or br or cn or world or spot):
         raise SourceError("EIA · Comex Stat · UN Comtrade", "; ".join(errors) or "sem dados / no data")
-    return {**build(eia, br, cn, world), "eia_end": eia["monthly"][-1][0] if eia and eia["monthly"] else None, "errors": errors,
-            **feeds.prov("EIA · Comex Stat · UN Comtrade · OWID", EIA_PAGE, min(stamps, default=None), stale),
-            "links": [{"name": EIA, "url": EIA_PAGE}, {"name": COMEX, "url": COMEX_PAGE}, {"name": COMTRADE, "url": COMTRADE_PAGE}]}
+    return {**build(eia, br, cn, world), "spot": spot, "eia_end": eia["monthly"][-1][0] if eia and eia["monthly"] else None, "errors": errors,
+            **feeds.prov("InfoLink · EIA · Comex Stat · UN Comtrade · OWID", EIA_PAGE, min(stamps, default=None), stale),
+            "links": [{"name": "InfoLink", "url": pvspot.URL}, {"name": EIA, "url": EIA_PAGE}, {"name": COMEX, "url": COMEX_PAGE}, {"name": COMTRADE, "url": COMTRADE_PAGE}]}
 
 
 ROUTES_GET = [(r"^/api/pvmo$", h_pvmo)]

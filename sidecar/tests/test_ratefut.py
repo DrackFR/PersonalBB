@@ -5,8 +5,8 @@ import unittest
 from datetime import date
 from unittest import mock
 
-from personalbb_worker import config, ratefut as R
-from personalbb_worker.sources import rfr_feeds as F
+from personalbb_worker import config, ratefut as R, store
+from personalbb_worker.sources import eurex, rfr_feeds as F
 
 JPX = ('"note",,,,,,,,,,,\n"note2",,,,,,,,,,,\n'
        "Issue Code,Issue Name,Put/Call,Contract Month,Strike Price,Settlement Price,Theoretical Price,Underlying Price,Volatility ,"
@@ -66,6 +66,11 @@ class Routes(unittest.TestCase):
         sr3 = next(s for s in r["stirs"] if s["id"] == "SR3")
         self.assertAlmostEqual(sr3["strip"][0]["implied"], 4.0)
         self.assertTrue(r["unavailable"])
+        bund = next(b for b in r["bonds"] if b["id"] == "FGBL")
+        self.assertEqual((bund["exchange"], bund["source"], bund["currency"]), ("Eurex", "Eurex", "EUR"))
+        self.assertGreater(bund["dv01"], 50)
+        h = R.h_hedge({"ccy": "EUR", "kind": "dv01", "dv01": "10000"})
+        self.assertTrue(any(x["instrument"] == "FGBL" and x["contracts"] < 0 for x in h["futures"]))
 
     def test_hedge(self):
         h = R.h_hedge({"ccy": "USD", "kind": "dv01", "dv01": "10000"})
@@ -81,6 +86,44 @@ class Routes(unittest.TestCase):
         for q in ({"kind": "dv01"}, {"kind": "bond"}, {"kind": "xx"}, {"kind": "swap", "ccy": "XXX"}, {"kind": "dv01", "dv01": "abc"}):
             with self.assertRaises(ValueError, msg=q):
                 R.h_hedge(q)
+
+
+
+
+EUREX = {"header": {"tradingDates": ["11-12-2026 12:00", "10-12-2026 12:00"]},
+         "meta": {"productCode": "FGBL", "isin": "DE0009652644", "productType": "F"},
+         "dataRows": [{"date": "20270608", "open": 0.0, "high": 0.0, "low": 0.0, "last": 0.0, "dSettle": 123.9, "volume": 0.0,
+                       "openInt": 0.0, "contractType": "M"},
+                      {"date": "20270308", "open": 124.39, "high": 124.66, "low": 124.35, "last": 124.5,
+                       "dSettle": 124.57999999999994, "volume": 896693.0, "openInt": 1732529.0, "contractType": "M"}]}
+
+
+class Eurex(unittest.TestCase):
+    def test_parse_merge_and_front_month(self):
+        rec = eurex.parse(EUREX, "FGBL")
+        self.assertEqual((rec["date"], [m["month"] for m in rec["months"]]), ("2026-12-11", ["2027-03", "2027-06"]))
+        self.assertEqual(rec["months"][0]["settle"], 124.58)
+        self.assertIsNone(rec["months"][1]["open"])  # a month that did not trade: blank, not zero
+        old = {"date": "2026-12-10", "months": [{"month": "2027-03", "settle": 124.0}]}
+        merged = eurex.merge(old, rec)
+        q = R.eurex_quotes({"FGBL": merged})["FGBL"]
+        self.assertEqual((q["last"], q["prev"], q["month"], q["oi"]), (124.58, 124.0, "2027-03", 1732529.0))
+        self.assertEqual(eurex.merge(merged, rec)["prev"], merged["prev"])  # same day read twice: the previous day stays
+        with self.assertRaises(Exception):
+            eurex.parse(EUREX, "FGBM")
+
+    def test_snapshot_reads_one_and_queues_the_rest(self):
+        for root in eurex.PRODUCTS:
+            store.kv_set(f"eurex:{root}", "")
+        with mock.patch.object(eurex.net, "get_json", return_value=EUREX) as get, mock.patch.object(eurex, "_start") as start:
+            records, pending = eurex.snapshot()
+        self.assertEqual((list(records), get.call_count), (["FGBL"], 1))
+        self.assertEqual(start.call_args[0][0], list(eurex.PRODUCTS)[1:])
+        self.assertIn("FOAT", pending)
+        self.assertEqual(eurex.net.MIN_INTERVAL[eurex.SOURCE], 30.0)
+        with mock.patch.object(eurex.net, "get_json", side_effect=AssertionError("cached")), mock.patch.object(eurex, "_start"):
+            self.assertEqual(eurex.snapshot(("FGBL",))[0]["FGBL"]["date"], "2026-12-11")
+        store.kv_set("eurex:FGBL", "")
 
 
 if __name__ == "__main__":

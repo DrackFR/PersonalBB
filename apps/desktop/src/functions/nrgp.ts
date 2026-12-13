@@ -190,14 +190,13 @@ async function screen(v: View, start: string) {
 
 register({
   name: "NRGP",
-  aliases: ["NRGB"],
   title: ["Energia: preços físicos", "Energy: physical prices"],
   tails: ["PRECOS", "SPOT", "TIPOS", "GRADES", "PRACAS", "HUBS", "BTU", "MMBTU", "CRACKS", "SPREADS", "ARB", "CARVAO", "COAL", "RVP", "GLOBAL", "GNL", "BRASIL", "BR"],
   usage: "NRGP [PRECOS | TIPOS | PRACAS | BTU | CRACKS | SPREADS | CARVAO | RVP | GLOBAL | BRASIL]",
   examples: ["NRGP", "NRGP CRACKS", "NRGP BRASIL"],
   help: [
-    "Preços físicos de energia: petróleo, gasolinas, diesel, querosene de aviação, propano e gás Henry Hub à vista (EIA), com variações e histórico. Abas: tipos de petróleo (CRUD), praças de gás e eletricidade (NATG), preço por MMBtu (BTU), cracks de refino, arbitragem com calculadora de frete (CARC), carvão (COAL), valor relativo (RVP), referências mensais e bombas do Brasil (ANP). O preço físico vem das fontes públicas; cotações de corretoras são pagas.",
-    "Physical energy prices: crude, gasolines, diesel, jet fuel, propane and Henry Hub gas spot (EIA), with changes and history. Tabs: crude grades (CRUD), gas and power hubs (NATG), price per MMBtu (BTU), refining cracks, arbitrage with a freight calculator (CARC), coal (COAL), relative value (RVP), monthly benchmarks and Brazilian pumps (ANP). Physical prices come from public sources; broker quotes are paid data.",
+    "Preços físicos de energia: petróleo, gasolinas, diesel, querosene de aviação, propano e gás Henry Hub à vista (EIA), com variações e histórico. Abas: tipos de petróleo (CRUD), praças de gás e eletricidade (NATG), preço por MMBtu (BTU), cracks de refino, arbitragem com calculadora de frete (CARC), carvão (COAL), valor relativo (RVP), referências mensais e bombas do Brasil (ANP). O preço físico vem das fontes públicas; o menu por fonte e os swaps OTC públicos estão em NRGB; cotações de corretoras são pagas.",
+    "Physical energy prices: crude, gasolines, diesel, jet fuel, propane and Henry Hub gas spot (EIA), with changes and history. Tabs: crude grades (CRUD), gas and power hubs (NATG), price per MMBtu (BTU), refining cracks, arbitrage with a freight calculator (CARC), coal (COAL), relative value (RVP), monthly benchmarks and Brazilian pumps (ANP). Physical prices come from public sources; the menu by contributor and the public OTC swaps are in NRGB; broker quotes are paid data.",
   ],
   render: (v) => screen(v, "spot"),
 });

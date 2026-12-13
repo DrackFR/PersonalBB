@@ -1,6 +1,18 @@
-# PVMO: solar module prices
+# PVMO: solar spot and module prices
 
-Module `solarpv.py`, screen `functions/pvmo.ts`. Route `/api/pvmo` (public data; KV `nrg:pv:*`).
+Module `solarpv.py`, connector `sources/pvspot.py`, screen `functions/pvmo.ts`. Route `/api/pvmo` (public data; KV
+`nrg:pv:*`, `pvmo:spot`, `pvmo:spot:history`).
+
+## Weekly spot quotes (`spot`)
+
+`date`, `rows[]` (stage, unit, item, currency, high, low, avg, chg_pct, chg), `headlines[]` (polysilicon, wafer, cell,
+module) and `history` per item, read from InfoLink's public page (updated Wednesdays; cached 12 h). Only what the page
+shows to anyone is read: padlocked rows are the paid tier, and the "Price History" chart is labelled premium, so its
+numbers (present in the HTML) are not read; the history is the weeks this app has seen. robots.txt allows the page and
+the terms of use ask that the source be cited. EnergyTrend's page was not used (its terms forbid republishing);
+PVinsights' certificate does not verify; pvXchange answered HTTP 429.
+
+## Statistics
 
 | Series | Source | Unit |
 | --- | --- | --- |
@@ -10,4 +22,4 @@ Module `solarpv.py`, screen `functions/pvmo.ts`. Route `/api/pvmo` (public data;
 | World module cost | IRENA / Nemet via Our World in Data | US$/Wp |
 
 US$/Wp estimated = US$/kg ÷ 20 W/kg (an approximation for framed glass crystalline modules), marked computed. These
-are trade and shipment averages, not spot quotes: daily polysilicon, wafer and cell indices are paid.
+are trade and shipment averages, not quotes. Daily indices are paid.

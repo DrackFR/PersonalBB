@@ -245,8 +245,8 @@ register({
   usage: "REFO [PARADAS | REFINO]",
   examples: ["REFO", "REFO REFINO"],
   help: [
-    "Incidentes em refinarias dos EUA por refinaria e unidade (relatos ao National Response Center, com a capacidade nominal da EIA e manchetes). REFO REFINO: utilização contra a faixa de 5 anos e processamento por refinaria no Brasil (ANP). Volume parado e datas de retorno só em serviços pagos.",
-    "US refinery incidents by refinery and unit (National Response Center reports, with EIA nameplate capacity and headlines). REFO REFINO: utilisation against the five-year range and crude runs by refinery in Brazil (ANP). Offline volume and restart dates are only sold.",
+    "Incidentes em refinarias dos EUA por refinaria e unidade (relatos ao National Response Center): volume fora estimado pela capacidade nominal da EIA, retorno por relatos de partida e manchetes, e paradas programadas dos 8-K das refinadoras (pede o contato SEC). REFO REFINO: utilização contra a faixa de 5 anos e processamento por refinaria no Brasil (ANP). Volume medido por unidade só em serviços pagos.",
+    "US refinery incidents by refinery and unit (National Response Center reports): offline volume estimated from EIA nameplate capacity, return from start-up reports and headlines, and planned turnarounds from refiners' 8-Ks (needs the SEC contact). REFO REFINO: utilisation against the five-year range and crude runs by refinery in Brazil (ANP). Metered volume per unit is only sold.",
   ],
   render: (v) => screen(v, "outages"),
 });

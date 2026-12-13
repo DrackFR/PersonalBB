@@ -240,7 +240,14 @@ interface Incident { id: string; date: string | null; time: string | null; compa
   refinery: string | null; unit: string | null; kind: string; cause: string | null; unit_cap: number | null; unit_measure: string | null;
   description: string }
 interface Plant { refinery: string; state: string; crude_bpd: number | null; n: number; fires: number; units: string[]; last: string | null; last_kind: string }
+interface Offline { refinery: string; state: string | null; unit: string; kind: string; start: string; reports: number; status: string;
+  offline_bpd: number | null; capacity: number | null; measure: string | null; return_date: string | null; return_source: string | null;
+  expected: string | null; expected_days: number | null; days_out: number | null; lost_barrels: number | null; url: string | null }
+interface Turnaround { company: string; ticker: string; refinery: string | null; units: string[]; status: string; window: string; start: string;
+  end: string; days: number | null; capacity_bpd: number | null; crude_bpd: number | null; text: string; filed: string; url: string | null }
 interface Outages extends Prov { days: number; rows: Incident[]; unmatched: Incident[]; refineries: Plant[]; capacity_year: number | null;
+  incidents: Offline[]; offline: { crude_bpd: number; secondary_bpd: number; units: number; by_padd: Record<string, number> };
+  turnarounds: Turnaround[]; turnaround_filings: number | null; turnaround_now_bpd: number;
   headlines: { date: string | null; title: string; url: string | null; domain: string | null }[]; notes: { pt: string; en: string } }
 
 const UNIT_NAMES: Record<string, [string, string]> = {
@@ -253,7 +260,15 @@ const KIND_NAMES: Record<string, [string, string]> = {
   fire: ["incêndio", "fire"], shutdown: ["parada", "shutdown"], upset: ["falha / queima", "upset / flaring"],
   maintenance: ["manutenção / partida", "maintenance / start-up"], release: ["vazamento", "release"],
 };
+const OFFLINE_STATUS: Record<string, [string, string]> = {
+  open: ["sem retorno relatado", "no return reported"], expected: ["retorno previsto", "return expected"],
+  back: ["voltou", "back"], unknown: ["sem informação", "unknown"],
+};
+const PLAN_STATUS: Record<string, [string, string]> = {
+  planned: ["programada", "planned"], moved: ["remarcada", "moved"], completed: ["concluída", "completed"],
+};
 const unitLabel = (id: string | null) => (id && UNIT_NAMES[id] ? t(...UNIT_NAMES[id]) : "—");
+const kbd = (x: number | null) => (x == null ? "—" : el("span", { class: "nrg-calc" }, n(x / 1000, 0)));
 const kindLabel = (id: string) => (KIND_NAMES[id] ? t(...KIND_NAMES[id]) : id);
 const titled = (s: string | null) => (s ? s.toLowerCase().replace(/(^|[\s-])\p{L}/gu, (c) => c.toUpperCase()) : "");
 
@@ -275,6 +290,40 @@ export async function outagesTab(v: View) {
     ]), "tall");
     const fires = d.rows.filter((r) => r.kind === "fire").length;
     const stops = d.rows.filter((r) => r.kind === "shutdown" || r.kind === "upset").length;
+    const down = d.incidents.filter((r) => r.kind !== "upset" || r.return_date || r.expected);
+    const offline = () => scroll(table<Offline>(down, [
+      { key: "start", label: t("Início", "Start") },
+      { key: "refinery", label: t("Refinaria", "Refinery") },
+      { key: "unit", label: t("Unidade", "Unit"), fmt: (x) => unitLabel(x), raw: (r) => unitLabel(r.unit) },
+      { key: "kind", label: t("Evento", "Event"), fmt: (x) => kindLabel(x), raw: (r) => kindLabel(r.kind) },
+      { key: "offline_bpd", label: t("Fora agora (mil b/d, est.)", "Offline now (kb/d, est.)"), num: true,
+        headTitle: t("Capacidade nominal (EIA) da unidade após incêndio ou parada: teto estimado, não medido", "EIA nameplate of the unit after a fire or shutdown: an estimated upper bound, not measured"),
+        fmt: (x) => kbd(x) },
+      { key: "status", label: t("Situação", "Status"), fmt: (x: string) => (OFFLINE_STATUS[x] ? t(...OFFLINE_STATUS[x]) : x), raw: (r) => r.status },
+      { key: "return_date", label: t("Retorno", "Return"), raw: (r) => r.return_date ?? r.expected ?? "",
+        fmt: (x, r) => {
+          if (x) return el("span", { title: r.return_source ?? "" }, `${x} · ${r.days_out} ${t("dias", "days")}`);
+          if (!r.expected) return "—";
+          const said = r.expected.length > 80 ? `${r.expected.slice(0, 80)}…` : r.expected;
+          return r.url ? el("a", { href: r.url, target: "_blank", rel: "noreferrer noopener", title: r.expected }, said) : el("span", { title: r.expected }, said);
+        } },
+      { key: "lost_barrels", label: t("Perda (mil bbl, teto)", "Lost (k bbl, max)"), num: true, fmt: (x) => kbd(x) },
+    ]), "tall");
+    const turnarounds = () => scroll(table<Turnaround>(d.turnarounds, [
+      { key: "window", label: t("Quando", "When"), raw: (r) => r.start },
+      { key: "refinery", label: t("Refinaria", "Refinery"), fmt: (x, r) => x ?? `${r.ticker} · ${t("sem refinaria citada", "no refinery named")}`, raw: (r) => r.refinery ?? r.ticker },
+      { key: "units", label: t("Unidades", "Units"), fmt: (x: string[]) => x.map((u) => unitLabel(u)).join(", ") || "—", raw: (r) => r.units.join(" ") },
+      { key: "status", label: t("Situação", "Status"), fmt: (x: string) => (PLAN_STATUS[x] ? t(...PLAN_STATUS[x]) : x), raw: (r) => r.status },
+      { key: "days", label: t("Dias", "Days"), num: true, fmt: (x) => x ?? "—" },
+      { key: "capacity_bpd", label: t("Capacidade (mil b/d)", "Capacity (kb/d)"), num: true,
+        headTitle: t("Capacidade nominal (EIA) das unidades citadas nesta refinaria", "EIA nameplate of the units named at this refinery"), fmt: (x) => kbd(x) },
+      { key: "text", label: t("O que a empresa escreveu", "What the company wrote"),
+        fmt: (x: string, r) => {
+          const said = x.length > 120 ? `${x.slice(0, 120)}…` : x;
+          return r.url ? el("a", { href: r.url, target: "_blank", rel: "noreferrer noopener", title: x }, said) : el("span", { title: x }, said);
+        } },
+      { key: "filed", label: "8-K", fmt: (x, r) => `${r.ticker} ${x}` },
+    ]), "tall");
     wrap(v,
       el("div", { class: "nrg-bar" }, el("div", { class: "seg" }, ...[30, 90, 365].map((days) =>
         el("button", { type: "button", class: days === outageDays ? "on" : "", onclick: () => { outageDays = days; void outagesTab(v); } },
@@ -283,7 +332,13 @@ export async function outagesTab(v: View) {
         stat(t("Relatos em refinarias", "Refinery reports"), n(d.rows.length, 0), t(`últimos ${d.days} dias`, `last ${d.days} days`)),
         stat(t("Refinarias com relato", "Refineries with reports"), n(d.refineries.length, 0)),
         stat(t("Incêndios", "Fires"), n(fires, 0)),
-        stat(t("Falhas e paradas", "Upsets and shutdowns"), n(stops, 0))),
+        stat(t("Falhas e paradas", "Upsets and shutdowns"), n(stops, 0)),
+        stat(t("Destilação fora (est.)", "Crude units offline (est.)"), el("span", { class: "nrg-calc" }, `${n(d.offline.crude_bpd / 1000, 0)} ${t("mil b/d", "kb/d")}`)),
+        stat(t("Outras unidades fora (est.)", "Other units offline (est.)"), el("span", { class: "nrg-calc" }, `${n(d.offline.secondary_bpd / 1000, 0)} ${t("mil b/d", "kb/d")}`),
+          t(`${d.offline.units} unidades`, `${d.offline.units} units`))),
+      down.length ? section(t("Volume fora e retorno (estimativa)", "Offline volume and return (estimate)"), offline()) : null,
+      d.turnarounds.length ? section(t(`Paradas programadas anunciadas pelas refinadoras (${d.turnaround_filings ?? 0} 8-K lidos)`,
+        `Planned turnarounds announced by refiners (${d.turnaround_filings ?? 0} 8-Ks read)`), turnarounds()) : null,
       d.refineries.length ? section(`${t("Por refinaria", "By refinery")} · ${t("capacidade EIA", "EIA capacity")} ${d.capacity_year ?? "—"}`,
         scroll(table<Plant>(d.refineries, [
           { key: "refinery", label: t("Refinaria", "Refinery") },

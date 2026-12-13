@@ -10,7 +10,7 @@ Quotes, fundamentals, rates, macro, quant tools and an AI analyst, all in one de
 ![Tauri](https://img.shields.io/badge/Tauri-2-24C8DB?logo=tauri&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-UI-3178C6?logo=typescript&logoColor=white)
 ![Python](https://img.shields.io/badge/Python-3.11%2B%20·%20stdlib%20core%20%2B%20optional%20packs-3776AB?logo=python&logoColor=white)
-![Functions](https://img.shields.io/badge/functions-501-ff9800)
+![Functions](https://img.shields.io/badge/functions-504-ff9800)
 ![Tests](https://img.shields.io/badge/tests-3500%2B-2ea44f)
 ![Supabase](https://img.shields.io/badge/accounts-Supabase-3ECF8E?logo=supabase&logoColor=white)
 
@@ -63,7 +63,7 @@ PersonalBB opens in Classic. Use **Options** to change the appearance. `FONTS` s
 
 ## 🧭 Functions
 
-501 functions, each opened by a mnemonic. Every one has `HELP <FN>`. Click a group to expand it.
+504 functions, each opened by a mnemonic. Every one has `HELP <FN>`. Click a group to expand it.
 
 <details open>
 <summary><b>📈 Markets and monitors</b></summary>
@@ -138,16 +138,17 @@ PersonalBB opens in Classic. Use **Options** to change the appearance. `FONTS` s
 | `CBRT` · `ECB` · `BOJ` · `BOE` · `BOC` · `RBA` · `PBOC` · `SNB` · `CBR` · `RBI` | Central banks: rate, CPI, target, real rate, balance sheet, reserves, meetings, releases |
 | `FOMS` (`FOMV`) | FOMC/Copom statement diff, votes and dissents, Fed projections and dot plot |
 | `FCI` · `CLI` (`LEAD`) · `IFMO` | Financial conditions, OECD leading indicators, activity surveys |
-| `COUN` (`EIU`) · `EMRV` (`MRV`, `EMKT`, `EMG`) | Country panel and EM/DM comparison |
+| `COUN` · `EMRV` (`MRV`, `EMKT`, `EMG`) | Country panel and EM/DM comparison |
+| `EIU` | Country report: forecasts side by side, medium-term outlook, sovereign, currency, banking, political and structural risk |
 | `WFII` · `EQRP` | US portfolio flows by country (TIC); equity risk premiums (Damodaran) |
 | `SURV` · `CPFC` | Rate/inflation/GDP forecasts side by side; commodity price forecasts |
 | `RFR` · `BTMM` · `FWCM` · `GC3D` · `ICVS` · `ILBE` | Overnight RFRs and money markets, forward matrix, curve surface and comparisons, breakevens (US/BR) |
 | `COC` · `HZ1` · `ASW` · `PDH1` · `YLDH` | Bond carry and roll-down, duration/convexity, horizon scenarios, I/Z/asset-swap spreads, DI1 hedge, yield history |
-| `SOVM` · `WIR` · `DLIB` | Sovereign panel (yields, spreads, ratings, debt/GDP), Treasury futures, swap and futures conventions library |
+| `SOVM` · `WIR` · `DLIB` | Sovereign panel (yields, spreads, ratings, debt/GDP), Treasury and Eurex bond futures, swap and futures conventions library |
 | `WS` (`SW`, `IRSB`) · `OIS` · `NSV` · `VCUB` · `BBAM` · `BBTI` · `EMMR` · `SWIL` · `ILBI` | Swap and OIS curves by currency (DTCC), swaption vols and a vol cube, term rates, T-bills, EM policy rates against swaps, inflation swaps, IMA indices |
 | `IRDD` · `WBF` · `HG` (`FIHG`) | Swap pricer from typed terms, rate futures (CME, ICE, OSE), DV01 hedge with futures and swaps |
 | `OAS1` · `FIBC` · `PXAM` · `BLRV` · `MOSB` · `MSM` · `SS` · `TED` | Option-adjusted spreads and call analysis, composite bond fair value, credit relative value, most active bonds, spread monitor, swap and funding spreads |
-| `NIM` · `SND` · `STGO` · `CDRA` · `SPLY` · `MNPL` · `SMUN` | New issues, structured-note pricing, US state ratings, muni rating actions, muni supply, California new-issue calendar, muni bond search |
+| `NIM` · `SND` · `STGO` · `CDRA` · `SPLY` · `MNPL` · `SMUN` · `PICK` | New issues, structured-note pricing, US state ratings, muni rating actions, muni supply, new-issue calendar (CA, NY, Midwest, Philadelphia), muni bond search, one dealer's current muni offerings |
 | `WB` · `WBIX` · `WCDM` · `SRSK` · `RATC` · `RATT` | World bond yields and indices, sovereign CDS, sovereign risk, rating changes and transitions |
 | `PMI` · `OECD` · `BYFC` · `ISLM` · `BBT` · `DDISH` · `SDIR` | Global PMIs, OECD indicators, yield forecasts and term premium, Islamic finance, T-bills panel, debt distribution history, statistics directory |
 | `DOE` · `REFO` · `NRGZ` · `ECO10` | EIA weekly petroleum and gas storage against the 5-year range, rigs, refining, refinery incidents by unit, release calendar |
@@ -156,8 +157,9 @@ PersonalBB opens in Classic. Use **Options** to change the appearance. `FONTS` s
 | `OIL` · `NRG` · `NRGF` · `NRGS` · `SWPP` · `CLOP` · `CMBQ` | Oil and energy menus, energy futures by contract month, strip and swap-strip calculators, crude swaps and physical, composite quotes across exchanges |
 | `CRUD` · `NATG` · `EGAS` · `COAL` · `BTU` · `RVP` | Crude spot grades, US/UK/European/Asian gas, coal benchmarks, every fuel per MMBtu, commodity relative value |
 | `APIS` · `RIG` · `LNG` · `BURN` · `FDM` · `ENST` | API bulletin with consensus, rig counts, US LNG cargoes, gas burn, world oil and gas balances (EIA, JODI) |
-| `ICE` · `VOLT` · `FLSW` · `PVMO` · `NEFW` | ICE futures, energy volatility, power flows (ONS, EIA-930, ENTSO-E), solar module prices, energy-transition research and scorecard |
-| `EMIT` · `EMNA` · `ESG` | Emissions by company (EPA GHGRP) and in North America; what a company reports on ESG |
+| `ICE` · `VOLT` · `FLSW` · `PVMO` · `NEFW` | ICE futures, energy volatility, power flows (ONS, EIA-930, ENTSO-E), solar spot and module prices, energy-transition research and scorecard |
+| `EMIT` · `EMNA` · `ESG` | Emissions by company (EPA GHGRP) and in North America; ESG scores (WBA, ISS), climate targets (SBTi) and what a company reports |
+| `NRGB` | Energy prices by contributor (EIA, NYMEX, ICE, National Gas, B3, CCEE, ANP) and public OTC energy swap trades (DTCC) |
 | `CPF` · `CPLY` · `CRR` · `FMV` · `BBAR` · `IHC` | Commodity price consensus, one-commodity playbook, ranked returns, BCOM movers, analysis library, company and commodity exposure |
 | `ETOP` · `CTOP` · `ENRG` | Top energy and commodity news, energy news by subject |
 | `MACRO` · `SERIES` · `ECON` · `CALC` · `VINT` | Indicator tiles; any SGS / FRED / Ipeadata / IMF / ECB series, plus World Bank `WB:`, DBnomics `DBN:`, Eurostat `ESTAT:`, OECD `OECD:`, BIS `BIS:`, BLS `BLS:`, BEA `BEA:`, EIA `EIA:`, US Treasury `FISCAL:`, CFTC COT `CFTC:` and Yahoo `YF:`; country statistics; a formula workbench over series; vintages and revisions |
