@@ -10,7 +10,7 @@ Quotes, fundamentals, rates, macro, quant tools and an AI analyst, all in one de
 ![Tauri](https://img.shields.io/badge/Tauri-2-24C8DB?logo=tauri&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-UI-3178C6?logo=typescript&logoColor=white)
 ![Python](https://img.shields.io/badge/Python-3.11%2B%20·%20stdlib%20core%20%2B%20optional%20packs-3776AB?logo=python&logoColor=white)
-![Functions](https://img.shields.io/badge/functions-408-ff9800)
+![Functions](https://img.shields.io/badge/functions-501-ff9800)
 ![Tests](https://img.shields.io/badge/tests-3500%2B-2ea44f)
 ![Supabase](https://img.shields.io/badge/accounts-Supabase-3ECF8E?logo=supabase&logoColor=white)
 
@@ -63,7 +63,7 @@ PersonalBB opens in Classic. Use **Options** to change the appearance. `FONTS` s
 
 ## 🧭 Functions
 
-408 functions, each opened by a mnemonic. Every one has `HELP <FN>`. Click a group to expand it.
+501 functions, each opened by a mnemonic. Every one has `HELP <FN>`. Click a group to expand it.
 
 <details open>
 <summary><b>📈 Markets and monitors</b></summary>
@@ -74,6 +74,9 @@ PersonalBB opens in Classic. Use **Options** to change the appearance. `FONTS` s
 | `ELXN` · `SPRK` · `UOUT` · `LCOE` · `ISO` | Brazilian PLD and system, spark spreads, US power hubs, outages, generation cost |
 | `AGRI` · `CCAL` · `BARG` · `CRVP` | Agriculture fundamentals (WASDE with revisions, USDA PSD, CONAB, IBGE), crop calendar, US grain barge rates and Brazil freight, commodity relative value |
 | `FXFIX` · `BDXY` · `XNDF` | Central-bank fixings side by side, a computed dollar index, traded NDF and cross-currency basis |
+| `BFIX` · `FIXI` · `EFP` · `FXFA` · `XCCY` | Intraday fixings computed at the benchmark windows, every fixing of a pair on a date, CME FX futures and EFP, covered-interest parity by tenor, cross-currency basis |
+| `OTC` · `XECR` · `XDF` · `XODF` | Emerging currencies by country, bank forecasts for EM currencies, your FX pricing and derivative defaults |
+| `EMKT` (`EMG`) · `EMEQ` · `MRV` · `WEIF` | Emerging and developed markets monitor, the largest EM listed companies, cross-country relative value, world index futures |
 | `W` | Watchlists in the terminal's worksheet: 2-day and 60-day graphs, filled %1D, in-cell bars, relative-volume bars, d/xd flags, custom columns (right-click a header to remove, insert, sort or move), undo/redo, grouping by Top/Bottom, **sector** or your own groups |
 | `CHART` · `GPC` · `GPO` · `HS` · `GPTR` | Candles/line/OHLC/high-low/range distribution, intraday (1–90 min), comparisons (`VS CDI`, Base 100, total return), ratio/formula panes (`EXPR:`), indicators, drawings, replay, multi-timeframe, paper trading, `.pptx`/PDF slide export |
 | `HSN` · `HSP` · `SGP` · `MAE` · `LTEC` | Chart patterns found automatically on one security or across an index (head and shoulders, double/triple tops, triangles, wedges, flags, cup and handle) with target, invalidation and in-sample hit rate; normalised (base 100) and percentage spreads of two securities; statistical spread with OLS/TLS hedge ratio, z-score bands, half-life and ADF; moving-average envelope |
@@ -105,6 +108,7 @@ PersonalBB opens in Classic. Use **Options** to change the appearance. `FONTS` s
 | Function | What it does |
 |---|---|
 | `AGEX` | Which B3 companies depend on which commodity, and how (producer, processor, consumer, volume) |
+| `PGEO` · `TECH` · `STDY` | Revenue by region, product and segment; technical indicator dashboard; chart studies and models |
 | `DESC` · `FIN` · `FLDS` | Company card; statements (annual/quarterly, as filed, point in time); field catalogue |
 | `TKRS` · `BFLD` | brapi v2 tickers: old codes resolved to current ones, renames, data coverage (also for the portfolio); brapi's field dictionary |
 | `KPI` · `GUID` · `COV` · `LITI` · `IFS` | Operating KPIs, guidance, covenants and contingencies the AI reads in each company's releases (every item quoted from the document), and the same KPIs across industry peers |
@@ -140,9 +144,22 @@ PersonalBB opens in Classic. Use **Options** to change the appearance. `FONTS` s
 | `RFR` · `BTMM` · `FWCM` · `GC3D` · `ICVS` · `ILBE` | Overnight RFRs and money markets, forward matrix, curve surface and comparisons, breakevens (US/BR) |
 | `COC` · `HZ1` · `ASW` · `PDH1` · `YLDH` | Bond carry and roll-down, duration/convexity, horizon scenarios, I/Z/asset-swap spreads, DI1 hedge, yield history |
 | `SOVM` · `WIR` · `DLIB` | Sovereign panel (yields, spreads, ratings, debt/GDP), Treasury futures, swap and futures conventions library |
-| `DOE` · `REFO` · `NRGZ` · `ECO10` | EIA weekly petroleum and gas storage against the 5-year range, rigs, refining, release calendar |
+| `WS` (`SW`, `IRSB`) · `OIS` · `NSV` · `VCUB` · `BBAM` · `BBTI` · `EMMR` · `SWIL` · `ILBI` | Swap and OIS curves by currency (DTCC), swaption vols and a vol cube, term rates, T-bills, EM policy rates against swaps, inflation swaps, IMA indices |
+| `IRDD` · `WBF` · `HG` (`FIHG`) | Swap pricer from typed terms, rate futures (CME, ICE, OSE), DV01 hedge with futures and swaps |
+| `OAS1` · `FIBC` · `PXAM` · `BLRV` · `MOSB` · `MSM` · `SS` · `TED` | Option-adjusted spreads and call analysis, composite bond fair value, credit relative value, most active bonds, spread monitor, swap and funding spreads |
+| `NIM` · `SND` · `STGO` · `CDRA` · `SPLY` · `MNPL` · `SMUN` | New issues, structured-note pricing, US state ratings, muni rating actions, muni supply, California new-issue calendar, muni bond search |
+| `WB` · `WBIX` · `WCDM` · `SRSK` · `RATC` · `RATT` | World bond yields and indices, sovereign CDS, sovereign risk, rating changes and transitions |
+| `PMI` · `OECD` · `BYFC` · `ISLM` · `BBT` · `DDISH` · `SDIR` | Global PMIs, OECD indicators, yield forecasts and term premium, Islamic finance, T-bills panel, debt distribution history, statistics directory |
+| `DOE` · `REFO` · `NRGZ` · `ECO10` | EIA weekly petroleum and gas storage against the 5-year range, rigs, refining, refinery incidents by unit, release calendar |
 | `CARX` · `EMIS` · `CDM` | EU carbon auction price, CO2 by country and sector, CDM projects |
 | `OPEC` · `BIOM` · `STORM` · `GCAS` · `UNTC` | OPEC production and required levels, biofuels, storms near energy assets, unit converter |
+| `OIL` · `NRG` · `NRGF` · `NRGS` · `SWPP` · `CLOP` · `CMBQ` | Oil and energy menus, energy futures by contract month, strip and swap-strip calculators, crude swaps and physical, composite quotes across exchanges |
+| `CRUD` · `NATG` · `EGAS` · `COAL` · `BTU` · `RVP` | Crude spot grades, US/UK/European/Asian gas, coal benchmarks, every fuel per MMBtu, commodity relative value |
+| `APIS` · `RIG` · `LNG` · `BURN` · `FDM` · `ENST` | API bulletin with consensus, rig counts, US LNG cargoes, gas burn, world oil and gas balances (EIA, JODI) |
+| `ICE` · `VOLT` · `FLSW` · `PVMO` · `NEFW` | ICE futures, energy volatility, power flows (ONS, EIA-930, ENTSO-E), solar module prices, energy-transition research and scorecard |
+| `EMIT` · `EMNA` · `ESG` | Emissions by company (EPA GHGRP) and in North America; what a company reports on ESG |
+| `CPF` · `CPLY` · `CRR` · `FMV` · `BBAR` · `IHC` | Commodity price consensus, one-commodity playbook, ranked returns, BCOM movers, analysis library, company and commodity exposure |
+| `ETOP` · `CTOP` · `ENRG` | Top energy and commodity news, energy news by subject |
 | `MACRO` · `SERIES` · `ECON` · `CALC` · `VINT` | Indicator tiles; any SGS / FRED / Ipeadata / IMF / ECB series, plus World Bank `WB:`, DBnomics `DBN:`, Eurostat `ESTAT:`, OECD `OECD:`, BIS `BIS:`, BLS `BLS:`, BEA `BEA:`, EIA `EIA:`, US Treasury `FISCAL:`, CFTC COT `CFTC:` and Yahoo `YF:`; country statistics; a formula workbench over series; vintages and revisions |
 | `CAL` (`ECO`, `WECO`) · `FOCUS` · `NOWC` · `CENB` | Economic calendars: agenda and weekly views of ~49 countries (official BR/US + TradingView, FXStreet, ForexFactory), regions and groups (`CAL G7`, `CAL EA`, `CAL US FR DE JP`), saved calendars, release alerts, CSV/TSV/.ics export, release-history drawer (survey, actual, prior, revised, surprise, z); Focus expectations, IBC-Br nowcast, Copom/FOMC documents |
 | `BECO` · `FEDS` | Economics hub (numbered function tiles with live mini figures, PersonalBB indicators, upcoming high-relevance releases, recent surprises) and Fed Sentiment Tracker (a transparent PersonalBB dictionary model, not an official measure, scoring FOMC statements, minutes, speeches and testimony; index with rolling mean and FOMC markers, per-document reader with hawkish/dovish cues, speakers, method page) |
@@ -202,6 +219,7 @@ PersonalBB opens in Classic. Use **Options** to change the appearance. `FONTS` s
 | Function | What it does |
 |---|---|
 | `REITP` · `REITBR` (`FIIREIT`) · `REITUS` | FIIs as listed real estate (Bloomberg's REIT convention): class, P/NAV, P/FFO, cap rate, vacancy, class percentiles; the sector by class, NTN-B spread, Brazil vs US REITs |
+| `PDF` | Personal defaults in one place (language, time zone, sources) |
 | `FII` · `FIIS` · `FIIM` · `FUND` · `FUNDS` · `FHLD` · `FFLOW` | Real-estate and listed funds, CVM monthly reports, funds holding a stock, fund net flows |
 | `LOOK` · `FCOMP` · `CROWD` · `ICOMP` · `FSCR` | Portfolio look-through (funds and ETFs opened to the final assets, overlap, concentration), fund/ETF holdings with drill-down, fund money by company, index composition from the tracking ETF, fund screener (brapi v2) |
 | `REGS` | Regulatory intelligence: rules, proposals, consultations, guidance and enforcement from regulators, central banks, legislatures and standard setters (Brazil, Americas, EU, UK, APAC, global), top regulation news, policy spotlight, comment-deadline calendar, jurisdiction × policy-area tracker, searchable archive with facets, subscriptions, reader with ✦ AI briefing from the official text ([docs/regs.md](docs/regs.md)) |

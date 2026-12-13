@@ -1,0 +1,17 @@
+/* FX screens (FXFIX, FIXI, BFIX, XCCY, FXFA, EFP, XNDF, OTC, XECR, XDF, XODF): screen parts only; cards, tables,
+   chips and notes come from the kit and altdata.css. */
+.fxx-in { width: auto; min-width: 72px; font-family: var(--stack-num); text-transform: uppercase; }
+.fxx-in[type="date"] { min-width: 118px; text-transform: none; }
+.fxx-in.bad { border-color: var(--down); }
+.fxx-scroll { max-height: 340px; overflow: auto; }
+.fxx-spark svg { width: 100%; height: 60px; }
+.fxx-form { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; align-items: end; }
+.fxx-form label { display: flex; flex-direction: column; gap: 2px; font-size: var(--fs-xs); color: var(--text-secondary); }
+.fxx-form input, .fxx-form select { font-family: var(--stack-num); }
+.fxx-rich { color: var(--up); }
+.fxx-cheap { color: var(--down); }
+.fxx-muted { color: var(--text-muted); }
+.fxx-tag { display: inline-block; margin-left: 4px; padding: 0 4px; border: 1px solid var(--border); border-radius: var(--r-xs);
+  font-size: var(--fs-xs); color: var(--text-secondary); }
+.fxx-rows { display: flex; flex-direction: column; gap: 4px; }
+.fxx-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }

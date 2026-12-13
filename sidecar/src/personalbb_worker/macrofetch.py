@@ -21,8 +21,9 @@ from .net import SourceError, get_bytes
 from .sources import bis, sdmx
 
 PAGES = {"WS_CBPOL": "https://data.bis.org/topics/CBPOL", "WS_LONG_CPI": "https://data.bis.org/topics/CPI",
-         "WS_CBTA": "https://data.bis.org/topics/CBTA", "WS_XRU": "https://data.bis.org/topics/XRU"}
-TTL = {"WS_CBPOL": 6 * 3600, "WS_LONG_CPI": 12 * 3600, "WS_CBTA": 24 * 3600, "WS_XRU": 6 * 3600}
+         "WS_CBTA": "https://data.bis.org/topics/CBTA", "WS_XRU": "https://data.bis.org/topics/XRU",
+         "WS_EER": "https://data.bis.org/topics/EER"}
+TTL = {"WS_CBPOL": 6 * 3600, "WS_LONG_CPI": 12 * 3600, "WS_CBTA": 24 * 3600, "WS_XRU": 6 * 3600, "WS_EER": 24 * 3600}
 RATE_YEARS = 10
 
 
@@ -173,6 +174,16 @@ def cpi(areas: list[str]) -> tuple[dict, dict]:
                 for a in areas}, _fixture_meta()
     start = f"{_today().year - 4}-01-01"
     return _get("WS_LONG_CPI", "M." + "+".join(areas) + ".771", start, parse_monthly)
+
+
+def reer(areas: list[str], years: int = 10) -> tuple[dict, dict]:
+    """Broad real effective exchange rate (BIS WS_EER, monthly index; higher = currency stronger in real terms)."""
+    areas = sorted(set(areas))
+    if config.MODE == "fixtures":
+        months = _months(12 * years, _today() - timedelta(days=60))
+        return {a: {m: round(100 + (_seed(a) % 9 - 4) * i / len(months) * 3 + (i % 11 - 5) / 2, 2)
+                    for i, m in enumerate(months)} for a in areas}, _fixture_meta()
+    return _get("WS_EER", "M.R.B." + "+".join(areas), f"{_today().year - years}-01", parse_monthly)
 
 
 def assets(areas: list[str]) -> tuple[dict, dict]:

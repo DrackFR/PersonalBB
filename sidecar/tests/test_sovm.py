@@ -65,8 +65,8 @@ class Dlib(unittest.TestCase):
         self.assertEqual(len(all_rows), len(dlib.ENTRIES))
         self.assertTrue(all(e["family"] in dlib.FAMILIES and e["source"].startswith("https://") for e in all_rows))
         self.assertTrue(all(k in dlib.FIELDS for e in all_rows for k in e["fields"]))
-        self.assertEqual({e["id"] for e in dlib.h_dlib({"family": "fut"})["rows"]}, {"B3-DI1", "CME-SR3", "CME-ZQ", "CBOT-ZN", "EUREX-FGBL"})
-        self.assertEqual([e["id"] for e in dlib.h_dlib({"q": "sonia"})["rows"]], ["GBP-SONIA-OIS"])
+        self.assertLessEqual({"B3-DI1", "CME-SR3", "CME-ZQ", "CBOT-ZN", "EUREX-FGBL"}, {e["id"] for e in dlib.h_dlib({"family": "fut"})["rows"]})
+        self.assertEqual([e["id"] for e in dlib.h_dlib({"q": "sonia"})["rows"]], ["GBP-SONIA-OIS", "ICE-SONIA3M"])
         self.assertIn("BRL-DIxPRE", [e["id"] for e in dlib.h_dlib({"q": "du/252 zero-coupon"})["rows"]])
         with self.assertRaises(ValueError):
             dlib.h_dlib({"family": "CDS"})

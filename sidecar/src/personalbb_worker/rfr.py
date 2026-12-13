@@ -20,7 +20,19 @@ cross-check. Every value is the published fixing; averages are computed (marked 
 
 Money-market panel (GET /api/rfr/mm): per country the policy rate, the overnight RFR, and 3-month / 2-year / 10-year
 government rates from the curves the app already reads (US Treasury par, ECB AAA spot, MoF JGB par, BoE zero gilts,
-B3 DI1 at 63/504/2520 DU, BoC benchmark bonds). Blank where no free series exists.
+B3 DI1 at 63/504/2520 DU, BoC benchmark bonds). Where a country has no free government 3-month or 2-year rate (UK,
+Switzerland, Japan 3M, Canada 3M) the OIS rate of the same tenor from the DTCC swap prints (swapcurves.py) fills it,
+marked "OIS" in `m3_src` / `y2_src`. Blank where nothing free exists.
+
+Term rates (GET /api/rfr/term, BBAM): per currency and tenor (1W … 12M) — backward-looking compounded averages as
+published (NY Fed SOFR averages 30/90/180 days, ECB compounded €STR 1W … 12M) or computed here (SONIA, TONA, SARON,
+CORRA, CDI), forward-looking term OIS rates (the 1M … 12M OIS swap rates of the DTCC prints: the free equivalent of a
+term RFR such as CME Term SOFR, which is licensed), EURIBOR monthly averages (ECB; daily fixings are EMMI's, not free)
+and US Treasury bill coupon-equivalent yields. BSBY ceased in November 2024.
+Bills (GET /api/rfr/bills, BBTI): US Treasury daily bill rates 4 … 52 weeks, bank discount and coupon-equivalent, with
+changes and history. Emerging markets (GET /api/rfr/em, EMMR): BIS central-bank policy rates (daily) for 18 emerging
+economies next to the OIS / swap rates of their currency from the DTCC prints (3M, 1Y, 2Y) and the spread of the 1-year
+swap to the policy rate (what the market prices for the coming year, plus term premium).
 Fixtures mode serves deterministic synthetic series (FIXTURE).
 """
 
@@ -334,6 +346,20 @@ def _mm_rows(rfr_rows: dict) -> tuple[list[dict], dict]:
     for name, fn in (("US", f_us), ("EA", f_ea), ("JP", f_jp), ("UK", f_uk), ("BR", f_br), ("CA", f_ca)):
         guard(name, fn)
     out = [us, ea, uk, jp, ch, ca, br]
+
+    def f_ois():
+        from . import swapcurves
+        s = swapcurves.latest()
+        for r, cid in ((uk, "GBP-SONIA"), (ch, "CHF-SARON"), (jp, "JPY-TONA"), (ca, "CAD-CORRA"), (ea, "EUR-ESTR"), (us, "USD-SOFR")):
+            cur = (s.get("curves") or {}).get(cid) or {}
+            for key, ten in (("m3", "3M"), ("y2", "2Y")):
+                if r[key] is None and (cur.get(ten) or {}).get("rate") is not None:
+                    r[key], r[f"{key}_src"] = cur[ten]["rate"], f"OIS {cid} (DTCC {s['date']})"
+    guard("OIS", f_ois)
+    for r in (ch, ca, jp, uk):  # no 3M OIS print: the compounded overnight rate of the last 3 months (backward, calc)
+        o = rfr_rows.get(r["overnight_id"]) or {}
+        if r["m3"] is None and o.get("avg3M") is not None:
+            r["m3"], r["m3_src"] = o["avg3M"], f"{r['overnight_id']} composta 3M, passado / compounded 3M, backward (calc)"
     for r in out:
         r["slope_2s10s_bp"] = (r["y10"] - r["y2"]) * 100 if r["y10"] is not None and r["y2"] is not None else None
         r["on_vs_policy_bp"] = (r["overnight"] - r["policy"]) * 100 if r["overnight"] is not None and r["policy"] is not None else None
@@ -345,11 +371,267 @@ def h_mm(q):
     by_id = {x["id"]: x for x in r["rows"]}
     rows, errors = _mm_rows(by_id)
     return {"rows": rows, "errors": {**r["errors"], **errors}, "fetched_at": now_iso(), "fixture": config.MODE == "fixtures",
-            "note": {"pt": "3M/2A/10A: curvas soberanas que o app já lê (par, spot ou DI1, conforme a coluna 'curva'); em branco sem série gratuita.",
-                     "en": "3M/2Y/10Y: sovereign curves the app already reads (par, spot or DI1, per the 'curve' column); blank without a free series."}}
+            "note": {"pt": "3M/2A/10A: curvas soberanas que o app já lê (par, spot ou DI1, conforme a coluna 'curva'); sem série soberana gratuita, "
+                           "o 3M/2A vem da curva OIS dos negócios DTCC (marcado OIS); em branco sem nada gratuito.",
+                     "en": "3M/2Y/10Y: sovereign curves the app already reads (par, spot or DI1, per the 'curve' column); without a free sovereign "
+                           "series the 3M/2Y comes from the OIS curve of the DTCC prints (marked OIS); blank when nothing free exists."}}
+
+
+# ------------------------------------------------------------------ term rates (BBAM)
+
+TERMS = ["1W", "1M", "3M", "6M", "12M"]
+OIS_TERM = {"1W": "1W", "1M": "1M", "3M": "3M", "6M": "6M", "12M": "1Y"}
+OIS_OF = {"SOFR": "USD-SOFR", "EFFR": "USD-FF", "ESTR": "EUR-ESTR", "SONIA": "GBP-SONIA", "TONA": "JPY-TONA", "SARON": "CHF-SARON",
+          "CORRA": "CAD-CORRA", "CDI": "BRL-CDI"}
+
+
+def _term_fixture() -> list[dict]:
+    today = date.today().isoformat()
+    out = []
+    for rid in ("SOFR", "ESTR", "SONIA"):
+        base = {"SOFR": 3.95, "ESTR": 2.44, "SONIA": 3.98}[rid]
+        out.append({"ccy": RATES[rid][1], "index": rid, "kind": "backward_published" if rid != "SONIA" else "backward_computed",
+                    "date": today, "rates": {k: round(base + 0.01 * i, 4) for i, k in enumerate(TERMS)}, "source": fixtures.SOURCE})
+        out.append({"ccy": RATES[rid][1], "index": rid, "kind": "forward_ois", "date": today,
+                    "rates": {k: round(base + 0.05 * i, 4) for i, k in enumerate(TERMS)}, "source": fixtures.SOURCE})
+    out.append({"ccy": "EUR", "index": "EURIBOR", "kind": "ibor_monthly", "date": today[:7],
+                "rates": {"1M": 2.47, "3M": 2.79, "6M": 3.03, "12M": 3.31}, "source": fixtures.SOURCE})
+    out.append({"ccy": "USD", "index": "T-BILL", "kind": "bill", "date": today,
+                "rates": {"1M": 4.18, "3M": 4.36, "6M": 4.56, "12M": 4.68}, "source": fixtures.SOURCE})
+    return out
+
+
+def term_rows(errors: dict) -> list[dict]:
+    if config.MODE == "fixtures":
+        return _term_fixture()
+    from . import swapcurves
+    out = []
+    by_id = {}
+    for rid in ("SOFR", "ESTR", "SONIA", "TONA", "SARON", "CORRA", "CDI"):
+        try:
+            by_id[rid] = row(rid)
+        except (SourceError, LookupError, ValueError, KeyError, TypeError) as e:
+            errors[rid] = str(e)
+    # backward-looking: published where the administrator publishes, else computed here (avg1M/3M/6M)
+    pub = (by_id.get("SOFR") or {}).get("published")
+    if pub:
+        out.append({"ccy": "USD", "index": "SOFR", "kind": "backward_published", "date": pub["date"],
+                    "rates": {"1M": pub["avg1M"], "3M": pub["avg3M"], "6M": pub["avg6M"]}, "source": "NY Fed (SOFR Averages)",
+                    "url": F.NYFED_PAGE})
+    try:
+        e, _, _ = cached("rfr:estr_avg", TTL, lambda: F.ecb_estr_averages(date.today() - timedelta(days=20)))
+        last = {k: v[-1] for k, v in e.items() if v}
+        if last:
+            out.append({"ccy": "EUR", "index": "ESTR", "kind": "backward_published", "date": max(d for d, _ in last.values()),
+                        "rates": {k: v[1] for k, v in last.items()}, "source": "ECB (compounded €STR average rates)", "url": F.ECB_PAGE})
+    except SourceError as ex:
+        errors["ESTR avg"] = str(ex)
+    for rid in ("SONIA", "TONA", "SARON", "CORRA", "CDI"):
+        r = by_id.get(rid)
+        if r and r.get("date"):
+            out.append({"ccy": RATES[rid][1], "index": rid, "kind": "backward_computed", "date": r["date"],
+                        "rates": {"1M": r.get("avg1M"), "3M": r.get("avg3M"), "6M": r.get("avg6M")}, "source": f"{RATES[rid][4]} (calculado / computed)",
+                        "url": SOURCE_PAGE[rid]})
+    # forward-looking: term OIS from the DTCC prints
+    try:
+        s = swapcurves.latest()
+        for rid, cid in OIS_OF.items():
+            cur = (s.get("curves") or {}).get(cid) or {}
+            rates = {k: (cur.get(t) or {}).get("rate") for k, t in OIS_TERM.items()}
+            if any(v is not None for v in rates.values()):
+                out.append({"ccy": swapcurves.CURVES[cid][2], "index": rid, "kind": "forward_ois", "date": s["date"], "rates": rates,
+                            "n": {k: (cur.get(t) or {}).get("n") for k, t in OIS_TERM.items()}, "source": swapcurves.SOURCE, "url": swapcurves.URL})
+    except (SourceError, LookupError) as ex:
+        errors["OIS"] = str(ex)
+    try:
+        eb, _, _ = cached("rfr:euribor_m", TTL * 4, lambda: F.ecb_euribor_monthly(date.today() - timedelta(days=120)))
+        last = {k: v[-1] for k, v in eb.items() if v}
+        if last:
+            out.append({"ccy": "EUR", "index": "EURIBOR", "kind": "ibor_monthly", "date": max(d for d, _ in last.values()),
+                        "rates": {k: v[1] for k, v in last.items()}, "source": "ECB (EMMI EURIBOR, média mensal / monthly average)", "url": F.ECB_PAGE})
+    except SourceError as ex:
+        errors["EURIBOR"] = str(ex)
+    try:
+        b = bills_table(1)
+        day = list(b["rows"])[-1]
+        rec = b["rows"][day]
+        out.append({"ccy": "USD", "index": "T-BILL", "kind": "bill", "date": day,
+                    "rates": {"1M": (rec.get(4) or {}).get("coupon_eq"), "3M": (rec.get(13) or {}).get("coupon_eq"),
+                              "6M": (rec.get(26) or {}).get("coupon_eq"), "12M": (rec.get(52) or {}).get("coupon_eq")},
+                    "source": "US Treasury (coupon equivalent)", "url": F.UST_BILLS_PAGE})
+    except (SourceError, LookupError, IndexError) as ex:
+        errors["T-BILL"] = str(ex)
+    return out
+
+
+TERM_KINDS = {"backward_published": ("Média composta publicada (passado)", "Published compounded average (backward)"),
+              "backward_computed": ("Média composta calculada (passado)", "Computed compounded average (backward)"),
+              "forward_ois": ("OIS a termo (futuro, negócios DTCC)", "Term OIS (forward-looking, DTCC prints)"),
+              "ibor_monthly": ("IBOR, média mensal", "IBOR, monthly average"),
+              "bill": ("T-bill (rendimento equivalente)", "T-bill (coupon equivalent)")}
+
+
+def h_term(q):
+    errors: dict[str, str] = {}
+    rows = term_rows(errors)
+    return {"tenors": TERMS, "rows": rows, "kinds": {k: list(v) for k, v in TERM_KINDS.items()}, "errors": errors,
+            "fetched_at": now_iso(), "fixture": config.MODE == "fixtures",
+            "note": {"pt": "Taxas a termo gratuitas: médias compostas (para trás) e swaps OIS negociados (para frente). Term SOFR (CME) é "
+                           "licenciado e BSBY foi descontinuado (nov/2024); o OIS de 1M/3M/6M/12M é o equivalente aberto.",
+                     "en": "Free term rates: compounded averages (backward-looking) and traded OIS swaps (forward-looking). CME Term SOFR is "
+                           "licensed and BSBY ceased (Nov 2024); the 1M/3M/6M/12M OIS is the open equivalent."}}
+
+
+# ------------------------------------------------------------------ T-bills (BBTI)
+
+def _bills_fixture(years: int) -> dict:
+    rows, d, i = {}, date.today() - timedelta(days=365 * years), 0
+    while d <= date.today():
+        if d.weekday() < 5:
+            rows[d.isoformat()] = {w: {"discount": round(4.0 + 0.004 * w + 0.05 * math.sin(i / 40), 2),
+                                       "coupon_eq": round(4.08 + 0.006 * w + 0.05 * math.sin(i / 40), 2)} for w in (4, 6, 8, 13, 17, 26, 52)}
+            i += 1
+        d += timedelta(days=1)
+    return {"weeks": [4, 6, 8, 13, 17, 26, 52], "rows": rows}
+
+
+def bills_table(years: int) -> dict:
+    if config.MODE == "fixtures":
+        return _bills_fixture(years)
+    y0 = date.today().year
+    weeks, rows = set(), {}
+    for y in range(y0 - years, y0 + 1):  # one calendar year more than asked: the 1-year change needs it
+        data, _, _ = cached(f"rfr:bills:{y}", TTL if y == y0 else 30 * 86400, lambda y=y: F.ust_bills(y))
+        weeks |= set(data["weeks"])
+        rows.update({d: {int(k): v for k, v in rec.items()} for d, rec in data["rows"].items()})
+    if not rows:
+        raise LookupError("US Treasury: sem taxas de bills / no bill rates")
+    return {"weeks": sorted(weeks), "rows": dict(sorted(rows.items()))}
+
+
+def h_bills(q):
+    try:
+        years = max(1, min(5, int(q.get("years") or 1)))
+    except ValueError:
+        raise ValueError("years: inteiro de 1 a 5 / years: integer from 1 to 5") from None
+    t = bills_table(years)
+    days = list(t["rows"])
+    day = days[-1]
+    now = t["rows"][day]
+    out = []
+    for w in t["weeks"]:
+        cur = now.get(w) or {}
+        r = {"weeks": w, "discount": cur.get("discount"), "coupon_eq": cur.get("coupon_eq")}
+        pts = [(d, (t["rows"][d].get(w) or {}).get("coupon_eq")) for d in days]
+        pts = [(d, v) for d, v in pts if v is not None]
+        for k, nd in (("d1D", 1), ("d1W", 7), ("d1M", 30), ("d1Y", 365)):
+            old = on_or_before(pts, (date.fromisoformat(day) - timedelta(days=nd)).isoformat()) if nd > 1 else (pts[-2] if len(pts) > 1 else None)
+            r[k] = (r["coupon_eq"] - old[1]) * 100 if old and r["coupon_eq"] is not None and old[0] < day else None
+        out.append(r)
+    cut = (date.today() - timedelta(days=365 * years)).isoformat()
+    hist = {str(w): [{"date": d, "value": (t["rows"][d].get(w) or {}).get("coupon_eq")} for d in days if d >= cut] for w in (4, 13, 26, 52)}
+    return {"date": day, "rows": out, "history": hist, "years": years, "source": "US Treasury" if config.MODE != "fixtures" else fixtures.SOURCE,
+            "url": F.UST_BILLS_PAGE, "fixture": config.MODE == "fixtures", "fetched_at": now_iso(),
+            "note": {"pt": "Taxas de fechamento (bids) do Treasury; desconto bancário (ACT/360) e rendimento equivalente (base de cupom). "
+                           "Leilões e resultados em AUCT.",
+                     "en": "Treasury closing (bid) rates; bank discount (ACT/360) and coupon-equivalent yield. Auctions and results in AUCT."}}
+
+
+# ------------------------------------------------------------------ emerging markets (EMMR)
+
+EM = [("MX", "MXN-TIIE"), ("BR", "BRL-CDI"), ("CL", "CLP-CAMARA"), ("CO", "COP-IBR"), ("PE", None), ("ZA", "ZAR-ZARONIA"),
+      ("IN", "INR-MIBOR"), ("KR", "KRW-CD"), ("TH", "THB-THOR"), ("MY", "MYR-KLIBOR"), ("ID", None), ("PH", None),
+      ("CN", "CNY-REPO"), ("HK", "HKD-HIBOR"), ("PL", "PLN-WIBOR"), ("CZ", "CZK-PRIBOR"), ("HU", "HUF-BUBOR"), ("IL", "ILS-SHIR"),
+      ("TR", None)]
+EM_NAMES = {"MX": ("México", "Mexico"), "BR": ("Brasil", "Brazil"), "CL": ("Chile", "Chile"), "CO": ("Colômbia", "Colombia"),
+            "PE": ("Peru", "Peru"), "ZA": ("África do Sul", "South Africa"), "IN": ("Índia", "India"), "KR": ("Coreia do Sul", "South Korea"),
+            "TH": ("Tailândia", "Thailand"), "MY": ("Malásia", "Malaysia"), "ID": ("Indonésia", "Indonesia"), "PH": ("Filipinas", "Philippines"),
+            "CN": ("China", "China"), "HK": ("Hong Kong", "Hong Kong"), "PL": ("Polônia", "Poland"), "CZ": ("Tchéquia", "Czechia"),
+            "HU": ("Hungria", "Hungary"), "IL": ("Israel", "Israel"), "TR": ("Turquia", "Türkiye")}
+
+
+def _policy_bis(iso: str) -> tuple[str | None, float | None, float | None]:
+    """(date, last, change in bp over the last 12 months) of the BIS daily policy rate."""
+    from .sources import bis
+    s = bis.series(f"WS_CBPOL.D.{iso}", 2)
+    obs = [(o["date"], o["value"]) for o in s.get("obs") or [] if o.get("value") is not None]
+    if not obs:
+        return None, None, None
+    day, last = obs[-1]
+    old = on_or_before(obs, (date.fromisoformat(day) - timedelta(days=365)).isoformat())
+    return day, last, (last - old[1]) * 100 if old else None
+
+
+def _em_policies(errors: dict) -> dict:
+    """{iso: (date, rate, 1y change bp)} for the EM list, fetched in parallel and cached for TTL."""
+    from concurrent.futures import ThreadPoolExecutor
+    from . import admission
+
+    def one(iso):
+        try:
+            return iso, _policy_bis(iso), None
+        except (SourceError, LookupError, ValueError, KeyError, TypeError) as e:
+            return iso, None, str(e)
+
+    def load():
+        with ThreadPoolExecutor(max_workers=6) as pool:
+            res = list(pool.map(admission.carry(one), [iso for iso, _ in EM]))
+        got = {iso: list(v) for iso, v, _ in res if v}
+        errs = {iso: e for iso, _, e in res if e}
+        if not got:
+            raise SourceError("BIS", "; ".join(errs.values())[:300] or "sem dados / no data")
+        return {"rates": got, "errors": errs}
+    try:
+        data, _, _ = cached("rfr:em_policy", TTL, load)
+    except SourceError as e:
+        errors["BIS"] = str(e)
+        return {}
+    errors.update(data.get("errors") or {})
+    return {k: tuple(v) for k, v in data["rates"].items()}
+
+
+def h_em(q):
+    errors: dict[str, str] = {}
+    sess = None
+    if config.MODE == "fixtures":
+        from . import swapcurves
+        sess = swapcurves.latest()
+    else:
+        try:
+            from . import swapcurves
+            sess = swapcurves.latest()
+        except (SourceError, LookupError) as e:
+            errors["DTCC"] = str(e)
+    policies = {} if config.MODE == "fixtures" else _em_policies(errors)
+    out = []
+    for iso, cid in EM:
+        r = {"country": iso, "name": list(EM_NAMES[iso]), "curve": cid, "policy": None, "policy_date": None, "policy_chg_1y_bp": None,
+             "m3": None, "y1": None, "y2": None, "n": {}}
+        if config.MODE == "fixtures":
+            r.update(policy=6.0 + len(iso) * 0.1, policy_date=date.today().isoformat(), policy_chg_1y_bp=-50.0)
+        elif iso in policies:
+            r["policy_date"], r["policy"], r["policy_chg_1y_bp"] = policies[iso]
+        cur = ((sess or {}).get("curves") or {}).get(cid) or {} if cid else {}
+        for key, ten in (("m3", "3M"), ("y1", "1Y"), ("y2", "2Y")):
+            v = cur.get(ten) or {}
+            r[key], r["n"][key] = v.get("rate"), v.get("n")
+        r["y1_vs_policy_bp"] = (r["y1"] - r["policy"]) * 100 if r["y1"] is not None and r["policy"] is not None else None
+        r["slope_2y_3m_bp"] = (r["y2"] - r["m3"]) * 100 if r["y2"] is not None and r["m3"] is not None else None
+        out.append(r)
+    return {"rows": out, "errors": errors, "swap_date": (sess or {}).get("date"), "fetched_at": now_iso(), "fixture": config.MODE == "fixtures",
+            "source": "BIS (policy rates) · DTCC SDR (swaps)",
+            "note": {"pt": "Juro de política: BIS (diário, último disponível). 3M/1A/2A: swaps OIS ou IBOR da moeda negociados no repositório "
+                           "DTCC (mediana dos últimos negócios; sem negócio = em branco). 1A − política ≈ altas (+) ou cortes (−) precificados em 12 meses, "
+                           "mais prêmio de prazo e base IBOR quando o índice não é overnight.",
+                     "en": "Policy rate: BIS (daily, latest available). 3M/1Y/2Y: the currency's OIS or IBOR swaps traded on the DTCC "
+                           "repository (median of the last prints; no print = blank). 1Y − policy ≈ hikes (+) or cuts (−) priced over 12 months, "
+                           "plus term premium and IBOR basis when the index is not overnight."}}
 
 
 ROUTES_GET = [
+    (r"^/api/rfr/term$", h_term),
+    (r"^/api/rfr/bills$", h_bills),
+    (r"^/api/rfr/em$", h_em),
     (r"^/api/rfr$", h_rfr),
     (r"^/api/rfr/history$", h_rfr_history),
     (r"^/api/rfr/mm$", h_mm),

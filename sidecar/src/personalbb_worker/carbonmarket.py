@@ -1,15 +1,19 @@
-"""CARX: carbon price, emissions by country and CDM projects.
+"""CARX: carbon prices, emissions by country, CDM projects and the voluntary market.
 
-Sources (keyless): EEX primary auctions of EU allowances (price of the auction, not the secondary market), Our World
-in Data (CO2 per country from the Global Carbon Budget; share of emissions under a carbon tax or ETS from the World
-Bank's carbon pricing data) and the UNFCCC CDM database (projects registered and CERs issued).
+Sources (keyless): EEX primary auctions of EU allowances; ICAP Allowance Price Explorer (auction and secondary prices of
+every emissions trading system, updated about quarterly); exchange-traded carbon funds (Yahoo) as daily market proxies;
+the Berkeley Voluntary Registry Offsets Database (Verra, Gold Standard, ACR, CAR: issuance, retirement, projects) and
+tokenised credits (CoinGecko) as an on-chain voluntary price proxy; Our World in Data (CO2 per country, share under
+carbon pricing) and the UNFCCC CDM database.
 
-Voluntary-market and other compliance prices have no free redistributable series and are not shown. Emissions by
-sector and by company stay in /api/co2 (Climate TRACE). ROUTES_GET: /api/carx/price, /countries, /cdm."""
+Not free: broker or exchange assessments of voluntary credit prices (Platts, OPIS, Xpansiv/AirCarbon, CBL), which are
+therefore not shown. Emissions by sector and by company: /api/emis, /api/emit, /api/co2.
+ROUTES_GET: /api/carx/price, /markets, /voluntary, /countries, /cdm."""
 
-from datetime import date
+from datetime import date, timedelta
 
 from . import energymath as m
+from .sources import carbonfeeds as carbon
 from .sources import energyfeeds as feeds
 from .sources import owid
 
@@ -139,7 +143,66 @@ def h_cdm(q):
             **feeds.prov("UNFCCC CDM database", feeds.CDM_PAGE, ingested, stale)}
 
 
+# ------------------------------------------------------------------ compliance markets and market proxies
+
+PROXIES = (("KRBN", "KraneShares Global Carbon (KRBN)", "USD"), ("KCCA", "KraneShares California Carbon (KCCA)", "USD"),
+           ("KEUA", "KraneShares European Carbon (KEUA)", "USD"), ("CO2.L", "WisdomTree Carbon (ETC, Londres)", "EUR"))
+
+
+def market_row(system: dict) -> dict:
+    """Latest price of a trading system (local, US$, EUR), the change over about one year in local currency."""
+    points = system["points"]
+    last = points[-1]
+    year_ago = (date.fromisoformat(last[0]) - timedelta(days=365)).isoformat()
+    prev = next((p for p in reversed(points) if p[0] <= year_ago), None)
+    return {"id": system["id"], "name": system["name"], "currency": system["currency"], "market": system["market"], "date": last[0],
+            "price": last[1], "usd": last[2], "eur": last[3], "y_pct": (last[1] / prev[1] - 1) * 100 if prev and prev[1] else None,
+            "active": (date.today() - date.fromisoformat(last[0])).days <= 400,
+            "points": [[p[0], p[1]] for p in points], "revenue_usd": system.get("revenue_usd") or []}
+
+
+def proxy_rows(bars: dict) -> list[dict]:
+    out = []
+    for symbol, label, currency in PROXIES:
+        obs = bars.get(symbol) or {}
+        if not obs:
+            continue
+        ch = m.changes(obs)
+        out.append({"symbol": symbol, "name": label, "currency": currency, **{k: ch[k] for k in ("last", "date", "d_pct", "m_pct", "y_pct")},
+                    "points": m.points(obs, "", 2)[-260:]})
+    return out
+
+
+def h_markets(q):
+    errors: list = []
+    got = feeds.attempt(errors, carbon.icap)
+    rows, ingested, stale = [], None, False
+    if got:
+        data, ingested, stale = got
+        rows = sorted((market_row(s) for s in data), key=lambda r: (not r["active"], -(r["usd"] or 0)))
+    bars = feeds.attempt(errors, feeds.yahoo_bars, tuple(p[0] for p in PROXIES))
+    proxies = proxy_rows(bars[0]) if bars else []
+    if not rows and not proxies:
+        raise feeds.SourceError("ICAP · Yahoo", "; ".join(errors) or "sem preços / no prices")
+    return {"rows": rows, "proxies": proxies, "errors": errors,
+            **feeds.prov("ICAP Allowance Price Explorer · Yahoo", carbon.ICAP_PAGE, ingested, stale)}
+
+
+def h_voluntary(q):
+    errors: list = []
+    got = feeds.attempt(errors, carbon.vrod)
+    tok = feeds.attempt(errors, carbon.tokens)
+    if not got:
+        raise feeds.SourceError(carbon.VROD, "; ".join(errors) or "sem dados / no data")
+    data, ingested, stale = got
+    return {**data, "tokens": tok[0] if tok else [], "errors": errors,
+            **feeds.prov("Berkeley Voluntary Registry Offsets Database (Verra, Gold Standard, ACR, CAR) · CoinGecko", carbon.VROD_PAGE,
+                         ingested, stale)}
+
+
 ROUTES_GET = [
+    (r"^/api/carx/markets$", h_markets),
+    (r"^/api/carx/voluntary$", h_voluntary),
     (r"^/api/carx/price$", h_price),
     (r"^/api/carx/countries$", h_countries),
     (r"^/api/carx/cdm$", h_cdm),

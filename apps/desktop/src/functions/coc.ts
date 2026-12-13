@@ -156,12 +156,12 @@ const HELP: [string, string] = [
 const TAILS = [...TABS.map((x) => x[0]), "BR", "US", ...HORIZONS];
 
 register({ name: "COC", title: ["Carry, roll e risco de títulos", "Bond carry, roll and risk"], usage: "COC [RISK|HZ|ASW|HEDGE|HIST] [BR|US] [1|3|6|12]",
-  tails: TAILS, examples: ["COC", "COC US 6", "COC HZ BR 12"], aliases: ["DURA", "CVXA", "PXAM"], help: HELP, render: render("RISK") });
+  tails: TAILS, examples: ["COC", "COC US 6", "COC HZ BR 12"], aliases: ["DURA", "CVXA"], help: HELP, render: render("RISK") });
 register({ name: "HZ1", title: ["Retorno no horizonte por cenário", "Horizon return by scenario"], usage: "HZ1 [BR|US] [1|3|6|12]",
   tails: TAILS, examples: ["HZ1", "HZ1 US 12"], help: HELP, render: render("HZ") });
 register({ name: "ASW", title: ["Spreads I, Z e asset swap", "I, Z and asset-swap spreads"], usage: "ASW [BR|US]",
-  tails: TAILS, examples: ["ASW", "ASW US"], aliases: ["TED", "BLRV", "FIRV", "SS", "MSM"], help: HELP, render: render("ASW") });
+  tails: TAILS, examples: ["ASW", "ASW US"], aliases: [], help: HELP, render: render("ASW") });
 register({ name: "PDH1", title: ["Hedge de títulos com DI1 / Treasury", "Bond hedge with DI1 / Treasury"], usage: "PDH1 [BR|US]",
-  tails: TAILS, examples: ["PDH1", "PDH1 US"], aliases: ["FIHG", "FIGH"], help: HELP, render: render("HEDGE") });
+  tails: TAILS, examples: ["PDH1", "PDH1 US"], help: HELP, render: render("HEDGE") });
 register({ name: "YLDH", title: ["Histórico de taxa de título", "Bond yield history"], usage: "YLDH [BR|US] [título]",
   tails: TAILS, examples: ["YLDH", "YLDH US"], aliases: ["GY"], help: HELP, render: render("HIST") });

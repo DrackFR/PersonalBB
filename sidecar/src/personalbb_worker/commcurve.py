@@ -5,6 +5,8 @@
                            on or before that date
 /api/comm/fairvalues       CFVL: tenor matrix of calendar swaps derived from the same strips (no model: averages of futures)
 /api/comm/products         COMM: the product catalogue with facets and prices
+/api/comm/energy           the energy strips side by side (NYMEX and ICE crude, products and gas): front contracts, strip
+                           averages of the next 1/3/6/12 months and calendar years, and the EIA spot of each
 
 Sources: Yahoo month contracts (yahoofut), ICE's public pages (icefut) and B3 futures from brapi Pro (brapi_futures). A
 vertex is the last trade of the running session when the contract traded in it ("last"), otherwise its latest settlement
@@ -18,7 +20,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
 
 from . import commcatalog as cat
-from . import store
+from . import config, energyprices, store
 from .kvcache import cached
 from .net import SourceError, now_iso
 from .sources import brapi_futures, icefut, yahoo, yahoofut
@@ -868,7 +870,92 @@ def h_products(q):
             "ingested_at": info["ingested_at"] or now_iso(), "asOf": max((i["date"] for i in items if i.get("date")), default=None)}
 
 
+# ------------------------------------------------------------------ energy strips (NRGF / NRGS / CLOP / SWPP / CMBQ)
+
+# (root, group, EIA spot id or None)
+ENERGY_ROOTS = (("CL", "crude", "WTI"), ("BZ", "crude", "BRENT"), ("B", "crude", "BRENT"), ("HO", "products", "HO_NY"),
+                ("RB", "products", "GAS_NY"), ("G", "products", None), ("NG", "gas", "HENRYHUB"), ("TTF", "gas", None))
+STRIPS = (("m1", 1), ("m3", 3), ("m6", 6), ("m12", 12))
+
+
+def strip_average(points: list[dict]) -> dict | None:
+    """{value, prev, months, from, to} of consecutive listed contracts (simple mean); prev only when every leg has one."""
+    if not points:
+        return None
+    n = len(points)
+    return {"value": sum(p["value"] for p in points) / n,
+            "prev": sum(p["prev"] for p in points) / n if all(p.get("prev") is not None for p in points) else None,
+            "months": n, "from": points[0]["month"], "to": points[-1]["month"]}
+
+
+def energy_strips(points: list[dict]) -> dict:
+    """Strip averages of one curve: the next 1, 3, 6 and 12 listed months (only when all are there) and each calendar
+    year with its listed months."""
+    pts = sorted(points, key=lambda p: p["month"])
+    out = {key: strip_average(pts[:n]) if len(pts) >= n else None for key, n in STRIPS}
+    years: dict = {}
+    for p in pts:
+        years.setdefault(p["month"][:4], []).append(p)
+    out["years"] = {y: strip_average(v) for y, v in years.items()}
+    return out
+
+
+def _fixture_points(root: str, today: date) -> list[dict]:
+    base = {"CL": 80.0, "BZ": 84.0, "B": 84.1, "HO": 2.6, "RB": 2.4, "G": 780.0, "NG": 3.2, "TTF": 30.0}[root]
+    out = []
+    for k in range(24):
+        month = cat.add_months(f"{today.year}-{today.month:02d}", k + 1)
+        value = round(base * (1 - k / 400), 4)
+        out.append({"symbol": f"{root} {month}", "sec": None, "month": month, "value": value, "prev": round(value * 0.996, 4),
+                    "volume": max(0, 90000 - k * 4000), "date": today.isoformat(), "kind": "settle"})
+    return out
+
+
+def h_energy(q):
+    """NRGF / NRGS / CLOP / SWPP / CMBQ: the energy curves side by side, with strip averages and the physical spot."""
+    today, errors, rows = _today(), [], []
+    fixtures_on = config.MODE == "fixtures"
+
+    def load(item):
+        root = item[0]
+        if fixtures_on:
+            return item, {"points": _fixture_points(root, today), "asOf": today.isoformat(), "source": "FIXTURE", "stale": False,
+                          "ingested_at": now_iso()}
+        try:
+            return item, curve(root)
+        except (SourceError, LookupError, ValueError) as e:
+            return item, e
+
+    spot: dict = {}
+    try:
+        spot, _, _ = energyprices._spot(errors)
+    except SourceError as e:
+        errors.append(str(e))
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        for (root, group, spot_id), got in pool.map(load, ENERGY_ROOTS):
+            if isinstance(got, Exception):
+                errors.append(f"{root}: {got}")
+                continue
+            spec = cat.CURVES[root]
+            pts = sorted(got["points"], key=lambda p: p["month"])
+            physical = None
+            if spot.get(spot_id):
+                day = max(spot[spot_id])
+                physical = {"id": spot_id, "date": day, "value": spot[spot_id][day]}
+            rows.append({"root": root, "group": group, "name_pt": spec["pt"], "name_en": spec["en"], "unit": spec["unit"],
+                         "exchange": cat.SOURCES.get(spec["ex"], (spec["ex"], spec["ex"]))[1], "asOf": got["asOf"], "source": got["source"],
+                         "stale": bool(got["stale"]), "ingested_at": got.get("ingested_at"),
+                         "points": [{k: p.get(k) for k in ("month", "value", "prev", "volume", "date", "kind", "sec")} for p in pts[:36]],
+                         "strips": energy_strips(pts), "spot": physical})
+    if not rows:
+        raise SourceError("COMM", "; ".join(errors) or "sem curvas / no strips")
+    ingested = min((r["ingested_at"] for r in rows if r["ingested_at"]), default=None)
+    return {"rows": rows, "errors": errors, "computed": True, "fixture": fixtures_on, "url": None,
+            "source": " · ".join(sorted({r["source"] for r in rows})) + " · EIA", "ingested_at": ingested, "stale": any(r["stale"] for r in rows)}
+
+
 ROUTES_GET: list = [
+    (r"^/api/comm/energy$", h_energy),
     (r"^/api/comm/roots$", h_roots),
     (r"^/api/comm/products$", h_products),
     (r"^/api/comm/fairvalues$", h_fairvalues),

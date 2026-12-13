@@ -1,11 +1,13 @@
-// ELXN: electricity — Brazilian PLD and system, spark spreads, US hubs, outages and generation cost.
-// Worker powermarket.py: GET /api/elxn/br|spark|us|outages|lcoe.
-//   ELXN [BRASIL|SPARK|EUA|PARADAS|LCOE]    SPRK    UOUT    LCOE    ISO
+// ELXN: electricity — Brazilian PLD and system, spark spreads, US hubs, hourly day-ahead prices by grid operator,
+// volatility, power flows, ICE markets, outages and generation cost.
+// Worker powermarket.py: GET /api/elxn/br|spark|us|iso|vol|outages|lcoe|lcoecalc; powerflows.py (flows, availability).
+//   ELXN [BRASIL|SPARK|EUA|ISO|VOL|FLOWS|ICE|PARADAS|LCOE]    SPRK    UOUT    LCOE    ISO    VOLT    FLSW    ICE
 import { qs } from "../api";
 import { register } from "../command";
 import { t } from "../format";
 import type { View } from "../types";
 import { el, sparkline, table } from "../ui";
+import { availSection, flowsTab, iceTab, isoTab, lcoeCalc, volTab } from "./elxntabs";
 import {
   align, chart, COLORS, n, notes, page, scroll, section, signed, stat, stats, status, tabBar, tabFromTails, wrap, type Prov, type Tab,
 } from "./energykit";
@@ -32,7 +34,11 @@ interface Lcoe {
 const TABS: Tab[] = [
   { id: "br", tails: ["BRASIL", "BR", "BRAZIL", "PLD"], pt: "Brasil", en: "Brazil" },
   { id: "spark", tails: ["SPARK"], pt: "Spark spread", en: "Spark spread" },
-  { id: "us", tails: ["EUA", "US", "ISO"], pt: "EUA (hubs)", en: "US (hubs)" },
+  { id: "us", tails: ["HUBS", "EUA", "US"], pt: "EUA (hubs)", en: "US (hubs)" },
+  { id: "iso", tails: ["ISO", "HORARIO", "HOURLY"], pt: "Preço horário", en: "Hourly prices" },
+  { id: "vol", tails: ["VOL", "VOLATILIDADE", "VOLATILITY"], pt: "Volatilidade", en: "Volatility" },
+  { id: "flows", tails: ["FLOWS", "FLUXOS"], pt: "Fluxos", en: "Flows" },
+  { id: "ice", tails: ["ICE"], pt: "ICE", en: "ICE" },
   { id: "outages", tails: ["PARADAS", "OUTAGES"], pt: "Paradas", en: "Outages" },
   { id: "lcoe", tails: ["LCOE"], pt: "Custo de geração", en: "Generation cost" },
 ];
@@ -132,6 +138,7 @@ async function usTab(v: View) {
 async function outagesTab(v: View) {
   await page<Outages & Prov>(v, "NRC · ONS", "/api/elxn/outages", (d) => {
     const nuc = d.nuclear, br = d.br;
+    const avail = el("div", {});
     wrap(v,
       nuc ? section(`${t("Reatores nucleares dos EUA", "US nuclear reactors")} — ${nuc.date}`,
         stats(stat(t("Unidades", "Units"), String(nuc.units)), stat(t("Desligadas", "Offline"), String(nuc.offline)),
@@ -152,7 +159,9 @@ async function outagesTab(v: View) {
           { key: "minutes", label: t("Minutos", "Minutes"), num: true, fmt: (x) => n(x, 0) },
           { key: "id", label: t("Perturbação", "Disturbance") },
         ]), "tall")) : null,
-      notes(d, t("Sem fonte gratuita de indisponibilidade programada unidade a unidade fora destas duas", "No free unit-by-unit outage schedule beyond these two")));
+      avail,
+      notes(d, t("Sem calendário gratuito de paradas programadas unidade a unidade", "No free unit-by-unit schedule of planned outages")));
+    void availSection(v, avail);
     status(v, d, 24 * 60, t("status de reatores (NRC) e interrupções (ONS)", "reactor status (NRC) and interruptions (ONS)"));
     if (br) v.setExport(() => ({ name: "interrupcoes_ons", header: ["at", "states", "mw", "mwh", "minutes", "id"],
       rows: br.events.map((e) => [e.at, e.states.join(" "), e.mw, e.mwh, e.minutes, e.id]) }));
@@ -163,7 +172,9 @@ async function lcoeTab(v: View) {
   await page<Lcoe & Prov>(v, "IRENA · EIA", "/api/elxn/lcoe", (d) => {
     const series = d.world?.series ?? [];
     const a = align(series.map((s) => s.points.map((p) => [String(p[0]), p[1]] as [string, number])));
+    const calculator = el("div", {});
     wrap(v,
+      calculator,
       series.length ? section(t("Custo nivelado mundial de projetos novos (IRENA, US$/MWh)", "World levelised cost of new projects (IRENA, US$/MWh)"),
         chart({ labels: a.labels, digits: 0, height: 260, lines: series.map((s, i) => ({ name: s.name, color: COLORS[i % COLORS.length], values: a.values[i] })) }),
         scroll(table(series, [
@@ -177,16 +188,22 @@ async function lcoeTab(v: View) {
         stats(...d.aeo.rows.map((r) => stat(name(r), `US$ ${n(r.value, 0)}`))),
         el("div", { class: "nrg-note" }, t("Valores citados no texto do relatório (créditos fiscais e custos por componente: ver o relatório). ", "Values stated in the report's text (tax credits and cost components: see the report). "),
           el("a", { href: d.aeo.url, target: "_blank", rel: "noreferrer noopener" }, d.aeo.url))),
-      notes(d, t("LCOE de um projeto próprio: CASH (BNEF) tem a calculadora", "LCOE of your own project: the calculator is in CASH (BNEF)")));
+      notes(d, t("Fluxo de caixa de um projeto próprio (preço, dívida, TIR): CASH (BNEF)", "Cash flow of your own project (price, debt, IRR): CASH (BNEF)")));
+    void lcoeCalc(v, calculator);
     status(v, d, 31 * 24 * 60, t("séries anuais", "annual series"));
     v.setExport(() => ({ name: "lcoe", header: ["year", ...series.map((s) => s.name)], rows: a.labels.map((y, i) => [y, ...a.values.map((s) => s[i])]) }));
   });
 }
 
-const SCREENS: Record<string, (v: View) => Promise<void>> = { br: brTab, spark: sparkTab, us: usTab, outages: outagesTab, lcoe: lcoeTab };
+const SCREENS: Record<string, (v: View) => Promise<void>> = { br: brTab, spark: sparkTab, us: usTab, iso: isoTab, vol: volTab, flows: flowsTab, ice: iceTab, outages: outagesTab, lcoe: lcoeTab };
+
+/** Words that are choices inside a tab, not tab names: "ISO BR" is the hourly tab's Brazil, not the Brazil tab. */
+const CHOICES: Record<string, string[]> = { iso: ["CAISO", "MISO", "ISONE", "NYISO", "PJM", "EU", "BR"], flows: ["BR", "US", "EU"] };
 
 async function screen(v: View, start: string) {
-  const tab = tabFromTails(TABS, v.ctx.tails, start);
+  const first = v.ctx.tails[0]?.toUpperCase() ?? "";
+  const tab = CHOICES[start]?.includes(first) ? start
+    : tabFromTails(TABS, first === "ISO" || first === "FLOWS" ? [first] : v.ctx.tails, start);
   tabBar(v, TABS, tab);
   await SCREENS[tab](v);
 }
@@ -194,13 +211,12 @@ async function screen(v: View, start: string) {
 register({
   name: "ELXN",
   title: ["Eletricidade: preços e sistema", "Electricity: prices and system"],
-  aliases: ["ICE", "VOLT"],
-  tails: ["BRASIL", "BR", "PLD", "SPARK", "EUA", "US", "PARADAS", "OUTAGES", "LCOE"],
-  usage: "ELXN [BRASIL | SPARK | EUA | PARADAS | LCOE]",
-  examples: ["ELXN", "ELXN SPARK", "ELXN PARADAS"],
+  tails: ["BRASIL", "BR", "PLD", "SPARK", "EUA", "US", "HUBS", "ISO", "VOL", "FLOWS", "ICE", "PARADAS", "OUTAGES", "LCOE"],
+  usage: "ELXN [BRASIL | SPARK | EUA | ISO | VOL | FLOWS | ICE | PARADAS | LCOE]",
+  examples: ["ELXN", "ELXN ISO", "ELXN SPARK"],
   help: [
-    "Mercado de eletricidade: PLD por submercado e a operação do ONS (carga, geração por fonte, reservatórios, CMO); spark spreads (PLD − CVU das térmicas a gás, hubs dos EUA menos gás, clean spark na Alemanha); preços de ponta nos hubs dos EUA; paradas de reatores nos EUA e interrupções de carga no Brasil; custo nivelado de geração. Spreads são calculados aqui e brutos.",
-    "Electricity market: PLD by submarket and ONS operation (load, generation by source, reservoirs, marginal cost); spark spreads (PLD − CVU of gas plants, US hubs less gas, German clean spark); peak prices at US hubs; US reactor outages and Brazilian load interruptions; levelised cost of generation. Spreads are computed here and gross.",
+    "Mercado de eletricidade: PLD por submercado e a operação do ONS; spark spreads; hubs dos EUA; preço horário do dia seguinte por operador (CAISO, MISO, ISO-NE, NYISO, PJM, Europa, Brasil); volatilidade; fluxos entre regiões; mercados da ICE; paradas e capacidade indisponível; custo nivelado de geração com calculadora. Spreads e médias são calculados aqui.",
+    "Electricity market: PLD by submarket and ONS operation; spark spreads; US hubs; hourly day-ahead prices by grid operator (CAISO, MISO, ISO-NE, NYISO, PJM, Europe, Brazil); volatility; flows between regions; ICE markets; outages and unavailable capacity; levelised cost of generation with a calculator. Spreads and averages are computed here.",
   ],
   render: (v) => screen(v, "br"),
 });
@@ -243,12 +259,50 @@ register({
 
 register({
   name: "ISO",
-  title: ["Hubs de eletricidade dos EUA", "US electricity hubs"],
-  usage: "ISO",
-  examples: ["ISO"],
+  title: ["Preço horário por operador do sistema", "Hourly prices by grid operator"],
+  tails: ["CAISO", "MISO", "ISONE", "NYISO", "PJM", "EU", "BR"],
+  usage: "ISO [CAISO | MISO | ISONE | NYISO | PJM | EU | BR] [AAAA-MM-DD]",
+  examples: ["ISO", "ISO CAISO", "ISO BR"],
   help: [
-    "Preços de ponta nos hubs atacadistas dos EUA (PJM, MISO, Nova Inglaterra, Califórnia, Noroeste, Sudoeste), da EIA/ICE. Abre a aba de hubs do ELXN.",
-    "Peak prices at US wholesale hubs (PJM, MISO, New England, California, Northwest, Southwest), from EIA/ICE. Opens the hubs tab of ELXN.",
+    "Preço do dia seguinte hora a hora nos hubs de cada operador (CAISO, MISO, ISO-NE, NYISO, PJM com chave), na Europa e no Brasil (PLD), com média, ponta, fora de ponta e extremos. Abre a aba de preço horário do ELXN.",
+    "Day-ahead price hour by hour at each operator's hubs (CAISO, MISO, ISO-NE, NYISO, PJM with a key), in Europe and Brazil (PLD), with average, on-peak, off-peak and extremes. Opens the hourly tab of ELXN.",
   ],
-  render: (v) => screen(v, "us"),
+  render: (v) => screen(v, "iso"),
+});
+
+register({
+  name: "VOLT",
+  title: ["Volatilidade de energia", "Energy volatility"],
+  usage: "VOLT",
+  examples: ["VOLT"],
+  help: [
+    "Volatilidade anualizada em 30, 90 e 250 observações dos preços de eletricidade (hubs dos EUA, PLD, Alemanha) e combustíveis (petróleo, gás), com percentil e maior variação. Calculado aqui. Para o papel: VOLT US.",
+    "Annualised volatility over 30, 90 and 250 observations of power prices (US hubs, PLD, Germany) and fuels (oil, gas), with percentile and largest move. Computed here. For the listed security: VOLT US.",
+  ],
+  render: (v) => screen(v, "vol"),
+});
+
+register({
+  name: "FLSW",
+  title: ["Fluxos de energia elétrica", "Electricity flows"],
+  tails: ["BR", "US", "EU"],
+  usage: "FLSW [BR | US | EU [país]]",
+  examples: ["FLSW", "FLSW US", "FLSW EU FR"],
+  help: [
+    "Intercâmbio entre os subsistemas brasileiros (ONS), demanda, geração e exportação líquida das áreas de controle dos EUA (EIA-930) e fluxos físicos entre países europeus (ENTSO-E via energy-charts). Abre a aba de fluxos do ELXN.",
+    "Interchange between Brazilian subsystems (ONS), demand, generation and net export of US balancing authorities (EIA-930) and physical flows between European countries (ENTSO-E via energy-charts). Opens the flows tab of ELXN.",
+  ],
+  render: (v) => screen(v, "flows"),
+});
+
+register({
+  name: "ICE",
+  title: ["Mercados da ICE", "ICE markets"],
+  usage: "ICE",
+  examples: ["ICE", "ICE US"],
+  help: [
+    "Futuros negociados na ICE (Brent, gasóleo, gás TTF, permissões de carbono, softs) com atraso e os hubs elétricos da ICE publicados pela EIA. Para a ação da Intercontinental Exchange: ICE US.",
+    "Futures traded at ICE (Brent, gasoil, TTF gas, carbon allowances, softs), delayed, and the ICE power hubs the EIA publishes. For Intercontinental Exchange's stock: ICE US.",
+  ],
+  render: (v) => screen(v, "ice"),
 });

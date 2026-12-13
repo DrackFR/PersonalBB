@@ -40,6 +40,31 @@ class Pure(unittest.TestCase):
             self.assertEqual(budget, [0])
 
 
+class Inflation(unittest.TestCase):
+    def test_uk_table(self):
+        ser = {"IUDSNZC": [("2026-11-10", 4.0), ("2026-12-10", 4.1)], "IUDMNZC": [("2026-12-10", 4.5)], "IUDLNZC": [("2026-12-10", 5.0)],
+               "IUDSRZC": [("2026-12-10", 0.8)], "IUDMRZC": [("2026-12-10", 1.2)],
+               "IUDSIZC": [("2026-11-10", 3.2), ("2026-12-10", 3.3)], "IUDMIZC": [("2026-12-10", 3.4)], "IUDLIZC": []}
+        t = ilbe.uk_table(ser, 1)
+        self.assertEqual(t["date"], "2026-12-10")
+        r5, r10, r20 = t["rows"]
+        self.assertAlmostEqual(r5["bei"], 3.3)
+        self.assertAlmostEqual(r5["d1M"], 10.0)
+        self.assertIsNone(r20["real"])
+        self.assertIsNone(r20["bei"])
+        self.assertAlmostEqual(t["fwd5y5y"], ilbe.fwd_breakeven(3.3, 5, 3.4, 10))
+        with self.assertRaises(LookupError):
+            ilbe.uk_table({}, 1)
+
+    def test_swap_history(self):
+        sess = [{"date": "2026-12-10", "inflation": {"USD-CPI": {"5Y": {"rate": 2.5, "n": 3}, "10Y": {"rate": 2.6, "n": 2}}}},
+                {"date": "2026-12-11", "inflation": {"USD-CPI": {"5Y": {"rate": 2.55, "n": 3}}}}]
+        h = ilbe.swap_history(sess, "USD-CPI")
+        self.assertEqual([p["date"] for p in h["5Y"]], ["2026-12-10", "2026-12-11"])
+        self.assertEqual(len(h["5y5y"]), 1)
+        self.assertEqual(h["2Y"], [])
+
+
 class Routes(unittest.TestCase):
     def setUp(self):
         p = mock.patch.object(config, "MODE", "fixtures")
@@ -51,6 +76,23 @@ class Routes(unittest.TestCase):
         self.assertEqual([x["years"] for x in r["rows"]], [5, 7, 10, 20, 30])
         self.assertIsNotNone(r["fwd5y5y"])
         self.assertTrue(r["history"]["10"])
+        self.assertEqual(r["swaps"]["rows"][0]["id"], "USD-CPI")
+        ten = next(x for x in r["rows"] if x["years"] == 10)
+        self.assertIsNotNone(ten["swap"])
+        self.assertAlmostEqual(ten["swap_basis_bp"], (ten["swap"] - ten["bei_fisher"]) * 100)
+
+    def test_uk(self):
+        r = ilbe.h_ilbe({"region": "UK", "years": "1"})
+        self.assertEqual([x["years"] for x in r["gilts"]["rows"]], [5, 10, 20])
+        self.assertIsNotNone(r["gilts"]["fwd5y5y"])
+        self.assertEqual(r["swaps"]["rows"][0]["id"], "GBP-RPI")
+
+    def test_indices(self):
+        r = ilbe.h_indices({})
+        self.assertEqual(r["rows"][0]["name"], "IMA-B")
+        self.assertTrue(r["rows"][0]["linker"])
+        self.assertAlmostEqual(r["rows"][0]["duration_years"], 1660 / 252)
+        self.assertIn("IMA-B", r["history"])
 
     def test_br_and_eu(self):
         r = ilbe.h_ilbe({"region": "BR", "points": "4"})
@@ -60,7 +102,9 @@ class Routes(unittest.TestCase):
         self.assertEqual(len(sw["history"]["360"]), 4)
         self.assertIn("rows", r["titles"])
         e = ilbe.h_ilbe({"region": "EU"})
-        self.assertFalse(e["available"])
+        self.assertEqual([x["id"] for x in e["swaps"]["rows"]], ["EUR-HICPX", "EUR-FRCPI"])
+        self.assertTrue(e["swaps"]["history"]["EUR-HICPX"]["5y5y"])
+        self.assertEqual([x["years"] for x in e["real"]], [2, 5, 10, 20, 30])
         with self.assertRaises(ValueError):
             ilbe.h_ilbe({"region": "XX"})
 

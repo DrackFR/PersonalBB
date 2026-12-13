@@ -442,6 +442,8 @@ export function parseTails(tails: string[], country: (tok: string) => string | n
     if (TR_WORDS[up]) { s.tr = TR_WORDS[up]; continue; }
     if (FREQ_WORDS[up]) { s.freq = FREQ_WORDS[up]; continue; }
     if (TAB_WORDS[up]) { s.tab = TAB_WORDS[up]; continue; }
+    if (up === "S") { s.node ??= "surveys"; continue; }  // ECST S: the surveys node
+    if (up === "C") continue;                              // ECST C: by country (the default view)
     if (!s.country) {
       const c = country(up);
       if (c) { s.country = c; continue; }

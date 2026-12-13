@@ -11,11 +11,42 @@ interface Total { id: string; name_pt: string; name_en: string; month: string | 
 interface Country { id: string; name_pt: string; name_en: string; member: boolean; month: string | null; mbd: number | null; y_mbd: number | null;
   jodi_month: string | null; jodi_mbd: number | null; quota_mbd: number | null; quota_estimate_mbd: number | null; quota_estimate_month: string | null;
   gap_mbd: number | null; points: [string, number][] }
-interface Data { totals: Total[]; countries: Country[]; forecast_from: string | null; issue: string | null;
+interface Compare { id: string; name_pt: string; name_en: string; member: boolean; eia: (number | null)[]; jodi: (number | null)[];
+  diff_mbd: number | null; diff_month: string | null; required_mbd: number | null; eia_month: string | null; eia_pct: number | null;
+  jodi_month: string | null; jodi_pct: number | null }
+interface Sources { months: string[]; rows: Compare[]; members_eia: (number | null)[]; members_jodi: (number | null)[];
+  members_reporting: number[]; members: number }
+interface Data { totals: Total[]; countries: Country[]; compare: Sources; forecast_from: string | null; issue: string | null;
   quota: { month: string; published: string; source: string; url: string } }
 
 const name = (r: { name_pt: string; name_en: string }) => t(r.name_pt, r.name_en);
 const SHOWN = ["copr_opec", "copr_opecplus", "coprpus", "cops_opec"];
+
+/** The sources side by side by member and month: EIA's estimate over the JODI report. */
+function sourcesSection(c: Sources) {
+  const pair = (eia: number | null, jodi: number | null) =>
+    el("span", {}, el("span", { class: "nrg-calc" }, n(eia, 2)), el("small", { class: "nrg-mute" }, ` / ${n(jodi, 2)}`));
+  const pct = (x: number | null, month: string | null) =>
+    (x == null ? "—" : el("span", { class: "nrg-calc" }, `${n(x, 0)}%`, el("small", { class: "nrg-mute" }, ` ${month ?? ""}`)));
+  const total: Compare = { id: "TOTAL", name_pt: "Total dos membros", name_en: "Members total", member: true,
+    eia: c.members_eia, jodi: c.members_jodi, diff_mbd: null, diff_month: null, required_mbd: null, eia_month: null, eia_pct: null,
+    jodi_month: null, jodi_pct: null };
+  const cols = [
+    { key: "name", label: t("País", "Country"), fmt: (_: unknown, r: Compare) => name(r), raw: (r: Compare) => name(r) },
+    ...c.months.map((month, i) => ({ key: `m${i}`, label: month, num: true,
+      headTitle: t("EIA (estimativa) / JODI (declarado), mb/d", "EIA (estimate) / JODI (reported), mb/d"),
+      fmt: (_: unknown, r: Compare) => pair(r.eia[i], r.jodi[i]), raw: (r: Compare) => r.eia[i] })),
+    { key: "diff_mbd", label: "EIA − JODI", num: true, headTitle: t("No mês mais recente com as duas fontes", "In the newest month with both sources"),
+      fmt: (x: number | null, r: Compare) => (x == null ? "—" : el("span", { class: "nrg-calc" }, signed(x, 2), el("small", { class: "nrg-mute" }, ` ${r.diff_month}`))) },
+    { key: "required_mbd", label: t("Exigida", "Required"), num: true, fmt: (x: number | null) => n(x, 2) },
+    { key: "eia_pct", label: t("EIA / exigida", "EIA / required"), num: true, fmt: (x: number | null, r: Compare) => pct(x, r.eia_month) },
+    { key: "jodi_pct", label: t("JODI / exigida", "JODI / required"), num: true, fmt: (x: number | null, r: Compare) => pct(x, r.jodi_month) },
+  ];
+  return section(t("Fontes lado a lado por país (mb/d): EIA / JODI", "Sources side by side by country (mb/d): EIA / JODI"),
+    scroll(table<Compare>(c.rows, cols, { footer: [{ rows: [total] }] })),
+    el("div", { class: "nrg-note" }, `${t("Membros que declararam à JODI por mês", "Members reporting to JODI by month")}: ` +
+      c.months.map((month, i) => `${month} ${c.members_reporting[i]}/${c.members}`).join(" · ")));
+}
 
 async function screen(v: View) {
   await page<Data & Prov>(v, "EIA STEO · JODI", "/api/opec", (d) => {
@@ -34,6 +65,7 @@ async function screen(v: View) {
         .map((x) => stat(`${name(x)} · ${x.month ?? "—"}`, el("span", { class: "nrg-calc" }, `${n(x.mbd, 2)} mb/d`)))),
       section(t("Produção de petróleo bruto: estimativa e previsão da EIA", "Crude oil production: EIA estimate and forecast"),
         el("div", { class: "nrg-two" }, lines(["copr_opec", "copr_opecplus"]), lines(["cops_opec", "padi_opec"]))),
+      sourcesSection(d.compare),
       section(`${t("Por país (mb/d)", "By country (mb/d)")} — ${t("produção exigida para", "required production for")} ${d.quota.month}`,
         scroll(table<Country>(d.countries, [
           { key: "name", label: t("País", "Country"), fmt: (_, r) => name(r), raw: (r) => name(r) },
@@ -51,6 +83,8 @@ async function screen(v: View) {
         ]))),
       el("div", { class: "nrg-note" }, `${t("Produção exigida", "Required production")}: ${d.quota.source} `,
         el("a", { href: d.quota.url, target: "_blank", rel: "noreferrer noopener" }, d.quota.url)),
+      el("div", { class: "nrg-note" }, t("A tabela de 'fontes secundárias' da OPEP sai no relatório mensal, que recusa leitura automática (a EIA é uma dessas fontes; Argus, Platts e as demais são pagas): ", "OPEC's 'secondary sources' table is in its monthly report, which refuses automated reading (EIA is one of those sources; Argus, Platts and the others are paid): "),
+        el("a", { href: "https://publications.opec.org/momr", target: "_blank", rel: "noreferrer noopener" }, "OPEC MOMR")),
       notes(d, t("A EIA não prevê país a país: a diferença usa a estimativa mais recente, com o mês ao lado. Não são as 'fontes secundárias' da OPEP",
         "EIA does not forecast country by country: the gap uses the newest estimate, with its month beside it. These are not OPEC's 'secondary sources'")));
     status(v, d, 31 * 24 * 60, `${t("STEO de", "STEO of")} ${d.issue ?? "—"}`);
@@ -66,8 +100,8 @@ register({
   usage: "OPEC",
   examples: ["OPEC"],
   help: [
-    "Produção de petróleo bruto da OPEP e da OPEP+: estimativa e previsão da EIA (STEO), capacidade ociosa, o que cada país declara à JODI e a produção exigida do último comunicado da OPEP (tabela fixa, com data e link). A diferença entre estimativa e exigida é calculada aqui.",
-    "Crude oil production of OPEC and OPEC+: EIA's estimate and forecast (STEO), spare capacity, what each country reports to JODI and the required production of OPEC's latest announcement (a static table, with date and link). The gap between estimate and required is computed here.",
+    "Produção de petróleo bruto da OPEP e da OPEP+: estimativa e previsão da EIA (STEO), capacidade ociosa, o que cada país declara à JODI, as duas fontes lado a lado por país e mês e a produção exigida do último comunicado da OPEP (tabela fixa, com data e link). A diferença entre estimativa e exigida é calculada aqui.",
+    "Crude oil production of OPEC and OPEC+: EIA's estimate and forecast (STEO), spare capacity, what each country reports to JODI, both sources side by side by country and month and the required production of OPEC's latest announcement (a static table, with date and link). The gap between estimate and required is computed here.",
   ],
   render: (v) => screen(v),
 });

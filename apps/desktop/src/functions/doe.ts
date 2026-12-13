@@ -1,6 +1,8 @@
 // DOE: EIA weekly petroleum report and gas storage against the five-year range, rotary rigs, refining and the release
-// calendar. Worker energystats.py: GET /api/doe/petroleum|series|gas|rigs|refining|calendar.
-//   DOE [PETROLEO|GAS|SONDAS|REFINO|CALENDARIO]    REFO    NRGZ    ECO10
+// calendar; weekly releases with consensus, LNG cargoes, gas burn and world statistics are in energyfund.ts.
+// Worker energystats.py: GET /api/doe/petroleum|series|gas|rigs|refining|calendar (+ releases|lng|burn|world).
+//   DOE [PETROLEO|GAS|SONDAS|REFINO|CALENDARIO|BOLETINS|LNG|QUEIMA|MUNDO]
+//   REFO  NRGZ  ECO10  APIS  LNG  BURN  ENST  FDM  RIG
 import { api, qs } from "../api";
 import { register } from "../command";
 import { t } from "../format";
@@ -9,6 +11,7 @@ import { el, fill, sparkline, table } from "../ui";
 import {
   align, chart, COLORS, n, notes, page, scroll, section, signed, stat, stats, status, tabBar, tabFromTails, wrap, type Prov, type Tab,
 } from "./energykit";
+import { burnTab, lngTab, outagesTab, releasesPanel, releasesTab, worldTab } from "./energyfund";
 
 interface Weekly { id: string; group?: string; unit: string; name_pt: string; name_en: string; date: string | null; last: number | null;
   chg_w: number | null; chg_y: number | null; avg5: number | null; min5: number | null; max5: number | null; vs_avg: number | null;
@@ -27,12 +30,27 @@ const TABS: Tab[] = [
   { id: "gas", tails: ["GAS"], pt: "Gás natural", en: "Natural gas" },
   { id: "rigs", tails: ["SONDAS", "RIGS"], pt: "Sondas", en: "Rigs" },
   { id: "refining", tails: ["REFINO", "REFINERIAS"], pt: "Refino", en: "Refining" },
+  { id: "outages", tails: ["PARADAS", "OUTAGES"], pt: "Incidentes em refinarias", en: "Refinery incidents" },
   { id: "calendar", tails: ["CALENDARIO", "CALENDAR"], pt: "Calendário", en: "Calendar" },
+  { id: "releases", tails: ["BOLETINS", "API", "RELEASES"], pt: "Boletins e consenso", en: "Releases and consensus" },
+  { id: "lng", tails: ["LNG", "GNL"], pt: "Cargas de GNL", en: "LNG cargoes" },
+  { id: "burn", tails: ["QUEIMA", "BURN"], pt: "Queima de gás", en: "Gas burn" },
+  { id: "world", tails: ["MUNDO", "WORLD"], pt: "Mundo", en: "World" },
 ];
 const GROUPS: [string, string, string][] = [["stocks", "Estoques", "Stocks"], ["supply", "Oferta e comércio", "Supply and trade"],
   ["refining", "Refino", "Refining"], ["demand", "Demanda implícita (produtos fornecidos)", "Implied demand (products supplied)"]];
 const SOURCE = "EIA";
 const name = (r: { name_pt: string; name_en: string }) => t(r.name_pt, r.name_en);
+/** Where each publisher puts its own report; the ones this app cannot read are linked, not copied. */
+const REPORTS: [string, string][] = [
+  ["EIA WPSR", "https://www.eia.gov/petroleum/supply/weekly/"], ["EIA gas storage", "https://ir.eia.gov/ngs/ngs.html"],
+  ["EIA STEO", "https://www.eia.gov/outlooks/steo/"], ["API WSB", "https://www.api.org/products-and-services/statistics"],
+  ["Baker Hughes", "https://rigcount.bakerhughes.com/"], ["OPEC MOMR", "https://publications.opec.org/momr"],
+  ["IEA OMR", "https://www.iea.org/topics/oil-market-report"], ["JODI", "https://www.jodidata.org/"],
+  ["ANP", "https://www.gov.br/anp/pt-br/centrais-de-conteudo/dados-estatisticos"],
+  ["Dallas Fed", "https://www.dallasfed.org/research/surveys/des"],
+];
+const link = (label: string, href: string) => el("a", { class: "chip", href, target: "_blank", rel: "noreferrer noopener" }, label);
 /** Thousand-barrel stocks read better in millions. */
 const scale = (r: Weekly) => (r.unit === "mil bbl" || r.unit === "mil b/d" ? 1000 : 1);
 const unit = (r: Weekly) => (r.unit === "mil bbl" ? t("milhões bbl", "million bbl") : r.unit === "mil b/d" ? "mb/d" : r.unit);
@@ -82,7 +100,7 @@ async function petroleumTab(v: View) {
     const host = el("div", {});
     const pick = (id: string) => void bandChart(v, host, id);
     wrap(v,
-      el("div", { class: "nrg-note" }, `${t("Semana encerrada em", "Week ending")} ${d.week ?? "—"}. ${t("Não há consenso gratuito: cada número é comparado com a mesma semana dos 5 anos anteriores. Clique numa linha para o gráfico.", "There is no free consensus: each number is compared with the same week of the five previous years. Click a row to chart it.")}`),
+      el("div", { class: "nrg-note" }, `${t("Semana encerrada em", "Week ending")} ${d.week ?? "—"}. ${t("Cada número é comparado com a mesma semana dos 5 anos anteriores; consenso e surpresa estão na aba Boletins (APIS). Clique numa linha para o gráfico.", "Each number is compared with the same week of the five previous years; consensus and surprise are in the Releases tab (APIS). Click a row to chart it.")}`),
       host,
       ...GROUPS.map(([g, pt, en]) => section(t(pt, en), weeklyTable(d.rows.filter((r) => r.group === g), pick))),
       notes(d));
@@ -133,7 +151,8 @@ async function rigsTab(v: View) {
         { key: "month", label: t("Mês", "Month") },
       ])),
       el("div", { class: "nrg-two" }, lines(["total", "oil", "gas"]), lines(["offshore"])),
-      notes(d, t("Médias mensais da contagem da Baker Hughes republicada pela EIA; a contagem semanal não é redistribuída aqui", "Monthly averages of the Baker Hughes count as republished by the EIA; the weekly count is not redistributed here")));
+      releasesPanel(v, ["rigs"]),
+      notes(d, t("Acima, médias mensais da Baker Hughes republicadas pela EIA; a contagem semanal (petróleo e gás) vem do calendário econômico", "Above, monthly Baker Hughes averages as republished by the EIA; the weekly count (oil and gas) comes from the economic calendar")));
     status(v, d, 31 * 24 * 60, t("contagem mensal de sondas", "monthly rig count"));
     v.setExport(() => ({ name: "doe_sondas", header: ["month", ...d.rows.map((r) => r.id)],
       rows: align(d.rows.map((r) => r.points)).labels.map((m) => [m, ...d.rows.map((r) => r.points.find((p) => p[0] === m)?.[1] ?? null)]) }));
@@ -168,7 +187,10 @@ async function refiningTab(v: View) {
           { key: "spark", label: t("36 meses", "36 months"), fmt: (_, r) => sparkline(r.spark, 90, 18), raw: () => null },
           { key: "month", label: t("Mês", "Month") },
         ]))) : null,
-      notes(d, t("Não há fonte pública gratuita de paradas de refinaria unidade a unidade; a queda de utilização é o sinal disponível", "There is no free public feed of refinery outages unit by unit; the drop in utilisation is the available signal")));
+      el("div", { class: "nrg-note" }, t("Incidentes por refinaria e unidade: aba Incidentes (REFO). A base de eventos de emissão do Texas (TCEQ) tem mais detalhe, mas o app não consegue lê-la (certificado inválido); o link abre no navegador. ",
+        "Incidents by refinery and unit: the Refinery incidents tab (REFO). The Texas (TCEQ) emission-event database has more detail, but the app cannot read it (invalid certificate); the link opens in the browser. "),
+        link("TCEQ", "https://www2.tceq.texas.gov/oce/eer/index.cfm")),
+      notes(d, t("Serviços de paradas por unidade (IIR, Genscape) são pagos; a queda de utilização é o sinal calculado aqui", "Unit-level outage services (IIR, Genscape) are paid data; the drop in utilisation is the signal computed here")));
     status(v, d, 24 * 60, t("utilização (EIA) e processamento (ANP)", "utilisation (EIA) and crude runs (ANP)"));
     if (br) v.setExport(() => ({ name: "refino_brasil", header: ["refinery", "state", "month", "m3", "kbd", "avg12_kbd", "y_pct"],
       rows: br.refineries.map((r) => [r.name, r.uf, r.month, r.m3, r.kbd, r.avg12_kbd, r.y_pct]) }));
@@ -185,13 +207,16 @@ async function calendarTab(v: View) {
         { key: "name", label: t("Publicação", "Release") },
         { key: "rule", label: t("Regra", "Rule"), fmt: (x: string) => { const [pt, en] = x.split(" / "); return t(pt, en ?? pt); } },
       ], { onRow: (r) => v.run(r.tab === "opec" ? "OPEC" : `DOE ${TABS.find((x) => x.id === r.tab)!.tails[0]}`) })),
-      notes(d, t("Datas pela regra usual de cada órgão; feriados nos EUA podem adiar um dia", "Dates by each publisher's usual rule; US holidays can push them a day")));
+      releasesPanel(v, ["api", "eia", "rigs"]),
+      section(t("Relatórios na fonte", "Reports at the source"), el("div", { class: "chips" }, ...REPORTS.map(([label, href]) => link(label, href)))),
+      notes(d, t("Datas pela regra usual de cada órgão; feriados nos EUA podem adiar um dia. Consenso e divulgado abaixo da tabela", "Dates by each publisher's usual rule; US holidays can push them a day. Consensus and actual below the table")));
     status(v, d, 24 * 60, t("datas calculadas", "computed dates"));
     v.setExport(() => ({ name: "doe_calendario", header: ["date", "time", "name"], rows: d.rows.map((r) => [r.date, r.time, r.name]) }));
   });
 }
 
-const SCREENS: Record<string, (v: View) => Promise<void>> = { petroleum: petroleumTab, gas: gasTab, rigs: rigsTab, refining: refiningTab, calendar: calendarTab };
+const SCREENS: Record<string, (v: View) => Promise<void>> = { petroleum: petroleumTab, gas: gasTab, rigs: rigsTab, refining: refiningTab, calendar: calendarTab,
+  releases: releasesTab, lng: lngTab, burn: burnTab, world: worldTab, outages: outagesTab };
 
 async function screen(v: View, start: string) {
   const tab = tabFromTails(TABS, v.ctx.tails, start);
@@ -201,33 +226,34 @@ async function screen(v: View, start: string) {
 
 register({
   name: "DOE",
-  aliases: ["ENST", "APIS", "CMBQ", "SWPP", "NRGS", "NRGF", "BOIL", "RIG"],
+  aliases: ["BOIL"],
   title: ["Estatísticas de energia (EIA)", "Energy statistics (EIA)"],
-  tails: ["PETROLEO", "OIL", "WPSR", "GAS", "SONDAS", "RIGS", "REFINO", "CALENDARIO"],
-  usage: "DOE [PETROLEO | GAS | SONDAS | REFINO | CALENDARIO]",
+  tails: ["PETROLEO", "OIL", "WPSR", "GAS", "SONDAS", "RIGS", "REFINO", "PARADAS", "CALENDARIO", "BOLETINS", "API", "LNG", "GNL", "QUEIMA", "MUNDO"],
+  usage: "DOE [PETROLEO | GAS | SONDAS | REFINO | PARADAS | CALENDARIO | BOLETINS | LNG | QUEIMA | MUNDO]",
   examples: ["DOE", "DOE GAS", "DOE SONDAS"],
   help: [
-    "Painel das estatísticas de energia dos EUA: relatório semanal de petróleo (estoques, produção, comércio, refino, demanda implícita) e estocagem de gás, cada número contra a mesma semana dos 5 anos anteriores (média e faixa), balanço mensal de gás, sondas em operação, refino (EUA e Brasil) e calendário das publicações. Não há consenso gratuito, então não há 'surpresa' contra o mercado.",
-    "US energy statistics panel: the weekly petroleum report (stocks, production, trade, refining, implied demand) and gas storage, each number against the same week of the five previous years (average and range), the monthly gas balance, rigs in operation, refining (US and Brazil) and the release calendar. There is no free consensus, so there is no 'surprise' against the market.",
+    "Painel das estatísticas de energia dos EUA: relatório semanal de petróleo (estoques, produção, comércio, refino, demanda implícita) e estocagem de gás, cada número contra a mesma semana dos 5 anos anteriores (média e faixa), balanço mensal de gás, sondas em operação, refino (EUA e Brasil), calendário, boletins do API e da EIA com consenso e surpresa, cargas de GNL, queima de gás e estatísticas mundiais. BOIL US é o ativo; BOIL sozinho é esta função.",
+    "US energy statistics panel: the weekly petroleum report (stocks, production, trade, refining, implied demand) and gas storage, each number against the same week of the five previous years (average and range), the monthly gas balance, rigs in operation, refining (US and Brazil), the calendar, the API and EIA releases with consensus and surprise, LNG cargoes, gas burn and world statistics. BOIL US is the security; BOIL alone is this function.",
   ],
   render: (v) => screen(v, "petroleum"),
 });
 
 register({
   name: "REFO",
-  title: ["Refino: utilização e processamento", "Refining: utilisation and runs"],
-  usage: "REFO",
-  examples: ["REFO"],
+  title: ["Refino: paradas, utilização e processamento", "Refining: outages, utilisation and runs"],
+  tails: ["PARADAS", "OUTAGES", "REFINO", "REFINERIAS"],
+  usage: "REFO [PARADAS | REFINO]",
+  examples: ["REFO", "REFO REFINO"],
   help: [
-    "Utilização das refinarias dos EUA contra a faixa de 5 anos e petróleo processado por refinaria no Brasil (ANP). Paradas unidade a unidade não têm fonte gratuita. Abre a aba de refino do DOE.",
-    "US refinery utilisation against the five-year range and crude processed by refinery in Brazil (ANP). Outages unit by unit have no free source. Opens the refining tab of DOE.",
+    "Incidentes em refinarias dos EUA por refinaria e unidade (relatos ao National Response Center, com a capacidade nominal da EIA e manchetes). REFO REFINO: utilização contra a faixa de 5 anos e processamento por refinaria no Brasil (ANP). Volume parado e datas de retorno só em serviços pagos.",
+    "US refinery incidents by refinery and unit (National Response Center reports, with EIA nameplate capacity and headlines). REFO REFINO: utilisation against the five-year range and crude runs by refinery in Brazil (ANP). Offline volume and restart dates are only sold.",
   ],
-  render: (v) => screen(v, "refining"),
+  render: (v) => screen(v, "outages"),
 });
 
 register({
   name: "NRGZ",
-  aliases: ["BGAS", "FDM", "LNG"],
+  aliases: ["BGAS"],
   title: ["Fundamentos de gás natural", "Natural gas fundamentals"],
   usage: "NRGZ",
   examples: ["NRGZ"],
@@ -244,8 +270,80 @@ register({
   usage: "ECO10",
   examples: ["ECO10"],
   help: [
-    "Próximas publicações de estatísticas de energia (EIA semanal de petróleo e de gás, contagem de sondas, STEO, OPEP, JODI), pela regra usual de cada órgão. Abre a aba de calendário do DOE.",
-    "Next energy statistics releases (EIA weekly petroleum and gas, rig count, STEO, OPEC, JODI), by each publisher's usual rule. Opens the calendar tab of DOE.",
+    "Próximas publicações de estatísticas de energia (EIA semanal de petróleo e de gás, contagem de sondas, STEO, OPEP, JODI), pela regra usual de cada órgão, com o consenso, o divulgado e a surpresa dos boletins do API, da EIA e das sondas, e links para os relatórios. Abre a aba de calendário do DOE.",
+    "Next energy statistics releases (EIA weekly petroleum and gas, rig count, STEO, OPEC, JODI), by each publisher's usual rule, with consensus, actual and surprise of the API, EIA and rig releases and links to the reports. Opens the calendar tab of DOE.",
   ],
   render: (v) => screen(v, "calendar"),
+});
+
+register({
+  name: "APIS",
+  title: ["Boletim do API e consenso", "API bulletin and consensus"],
+  usage: "APIS",
+  examples: ["APIS"],
+  help: [
+    "Boletim semanal do API (petróleo, Cushing, gasolina, destilados, importações e refino), relatórios da EIA e sondas Baker Hughes, cada um com divulgado, consenso, surpresa, anterior, próxima data e histórico. Abre a aba de boletins do DOE.",
+    "The API weekly bulletin (crude, Cushing, gasoline, distillates, imports and runs), the EIA reports and Baker Hughes rigs, each with actual, consensus, surprise, previous, next date and history. Opens the releases tab of DOE.",
+  ],
+  render: (v) => screen(v, "releases"),
+});
+
+register({
+  name: "LNG",
+  title: ["Cargas de GNL dos EUA", "US LNG cargoes"],
+  usage: "LNG",
+  examples: ["LNG"],
+  help: [
+    "Exportações de GNL dos EUA carregamento a carregamento (navio, terminal, destino, exportador e volume), totais por mês, país e terminal, pelos relatórios do DOE. LNG US é a ação (Cheniere); LNG sozinho é esta função.",
+    "US LNG exports cargo by cargo (tanker, terminal, destination, exporter and volume), totals by month, country and terminal, from the DOE reports. LNG US is the stock (Cheniere); LNG alone is this function.",
+  ],
+  render: (v) => screen(v, "lng"),
+});
+
+register({
+  name: "BURN",
+  title: ["Queima de gás e combustíveis", "Gas burn and burning fuels"],
+  usage: "BURN",
+  examples: ["BURN"],
+  help: [
+    "Quanto gás os EUA queimam (usinas, residências, indústria, exportação), com a previsão da EIA, e quanto custa hoje cada combustível de queima por MMBtu (gás físico por praça, carvão, óleo de aquecimento, propano). Abre a aba de queima do DOE.",
+    "How much gas the US burns (power plants, homes, industry, exports), with the EIA forecast, and what each burning fuel costs today per MMBtu (physical gas, coal, heating oil, propane). Opens the burn tab of DOE.",
+  ],
+  render: (v) => screen(v, "burn"),
+});
+
+register({
+  name: "ENST",
+  title: ["Estatísticas mundiais de energia", "World energy statistics"],
+  usage: "ENST",
+  examples: ["ENST"],
+  help: [
+    "Estatísticas mundiais: balanço de líquidos da EIA (oferta, demanda, estoques) e, por país, produção, comércio, refino e estoques de petróleo e gás declarados à JODI. EUA em detalhe semanal: DOE.",
+    "World statistics: the EIA liquids balance (supply, demand, stocks) and, by country, oil and gas production, trade, refining and stocks as reported to JODI. US weekly detail: DOE.",
+  ],
+  render: (v) => screen(v, "world"),
+});
+
+register({
+  name: "FDM",
+  title: ["Fundamentos físicos de petróleo e gás", "Physical oil and gas fundamentals"],
+  usage: "FDM",
+  examples: ["FDM"],
+  help: [
+    "Fundamentos físicos mundiais de petróleo e gás (balanço EIA e dados JODI por país). Semanal dos EUA: DOE; agricultura: AGRI. Abre a aba Mundo do DOE.",
+    "World physical oil and gas fundamentals (EIA balance and JODI data by country). US weekly: DOE; agriculture: AGRI. Opens the world tab of DOE.",
+  ],
+  render: (v) => screen(v, "world"),
+});
+
+register({
+  name: "RIG",
+  title: ["Sondas em operação", "Rigs in operation"],
+  usage: "RIG",
+  examples: ["RIG"],
+  help: [
+    "Sondas em operação: contagem semanal de petróleo e gás dos EUA com consenso e a série mensal da Baker Hughes (petróleo, gás, offshore, exterior). RIG US é a ação (Transocean); RIG sozinho é esta função.",
+    "Rigs in operation: the weekly US oil and gas count with consensus and the monthly Baker Hughes series (oil, gas, offshore, international). RIG US is the stock (Transocean); RIG alone is this function.",
+  ],
+  render: (v) => screen(v, "rigs"),
 });

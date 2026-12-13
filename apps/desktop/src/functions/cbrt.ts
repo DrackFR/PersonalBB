@@ -23,6 +23,10 @@ function meetingText(r: any): string | null {
   return `${date(r.next_meeting)}${r.next_approx ? " ≈" : ""}`;
 }
 
+// the decision as released can be newer than the BIS series (for the Fed it is the upper limit of the range)
+const announcedText = (a: any) => (a ? `${num(a.rate, 2)}%${a.upper_bound ? t(" (teto)", " (upper)") : ""} · ${date(a.date)}` : null);
+const assetsSub = (a: any) => (!a ? null : `${a.month}${a.yoy_pct === null ? "" : ` · ${signed(a.yoy_pct, 1)}% ${t("em 12m", "in 12m")}`}${a.proxy ? t(" · aproximado pela pesquisa monetária", " · proxied by the monetary survey") : ""}`);
+
 function toolbar(v: View, current: string | undefined) {
   v.tool.replaceChildren(seg([
     { label: t("Todos", "All"), on: !current, run: () => v.retail([]) },
@@ -35,6 +39,7 @@ function overview(v: View, d: any) {
     { key: "code", label: t("BC", "Bank"), title: (r) => t(r.name_pt, r.name_en) },
     { key: "rate", label: t("Juro", "Rate"), num: true, fmt: (x) => pc(x), title: (r) => `${t(r.rate_label_pt, r.rate_label_en)} · ${date(r.rate_date)}${r.pending_decision ? " · " + t(`há decisão de ${date(r.pending_decision)} que a série ainda pode não refletir`, `the series may not yet show the decision of ${date(r.pending_decision)}`) : ""}` },
     { key: "pending_decision", label: "", fmt: (x) => (x ? el("span", { class: "badge warn", title: t("A decisão mais recente é posterior ao último dado da série do BIS", "The latest decision is newer than the last BIS observation") }, "!") : "") },
+    { key: "announced", label: t("Anunciada", "Announced"), num: true, raw: (r) => r.announced?.rate, fmt: (a) => (a ? el("span", { class: a.newer ? "" : "ms-m" }, `${num(a.rate, 2)}%`) : null), title: (r) => (r.announced ? `${announcedText(r.announced)} · FXStreet` : undefined) },
     { key: "last_move", label: t("Último movimento", "Last move"), num: true, fmt: (m) => moveText(m, lang()), cls: (m) => signClass(m?.bp), raw: (r) => r.last_move?.date },
     { key: "move_date", label: t("Data", "Date"), fmt: (_, r) => date(r.last_move?.date), raw: (r) => r.last_move?.date },
     { key: "chg_12m_bp", label: t("12m (pb)", "12m (bp)"), num: true, fmt: (x) => signed(x, 0), cls: (x) => signClass(x) },
@@ -42,7 +47,7 @@ function overview(v: View, d: any) {
     { key: "target", label: t("Meta", "Target"), num: true, fmt: (x) => (!x ? null : x.mid !== null ? `${num(x.mid, 1)}%` : `${num(x.low, 0)}–${num(x.high, 0)}%`), raw: (r) => r.target?.mid },
     { key: "gap_pp", label: t("Desvio (pp)", "Gap (pp)"), num: true, fmt: (x) => signed(x, 1), cls: (x) => signClass(x) },
     { key: "real_rate", label: t("Juro real", "Real rate"), num: true, fmt: (x) => (x === null ? null : el("span", { class: "ms-calc" }, `${num(x, 2)}%`)), headTitle: t("(1+juro)/(1+CPI a/a) − 1, ex-post, calculado aqui", "(1+rate)/(1+CPI y/y) − 1, ex-post, computed here") },
-    { key: "assets", label: t("Ativo total", "Total assets"), num: true, fmt: (x) => assetsText(x), raw: (r) => r.assets?.usd_bn, title: (r) => (r.assets ? `${r.assets.month}${r.assets.usd_bn ? ` · US$ ${big(r.assets.usd_bn * 1e9)}` : ""}` : undefined) },
+    { key: "assets", label: t("Ativo total", "Total assets"), num: true, fmt: (x) => assetsText(x), raw: (r) => r.assets?.usd_bn, title: (r) => (r.assets ? `${r.assets.month}${r.assets.usd_bn ? ` · US$ ${big(r.assets.usd_bn * 1e9)}` : ""}${r.assets.proxy ? t(" · aproximado (pesquisa monetária do Banco da Rússia)", " · proxy (Bank of Russia monetary survey)") : ""}` : undefined) },
     { key: "next_meeting", label: t("Próxima", "Next"), fmt: (_, r) => meetingText(r) },
   ];
   v.subtitle(t("Juros, inflação e balanço dos bancos centrais", "Central bank rates, inflation and balance sheets"));
@@ -61,12 +66,13 @@ function panel(v: View, d: any) {
   const last = b.last_move;
   const tiles = el("div", { class: "kpis sm" },
     tile(t(b.rate_label_pt, b.rate_label_en), pc(b.rate), date(b.rate_date)),
+    b.announced ? tile(t("Última decisão anunciada", "Latest announced decision"), announcedText(b.announced), "FXStreet") : null,
     tile(t("Último movimento", "Last move"), moveText(last, lang()), last ? `${date(last.date)} · ${num(last.from, 2)} → ${num(last.to, 2)}%` : null),
     tile(t("Inflação a/a", "CPI y/y"), pc(b.cpi), b.cpi_month ?? null),
     tile(t("Meta", "Target"), !b.target ? null : b.target.mid !== null ? `${num(b.target.mid, 1)}%` : `${num(b.target.low, 0)}–${num(b.target.high, 0)}%`,
       b.target ? `${b.target.measure} · ${t("tabela de", "table of")} ${date(d.targets_as_of)}` : null),
     tile(t("Juro real ex-post", "Ex-post real rate"), pc(b.real_rate), b.gap_pp === null ? null : t(`desvio da meta ${signed(b.gap_pp, 1)} pp`, `gap to target ${signed(b.gap_pp, 1)} pp`), { calc: true }),
-    tile(t("Ativo total", "Total assets"), assetsText(b.assets), b.assets ? `${b.assets.month}${b.assets.yoy_pct === null ? "" : ` · ${signed(b.assets.yoy_pct, 1)}% ${t("em 12m", "in 12m")}`}` : null),
+    tile(t("Ativo total", "Total assets"), assetsText(b.assets), assetsSub(b.assets), b.assets?.proxy ? { calc: true } : undefined),
     tile(t("Próxima reunião", "Next meeting"), meetingText(b), b.next_approx ? t("data aproximada", "approximate date") : b.last_meeting ? `${t("anterior", "previous")} ${date(b.last_meeting)}` : null));
 
   const reserves: [string, number | null][] = d.reserves.map((r: any) => [`${r.month}-01`, r.fx_usd_bn]);
@@ -74,7 +80,8 @@ function panel(v: View, d: any) {
     chart(t("Juro básico (datas de mudança)", "Policy rate (change dates)"), d.history, (x) => `${num(x, 2)}%`),
     chart(t("Inflação a/a, 36 meses", "CPI y/y, 36 months"), d.cpi_series.map(([m, x]: [string, number]) => [`${m}-01`, x]), (x) => `${num(x, 1)}%`),
     chart(t(`Ativo total (${b.assets?.ccy ?? ""} bi)`, `Total assets (${b.assets?.ccy ?? ""} bn)`), d.assets_series.map(([m, x]: [string, number]) => [`${m}-01`, x]), (x) => big(x * 1e9)),
-    chart(t("Reservas cambiais sem ouro (US$ bi)", "FX reserves excl. gold (US$ bn)"), reserves, (x) => big(x * 1e9)));
+    chart(t("Reservas cambiais sem ouro (US$ bi)", "FX reserves excl. gold (US$ bn)"), reserves, (x) => big(x * 1e9)),
+    d.base_series?.length ? chart(t("Base monetária (RUB bi)", "Monetary base (RUB bn)"), d.base_series.map(([m, x]: [string, number]) => [`${m}-01`, x]), (x) => big(x * 1e9)) : null);
 
   const mt = d.meetings;
   const meetings = el("div", { class: "note" },
@@ -122,8 +129,8 @@ register({
   examples: ["CBRT", "CBRT ECB", "BOE", "ECB", "BOJ"],
   usage: "CBRT [FED|ECB|BOE|BOJ|BOC|SNB|RBA|PBOC|CBR|RBI|BCB]",
   help: [
-    "Onze bancos centrais lado a lado e um painel para cada um. Juro básico e mudanças, inflação (CPI a/a) e ativo total vêm do BIS, para serem comparáveis; o juro do Fed é o meio da faixa. Juro real ex-post = (1+juro)/(1+inflação) − 1, calculado aqui (itálico). Metas de inflação são uma tabela estática com data. Reservas: liquidez internacional do FMI. Reuniões: calendário do Fed e do Copom ao vivo; os demais, calendário publicado de 2026/2027; o PBoC não publica calendário (data do LPR, aproximada). Comunicados: feed de imprensa de cada banco. Um ponto de exclamação marca decisão mais nova que a série do BIS. Atalhos: ECB, BOE, BOJ, BOC, RBA, PBOC, SNB, CBR, RBI (BOE, BOC e RBA sozinhos abrem o banco; com US, o ativo).",
-    "Eleven central banks side by side and a panel for each. Policy rate and its changes, inflation (CPI y/y) and total assets come from the BIS so they compare; the Fed rate is the middle of the range. Ex-post real rate = (1+rate)/(1+inflation) − 1, computed here (italics). Inflation targets are a dated static table. Reserves: IMF International Liquidity. Meetings: the Fed calendar and Copom live; the others from their published 2026/2027 schedules; the PBoC publishes none (LPR date, approximate). Releases: each bank's press feed. An exclamation mark flags a decision newer than the BIS series. Shortcuts: ECB, BOE, BOJ, BOC, RBA, PBOC, SNB, CBR, RBI (BOE, BOC and RBA alone open the bank; with US, the security).",
+    "Onze bancos centrais lado a lado e um painel para cada um. Juro básico e mudanças, inflação (CPI a/a) e ativo total vêm do BIS, para serem comparáveis; o juro do Fed é o meio da faixa. A última decisão anunciada vem do calendário FXStreet (a série do BIS pode atrasar dias). Rússia: o BIS não tem o ativo total; usa-se a pesquisa monetária do Banco da Rússia (soma dos ativos líquidos, aproximação). Juro real ex-post = (1+juro)/(1+inflação) − 1, calculado aqui (itálico). Metas de inflação são uma tabela estática com data. Reservas: liquidez internacional do FMI. Reuniões: calendário do Fed e do Copom ao vivo; os demais, calendário publicado de 2026/2027; PBoC: datas do LPR pelo calendário FXStreet (aproximadas quando faltam). Comunicados: feed de imprensa de cada banco (PBoC: página inicial em inglês; Banco da Rússia: texto da última decisão em inglês). Um ponto de exclamação marca decisão mais nova que a série do BIS. Atalhos: ECB, BOE, BOJ, BOC, RBA, PBOC, SNB, CBR, RBI (BOE, BOC e RBA sozinhos abrem o banco; com US, o ativo).",
+    "Eleven central banks side by side and a panel for each. Policy rate and its changes, inflation (CPI y/y) and total assets come from the BIS so they compare; the Fed rate is the middle of the range. The latest announced decision comes from the FXStreet calendar (the BIS series can trail by days). Russia: the BIS has no total assets; the Bank of Russia's monetary survey is used (sum of net asset items, a proxy). Ex-post real rate = (1+rate)/(1+inflation) − 1, computed here (italics). Inflation targets are a dated static table. Reserves: IMF International Liquidity. Meetings: the Fed calendar and Copom live; the others from their published 2026/2027 schedules; PBoC: LPR dates from the FXStreet calendar (approximate when missing). Releases: each bank's press feed (PBoC: its English home page; Bank of Russia: the latest decision statement in English). An exclamation mark flags a decision newer than the BIS series. Shortcuts: ECB, BOE, BOJ, BOC, RBA, PBOC, SNB, CBR, RBI (BOE, BOC and RBA alone open the bank; with US, the security).",
   ],
   tails: [...CODES, "US", "FOMC", "FRS", "BCE", "EU", "XM", "GB", "UK", "JP", "CA", "CH", "AU", "CN", "RU", "IN", "RBOI", "BR", "COPOM"],
   render: (v) => render(v),

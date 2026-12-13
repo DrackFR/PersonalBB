@@ -557,7 +557,7 @@ const legend = (lines: CurveLine[]) => el("div", { class: "mk-legend" },
 register({
   name: "CURVE",
   title: ["Curvas de juros", "Yield curves"],
-  aliases: ["GC", "YCRV", "IYC"],
+  aliases: ["YCRV", "IYC"],
   usage: "CURVE [BR|US|EU [ALL]]",
   help: [
     "Curvas de juros por data. BR: curva pré dos futuros DI1 (ajuste B3, Δ em bp contra o pregão anterior e forwards), taxas de compra do Tesouro Direto — prefixados (LTN/NTN-F, com spread sobre o DI1 no mesmo prazo) e IPCA+ (NTN-B/NTN-B Principal) — e a inflação implícita em cada vencimento de NTN-B contra o DI1 (interpolação flat-forward DU/252; vencimentos além do último DI1 ficam sem inflação implícita). US: Treasury par, nominal e real (TIPS), com breakeven e variações de 1 dia, 1 semana, 1 mês e 1 ano. EU: curva spot do BCE para governos AAA (ALL = todos os governos da zona do euro). YIELDS compara 2 e 10 anos entre países.",
@@ -928,7 +928,6 @@ function cbaModel(d: any): HTMLElement {
 register({
   name: "YIELDS",
   title: ["Juros soberanos por país", "Sovereign yields by country"],
-  aliases: ["WB"],
   usage: "YIELDS",
   help: [
     "Juros de 2 e 10 anos por país, de arquivos oficiais diários: EUA (Treasury, par), zona do euro (BCE, spot AAA e todos os governos), Japão (MoF, par), Reino Unido (BoE, cupom zero; o curto é 5 anos) e Brasil (DI1 interpolado em 504 e 2520 dias úteis). Inclinação 2–10 anos e variações em pontos-base; a coluna Tipo diz o que cada número é — par, spot ou futuro DI. Clique para a curva completa. Abaixo: inclinações 2s10s e 3m10y dos EUA (FRED) e DI 5A−1A / 10A−2A do Brasil (histórico local de ajustes DI1), juros reais TIPS 5A/10A e breakevens 5A/10A/5A5A, com histórico, percentil e z-score na janela (5, 10 ou 20 anos).",

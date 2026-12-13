@@ -71,5 +71,50 @@ class Routes(unittest.TestCase):
             E.h_br({"months": "x"})
 
 
+class HourlyVolatilityAndCost(unittest.TestCase):
+    def setUp(self):
+        for p in (mock.patch.object(config, "MODE", "fixtures"),
+                  mock.patch.object(socket.socket, "connect", side_effect=AssertionError("network used"))):
+            p.start()
+            self.addCleanup(p.stop)
+
+    def test_day_stats_of_peak_and_extremes(self):
+        hours = [10.0] * 6 + [30.0] * 16 + [10.0, None]  # on-peak: hour ending 7 to 22
+        got = E.day_stats(hours)
+        self.assertEqual((got["peak"], got["off_peak"], got["min_hour"], got["max_hour"]), (30.0, 10.0, 1, 7))
+        self.assertIsNone(E.day_stats([None] * 24)["avg"])
+
+    def test_volatility_skips_prices_at_or_below_zero(self):
+        obs = {f"2026-01-{d:02d}": v for d, v in enumerate((10, 11, -5, 12, 12), 1)}
+        self.assertEqual([d for d, _ in E.returns(obs)], ["2026-01-02", "2026-01-05"])
+        block = E.vol_block(obs)
+        self.assertEqual((block["vol30"], block["percentile"], block["n"]), (None, None, 2))
+
+    def test_lcoe_parts_add_up(self):
+        self.assertAlmostEqual(E.crf(0.0, 20), 0.05)
+        got = E.lcoe(E.TECHS["ccgt"], 0.06, 30, 3.0, 50.0)
+        self.assertAlmostEqual(got["lcoe"], sum(got[k] for k in ("capital", "fixed", "variable", "fuel", "carbon")), places=1)
+        self.assertAlmostEqual(got["fuel"], 18.3)
+        captured = E.lcoe(E.TECHS["ccgt_ccs"], 0.06, 30, 3.0, 100.0)
+        self.assertLess(captured["carbon"], got["carbon"])
+
+    def test_iso_route_and_bad_arguments(self):
+        got = E.h_iso({"op": "miso"})
+        self.assertEqual([g["op"] for g in got["groups"]], ["MISO"])
+        self.assertEqual(len(got["groups"][0]["hubs"][0]["hours"]), 24)
+        for bad in ({"op": "zzz"}, {"day": "yesterday"}, {"day": "1999-01-01"}):
+            with self.assertRaises(ValueError):
+                E.h_iso(bad)
+
+    def test_volatility_and_calculator_routes(self):
+        self.assertTrue(E.h_vol({})["rows"])
+        base = E.h_lcoecalc({})
+        edited = E.h_lcoecalc({"tech": "solar", "capex": "2930", "co2": "0"})
+        solar = lambda r: next(x for x in r["rows"] if x["id"] == "solar")
+        self.assertGreater(solar(edited)["lcoe"], solar(base)["lcoe"])
+        with self.assertRaises(ValueError):
+            E.h_lcoecalc({"wacc": "99"})
+
+
 if __name__ == "__main__":
     unittest.main()

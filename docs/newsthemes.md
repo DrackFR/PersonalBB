@@ -106,3 +106,20 @@ answer `{disabled: "modo fixtures…"}`.
 - Story counts are over the window the feeds keep (NEWS 60 days; stories() at most 60 days).
 - The AI never re-reads a story: a better model or a new channel does not reclassify old items (bump the cache key to
   start over).
+
+## Top pages by theme (CTOP, ETOP, TOP ECO / BON / EM)
+
+Screen `topthemes.ts` (opened by `top.ts`). `CTOP`, `ETOP` and `TOP ECO|BON|EM|CM|ENERGY` are one page per theme built
+on the same stories and dictionary channels as `NI`: the 10 most covered stories first, then one block per section.
+
+| Theme | Command | Stories it takes (channels) | Sections |
+|---|---|---|---|
+| `eco` | `TOP ECO` | ECO | Brazil, US and Americas, EMEA, Asia Pacific, World |
+| `bon` | `TOP BON` | BON, CREDIT, SWAPSCOL | government bonds, corporate credit, swaps and collateral |
+| `em` | `TOP EM` | EMD | economy, rates / credit / FX, equities, commodities, other |
+| `cm` | `CTOP`, `TOP CM` | CMD and the energy channels | energy, metals, agriculture, other |
+| `nrg` | `ETOP`, `TOP ENERGY` | the energy channels | renewables, oil, gas, power, other |
+
+`GET /api/newsthemes/top/<eco|bon|em|cm|nrg>?hours=&q=` (ai_exposure: public). A story sits in the first section it
+matches. The classification limits above apply; ranking is by coverage and recency, not editorial judgement.
+

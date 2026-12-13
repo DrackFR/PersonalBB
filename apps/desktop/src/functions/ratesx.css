@@ -24,3 +24,8 @@ table.rx-heat td.rx-blank { color: var(--text-muted); }
 .rx-entry .rx-tag { color: var(--text-muted); font-size: var(--fs-sm); margin-left: 6px; }
 .rx-entries { display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 8px; }
 .rx-row-click { cursor: pointer; }
+
+/* trade-terms form (dlib.ts PRICE / IRDD) and hedge inputs */
+.rx-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 6px 10px; }
+.rx-field { display: flex; flex-direction: column; gap: 2px; font-size: var(--fs-xs); color: var(--text-secondary); }
+.rx-entry h4 + .rx-dl, .alt-grid2 h4 { margin: 4px 0; font-size: var(--fs-sm); color: var(--text-secondary); font-weight: 500; }

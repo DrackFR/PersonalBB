@@ -30,6 +30,24 @@ class Math(unittest.TestCase):
         self.assertAlmostEqual(rows["RU"]["gap_mbd"], 9.1 - 9.949)
         self.assertEqual([r["id"] for r in O.country_rows(series, "2026-12", jodi)], ["SA", "VE", "RU"])
 
+    def test_sources_side_by_side(self):
+        series = {"copr_sa": {"2026-09": 9.0, "2026-10": 9.5, "2026-11": 10.0}, "copr_ve": {"2026-10": 1.0},
+                  "copr_rs": {"2026-10": 9.1}, "copr_mx": {"2026-10": 1.6}}
+        jodi = {"SA|CRUDEOIL|INDPROD": {"2026-09": 9200.0}, "VE|CRUDEOIL|INDPROD": {"2026-09": 900.0}}
+        got = O.compare(series, "2026-11", jodi)
+        self.assertEqual(got["months"], ["2026-09", "2026-10"])
+        rows = {r["id"]: r for r in got["rows"]}
+        self.assertEqual(sorted(rows), ["RU", "SA", "VE"])  # members and partners with a required production
+        self.assertEqual(rows["SA"]["jodi"], [9.2, None])
+        self.assertEqual(rows["SA"]["diff_month"], "2026-09")
+        self.assertAlmostEqual(rows["SA"]["diff_mbd"], -0.2)
+        self.assertAlmostEqual(rows["SA"]["eia_pct"], 9.5 / 10.478 * 100)
+        self.assertAlmostEqual(rows["SA"]["jodi_pct"], 9.2 / 10.478 * 100)
+        self.assertIsNone(rows["VE"]["eia_pct"])
+        self.assertEqual(got["members_eia"], [None, 10.5])  # September lacks Venezuela
+        self.assertEqual(got["members_jodi"], [10.1, None])
+        self.assertEqual((got["members_reporting"], got["members"]), ([2, 0], 2))
+
     def test_route_offline(self):
         with mock.patch.object(config, "MODE", "fixtures"), \
                 mock.patch.object(socket.socket, "connect", side_effect=AssertionError("network used")):
@@ -37,6 +55,8 @@ class Math(unittest.TestCase):
         self.assertTrue(got["fixture"] and got["totals"] and got["countries"])
         self.assertEqual(got["quota"]["month"], "2026-12")
         self.assertNotIn("kbd", got["quota"])
+        self.assertEqual(len(got["compare"]["months"]), 6)
+        self.assertTrue(got["compare"]["rows"])
 
 
 if __name__ == "__main__":

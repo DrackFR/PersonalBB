@@ -372,5 +372,39 @@ class Routes(Base):
         self.assertLess(d["ai"]["next"]["worst_usd"], 0.05)
 
 
+class Themed(Base):
+    """The themed TOP pages: every story once, ranked block first, sections by channel / region / words."""
+
+    def test_every_theme_lists_each_story_once(self):
+        for theme, spec in nt.THEMES.items():
+            got = nt.themed(theme, 72, {})
+            keys = [x["key"] for x in got["top"]] + [x["key"] for sec in got["sections"] for x in sec["items"]]
+            self.assertEqual(len(keys), len(set(keys)), theme)
+            self.assertEqual(got["code"], spec["code"])
+            self.assertEqual([s["id"] for s in got["sections"]], [s[0] for s in spec["sections"]])
+            self.assertEqual(got["total"], sum(s["total"] for s in got["sections"]), theme)
+
+    def test_commodity_and_economy_stories_land_in_their_pages(self):
+        cm = nt.themed("cm", 72, {})
+        self.assertIn("fx:2", [x["key"] for x in cm["top"]])
+        self.assertEqual(next(x["section"] for x in cm["top"] if x["key"] == "fx:2"), "energy")
+        eco = nt.themed("eco", 72, {})
+        self.assertIn("fx:1", [x["key"] for x in eco["top"]])
+        self.assertNotIn("fx:14", [x["key"] for x in eco["top"]])
+
+    def test_search_and_unknown_theme(self):
+        got = nt.themed("eco", 72, {"q": "copom"})
+        self.assertEqual([x["key"] for x in got["top"]], ["fx:1"])
+        with self.assertRaises(LookupError):
+            nt.themed("nope", 72, {})
+
+    def test_route_does_not_collide_with_channels(self):
+        _pat, fn, groups = _route(nt.ROUTES_GET, "/api/newsthemes/top/eco")
+        self.assertIs(fn, nt.h_themed)
+        self.assertEqual(groups, ("eco",))
+        with mock.patch.object(config, "MODE", "fixtures"):
+            self.assertEqual(fn({"hours": "24"}, "eco")["hours"], 24)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1,0 +1,5 @@
+/* PGEO (pgeo.ts): header line and the share bars inside the tables. */
+.pgeo-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; color: var(--text-secondary); }
+.pgeo-head b { color: var(--text-primary); }
+.pgeo-share { display: inline-flex; align-items: center; justify-content: flex-end; gap: 6px; }
+.pgeo-bar { display: inline-block; height: 8px; border-radius: var(--r-xs); background: var(--series-1); }

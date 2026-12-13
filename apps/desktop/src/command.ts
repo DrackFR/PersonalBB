@@ -12,9 +12,9 @@ export const QUALIFIERS = new Set(["EQ", "EQUITY", "FX", "FUT", "IDX", "FUND", "
  *  function ("OIL" -> NRGP); with a market or yellow key after it, it is the security ("OIL US", "OIL US EQUITY DES",
  *  "OIL.US"). The search list offers the security next to the function (shell/search.ts). */
 export const TICKER_MNEMONICS: ReadonlySet<string> = new Set([
-  "OIL", "COAL", "BTU", "LNG", "ICE", "VOLT", "BOIL", "RIG", "STRM",      // energy
+  "OIL", "COAL", "BTU", "LNG", "ICE", "VOLT", "BOIL", "RIG", "STRM", "NRG", "CPF", "FDM",  // energy
   "BOE", "BOC", "RBA",                                                    // central banks
-  "OIS", "SW", "SS", "CG", "CRV", "CMX", "FPA", "MSM", "BBT",             // rates
+  "OIS", "SW", "SS", "CG", "CRV", "CMX", "FPA", "MSM", "BBT", "WS", "HG", "BYFC", "EMKT", "TECH", "NIM", "SND", "ESG",             // rates
 ]);
 /** True when `next` names a market or a yellow key ("US", "BZ", "EQUITY", "CMDTY"…) after a ticker-like function code. */
 export const yellowKeyed = (word: string, next?: string): boolean =>
@@ -250,6 +250,12 @@ export function parse(input: string, current?: Ctx): Parsed {
   const tokens = raw.toUpperCase().split(/\s+/);
   if (isShell(tokens)) return { kind: "shell", name: tokens[0], args: tokens.slice(1) };
   // Bloomberg Intelligence REIT codes open the REIT panels (functions/reit-bi.ts)
+  // "<TICKER> DDIS HIST": the debt-history screen; a bare STAT with no security open is the statistics directory (SDIR)
+  if (tokens.includes("DDIS") && tokens[tokens.length - 1] === "HIST" && lookup("DDISH"))
+    return parse(tokens.slice(0, -1).map((w) => (w === "DDIS" ? "DDISH" : w)).join(" "), current);
+  if (tokens.length === 1 && tokens[0] === "STAT" && !current?.security && lookup("SDIR")) return parse("SDIR", current);
+  // "GPO AUTOR": the auction results screen on the terminal (GPO alone is the OHLC chart)
+  if (tokens[0] === "GPO" && tokens[1] === "AUTOR" && lookup("AUCT")) return parse(["AUCT", ...tokens.slice(2)].join(" "), current);
   if (tokens[0] === "BI") {
     const reit = biReitCommand(tokens.slice(1).join(" "));
     if (reit && lookup(reit.split(" ")[0])) return parse(reit, current);

@@ -652,7 +652,7 @@ def cdm() -> tuple[dict, str, bool]:
 def yahoo_bars(symbols: tuple[str, ...], rng: str = "2y") -> tuple[dict, str, bool]:
     """{symbol: {YYYY-MM-DD: close}} of Yahoo front-month futures and FX."""
     if fixture_mode():
-        level = {"TTF=F": 30.0, "JKM=F": 11.0, "NG=F": 3.1, "EURUSD=X": 1.1}
+        level = {"TTF=F": 30.0, "JKM=F": 11.0, "NG=F": 3.1, "EURUSD=X": 1.1, "GBPUSD=X": 1.3, "BRL=X": 5.4, "GC=F": 4000.0, "HG=F": 5.0}
         start = date.today() - timedelta(days=500)
         return _fx({s: _walk("yf:" + s, start, 1, level.get(s, 80.0), 0.015) for s in symbols})
 
@@ -670,7 +670,7 @@ def pink_monthly() -> tuple[dict, str, bool]:
     if fixture_mode():
         names = {"Coal, Australian": ("$/mt", 110), "Coal, South African": ("$/mt", 95), "Crude oil, average": ("$/bbl", 80),
                  "Natural gas, US": ("$/mmbtu", 3), "Natural gas, Europe": ("$/mmbtu", 11),
-                 "Liquefied natural gas, Japan": ("$/mmbtu", 12)}
+                 "Liquefied natural gas, Japan": ("$/mmbtu", 12), "Crude oil, Dubai": ("$/bbl", 79)}
         return _fx({n: {"unit": u, "obs": {d[:7]: v for d, v in _walk("pink:" + n, date(2018, 1, 15), 30, lv, 0.04).items()}}
                     for n, (u, lv) in names.items()})
     return wbpink.monthly()

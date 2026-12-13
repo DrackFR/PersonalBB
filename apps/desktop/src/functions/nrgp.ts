@@ -1,6 +1,7 @@
 // NRGP: physical energy prices (EIA spot), refining margins (cracks), geographic spreads, monthly world benchmarks and
-// Brazilian pump prices. Worker energyprices.py: GET /api/nrgp/spot|history|cracks|spreads|global|brazil.
-//   NRGP [PRECOS|CRACKS|SPREADS|GLOBAL|BRASIL]    CRKS    CARC
+// Brazilian pump prices; crude grades, gas hubs, MMBtu, coal and relative value are in energyphys.ts.
+// Worker energyprices.py: GET /api/nrgp/spot|history|cracks|spreads|global|brazil (+ grades|hubs|btu|coal|relval).
+//   NRGP [PRECOS|TIPOS|PRACAS|BTU|CRACKS|SPREADS|CARVAO|RVP|GLOBAL|BRASIL]    CRKS  CARC  CRUD  NATG  EGAS  BTU  COAL  RVP
 import { api, qs } from "../api";
 import { register } from "../command";
 import { t } from "../format";
@@ -9,6 +10,7 @@ import { el, fill, sparkline, table } from "../ui";
 import {
   align, chart, COLORS, n, notes, page, scroll, section, signed, stat, stats, status, tabBar, tabFromTails, wrap, type Prov, type Tab,
 } from "./energykit";
+import { arbitragePanel, btuTab, coalTab, gradesTab, hubsTab, relvalTab } from "./energyphys";
 
 interface Spot { id: string; group: string; unit: string; name_pt: string; name_en: string; last: number | null; date: string | null;
   d: number | null; d_pct: number | null; w_pct: number | null; m_pct: number | null; ytd_pct: number | null; y_pct: number | null; spark: number[] }
@@ -21,9 +23,14 @@ interface Parity { uf: string; ethanol: number; gasoline: number; ratio: number 
 
 const TABS: Tab[] = [
   { id: "spot", tails: ["PRECOS", "SPOT", "PRICES"], pt: "Preços à vista", en: "Spot prices" },
+  { id: "grades", tails: ["TIPOS", "GRADES"], pt: "Tipos de petróleo", en: "Crude grades" },
+  { id: "hubs", tails: ["PRACAS", "HUBS"], pt: "Praças de gás", en: "Gas hubs" },
+  { id: "btu", tails: ["BTU", "MMBTU"], pt: "Por MMBtu", en: "Per MMBtu" },
   { id: "cracks", tails: ["CRACKS"], pt: "Cracks de refino", en: "Refining cracks" },
   { id: "spreads", tails: ["SPREADS", "ARB"], pt: "Arbitragem", en: "Arbitrage" },
-  { id: "global", tails: ["GLOBAL", "CARVAO", "GNL"], pt: "Carvão e gás (mensal)", en: "Coal and gas (monthly)" },
+  { id: "coal", tails: ["CARVAO", "COAL"], pt: "Carvão", en: "Coal" },
+  { id: "relval", tails: ["RVP", "RELVAL"], pt: "Valor relativo", en: "Relative value" },
+  { id: "global", tails: ["GLOBAL", "GNL", "MENSAL"], pt: "Carvão e gás (mensal)", en: "Coal and gas (monthly)" },
   { id: "brazil", tails: ["BRASIL", "BR", "BRAZIL"], pt: "Brasil (bombas)", en: "Brazil (pumps)" },
 ];
 
@@ -76,7 +83,7 @@ async function spotTab(v: View) {
   });
 }
 
-function computedView(v: View, d: { rows: Computed[] } & Prov, what: string, note: string, groups: string[][]) {
+function computedView(v: View, d: { rows: Computed[] } & Prov, what: string, note: string, groups: string[][], extra: HTMLElement | null = null) {
   const byId = new Map(d.rows.map((r) => [r.id, r]));
   const charts = groups.map((ids) => ids.map((id) => byId.get(id)).filter((r): r is Computed => !!r)).filter((g) => g.length);
   wrap(v,
@@ -96,6 +103,7 @@ function computedView(v: View, d: { rows: Computed[] } & Prov, what: string, not
       const a = align(g.map((r) => r.points));
       return chart({ labels: a.labels, lines: g.map((r, i) => ({ name: `${name(r)} (${r.unit})`, color: COLORS[i], values: a.values[i] })) });
     })),
+    extra,
     notes(d, note));
   status(v, d, 24 * 60, what);
   v.setExport(() => ({ name: "nrgp_spreads", header: ["id", "name", "unit", "date", "last", "avg"],
@@ -113,7 +121,7 @@ async function spreadsTab(v: View) {
   await page<{ rows: Computed[] } & Prov>(v, "EIA · Yahoo Finance", "/api/nrgp/spreads", (d) => computedView(v, d, t("diferenciais entre praças", "differences between hubs"),
     t("TTF e JKM são futuros do primeiro mês (Yahoo), convertidos a US$/MMBtu pelo câmbio do dia; não incluem frete, liquefação nem regaseificação, então um diferencial positivo não é lucro de arbitragem",
       "TTF and JKM are front-month futures (Yahoo), converted to US$/MMBtu at the day's FX; freight, liquefaction and regasification are not included, so a positive spread is not an arbitrage profit"),
-    [["BRENT_WTI"], ["GAS_NY_GC", "ULSD_NY_GC", "LA_GC"], ["TTF_HH", "JKM_HH"], ["JKM_TTF"]]));
+    [["BRENT_WTI"], ["GAS_NY_GC", "ULSD_NY_GC", "LA_GC"], ["TTF_HH", "JKM_HH"], ["JKM_TTF"]], arbitragePanel(v, d.rows)));
 }
 
 async function globalTab(v: View) {
@@ -171,7 +179,8 @@ async function brazilTab(v: View) {
   });
 }
 
-const SCREENS: Record<string, (v: View) => Promise<void>> = { spot: spotTab, cracks: cracksTab, spreads: spreadsTab, global: globalTab, brazil: brazilTab };
+const SCREENS: Record<string, (v: View) => Promise<void>> = { spot: spotTab, cracks: cracksTab, spreads: spreadsTab, global: globalTab, brazil: brazilTab,
+  grades: gradesTab, hubs: hubsTab, btu: btuTab, coal: coalTab, relval: relvalTab };
 
 async function screen(v: View, start: string) {
   const tab = tabFromTails(TABS, v.ctx.tails, start);
@@ -181,14 +190,14 @@ async function screen(v: View, start: string) {
 
 register({
   name: "NRGP",
-  aliases: ["CRUD", "NATG", "NRGB", "ENRG", "EGAS", "OIL", "COAL", "BTU"],
+  aliases: ["NRGB"],
   title: ["Energia: preços físicos", "Energy: physical prices"],
-  tails: ["PRECOS", "SPOT", "CRACKS", "SPREADS", "ARB", "GLOBAL", "CARVAO", "GNL", "BRASIL", "BR"],
-  usage: "NRGP [PRECOS | CRACKS | SPREADS | GLOBAL | BRASIL]",
+  tails: ["PRECOS", "SPOT", "TIPOS", "GRADES", "PRACAS", "HUBS", "BTU", "MMBTU", "CRACKS", "SPREADS", "ARB", "CARVAO", "COAL", "RVP", "GLOBAL", "GNL", "BRASIL", "BR"],
+  usage: "NRGP [PRECOS | TIPOS | PRACAS | BTU | CRACKS | SPREADS | CARVAO | RVP | GLOBAL | BRASIL]",
   examples: ["NRGP", "NRGP CRACKS", "NRGP BRASIL"],
   help: [
-    "Preços físicos de energia: petróleo WTI e Brent, gasolinas, diesel, querosene de aviação, propano e gás Henry Hub à vista (EIA), com variações e histórico. Abas: cracks de refino (3-2-1, 2-1-1 e por produto), arbitragem entre praças (Brent−WTI, NY−Golfo, TTF e JKM contra Henry Hub), carvão, GNL e gás mensais (Banco Mundial) e preços nas bombas do Brasil com a paridade do etanol (ANP). Cracks e diferenciais são calculados aqui.",
-    "Physical energy prices: WTI and Brent crude, gasolines, diesel, jet fuel, propane and Henry Hub gas spot (EIA), with changes and history. Tabs: refining cracks (3-2-1, 2-1-1 and by product), arbitrage between hubs (Brent−WTI, NY−Gulf, TTF and JKM against Henry Hub), monthly coal, LNG and gas (World Bank) and Brazilian pump prices with ethanol parity (ANP). Cracks and spreads are computed here.",
+    "Preços físicos de energia: petróleo, gasolinas, diesel, querosene de aviação, propano e gás Henry Hub à vista (EIA), com variações e histórico. Abas: tipos de petróleo (CRUD), praças de gás e eletricidade (NATG), preço por MMBtu (BTU), cracks de refino, arbitragem com calculadora de frete (CARC), carvão (COAL), valor relativo (RVP), referências mensais e bombas do Brasil (ANP). O preço físico vem das fontes públicas; cotações de corretoras são pagas.",
+    "Physical energy prices: crude, gasolines, diesel, jet fuel, propane and Henry Hub gas spot (EIA), with changes and history. Tabs: crude grades (CRUD), gas and power hubs (NATG), price per MMBtu (BTU), refining cracks, arbitrage with a freight calculator (CARC), coal (COAL), relative value (RVP), monthly benchmarks and Brazilian pumps (ANP). Physical prices come from public sources; broker quotes are paid data.",
   ],
   render: (v) => screen(v, "spot"),
 });
@@ -211,8 +220,80 @@ register({
   usage: "CARC",
   examples: ["CARC"],
   help: [
-    "Diferenciais entre praças para o mesmo produto: Brent−WTI, gasolina e diesel NY−Golfo, Los Angeles−Golfo, TTF e JKM contra Henry Hub e JKM−TTF, sem frete nem liquefação. Abre a aba de arbitragem do NRGP.",
-    "Differences between hubs for the same product: Brent−WTI, NY−Gulf gasoline and diesel, Los Angeles−Gulf, TTF and JKM against Henry Hub and JKM−TTF, without freight or liquefaction. Opens the arbitrage tab of NRGP.",
+    "Diferenciais entre praças para o mesmo produto (Brent−WTI, NY−Golfo, Los Angeles−Golfo, TTF e JKM contra Henry Hub) e calculadora: custo entregue de um carregamento de GNL, frete que zera a margem e margem de petróleo, gasolina e diesel com as premissas de frete, liquefação e regaseificação que você editar. Abre a aba de arbitragem do NRGP.",
+    "Differences between hubs for the same product (Brent−WTI, NY−Gulf, Los Angeles−Gulf, TTF and JKM against Henry Hub) and a calculator: the delivered cost of an LNG cargo, the freight that breaks even and the margin of crude, gasoline and diesel under freight, liquefaction and regasification assumptions you edit. Opens the arbitrage tab of NRGP.",
   ],
   render: (v) => screen(v, "spreads"),
+});
+
+register({
+  name: "CRUD",
+  title: ["Petróleo: tipos à vista", "Crude oil: spot grades"],
+  usage: "CRUD",
+  examples: ["CRUD"],
+  help: [
+    "Tipos de petróleo: Brent e WTI (EIA), Louisiana Light Sweet (EIA), Western Canadian Select (governo de Alberta) e Dubai (Banco Mundial), com a diferença para o Brent na mesma data, °API, enxofre e histórico. Abre a aba de tipos do NRGP.",
+    "Crude grades: Brent and WTI (EIA), Louisiana Light Sweet (EIA), Western Canadian Select (Government of Alberta) and Dubai (World Bank), with the difference to Brent on the same date, °API, sulphur and history. Opens the grades tab of NRGP.",
+  ],
+  render: (v) => screen(v, "grades"),
+});
+
+register({
+  name: "NATG",
+  title: ["Gás natural: preços por praça", "Natural gas: prices by hub"],
+  usage: "NATG",
+  examples: ["NATG"],
+  help: [
+    "Gás físico: Henry Hub à vista, preço à vista do Reino Unido (SAP), dez regiões dos EUA com entrega no dia seguinte (gás, eletricidade, spark spread e base contra Henry) e os futuros TTF, JKM e NYMEX. Abre a aba de praças do NRGP.",
+    "Physical gas: Henry Hub spot, Britain's spot price (SAP), ten US regions for next-day delivery (gas, power, spark spread and basis to Henry) and the TTF, JKM and NYMEX futures. Opens the hubs tab of NRGP.",
+  ],
+  render: (v) => screen(v, "hubs"),
+});
+
+register({
+  name: "EGAS",
+  title: ["Gás europeu e mundial", "European and world gas"],
+  usage: "EGAS",
+  examples: ["EGAS"],
+  help: [
+    "Gás na Europa e no mundo: preço físico britânico (SAP, National Gas), TTF e JKM (futuros), Henry Hub e as praças dos EUA, em US$/MMBtu. Estocagem europeia: GFLOW EU. Abre a aba de praças do NRGP.",
+    "Gas in Europe and the world: the British physical price (SAP, National Gas), TTF and JKM (futures), Henry Hub and the US hubs, in US$/MMBtu. European storage: GFLOW EU. Opens the hubs tab of NRGP.",
+  ],
+  render: (v) => screen(v, "hubs"),
+});
+
+register({
+  name: "BTU",
+  title: ["Energia por MMBtu", "Energy per MMBtu"],
+  usage: "BTU",
+  examples: ["BTU"],
+  help: [
+    "Todos os combustíveis em US$ por milhão de Btu: petróleo, derivados, propano, gás, GNL, carvão, eletricidade e bombas do Brasil, com o conteúdo de calor usado. BTU US é a ação (Peabody). Conversor de unidades: UNTC.",
+    "Every fuel in US$ per million Btu: crude, products, propane, gas, LNG, coal, power and Brazilian pumps, with the heat content used. BTU US is the stock (Peabody). Unit converter: UNTC.",
+  ],
+  render: (v) => screen(v, "btu"),
+});
+
+register({
+  name: "COAL",
+  title: ["Carvão", "Coal"],
+  usage: "COAL",
+  examples: ["COAL"],
+  help: [
+    "Carvão: preços físicos semanais das bacias dos EUA (EIA), API2 Roterdã diário (futuro ICE) e médias mensais da Austrália e África do Sul (Banco Mundial). COAL US é o ativo; COAL sozinho é esta função.",
+    "Coal: weekly physical prices of the US basins (EIA), daily API2 Rotterdam (ICE future) and monthly Australian and South African averages (World Bank). COAL US is the security; COAL alone is this function.",
+  ],
+  render: (v) => screen(v, "coal"),
+});
+
+register({
+  name: "RVP",
+  title: ["Valor relativo entre commodities", "Commodity relative value"],
+  usage: "RVP",
+  examples: ["RVP"],
+  help: [
+    "Relações entre commodities (Brent−WTI, petróleo÷gás, crack 3-2-1, diesel−gasolina, propano em % do WTI, ouro÷petróleo, cobre÷ouro) com média, escore Z e percentil, mais a posição líquida dos fundos na CFTC. Calculado aqui.",
+    "Commodity relationships (Brent−WTI, oil÷gas, 3-2-1 crack, diesel−gasoline, propane as % of WTI, gold÷oil, copper÷gold) with average, Z-score and percentile, plus the funds' net position at the CFTC. Computed here.",
+  ],
+  render: (v) => screen(v, "relval"),
 });

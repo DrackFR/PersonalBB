@@ -1,0 +1,2 @@
+/* ELXN tabs added in 2026-12: only the width of the calculator inputs (layout: .nrg-conv of energy.css). */
+.elx-form input.field { width: 9em; }

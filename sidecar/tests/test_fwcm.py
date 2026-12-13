@@ -75,5 +75,43 @@ class Routes(unittest.TestCase):
             fwcm.h_compare({"regions": "US,XX"})
 
 
+class SwapRegions(unittest.TestCase):
+    """Swap curves (swapcurves.py, DTCC SDR) as regions of FWCM / GC3D / ICVS, fixtures mode."""
+
+    def setUp(self):
+        p = mock.patch.object(config, "MODE", "fixtures")
+        p.start()
+        self.addCleanup(p.stop)
+
+    def test_swap_table_from_sessions(self):
+        sess = [{"date": "2026-12-10", "curves": {"USD-SOFR": {"2Y": {"rate": 4.6, "n": 3}}}},
+                {"date": "2026-12-11", "curves": {"EUR-ESTR": {"2Y": {"rate": 2.8, "n": 3}}}}]
+        t = fwcm.swap_table_from(sess, "USD-SOFR")
+        self.assertEqual(list(t["rows"]), ["2026-12-10"])
+        self.assertEqual(t["rows"]["2026-12-10"][fwcm.SWAP_TENORS.index("2Y")], 4.6)
+
+    def test_forward_matrix_of_a_swap_curve(self):
+        r = fwcm.h_fwcm({"region": "usd-sofr"})
+        self.assertTrue(r["swap"])
+        self.assertEqual(r["par_freq"], 1)
+        spot = r["matrix"][0]["rates"]
+        self.assertTrue(all(x is not None for x in spot[:6]))
+        r10 = fwcm.SW.h_curve({"id": "USD-SOFR"})["tenors"]
+        par10 = next(x["rate"] for x in r10 if x["tenor"] == "10Y")
+        self.assertAlmostEqual(spot[fwcm.TENORS.index(10)], par10, places=4)  # spot-start par = the curve's own 10Y
+
+    def test_surface_and_compare_with_swaps(self):
+        s = fwcm.h_surface({"region": "EUR-ESTR", "step": "D"})
+        self.assertGreater(len(s["dates"]), 200)
+        self.assertEqual(s["kind"], "swap (DTCC)")
+        c = fwcm.h_compare({"region": "GBP-SONIA"})
+        self.assertEqual(len(c["series"]), 4)
+        self.assertTrue(all(sp["points"] for sp in c["spreads"]))
+        r = fwcm.h_compare({"regions": "US,USD-SOFR"})
+        self.assertEqual([x["region"] for x in r["series"]], ["US", "USD-SOFR"])
+        ten = next(p for p in r["spreads"][0]["points"] if p["years"] == 10)
+        self.assertIsNotNone(ten["bp"])                                   # 10Y swap spread vs the Treasury
+
+
 if __name__ == "__main__":
     unittest.main()

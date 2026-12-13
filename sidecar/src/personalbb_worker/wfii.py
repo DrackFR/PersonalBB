@@ -3,6 +3,8 @@
 GET /api/wfii                  major holders of US Treasuries; per country, foreign holdings of US long-term securities
                                with net purchases (1 and 12 months, by asset class); and US holdings of foreign securities
 GET /api/wfii/country?name=    one country's monthly history
+GET /api/wfii/global           cross-border portfolio flows outside the US: Japan (weekly, MoF) and the euro area
+                               (monthly, ECB balance of payments), in billions of local currency
 
 Source: US Treasury TIC (sources/tic.py). US$ millions, except the Treasury holders table (US$ billions). Positive net
 purchases mean the holder bought more than it sold. The 12-month sums are computed here and stay blank when a month of
@@ -10,9 +12,11 @@ the window is missing. Brazil's foreign flow into B3 is another screen (FLOW). F
 """
 from __future__ import annotations
 
+from datetime import date, timedelta
+
 from . import config, fixtures
 from .net import SourceError
-from .sources import tic
+from .sources import portflows, tic
 
 # rows of the country tables that are sums, memos or breakdowns, not countries
 _AGGREGATES = ("Total", "Memo:", "All Countries", "Grand Total", "Of Which", "Of which", "International", "Country")
@@ -135,4 +139,56 @@ def h_country(q):
     return {**out, "sources": sources, "note": NOTE, "page": tic.PAGE, "fixture": config.MODE == "fixtures"}
 
 
-ROUTES_GET = [(r"^/api/wfii$", h_wfii), (r"^/api/wfii/country$", h_country)]
+def rolling(rows: list[dict], fields: list[str], n: int) -> dict:
+    """Sum of the last n rows per field; None when a value of the window is missing."""
+    window = rows[-n:]
+    return {f: _sum([r.get(f) for r in window]) if len(window) == n else None for f in fields}
+
+
+def _global_fixture(today: date):
+    weeks = [{"week_end": (today - timedelta(days=7 * i)).isoformat(), **{k: float((i % 5 - 2) * 100) for k in
+              portflows.MOF_COLS}} for i in range(60, 0, -1)]
+    months = {}
+    y, m = today.year - 2, today.month
+    for _ in range(24):
+        months[f"{y}-{m:02d}"] = {f: float((m % 4 - 1) * 10) for f in portflows.ECB_FIELDS.values()}
+        y, m = (y + 1, 1) if m == 12 else (y, m + 1)
+    return weeks, months
+
+
+def h_global(q):
+    today = date.today()
+    sources: dict = {}
+
+    def load(key, source, url, fn):
+        try:
+            data, ingested, stale = fn()
+            sources[key] = {"source": source, "url": url, "ingested_at": ingested, "stale": stale, "error": None}
+            return data
+        except (SourceError, ValueError, KeyError) as e:
+            sources[key] = {"source": source, "url": url, "ingested_at": None, "stale": True, "error": str(e)}
+            return None
+
+    if config.MODE == "fixtures":
+        weeks, months = _global_fixture(today)
+        for key in ("japan", "euro"):
+            sources[key] = {"source": fixtures.SOURCE, "url": None, "ingested_at": None, "stale": False, "error": None}
+    else:
+        weeks = load("japan", portflows.MOF_SOURCE, portflows.MOF_PAGE, portflows.japan)
+        months = load("euro", portflows.ECB_SOURCE, portflows.ECB_PAGE,
+                      lambda: portflows.euro_area(f"{today.year - 5}-01"))
+    if not weeks and not months:
+        raise SourceError("WFII", "; ".join(s["error"] for s in sources.values() if s.get("error")))
+    japan = euro = None
+    if weeks:
+        fields = list(portflows.MOF_COLS)
+        japan = {"currency": "JPY", "rows": weeks[-156:], "last_4w": rolling(weeks, fields, 4),
+                 "last_52w": rolling(weeks, fields, 52), "fields": fields}
+    if months:
+        fields = list(portflows.ECB_FIELDS.values())
+        rows = [{"month": m, **{f: months[m].get(f) for f in fields}} for m in sorted(months)]
+        euro = {"currency": "EUR", "rows": rows, "last_12m": rolling(rows, fields, 12), "fields": fields}
+    return {"japan": japan, "euro": euro, "sources": sources, "fixture": config.MODE == "fixtures"}
+
+
+ROUTES_GET = [(r"^/api/wfii$", h_wfii), (r"^/api/wfii/country$", h_country), (r"^/api/wfii/global$", h_global)]

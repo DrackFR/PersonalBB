@@ -1,11 +1,12 @@
-// CARX: EU carbon price, emissions by country (with the existing Climate TRACE breakdown by sector) and CDM projects.
-// Worker carbonmarket.py: GET /api/carx/price|countries|cdm; sectors: GET /api/co2/country/<ISO3>.
-//   CARX [PRECO|PAISES|CDM]    EMIS    CDM
+// CARX: carbon prices (EU ETS auctions and every trading system), the voluntary market, CO2 by country and CDM projects.
+// Worker carbonmarket.py: GET /api/carx/price|markets|voluntary|countries|cdm; sectors: GET /api/co2/country/<ISO3>.
+//   CARX [PRECO|MERCADOS|VOLUNTARIO|PAISES|CDM]    CDM
 import { api } from "../api";
 import { register } from "../command";
 import { big, t } from "../format";
 import type { View } from "../types";
 import { el, fill, sparkline, table } from "../ui";
+import { marketsTab, voluntaryTab } from "./carbontabs";
 import {
   chart, COLORS, n, notes, page, scroll, section, signed, stat, stats, status, tabBar, tabFromTails, wrap, type Prov, type Tab,
 } from "./energykit";
@@ -24,6 +25,8 @@ interface Sectors { to: number; sectors: { sector: string; co2e_t: number }[]; s
 
 const TABS: Tab[] = [
   { id: "price", tails: ["PRECO", "PRICE", "EUA"], pt: "Preço (EU ETS)", en: "Price (EU ETS)" },
+  { id: "markets", tails: ["MERCADOS", "MARKETS", "ETS"], pt: "Mercados regulados", en: "Compliance markets" },
+  { id: "voluntary", tails: ["VOLUNTARIO", "VOLUNTARY", "VCM"], pt: "Mercado voluntário", en: "Voluntary market" },
   { id: "countries", tails: ["PAISES", "COUNTRIES", "EMISSOES"], pt: "Emissões por país", en: "Emissions by country" },
   { id: "cdm", tails: ["CDM"], pt: "Projetos CDM", en: "CDM projects" },
 ];
@@ -45,8 +48,8 @@ async function priceTab(v: View) {
         { key: "volume", label: t("Volume (mi t)", "Volume (Mt)"), num: true, fmt: (x) => (x == null ? "—" : n(x / 1e6, 1)) },
         { key: "revenue", label: t("Arrecadação (€)", "Revenue (€)"), num: true, fmt: (x) => el("span", { class: "nrg-calc" }, big(x, 1)) },
       ]))),
-      notes(d, t("Preço do leilão primário da EEX, não do mercado secundário (futuros ICE: GLCO e CT). Sem fonte gratuita para mercado voluntário",
-        "EEX primary auction price, not the secondary market (ICE futures: GLCO and CT). No free source for the voluntary market")));
+      notes(d, t("Preço do leilão primário da EEX, não do mercado secundário (futuros: CARX MERCADOS e ICE)",
+        "EEX primary auction price, not the secondary market (futures: CARX MARKETS and ICE)")));
     status(v, d, 24 * 60, t("leilões primários do EU ETS", "EU ETS primary auctions"));
     v.setExport(() => ({ name: "eu_ets", header: ["date", "price_eur", "volume_t"], rows: d.points }));
   });
@@ -123,7 +126,7 @@ async function cdmTab(v: View) {
   });
 }
 
-const SCREENS: Record<string, (v: View) => Promise<void>> = { price: priceTab, countries: countriesTab, cdm: cdmTab };
+const SCREENS: Record<string, (v: View) => Promise<void>> = { price: priceTab, markets: marketsTab, voluntary: voluntaryTab, countries: countriesTab, cdm: cdmTab };
 
 async function screen(v: View, start: string) {
   const tab = tabFromTails(TABS, v.ctx.tails, start);
@@ -133,29 +136,16 @@ async function screen(v: View, start: string) {
 
 register({
   name: "CARX",
-  aliases: ["ENVR", "EMIT"],
-  title: ["Carbono: preço, emissões e projetos", "Carbon: price, emissions and projects"],
-  tails: ["PRECO", "PRICE", "EUA", "PAISES", "COUNTRIES", "EMISSOES", "CDM"],
-  usage: "CARX [PRECO | PAISES | CDM]",
-  examples: ["CARX", "CARX PAISES", "CARX CDM"],
+  aliases: ["ENVR"],
+  title: ["Carbono: preços, mercado voluntário e projetos", "Carbon: prices, voluntary market and projects"],
+  tails: ["PRECO", "PRICE", "EUA", "MERCADOS", "MARKETS", "ETS", "VOLUNTARIO", "VOLUNTARY", "VCM", "PAISES", "COUNTRIES", "EMISSOES", "CDM"],
+  usage: "CARX [PRECO | MERCADOS | VOLUNTARIO | PAISES | CDM]",
+  examples: ["CARX", "CARX MERCADOS", "CARX VOLUNTARIO"],
   help: [
-    "Mercado de carbono: preço dos leilões primários de permissões do EU ETS (EEX) com médias e arrecadação por ano; emissões de CO2 por país, por habitante e a parcela já precificada (Our World in Data), com o recorte por setor do Climate TRACE; e a base de projetos do Mecanismo de Desenvolvimento Limpo (UNFCCC). Emissões por empresa: <ticker> CO2. Não há fonte gratuita para mercado voluntário nem notas ESG.",
-    "Carbon market: price of the primary auctions of EU ETS allowances (EEX) with yearly averages and revenue; CO2 emissions by country, per capita and the share already priced (Our World in Data), with Climate TRACE's sector breakdown; and the Clean Development Mechanism project database (UNFCCC). Emissions by company: <ticker> CO2. There is no free source for the voluntary market or for ESG scores.",
+    "Mercado de carbono: leilões do EU ETS (EEX); preço de cada sistema de comércio de emissões (ICAP) e fundos cotados de carbono; o mercado voluntário (base de Berkeley: Verra, Gold Standard, ACR, CAR) por registro, setor, país e projeto; CO2 por país e a parcela já precificada (Our World in Data); e os projetos do CDM (UNFCCC). Emissões por região e setor: EMIS; por empresa: EMIT.",
+    "Carbon market: EU ETS auctions (EEX); the price of each emissions trading system (ICAP) and listed carbon funds; the voluntary market (Berkeley database: Verra, Gold Standard, ACR, CAR) by registry, scope, country and project; CO2 by country and the share already priced (Our World in Data); and CDM projects (UNFCCC). Emissions by region and sector: EMIS; by company: EMIT.",
   ],
   render: (v) => screen(v, "price"),
-});
-
-register({
-  name: "EMIS",
-  aliases: ["EMNA"],
-  title: ["Emissões por país", "Emissions by country"],
-  usage: "EMIS",
-  examples: ["EMIS"],
-  help: [
-    "Emissões de CO2 por país e por habitante, a parcela sob imposto de carbono ou ETS e o recorte por setor (Climate TRACE). Abre a aba de emissões do CARX.",
-    "CO2 emissions by country and per capita, the share under a carbon tax or an ETS and the sector breakdown (Climate TRACE). Opens the emissions tab of CARX.",
-  ],
-  render: (v) => screen(v, "countries"),
 });
 
 register({

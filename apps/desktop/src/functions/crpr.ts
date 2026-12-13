@@ -1,6 +1,7 @@
 // CRPR — sovereign credit ratings: every economy of the FX screens with Moody's, S&P and Fitch, and the page of one with
 // each agency's history drawn as steps. The rows come from public compilations (Wikipedia's list, countryeconomy.com's
 // histories), each with the date of the action and its source; the agencies' own lists are behind a sign-in.
+// A country code (CRPR BR) or a ticker (CRPR PETR4) opens the action history of ESMA's European Rating Platform.
 import "./crpr.css";
 import { api } from "../api";
 import { register } from "../command";
@@ -12,6 +13,7 @@ import { el, fill } from "../ui";
 import { ccy, isCcy, pairOf, suggestedBar } from "./frd";
 import { svgBox } from "./macrokit";
 import { ratingNotch, scaleLabel } from "./crpr-core";
+import { renderRatingHistory } from "./esmaview";
 
 interface R { agency: string; key: string; rating: string | null; outlook: string | null; date: string | null; ref?: string | null; source?: string | null }
 interface One { ccy: string; country: string; ratings: R[]; history: Record<string, { date: string; rating: string | null; outlook: string | null }[]>; members: { country: string; ratings: R[] }[]; agencies: Record<string, string>; source: string; url: string; history_url: string | null; ingested_at: string | null; stale: boolean; errors: Record<string, string>; fetched_at: string }
@@ -22,14 +24,24 @@ const AG: [string, string, string][] = [["MOODYS", "Moody's", "--series-3"], ["S
 register({
   name: "CRPR",
   title: ["Ratings de crédito soberano", "Sovereign credit ratings"],
-  usage: "CRPR [BRL|USD|…]",
+  usage: "CRPR [BRL|USD|…|BR|US|…|PETR4]",
   tails: [],
+  examples: ["CRPR", "CRPR BRL", "CRPR BR", "CRPR PETR4"],
   help: [
-    "Ratings de longo prazo em moeda estrangeira de Moody's, S&P e Fitch das economias das telas de câmbio, com perspectiva e a data de cada ação. Clique numa linha para ver o histórico por agência em degraus e em tabela. Fontes públicas (a lista da Wikipedia e os históricos do countryeconomy.com), com a fonte e a data em cada linha; as listas das próprias agências exigem cadastro.",
-    "Long-term foreign-currency ratings by Moody's, S&P and Fitch for the economies of the FX screens, with the outlook and the date of each action. Click a row for the history by agency as steps and as a table. Public sources (Wikipedia's list and countryeconomy.com's histories), with the source and date on every row; the agencies' own lists require a sign-in.",
+    "Ratings de longo prazo em moeda estrangeira de Moody's, S&P e Fitch das economias das telas de câmbio, com perspectiva e a data de cada ação. Clique numa linha para ver o histórico por agência em degraus e em tabela. Fontes públicas (a lista da Wikipedia e os históricos do countryeconomy.com), com a fonte e a data em cada linha; as listas das próprias agências exigem cadastro. Com um código de país (CRPR BR) ou um ticker (CRPR PETR4) mostra as ações e documentos arquivados na plataforma de ratings da ESMA desde 2015.",
+    "Long-term foreign-currency ratings by Moody's, S&P and Fitch for the economies of the FX screens, with the outlook and the date of each action. Click a row for the history by agency as steps and as a table. Public sources (Wikipedia's list and countryeconomy.com's histories), with the source and date on every row; the agencies' own lists require a sign-in. With a country code (CRPR BR) or a ticker (CRPR PETR4) it shows the actions and documents filed with ESMA's European Rating Platform since 2015.",
   ],
   async render(v: View) {
-    const tail = v.ctx.tails.map((x) => x.toUpperCase()).find((x) => isCcy(x)) ?? null;
+    const words = v.ctx.tails.map((x) => x.toUpperCase());
+    const tail = words.find((x) => isCcy(x)) ?? null;
+    const other = tail ? null : words.find((x) => x.length >= 2) ?? null;
+    if (other) {
+      v.tool.replaceChildren(el("div", { class: "crpr-ctl" }, el("button", { type: "button", class: "btn sm ghost", onclick: () => v.retail([]) }, t("← Todas", "← All")),
+        el("button", { type: "button", class: "btn sm ghost", onclick: () => v.run("RATC") }, "RATC")));
+      const box = el("div", { class: "crpr-main" });
+      v.body.replaceChildren(box);
+      return renderRatingHistory(v, box, other);
+    }
     const ctl = el("div", { class: "crpr-ctl" }), main = el("div", { class: "crpr-main" });
     v.tool.replaceChildren(head(redBar({ acts: [
       actBtn(1, t("Todas as economias", "All economies"), () => v.retail([])), actBtn(97, t("Exportar", "Export"), () => v.exportCsv?.(), { title: "CSV" }),

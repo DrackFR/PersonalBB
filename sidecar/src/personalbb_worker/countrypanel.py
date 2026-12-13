@@ -6,7 +6,7 @@ GET /api/coun/<code>     one country: IMF WEO actuals and forecasts, policy rate
 GET /api/emrv?set=em|dm|all   one row per country with the same measures
 
 Sources: IMF World Economic Outlook (datamapper), BIS (policy rate, CPI, dollar exchange rates), World Bank (reserves
-in months of imports, FDI), Yahoo (index closes, price return in local currency), Wikipedia's ratings list, Damodaran.
+in months of imports, FDI, Worldwide Governance Indicators), Yahoo (index closes, price return in local currency), Wikipedia's ratings list, Damodaran.
 Real rate and returns are computed here. Years from the current one on are WEO forecasts. Currency change is the
 appreciation against the dollar since the previous year end (positive = stronger). Euro-area members show the ECB's
 rate and the euro. A measure a source does not give stays blank. No composite risk score is made up.
@@ -18,7 +18,7 @@ from datetime import date, timedelta
 
 from . import config, countryref, eqrp, fixtures, macrofetch
 from .kvcache import cached
-from .net import SourceError
+from .net import SourceError, get_json
 from .sources import imfweo, sovereign_ratings, worldbank, yahoo
 
 # WEO indicator, pt, en, unit
@@ -34,6 +34,18 @@ MACRO = (
 )
 WEO_CODE = {"XM": "EURO"}  # the datamapper's euro-area aggregate
 RESERVES = "FI.RES.TOTL.MO"
+# World Bank Worldwide Governance Indicators (source 3): estimates from about -2.5 to +2.5, higher is better
+WGI = (
+    ("GOV_WGI_PV.EST", "Estabilidade política", "Political stability"),
+    ("GOV_WGI_GE.EST", "Efetividade do governo", "Government effectiveness"),
+    ("GOV_WGI_RQ.EST", "Qualidade regulatória", "Regulatory quality"),
+    ("GOV_WGI_RL.EST", "Estado de direito", "Rule of law"),
+    ("GOV_WGI_CC.EST", "Controle da corrupção", "Control of corruption"),
+    ("GOV_WGI_VA.EST", "Voz e prestação de contas", "Voice and accountability"),
+)
+WGI_URL = ("https://api.worldbank.org/v2/country/{countries}/indicator/{indicators}?source=3&format=json"
+           "&per_page=2000&mrnev=2")
+WGI_PAGE = "https://www.worldbank.org/en/publication/worldwide-governance-indicators"
 FDI = "BX.KLT.DINV.WD.GD.ZS"
 YEARS_BACK, YEARS_AHEAD = 4, 3
 SETS = ("em", "dm", "all")
@@ -83,6 +95,46 @@ def world_bank(indicator: str, iso3: str) -> tuple[dict | None, dict]:
     obs = [o for o in s["obs"] if o["value"] is not None]
     last = {"value": round(obs[-1]["value"], 2), "year": int(obs[-1]["date"][:4])} if obs else None
     return last, _ok("World Bank", s["ingested_at"], s["stale"])
+
+
+def parse_wgi(payload) -> dict[str, dict[str, list]]:
+    """{iso3: {indicator: [[year, value]] newest first}} of a WGI answer."""
+    if not isinstance(payload, list) or len(payload) < 2 or not isinstance(payload[1], list):
+        raise SourceError("World Bank", "resposta WGI em formato inesperado / unexpected WGI answer")
+    out: dict[str, dict[str, list]] = {}
+    for r in payload[1]:
+        ind, iso3, value = (r.get("indicator") or {}).get("id"), r.get("countryiso3code"), r.get("value")
+        if ind and iso3 and value is not None:
+            out.setdefault(iso3, {}).setdefault(ind, []).append([int(str(r["date"])[:4]), round(float(value), 2)])
+    for inds in out.values():
+        for series in inds.values():
+            series.sort(reverse=True)
+    return out
+
+
+def governance(iso3: str) -> tuple[list[dict], dict]:
+    """(one row per governance indicator for the country, meta): latest value, year, change on the year before."""
+    if config.MODE == "fixtures":
+        year = macrofetch._today().year - 1
+        return [{"id": i, "pt": pt, "en": en, "value": round((_seed(i + iso3) % 40 - 20) / 10, 2), "year": year,
+                 "chg": 0.05} for i, pt, en in WGI], _fixture_meta()
+
+    def fetch():
+        isos = sorted({c["iso3"] for c in countryref.COUNTRIES.values() if c["iso3"] != "EMU"})
+        url = WGI_URL.format(countries=";".join(isos), indicators=";".join(i for i, _, _ in WGI))
+        return parse_wgi(get_json(url, "World Bank", timeout=60))
+
+    try:
+        data, ingested, stale = cached("coun:wgi", 7 * 86400, fetch)
+    except (SourceError, ValueError, KeyError) as e:
+        return [], _err("World Bank", e)
+    rows = []
+    for ind, pt, en in WGI:
+        series = (data.get(iso3) or {}).get(ind) or []
+        if series:
+            rows.append({"id": ind, "pt": pt, "en": en, "value": series[0][1], "year": series[0][0],
+                         "chg": round(series[0][1] - series[1][1], 2) if len(series) > 1 else None})
+    return rows, _ok("World Bank (WGI)", ingested, stale)
 
 
 def returns(bars: list, today: date) -> dict | None:
@@ -204,6 +256,7 @@ def h_country(q, word):
         rat_job = pool.submit(ratings)
         res_job = pool.submit(world_bank, RESERVES, c["iso3"])
         fdi_job = pool.submit(world_bank, FDI, c["iso3"])
+        gov_job = pool.submit(governance, c["iso3"])
         bis_job = pool.submit(_bis, _areas())
     tables = {ind: job.result()[0] for ind, job in weo_jobs.items()}
     sources["weo"] = next((m for _, m in (j.result() for j in weo_jobs.values()) if m.get("error")),
@@ -214,12 +267,14 @@ def h_country(q, word):
     table, sources["ratings"] = rat_job.result()
     reserves, sources["reserves"] = res_job.result()
     fdi, sources["fdi"] = fdi_job.result()
+    gov, sources["governance"] = gov_job.result()
     premium, sources["premium"] = eqrp.countries_table()
     p = eqrp.by_iso2(premium).get(iso2)
     return {**_brief(c), "as_of": today.isoformat(), "target": c["target"], "macro": macro_table(c, today.year, tables),
             **market_row(c, bis_data), "index": index, "ratings": rating_of(table, c),
             "premium": None if not p else {k: p[k] for k in ("erp", "crp", "default_spread", "rating")},
-            "reserves_months": reserves, "fdi_pct_gdp": fdi, "sources": sources, "fixture": config.MODE == "fixtures"}
+            "reserves_months": reserves, "fdi_pct_gdp": fdi, "governance": gov, "governance_page": WGI_PAGE,
+            "sources": sources, "fixture": config.MODE == "fixtures"}
 
 
 def h_compare(q):

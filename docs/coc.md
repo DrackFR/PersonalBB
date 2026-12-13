@@ -1,7 +1,7 @@
 # Bond carry, roll, scenarios, spreads and hedge: `coc.py`, `ratesmath.py`
 
-Functions: **COC** (aliases DURA, CVXA, PXAM), **HZ1**, **ASW** (aliases TED, BLRV, FIRV), **PDH1** (aliases FIHG,
-FIGH), **YLDH** (alias GY) — one screen with tabs.
+Functions: **COC** (aliases DURA, CVXA), **HZ1**, **ASW**, **PDH1** (aliases FIHG, FIGH), **YLDH** (alias GY) — one screen
+with tabs. PXAM, TED, BLRV, FIRV, SS and MSM have their own functions since 2026-12 (`docs/pxam.md`, `docs/bondrv.md`).
 
 ## Routes (GET, public data)
 

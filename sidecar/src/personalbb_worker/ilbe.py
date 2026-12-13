@@ -13,14 +13,31 @@ BR   (1) B3 "Taxas de Mercado para Swaps" (the SWAP screen's file): PRE (DI × p
      the latest buy rate (real), the pré swap rate at the title's maturity (calendar days, flat-forward on DU) and the
      implied inflation, plus duration from bonds.price (DU/252, % of VNA). Coupon titles are compared with a zero-coupon
      swap rate — the usual simplification; the gap is small next to the inflation-risk and liquidity premia it carries.
-EU   ECB publishes nominal government curves only; inflation-linked swap and linker yields are not free → unavailable.
+US   (2) also the CPI-U zero-coupon inflation swap curve from the public DTCC swap prints (swapcurves.py), with the
+     swap − TIPS breakeven basis at 5/10/30 years.
+EU   No free linker yields (OATi, BTP€i, Bund€i), but the zero-coupon inflation swaps (HICPxT and French CPI ex-tobacco)
+     are traded on DTCC's public repository: the curve at 1–30 years, 5y5y forward, Δ vs 1D/1W/1M and the history of the
+     stored sessions (swapcurves.py keeps one compact reduction per session forever). A synthetic real curve follows from
+     the ECB AAA nominal spot curve: real = (1 + nominal) / (1 + swap breakeven) − 1 (computed; swaps carry a small
+     premium over bond breakevens).
+UK   Bank of England IADB daily zero-coupon curves (gilts, Anderson-Sleath spline): nominal, real (index-linked gilts) and
+     implied RPI inflation at 5, 10 and 20 years, with history; plus the RPI inflation swap curve from DTCC.
+ILBI Linker indices: ANBIMA's IMA family (IMA-B, IMA-B 5, IMA-B 5+ — NTN-B — next to IRF-M, IMA-S, IMA-Geral) from the
+     daily ima_completo.txt (keyless): level, returns, duration, yield, weight. One file per day; each day's totals are
+     kept forever in kv ("ilbe:ima:<date>") to build the history. Global linker indices (Bloomberg, ICE, FTSE) are
+     licensed — not shown.
 """
 
 from datetime import date, timedelta
 
+import json
+
 from . import bonds, config, curves, store, swaps
+from . import swapcurves as SW
+from .kvcache import cached
 from .calendar_br import business_days, is_business_day
 from .net import SourceError, now_iso
+from .sources import rfr_feeds as F
 from .sources import tesouro_transparente as tt
 from .sources import ust
 
@@ -230,6 +247,181 @@ def br_titles(pre_curve: list, swap_date: str | None) -> dict:
             "fixture": data.get("fixture", False)}
 
 
+# ------------------------------------------------------------------ inflation swaps (DTCC SDR)
+
+SWAP_HIST_TENORS = ("2Y", "5Y", "10Y")
+
+
+def swap_history(sess: list[dict], cid: str) -> dict[str, list[dict]]:
+    """{tenor: [{date, value}]} plus "5y5y" from compact sessions (pure)."""
+    out: dict[str, list[dict]] = {t: [] for t in (*SWAP_HIST_TENORS, "5y5y")}
+    for s in sess:
+        cells = (s.get("inflation") or {}).get(cid) or {}
+        vals = {t: (cells.get(t) or {}).get("rate") for t in ("2Y", "5Y", "10Y")}
+        for t in SWAP_HIST_TENORS:
+            if vals[t] is not None:
+                out[t].append({"date": s["date"], "value": vals[t]})
+        f = fwd_breakeven(vals["5Y"], 5, vals["10Y"], 10)
+        if f is not None:
+            out["5y5y"].append({"date": s["date"], "value": f})
+    return out
+
+
+def swap_view(ids: list[str], n_hist: int = 60) -> dict:
+    """Inflation-swap rows of `ids` (latest DTCC session, Δ vs 1D/1W/1M) and their history over the stored sessions."""
+    now = SW.latest()
+    comp = SW._compare_sessions(now, SW._history_for_compare(now))
+    view = SW.inflation_view(now, comp)
+    rows = [r for r in view["rows"] if r["id"] in ids]
+    sess, pending = SW.sessions(date.fromisoformat(now["date"]), n_hist, budget=2)
+    return {"date": now["date"], "tenors": view["tenors"], "rows": rows, "history": {cid: swap_history(sess, cid) for cid in ids},
+            "pending": pending, "compare_dates": {k: (x or {}).get("date") for k, x in comp.items()},
+            "source": "FIXTURE (sintético)" if now.get("fixture") else SW.SOURCE, "url": None if now.get("fixture") else SW.URL}
+
+
+def _swap_at(view: dict | None, cid: str, tenor: str) -> float | None:
+    if not view:
+        return None
+    r = next((x for x in view["rows"] if x["id"] == cid), None)
+    return dict(zip(view["tenors"], r["rates"])).get(tenor) if r else None
+
+
+# ------------------------------------------------------------------ UK (BoE zero curves)
+
+BOE_CODES = {"nominal": {5: "IUDSNZC", 10: "IUDMNZC", 20: "IUDLNZC"}, "real": {5: "IUDSRZC", 10: "IUDMRZC", 20: "IUDLRZC"},
+             "implied": {5: "IUDSIZC", 10: "IUDMIZC", 20: "IUDLIZC"}}
+BOE_YC_PAGE = "https://www.bankofengland.co.uk/statistics/yield-curves"
+
+
+def _fixture_boe(years: int) -> dict[str, list[tuple[str, float]]]:
+    out: dict[str, list] = {}
+    d0 = date.today() - timedelta(days=365 * years)
+    for kind, codes in BOE_CODES.items():
+        for y, code in codes.items():
+            base = {"nominal": 4.2, "real": 0.9, "implied": 3.3}[kind] + 0.02 * y
+            pts, d, i = [], d0, 0
+            while d <= date.today():
+                if d.weekday() < 5:
+                    pts.append((d.isoformat(), round(base + 0.05 * ((i % 40) / 40), 4)))
+                    i += 1
+                d += timedelta(days=1)
+            out[code] = pts
+    return out
+
+
+def uk_table(series: dict[str, list], years: int) -> dict:
+    """Pure: BoE zero-curve series {code: [(day, value)]} → latest rows per maturity, changes and history."""
+    def idx(code):
+        return {d: v for d, v in series.get(code) or []}
+    nom = {y: idx(c) for y, c in BOE_CODES["nominal"].items()}
+    days = sorted(set().union(*[set(v) for v in nom.values()]))
+    if not days:
+        raise LookupError("Bank of England: sem curva nominal / no nominal curve")
+    day = days[-1]
+    real = {y: idx(c) for y, c in BOE_CODES["real"].items()}
+    impl = {y: idx(c) for y, c in BOE_CODES["implied"].items()}
+    rows = []
+    for y in (5, 10, 20):
+        n, r, i = nom[y].get(day), real[y].get(day), impl[y].get(day)
+        row = {"years": y, "nominal": n, "real": r, "implied": i, "bei": n - r if n is not None and r is not None else None}
+        for k, nd in (("1M", 30), ("1Y", 365)):
+            od = curves.on_or_before(days, (date.fromisoformat(day) - timedelta(days=nd)).isoformat())
+            o = impl[y].get(od) if od else None
+            row[f"d{k}"] = (i - o) * 100 if i is not None and o is not None else None
+        rows.append(row)
+    by = {r["years"]: r for r in rows}
+    cut = (date.today() - timedelta(days=365 * years)).isoformat()
+    hist = {str(y): [{"date": d, "value": impl[y].get(d)} for d in days if d >= cut and impl[y].get(d) is not None] for y in (5, 10, 20)}
+    return {"date": day, "rows": rows, "fwd5y5y": fwd_breakeven(by[5]["implied"], 5, by[10]["implied"], 10), "history": hist}
+
+
+def uk(years: int) -> dict:
+    if config.MODE == "fixtures":
+        series = _fixture_boe(years)
+    else:
+        codes = [c for m in BOE_CODES.values() for c in m.values()]
+        series, _, _ = cached(f"ilbe:boe:{years}", 6 * 3600, lambda: F.boe(codes, date.today() - timedelta(days=365 * years + 40)))
+    out = uk_table(series, years)
+    return {**out, "source": "FIXTURE (sintético)" if config.MODE == "fixtures" else "Bank of England (yield curves, IADB)",
+            "url": BOE_YC_PAGE}
+
+
+# ------------------------------------------------------------------ EU (swaps + synthetic real)
+
+def eu_real(view: dict | None) -> list[dict]:
+    """Synthetic euro real rates: ECB AAA nominal spot (5/10/20/30y) deflated by the HICPxT swap rate."""
+    c = curves.h_curve({"issuers": "A"}, "EU")
+    from .rfr import _tenor
+    out = []
+    for y in (2, 5, 10, 20, 30):
+        n = _tenor(c, y)
+        b = _swap_at(view, "EUR-HICPX", f"{y}Y")
+        r = ((1 + n / 100) / (1 + b / 100) - 1) * 100 if n is not None and b is not None else None
+        out.append({"years": y, "nominal": n, "swap_bei": b, "real": r})
+    return out
+
+
+# ------------------------------------------------------------------ ILBI (ANBIMA IMA family)
+
+KV_IMA = "ilbe:ima:"
+IMA_ORDER = ["IMA-B", "IMA-B 5", "IMA-B 5+", "IMA-B 5 P2", "IRF-M", "IRF-M 1", "IRF-M 1+", "IMA-S", "IMA-GERAL", "IMA-GERAL ex-C"]
+
+
+def _fixture_ima() -> dict:
+    today = date.today().isoformat()
+    return {"date": today, "rows": [
+        {"name": "IMA-B", "level": 12000.0, "d1": 0.04, "mtd": 0.3, "ytd": 9.0, "m12": 10.0, "m24": 18.0, "duration_du": 1660, "weight": 20.0,
+         "yield": 7.0, "redemption_yield": 7.0},
+        {"name": "IMA-B 5", "level": 10000.0, "d1": 0.02, "mtd": 0.4, "ytd": 10.0, "m12": 11.0, "m24": 19.0, "duration_du": 560, "weight": 8.0,
+         "yield": 7.4, "redemption_yield": 7.4},
+        {"name": "IRF-M", "level": 20000.0, "d1": 0.05, "mtd": 0.6, "ytd": 13.0, "m12": 14.0, "m24": 25.0, "duration_du": 400, "weight": 25.0,
+         "yield": 13.6, "redemption_yield": 13.6}]}
+
+
+def ima_today() -> dict:
+    if config.MODE == "fixtures":
+        return _fixture_ima()
+    data, _, _ = cached("ilbe:ima_latest", 3 * 3600, F.anbima_ima)
+    if data.get("date") and store.kv_get(KV_IMA + data["date"]) is None:
+        store.kv_set(KV_IMA + data["date"], json.dumps({"date": data["date"], "rows": [
+            {k: r.get(k) for k in ("name", "level", "yield", "duration_du")} for r in data["rows"]]}))
+    return data
+
+
+def ima_history(names: list[str]) -> dict[str, list[dict]]:
+    out: dict[str, list[dict]] = {n: [] for n in names}
+    if config.MODE == "fixtures":
+        return out
+    for row in store.rows("SELECT v FROM kv WHERE k LIKE ? ORDER BY k", (KV_IMA + "%",)):
+        try:
+            rec = json.loads(row["v"] or "{}")
+        except ValueError:
+            continue
+        for r in rec.get("rows") or []:
+            if r.get("name") in out:
+                out[r["name"]].append({"date": rec["date"], "level": r.get("level"), "yield": r.get("yield")})
+    return out
+
+
+def h_indices(q):
+    """GET /api/ilbe/indices — ANBIMA IMA family (Brazilian linker and fixed-rate government bond indices)."""
+    d = ima_today()
+    rank = {n: i for i, n in enumerate(IMA_ORDER)}
+    rows = sorted(d["rows"], key=lambda r: rank.get(r["name"], 99))
+    for r in rows:
+        r["linker"] = r["name"].startswith("IMA-B")
+        r["duration_years"] = r["duration_du"] / 252 if r.get("duration_du") is not None else None
+    return {"date": d["date"], "rows": rows, "history": ima_history([r["name"] for r in rows if r["linker"]]),
+            "source": "FIXTURE (sintético)" if config.MODE == "fixtures" else "ANBIMA (IMA)", "url": F.ANBIMA_IMA_PAGE,
+            "fixture": config.MODE == "fixtures", "fetched_at": now_iso(),
+            "note": {"pt": "Índices de mercado ANBIMA: IMA-B (NTN-B, inflação), IRF-M (prefixados), IMA-S (LFT). Histórico: um ponto por dia "
+                           "em que o app leu o arquivo (o ANBIMA publica só o dia corrente sem chave). Índices globais de linkers "
+                           "(Bloomberg, ICE, FTSE) são licenciados.",
+                     "en": "ANBIMA market indices: IMA-B (NTN-B, inflation-linked), IRF-M (fixed rate), IMA-S (LFT). History: one point per "
+                           "day the app read the file (ANBIMA serves only the current day keyless). Global linker indices (Bloomberg, "
+                           "ICE, FTSE) are licensed."}}
+
+
 # ------------------------------------------------------------------ routes
 
 def _int(q, key, default, lo, hi) -> int:
@@ -243,7 +435,34 @@ def h_ilbe(q):
     region = (q.get("region") or "US").upper()
     if region == "US":
         years = _int(q, "years", 2, 1, 10)
-        return {"region": "US", **us(years), "years": years, "fixture": config.MODE == "fixtures", "fetched_at": now_iso()}
+        out = {"region": "US", **us(years), "years": years, "fixture": config.MODE == "fixtures", "fetched_at": now_iso(), "errors": {}}
+        try:
+            out["swaps"] = swap_view(["USD-CPI"])
+            for r in out["rows"]:
+                sw = _swap_at(out["swaps"], "USD-CPI", f"{r['years']}Y")
+                r["swap"] = sw
+                r["swap_basis_bp"] = (sw - r["bei_fisher"]) * 100 if sw is not None and r["bei_fisher"] is not None else None
+        except (SourceError, LookupError) as e:
+            out["swaps"], out["errors"]["swaps"] = None, str(e)
+        return out
+    if region == "UK":
+        years = _int(q, "years", 2, 1, 10)
+        out = {"region": "UK", "years": years, "fixture": config.MODE == "fixtures", "fetched_at": now_iso(), "errors": {}}
+        try:
+            out["gilts"] = uk(years)
+        except (SourceError, LookupError) as e:
+            out["gilts"], out["errors"]["gilts"] = None, str(e)
+        try:
+            out["swaps"] = swap_view(["GBP-RPI"])
+        except (SourceError, LookupError) as e:
+            out["swaps"], out["errors"]["swaps"] = None, str(e)
+        out["note"] = {"pt": "Curvas zero do BoE (gilts e index-linked gilts): inflação implícita RPI = nominal vs real (Fisher). Swaps RPI "
+                             "zero cupom dos negócios DTCC. O RPI fica acima do CPI (~0,8–1 pp, efeito fórmula).",
+                       "en": "BoE zero curves (gilts and index-linked gilts): implied RPI inflation = nominal vs real (Fisher). RPI "
+                             "zero-coupon swaps from the DTCC prints. RPI runs above CPI (~0.8–1 pp, formula effect)."}
+        if out["gilts"] is None and out["swaps"] is None:
+            raise SourceError("ILBE UK", "; ".join(out["errors"].values()))
+        return out
     if region == "BR":
         step = (q.get("step") or "W").upper()
         if step not in ("W", "M"):
@@ -272,12 +491,21 @@ def h_ilbe(q):
                              "liquidity premia — not a pure expectation."}
         return out
     if region == "EU":
-        return {"region": "EU", "available": False,
-                "note": {"pt": "Sem fonte gratuita de curva real do euro: o BCE publica só curvas nominais; swaps de inflação e "
-                               "linkers (OATi, BTP€i, Bund€i) não têm dados abertos.",
-                         "en": "No free euro real curve: the ECB publishes nominal curves only; inflation swaps and linkers "
-                               "(OATi, BTP€i, Bund€i) have no open data."}}
-    raise ValueError("region: US, BR, EU")
+        out = {"region": "EU", "fixture": config.MODE == "fixtures", "fetched_at": now_iso(), "errors": {}}
+        out["swaps"] = swap_view(["EUR-HICPX", "EUR-FRCPI"])
+        try:
+            out["real"] = eu_real(out["swaps"]) if config.MODE != "fixtures" else [
+                {"years": y, "nominal": 2.3 + 0.03 * y, "swap_bei": _swap_at(out["swaps"], "EUR-HICPX", f"{y}Y"), "real": None} for y in (2, 5, 10, 20, 30)]
+        except (SourceError, LookupError, ValueError) as e:
+            out["real"], out["errors"]["real"] = None, str(e)
+        out["note"] = {"pt": "Swaps de inflação zero cupom (HICP ex-tabaco do euro e CPI ex-tabaco da França) negociados no repositório "
+                             "público DTCC. Taxa real sintética = curva nominal AAA do BCE deflacionada pelo swap (calculada). Rendimentos "
+                             "de linkers (OATi, BTP€i, Bund€i) não têm fonte aberta.",
+                       "en": "Zero-coupon inflation swaps (euro HICP ex-tobacco and French CPI ex-tobacco) traded on DTCC's public "
+                             "repository. Synthetic real rate = ECB AAA nominal curve deflated by the swap (computed). Linker yields "
+                             "(OATi, BTP€i, Bund€i) have no open source."}
+        return out
+    raise ValueError("region: US, BR, EU, UK")
 
 
-ROUTES_GET = [(r"^/api/ilbe$", h_ilbe)]
+ROUTES_GET = [(r"^/api/ilbe$", h_ilbe), (r"^/api/ilbe/indices$", h_indices)]

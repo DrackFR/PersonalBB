@@ -8,7 +8,7 @@ import { heatLevel, range } from "./ratesx-core";
 import "./altdata.css";
 import "./ratesx.css";
 
-export { dcLabel, heatLevel, pick, range, tenorLabel } from "./ratesx-core";
+export { dcLabel, heatLevel, pick, range, tailValue, tenorLabel, tradeQuery } from "./ratesx-core";
 
 export type Pair = [string, string] | string[];
 export const tr = (p: Pair | null | undefined) => (p ? t(p[0], p[1] ?? p[0]) : "");

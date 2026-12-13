@@ -57,6 +57,7 @@ table.grid.fxfc-det tr.fxfc-go, table.grid th.fxfc-go { cursor: pointer; }
 span.fxfc-k { margin-left: 6px; }
 .fxfc-k.model { color: var(--fixture); }
 .fxfc-k.official { color: var(--bb-cyan); }
+.fxfc-k.bank { color: var(--accent); }
 /* ranking */
 .fxfc-tk { width: 20px; }
 .fxfc-rk { flex: 1; min-height: 0; }

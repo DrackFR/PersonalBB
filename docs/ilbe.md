@@ -25,3 +25,21 @@ Tesouro IPCA+ durations from `bonds.price` (DU/252).
 Short BR tenors (≤ 6M) of DI × IPCA reflect IPCA already accrued in the month (seasonality), not expectations. US
 breakevens from par curves, not zero curves; no inflation-risk-premium adjustment. Euro area / UK linkers: no free
 real curve (ECB publishes nominal only; BoE real curves are monthly files, not wired).
+
+
+## Added 2026-12-12: euro, UK, inflation swaps and linker indices
+
+Functions: **ILBE** (tabs US, BR, EU, UK, SWAPS, IDX), **SWIL** (SWAPS tab), **ILBI** (IDX tab).
+
+* US: `swaps` = the CPI-U zero-coupon inflation swap curve from DTCC prints (swapcurves.py), and per tenor `swap` and
+  `swap_basis_bp` = swap − TIPS Fisher breakeven.
+* EU (`region=EU`, was "unavailable"): `swaps` (HICPxT and French CPI ex-tobacco swap curves, Δ 1D/1W/1M, 5y5y, history
+  of the stored sessions, `pending`) and `real` = synthetic real rate at 2/5/10/20/30 years = ECB AAA nominal spot
+  deflated by the HICPxT swap (computed). Linker yields (OATi, BTP€i, Bund€i) have no open source.
+* UK (`region=UK`, new): `gilts` = Bank of England IADB zero curves at 5/10/20 years — nominal (IUDSNZC/IUDMNZC/IUDLNZC),
+  real (IUDSRZC/…) and implied RPI inflation (IUDSIZC/…), Δ 1M/1Y, 5y5y, history (`years` 1–10) — and `swaps` = the RPI
+  swap curve. kv `ilbe:boe:<years>` (6 h).
+* `/api/ilbe/indices` (ILBI): ANBIMA IMA family from `ima_completo.txt` — `rows [{name, level, d1, mtd, ytd, m12, m24,
+  duration_du, duration_years, weight, market_value, pmr, convexity, yield, redemption_yield, linker}]`, `history` of the
+  IMA-B indices (one point per day the app read the file, kv `ilbe:ima:<date>`, kept). Global linker indices (Bloomberg,
+  ICE, FTSE) are licensed.

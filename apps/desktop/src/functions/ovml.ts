@@ -155,7 +155,8 @@ register({
       const s = spot();
       set = null;
       if (s == null) return;
-      const k = autoSource(fwds, cb, cq), market = k === "CIP" ? null : fwds?.sources[k] ?? null;
+      const want = load<{ fwd?: string }>("pbb.frd", {}).fwd as ReturnType<typeof autoSource> | undefined;
+      const k = want === "CIP" || (want && fwds?.sources[want]) ? want : autoSource(fwds, cb, cq), market = k === "CIP" ? null : fwds?.sources[k] ?? null;
       if (market || (cb && cq)) set = buildForwards({ base: b, quote: q, mid: s, cb, cq, today: fromIso(iso(new Date())), cal, market, marketName: market ? k : undefined, extend: true });
     }
     async function refresh() {

@@ -3,12 +3,15 @@
 Banks: FED, ECB, BOE, BOJ, BOC, SNB, RBA, PBOC, CBR, RBI, BCB.
 
 * Policy rate, its changes, CPI y/y and total assets come from the BIS (macrofetch.py), so the eleven banks are
-  comparable. The move date is the day the new rate appears in the BIS series: the effective date, which can trail the
+  comparable. The BIS has no total assets for Russia: the Bank of Russia's central bank survey is used instead, as a
+  computed proxy marked `proxy` (sources/cbr_survey.py).
+* `announced`: the last decision as released, from the FXStreet calendar (the BIS series can trail it by days). For the
+  Fed it is the upper limit of the range. The move date is the day the new rate appears in the BIS series: the effective date, which can trail the
   announcement by some days. The Fed's rate there is the middle of the target range.
 * Real policy rate (computed) = (1 + rate) / (1 + CPI y/y) − 1, ex-post, with the latest published CPI month.
 * Inflation targets are the static table of countryref.py (checked date shown).
 * Official reserves: IMF International Liquidity (reserves excluding gold, and gold at the IMF's valuation).
-* Meeting dates: FOMC from the Fed's calendar page and Copom from the BCB's calendar notices (live); the other banks
+* Meeting dates: PBoC (LPR) dates from the FXStreet calendar when it has them, otherwise approximate; FOMC from the Fed's calendar page and Copom from the BCB's calendar notices (live); the other banks
   from their published 2026/2027 schedules (SCHEDULE, checked 2026-12-12: announcement day; each row links the page);
   the PBoC publishes no meeting calendar, so the monthly LPR announcement (the 20th, or the next weekday) is shown and
   marked approximate. When a schedule has no future date left, `exhausted` is true and no date is guessed.
@@ -23,8 +26,9 @@ from datetime import date, timedelta
 
 from . import config, countryref, econcal, fixtures, macrofetch
 from .kvcache import cached
-from .net import SourceError
-from .sources import bcb_site, cbfeeds, fed, fxsurveys
+from .net import SourceError, get_json
+from .sources import bcb_site, cbfeeds, cbr_survey, fed, fxsurveys
+from .sources import fxstreet_calendar as fxs
 
 # code -> (BIS area, ISO3 for reserves, pt, en, rate label pt, rate label en, total-assets currency)
 BANKS: dict[str, tuple[str, str, str, str, str, str, str]] = {
@@ -44,6 +48,16 @@ ALIASES = {"US": "FED", "FOMC": "FED", "FRS": "FED", "BCE": "ECB", "EU": "ECB", 
            "JP": "BOJ", "CA": "BOC", "CH": "SNB", "AU": "RBA", "CN": "PBOC", "RU": "CBR", "IN": "RBI", "RBOI": "RBI",
            "BR": "BCB", "COPOM": "BCB"}
 
+# bank -> (FXStreet country code, event id of the rate decision)
+DECISIONS: dict[str, tuple[str, str]] = {
+    "FED": ("US", "fcfae951-09a7-449e-b6fe-525e1335aaba"), "ECB": ("EMU", "8beb52bf-2294-407c-b979-8e383584a233"),
+    "BOE": ("UK", "9959649d-be62-47f5-bafa-ff2f474b9e13"), "BOJ": ("JP", "8b3a0864-3ad8-4510-88a5-acaf0dc44ce0"),
+    "BOC": ("CA", "7035bb7e-d65f-4e72-a0ba-f77baede0207"), "SNB": ("CH", "17859244-8afa-41c7-990a-552b7daaf06f"),
+    "RBA": ("AU", "97e8d83b-a333-4be6-8cf9-1f4fa9f9789d"), "PBOC": ("CN", "fa510216-a58a-4dba-93f7-0c05c1e5e3d1"),
+    "CBR": ("RU", "25cd9566-5e9f-4003-9091-c66e5a6f72e9"), "RBI": ("IN", "48f164bb-f870-45e0-9cae-34e497ca03f9"),
+    "BCB": ("BR", "c3df0d2e-46c4-452d-bf8d-9d578c62b11f"),
+}
+FXS_RATES_CATEGORY = "9c4a731a-d993-4d55-89f3-dc707cc1d596"  # "Interest Rates"
 SCHEDULE_AS_OF = "2026-12-12"
 SCHEDULE: dict[str, tuple[str, tuple[str, ...]]] = {
     "ECB": ("https://www.ecb.europa.eu/press/calendars/mgcgc/html/index.en.html", (
@@ -72,6 +86,8 @@ SCHEDULE: dict[str, tuple[str, tuple[str, ...]]] = {
     "RBI": ("https://m.rbi.org.in/scripts/BS_PressReleaseDisplay.aspx?prid=64116", ("2026-12-04", "2027-02-05")),
 }
 NOTES = [
+    "Taxa anunciada: a última decisão como divulgada (calendário FXStreet); no Fed, o teto da faixa. / "
+    "Announced rate: the latest decision as released (FXStreet calendar); for the Fed, the upper limit.",
     "Taxa real = (1 + taxa) / (1 + IPC a/a) − 1, ex post, com o último mês de IPC publicado (calculado). / "
     "Real rate = (1 + rate) / (1 + CPI y/y) − 1, ex post, with the latest published CPI month (computed).",
     "Data da decisão = dia em que a nova taxa aparece na série do BIS (vigência). / "
@@ -132,12 +148,51 @@ def _schedule(code: str, today: date) -> tuple[list[str], dict]:
                         "as_of": SCHEDULE_AS_OF}
 
 
-def meetings(code: str, today: date) -> dict:
+def parse_decisions(rows: list[dict]) -> dict:
+    """{bank: {"past": [[date, rate]] oldest first, "next": [date]}} of calendar rows (only the decision events)."""
+    by_event = {event: code for code, (_, event) in DECISIONS.items()}
+    out: dict[str, dict] = {}
+    for r in sorted(rows, key=lambda r: r["date"]):
+        code = by_event.get(r.get("event_id"))
+        if not code:
+            continue
+        slot = out.setdefault(code, {"past": [], "next": []})
+        if r.get("actual") is not None:
+            slot["past"].append([r["date"], r["actual"]["value"]])
+        else:
+            slot["next"].append(r["date"])
+    return out
+
+
+def _decisions(today: date) -> tuple[dict, dict]:
+    if config.MODE == "fixtures":
+        return {c: {"past": [[(today - timedelta(days=10)).isoformat(), 4.0]], "next": []} for c in BANKS}, {
+            "source": fixtures.SOURCE, "url": None, "ingested_at": None, "stale": False}
+
+    def fetch():
+        countries = "".join(f"&countries={c}" for c, _ in DECISIONS.values())
+        levels = "&".join(f"volatilities={v}" for v in fxs.VOLATILITIES)
+        url = (f"{fxs.API}/eventDates/{today - timedelta(days=200)}T00:00:00Z/{today + timedelta(days=250)}T23:59:59Z?"
+               f"{levels}{countries}&categories={FXS_RATES_CATEGORY}")
+        out = parse_decisions(fxs.parse(get_json(url, fxs.SOURCE, headers=fxs.HEADERS)))
+        if not out:
+            raise SourceError(fxs.SOURCE, "calendário sem decisões de juros / calendar without rate decisions")
+        return out
+
+    data, ingested, stale = cached(f"cbrt:decisions:{today}", 6 * 3600, fetch)
+    return data, {"source": fxs.SOURCE, "url": fxs.URL, "ingested_at": ingested, "stale": stale}
+
+
+def meetings(code: str, today: date, decisions: dict | None = None) -> dict:
+    cal = [d for d in ((decisions or {}).get(code) or {}).get("next", []) if d >= today.isoformat()]
     try:
         days, meta = _schedule(code, today)
     except (SourceError, LookupError, ValueError, KeyError) as e:
         return {"past": [], "next": [], "exhausted": False, "error": str(e)}
     iso = today.isoformat()
+    if code == "PBOC" and cal:  # exact dates replace the approximate ones
+        days = [d for d in days if d < iso] + cal
+        meta = {"source_url": fxs.URL, "approx": False, "source": fxs.SOURCE}
     nxt = [d for d in days if d >= iso]
     return {**meta, "past": [d for d in days if d < iso][-4:], "next": nxt[:6], "exhausted": not nxt}
 
@@ -152,7 +207,34 @@ def _assets_block(row: dict | None) -> dict | None:
             "usd_bn": round(row["USD"][month], 1) if row.get("USD", {}).get(month) is not None else None}
 
 
-def bank_row(code: str, today: date, rates: dict | None, prices: dict | None, assets: dict | None) -> dict:
+def _cbr_assets(today: date) -> tuple[dict, dict]:
+    """(survey series of the Bank of Russia, meta)."""
+    if config.MODE == "fixtures":
+        months = macrofetch._months(24, today - timedelta(days=60))
+        return {"assets": {m: 60000.0 + 100 * i for i, m in enumerate(months)}}, {
+            "source": fixtures.SOURCE, "url": None, "ingested_at": None, "stale": False}
+    data, ingested, stale = cbr_survey.survey()
+    return data, {"source": cbr_survey.SOURCE, "url": cbr_survey.PAGE, "ingested_at": ingested, "stale": stale}
+
+
+def _proxy_block(series: dict) -> dict | None:
+    if not series:
+        return None
+    month, value = macrofetch.latest(series)
+    return {"value_bn": round(value, 1), "month": month, "ccy": "RUB", "yoy_pct": macrofetch.yoy(series),
+            "usd_bn": None, "proxy": True}
+
+
+def _announced(code: str, rate_date: str | None, decisions: dict | None) -> dict | None:
+    past = ((decisions or {}).get(code) or {}).get("past")
+    if not past:
+        return None
+    day, value = past[-1]
+    return {"rate": value, "date": day, "newer": bool(rate_date and day >= rate_date), "upper_bound": code == "FED"}
+
+
+def bank_row(code: str, today: date, rates: dict | None, prices: dict | None, assets: dict | None,
+             decisions: dict | None = None, survey: dict | None = None) -> dict:
     area, _, pt, en, label_pt, label_en, ccy = BANKS[code]
     r = (rates or {}).get(area)
     rate_date, rate = (r["last"][0], r["last"][1]) if r else (None, None)
@@ -162,7 +244,9 @@ def bank_row(code: str, today: date, rates: dict | None, prices: dict | None, as
     block = _assets_block((assets or {}).get(area))
     if block and not block["ccy"]:
         block["ccy"] = ccy
-    mt = meetings(code, today)
+    if not block and code == "CBR":
+        block = _proxy_block((survey or {}).get("assets"))
+    mt = meetings(code, today, decisions)
     last = mt["past"][-1] if mt["past"] else None
     return {"code": code, "area": area, "name_pt": pt, "name_en": en, "rate_label_pt": label_pt, "rate_label_en": label_en,
             "rate": rate, "rate_date": rate_date, "last_move": macrofetch.last_move(r),
@@ -174,6 +258,7 @@ def bank_row(code: str, today: date, rates: dict | None, prices: dict | None, as
             "last_meeting": last, "meetings_error": mt.get("error"),
             # the BIS series ends before the latest decision: the rate shown may be the one from before it
             "pending_decision": last if last and rate_date and last >= rate_date else None,
+            "announced": _announced(code, rate_date, decisions),
             "page": cbfeeds.FEEDS[code][3]}
 
 
@@ -188,7 +273,10 @@ def h_overview(q):
     today = macrofetch._today()
     areas = [b[0] for b in BANKS.values()]
     (rates, prices, assets), sources = _blocks(areas)
-    return {"as_of": today.isoformat(), "banks": [bank_row(c, today, rates, prices, assets) for c in BANKS],
+    decisions, sources["decisions"] = _safe(lambda: _decisions(today))
+    survey, sources["cbr_survey"] = _safe(lambda: _cbr_assets(today))
+    return {"as_of": today.isoformat(),
+            "banks": [bank_row(c, today, rates, prices, assets, decisions, survey) for c in BANKS],
             "sources": sources, "targets_as_of": countryref.TARGETS_AS_OF, "notes": NOTES,
             "fixture": config.MODE == "fixtures"}
 
@@ -229,14 +317,21 @@ def h_bank(q, word):
     (rates, prices, assets), sources = _blocks(areas)
     reserves, sources["reserves"] = _safe(lambda: _reserves(iso3, today.year))
     releases, sources["releases"] = _safe(lambda: _releases(code, today))
+    decisions, sources["decisions"] = _safe(lambda: _decisions(today))
+    survey = None
+    if code == "CBR":
+        survey, sources["cbr_survey"] = _safe(lambda: _cbr_assets(today))
     r = (rates or {}).get(area)
     series = (prices or {}).get(area) or {}
     total = (assets or {}).get(area) or {}
-    return {"as_of": today.isoformat(), "bank": bank_row(code, today, rates, prices, assets),
+    xdc = total.get("XDC") or (survey or {}).get("assets") or {}
+    return {"as_of": today.isoformat(), "bank": bank_row(code, today, rates, prices, assets, decisions, survey),
             "history": (r["changes"] + [r["last"]]) if r else [],
             "cpi_series": [[m, round(series[m], 2)] for m in sorted(series)[-36:]],
-            "assets_series": [[m, round(total["XDC"][m], 1)] for m in sorted(total.get("XDC") or {})[-60:]],
-            "reserves": reserves or [], "meetings": meetings(code, today), "releases": releases or [],
+            "assets_series": [[m, round(xdc[m], 1)] for m in sorted(xdc)[-60:]],
+            "base_series": [[m, v] for m, v in sorted(((survey or {}).get("base") or {}).items())[-60:]],
+            "decisions": ((decisions or {}).get(code) or {}).get("past", [])[-12:],
+            "reserves": reserves or [], "meetings": meetings(code, today, decisions), "releases": releases or [],
             "sources": sources, "targets_as_of": countryref.TARGETS_AS_OF, "notes": NOTES,
             "fixture": config.MODE == "fixtures"}
 

@@ -7,7 +7,12 @@ not as data, so it must be updated by hand when a new table comes out).
 
 Gap = estimate − required, computed here; the estimate is EIA's, not OPEC's secondary sources (the OPEC monthly report
 is a PDF and is not read). EIA forecasts only the group totals, so a country's estimate is usually an earlier month than
-the required production: the row carries both months and the screen shows them. ROUTES_GET: /api/opec."""
+the required production: the row carries both months and the screen shows them.
+
+`compare` puts the sources side by side by member and month, the way the monthly report's secondary-source table does:
+EIA's estimate (one of those secondary sources) against what each country reports to JODI, the difference, and each
+against the required production. The other secondary sources (Argus, S&P Global Platts, Energy Intelligence, Wood
+Mackenzie, Rystad, IHS) are paid, and OPEC's own table refuses automated reading. ROUTES_GET: /api/opec."""
 
 from datetime import date
 
@@ -71,6 +76,46 @@ def country_rows(series: dict, forecast_from: str | None, jodi: dict, quota: dic
     return sorted(out, key=lambda r: (not r["member"], -(r["mbd"] or 0)))
 
 
+def _pct(value: float | None, required: float | None) -> float | None:
+    return value / required * 100 if value is not None and required else None
+
+
+def compare(series: dict, forecast_from: str | None, jodi: dict, quota: dict = QUOTA, months: int = 6) -> dict:
+    """EIA estimate and JODI report of each member (and each partner with a required production) over the last `months`
+    months before the forecast, in mb/d. A member total is only summed when every member listed has that month."""
+    known = sorted({k for _, code, *_ in COUNTRIES for k, v in m.pairs(series.get(code) or {})
+                    if not forecast_from or k < forecast_from})[-months:]
+    rows = []
+    for iso, code, member, pt, en in COUNTRIES:
+        s = series.get(code)
+        req = quota["kbd"].get(iso)
+        if not s or not (member or req):
+            continue
+        reported = dict(m.pairs(jodi.get(f"{iso}|CRUDEOIL|INDPROD") or {}))
+        eia = [s.get(k) for k in known]
+        rep = [reported[k] / 1000 if reported.get(k) is not None else None for k in known]
+        month, value = last_actual(s, forecast_from)
+        common = [(k, a, b) for k, a, b in zip(known, eia, rep) if a is not None and b is not None]
+        jodi_month = max(reported) if reported else None
+        jodi_last = reported[jodi_month] / 1000 if jodi_month and reported[jodi_month] is not None else None
+        required = req / 1000 if req else None
+        rows.append({"id": iso, "name_pt": pt, "name_en": en, "member": member, "eia": eia, "jodi": rep,
+                     "diff_mbd": common[-1][1] - common[-1][2] if common else None,
+                     "diff_month": common[-1][0] if common else None, "required_mbd": required,
+                     "eia_month": month, "eia_pct": _pct(value, required),
+                     "jodi_month": jodi_month, "jodi_pct": _pct(jodi_last, required)})
+    rows.sort(key=lambda r: (not r["member"], -max([v or 0 for v in r["eia"]] or [0])))
+    members = [r for r in rows if r["member"]]
+
+    def total(key: str) -> list[float | None]:
+        return [sum(r[key][i] for r in members) if members and all(r[key][i] is not None for r in members) else None
+                for i in range(len(known))]
+
+    return {"months": known, "rows": rows, "members_eia": total("eia"), "members_jodi": total("jodi"),
+            "members_reporting": [sum(1 for r in members if r["jodi"][i] is not None) for i in range(len(known))],
+            "members": len(members)}
+
+
 def h_opec(q):
     errors: list = []
     data, ingested, stale = feeds.steo_oil()
@@ -90,7 +135,8 @@ def h_opec(q):
             continue
         month, value = last_actual(s, start)
         totals.append({"id": code, "name_pt": pt, "name_en": en, "month": month, "mbd": value, "points": m.points(s, "", 3)})
-    return {"totals": totals, "countries": country_rows(series, start, jodi), "forecast_from": start, "issue": data["issue"],
+    return {"totals": totals, "countries": country_rows(series, start, jodi), "compare": compare(series, start, jodi),
+            "computed": True, "forecast_from": start, "issue": data["issue"],
             "quota": {k: v for k, v in QUOTA.items() if k != "kbd"}, "unit": "mb/d", "errors": errors,
             **feeds.prov("EIA STEO (estimativa/estimate) · JODI (declarado/reported)", "https://www.eia.gov/outlooks/steo/", ingested, stale)}
 

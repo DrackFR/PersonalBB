@@ -301,7 +301,8 @@ class ForecastTest(unittest.TestCase):
     def test_contributors_are_only_real_sources(self):
         bars = [(f"{y}-{m:02d}-15", 5.0, 5, 5) for y in (2024, 2025, 2026) for m in range(1, 12)] * 8
         fail = mock.Mock(side_effect=SourceError("x", "offline"))
-        with mock.patch.multiple(F, spf_rounds=fail, mpd_exercises=fail, eo_latest=fail, weo_latest=fail, focus_series=fail, top5_series=fail):
+        with mock.patch.multiple(F, spf_rounds=fail, mpd_exercises=fail, eo_latest=fail, weo_latest=fail, focus_series=fail, top5_series=fail,
+                                 bank_issues=fail):
             errors = {}
             cs = F.contributors("USD", "BRL", date(2026, 11, 25), F.horizons(date(2026, 11, 25)), sorted(bars), errors)
         self.assertEqual({c["kind"] for c in cs}, {"model"})                       # nothing stands in for a source that failed

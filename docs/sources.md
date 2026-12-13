@@ -27,6 +27,26 @@ Fields marked *unverified* were written from provider documentation or memory, n
 | `wbcmo` | Banco Mundial (Commodity Markets Outlook) *(no panel row)* | none | allowed | public | sqlite_and_raw_cache | tests: test_flows_forecasts.py | gap |
 | `rfr_feeds` | Overnight RFR administrators (NY Fed, ECB, BoE, BoJ, SNB, BoC) *(no panel row)* | none | allowed | public | sqlite_cache | tests: test_rfr.py | gap |
 | `energyfeeds` | Energia (EIA, ONS, ANP, NRC, NOAA, NASA, UNFCCC) *(no panel row)* | none | allowed | public | sqlite_and_raw_cache | tests: test_energyfeeds.py | gap |
+| `energymkts` | Energia física (EIA diário, National Gas, Alberta, B3 CBIO, ICE, DOE GNL, Dallas Fed, BCE SPF) *(no panel row)* | none | personal_use | public | sqlite_and_raw_cache | tests: test_energymkts.py | gap |
+| `isoprices` | Preços horários por operador (CAISO, MISO, ISO-NE, NYISO, PJM, energy-charts) *(no panel row)* | key_optional | allowed | public | sqlite_cache | tests: test_isoprices.py | gap |
+| `gridfeeds` | ONS disponibilidade e intercâmbio; EIA-930 *(no panel row)* | none | allowed | public | sqlite_and_raw_cache | tests: test_gridfeeds.py | gap |
+| `carbonfeeds` | Carbono: ICAP, Berkeley VROD, tokens BCT/NCT *(no panel row)* | none | personal_use | public | sqlite_and_raw_cache | tests: test_carbonfeeds.py | gap |
+| `ghgrp` | EPA GHGRP (emissões por instalação) *(no panel row)* | none | allowed | public | sqlite_cache | tests: test_emissions.py | gap |
+| `geoassets` | NHC previsão (ArcGIS) e WRI Global Power Plant Database *(no panel row)* | none | allowed | public | sqlite_and_raw_cache | tests: test_stormwatch.py | gap |
+| `anbima_tpf` | ANBIMA títulos públicos (mercado secundário) *(no panel row)* | none | personal_use | public | raw_file_cache | tests: test_pxam.py | gap |
+| `snd_trades` | debentures.com.br (SND) negócios *(no panel row)* | none | personal_use | public | raw_file_cache | tests: test_bondrv.py | gap |
+| `cvm_ofertas` | CVM ofertas públicas (Resolução 160) *(no panel row)* | none | allowed | public | raw_file_cache | tests: test_nim.py | gap |
+| `us_state_ratings` | Wikipedia (ratings dos estados americanos) *(no panel row)* | none | allowed | public | sqlite_cache | tests: test_muni.py | gap |
+| `fxbanks` | Previsões de câmbio de bancos (ING THINK, Scotiabank) *(no panel row)* | none | personal_use | public | sqlite_cache | tests: test_fxbanks.py | gap |
+| `industry_stats` | BTS, BCB SGS veículos e ACEA (estatísticas do setor) *(no panel row)* | none | allowed | public | sqlite_cache | tests: test_indstats.py | gap |
+| `commsupply` | USGS, USDA PSD, OWID e LME (oferta de commodities) *(no panel row)* | none | allowed | public | sqlite_and_raw_cache | tests: test_commresearch.py | gap |
+| `esma_ratings` | ESMA European Rating Platform *(no panel row)* | none | allowed | public | sqlite_cache | tests: test_sovereign_screens.py | gap |
+| `sdr_sovcds` | DTCC SDR, CDS soberanos *(no panel row)* | none | allowed | public | sqlite_cache | tests: test_sovereign_screens.py | gap |
+| `bnm` | Bank Negara Malaysia (Open API) *(no panel row)* | none | allowed | public | sqlite_cache | tests: test_macro_boards.py | gap |
+| `portflows` | Fluxos de carteira (MoF Japão, BCE) *(no panel row)* | none | allowed | public | sqlite_cache | tests: test_macro_boards.py | gap |
+| `cbr_survey` | Banco da Rússia (pesquisa monetária) *(no panel row)* | none | allowed | public | sqlite_cache | tests: test_macro_boards.py | gap |
+| `muni_debt` | Dívida municipal EUA (CDIAC DebtWatch, Texas BRB, dados abertos de NY, SEC N-PORT) *(no panel row)* | none | allowed | public | sqlite_and_raw_cache | tests: test_muni.py | gap |
+| `refinery_events` | Incidentes em refinarias (US Coast Guard NRC, EIA Refinery Capacity Report) *(no panel row)* | none | allowed | public | sqlite_and_raw_cache | tests: test_refinery_events.py | gap |
 | `fnet` | B3 Fundos.NET (documentos de FIIs) *(no panel row)* | none | allowed | public | sqlite_cache | tests: test_fiidocs.py | gap |
 | `bcb` | Banco Central SGS | none | allowed | public | sqlite_cache | bcb | bcb_sgs |
 | `news` | Notícias Brasil | none | personal_use | personal | sqlite_cache | tests: test_newsfeed.py | news_rss |
@@ -158,7 +178,7 @@ Fields marked *unverified* were written from provider documentation or memory, n
 | `conab_surveys` | CONAB (levantamentos de safra, balanço e preços por UF) *(no panel row)* | none | allowed | public | sqlite_and_raw_cache | tests: test_agri.py | gap |
 | `ibge_lspa` | IBGE SIDRA (LSPA, tabela 6588) *(no panel row)* | none | allowed | public | sqlite_cache | tests: test_agri.py | gap |
 | `usda_ams` | USDA AMS (Grain Transportation, agtransport.usda.gov) *(no panel row)* | none | allowed | public | sqlite_cache | tests: test_barge.py | gap |
-| `cbank_fixings` | Fixings de bancos centrais (BoC, Norges, Riksbank, NBP, BoE) *(no panel row)* | none | allowed | public | sqlite_cache | tests: test_fxfix.py | gap |
+| `cbank_fixings` | Fixings de bancos centrais (BoC, Norges, Riksbank, NBP, BoE, PBoC/CFETS, TCMB, BoI, CNB, BNR, BNM, BCRA, BanRep, BCCh, BCRP) *(no panel row)* | none | allowed | public | sqlite_cache | tests: test_fxfix.py | gap |
 | `openfigi` | OpenFIGI mapping API | key_optional | allowed | public | sqlite_cache | tests: test_dg4_ids.py | gap |
 | `gleif` | GLEIF API (LEI) *(no panel row)* | none | allowed | public | sqlite_cache | tests: test_dg4_ids.py | gap |
 | `cnpj_rf` | Receita Federal - Dados Abertos CNPJ *(no panel row)* | none | allowed | public | raw_file_cache | tests: test_dg4_cnpj.py | gap |
@@ -200,9 +220,9 @@ Fields marked *unverified* were written from provider documentation or memory, n
 ## Feeds de imprensa dos bancos centrais (`cbfeeds`)
 
 - **Kind**: news; read by the worker, no SOURCES panel row
-- **Endpoints**: `https://www.federalreserve.gov/feeds/press_monetary.xml`, `https://www.ecb.europa.eu/rss/press.html`, `https://www.bankofengland.co.uk/rss/news`, `https://www.boj.or.jp/en/rss/whatsnew.xml`, `https://www.bankofcanada.ca/content_type/press-releases/feed/`, `https://www.snb.ch/public/en/rss/pressrel`, `https://www.rba.gov.au/rss/rss-cb-media-releases.xml`, `https://www.cbr.ru/rss/RssPress`, `https://www.rbi.org.in/pressreleases_rss.xml`
+- **Endpoints**: `https://www.federalreserve.gov/feeds/press_monetary.xml`, `https://www.ecb.europa.eu/rss/press.html`, `https://www.bankofengland.co.uk/rss/news`, `https://www.boj.or.jp/en/rss/whatsnew.xml`, `https://www.bankofcanada.ca/content_type/press-releases/feed/`, `https://www.snb.ch/public/en/rss/pressrel`, `https://www.rba.gov.au/rss/rss-cb-media-releases.xml`, `https://www.cbr.ru/rss/RssPress`, `https://www.rbi.org.in/pressreleases_rss.xml`, `https://www.cbr.ru/eng/press/keypr/`, `https://www.pbc.gov.cn/en/3688006/index.html`
 - **Auth**: none — public RSS feeds
-- **Coverage**: title, link and date of each central bank's monetary policy releases (no PBoC feed)
+- **Coverage**: title, link and date of each central bank's monetary policy releases (PBoC from its English home page)
 - **Delay**: irregular — published with the release (basis: code)
 - **Revisions**: the list is replaced on each read
 - **Automatic fallback**: none — none: the panel links the bank's page
@@ -320,7 +340,7 @@ Fields marked *unverified* were written from provider documentation or memory, n
 ## Overnight RFR administrators (NY Fed, ECB, BoE, BoJ, SNB, BoC) (`rfr_feeds`)
 
 - **Kind**: market_data; read by the worker, no SOURCES panel row
-- **Endpoints**: `https://markets.newyorkfed.org/api/rates/`, `https://data-api.ecb.europa.eu/service/data/`, `https://www.bankofengland.co.uk/boeapps/database/`, `https://www.stat-search.boj.or.jp/api/v1/`, `https://data.snb.ch/api/cube/`, `https://www.bankofcanada.ca/valet/`
+- **Endpoints**: `https://markets.newyorkfed.org/api/rates/`, `https://data-api.ecb.europa.eu/service/data/`, `https://www.bankofengland.co.uk/boeapps/database/`, `https://www.stat-search.boj.or.jp/api/v1/`, `https://data.snb.ch/api/cube/`, `https://www.bankofcanada.ca/valet/`, `https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rates.csv/`, `https://data-api.ecb.europa.eu/service/data/EST/`, `https://data-api.ecb.europa.eu/service/data/FM/`, `https://www.anbima.com.br/informacoes/ima/arqs/ima_completo.txt`, `https://www.jpx.co.jp/english/markets/derivatives/settlement-price/`
 - **Auth**: none — keyless public APIs
 - **Coverage**: SOFR/EFFR/OBFR/TGCR/BGCR/SOFR averages, €STR + DFR, SONIA + Bank Rate, TONA, SARON + SNB rate, CORRA + target, CA 2Y/10Y
 - **Delay**: eod — daily fixing (basis: unverified)
@@ -332,7 +352,7 @@ Fields marked *unverified* were written from provider documentation or memory, n
 - **Storage / export / ASK**: sqlite_cache / allowed / public — dados públicos
 - **Declared exceptions**: none
 - **Declared gaps**: none
-- **Routes checked against ai_exposure**: `^/api/rfr$`, `^/api/rfr/history$`, `^/api/rfr/mm$`
+- **Routes checked against ai_exposure**: `^/api/rfr$`, `^/api/rfr/history$`, `^/api/rfr/mm$`, `^/api/rfr/term$`, `^/api/rfr/bills$`, `^/api/rfr/em$`, `^/api/ilbe$`, `^/api/ilbe/indices$`, `^/api/ratefut$`
 - **Fixtures**: none; older tests: test_rfr.py; gap: parsers tested on trimmed samples; routes in fixtures mode
 - **Canary**: none — no canary yet
 - **Unverified**: delay
@@ -354,6 +374,406 @@ Fields marked *unverified* were written from provider documentation or memory, n
 - **Declared gaps**: none
 - **Routes checked against ai_exposure**: `^/api/nrgp/spot$`, `^/api/doe/petroleum$`, `^/api/elxn/outages$`, `^/api/storm$`
 - **Fixtures**: none; older tests: test_energyfeeds.py; gap: fixtures mode and workbooks built inside test_energyfeeds.py
+- **Canary**: none — no canary yet
+- **Unverified**: nothing flagged
+
+## Energia física (EIA diário, National Gas, Alberta, B3 CBIO, ICE, DOE GNL, Dallas Fed, BCE SPF) (`energymkts`)
+
+- **Kind**: market_data; read by the worker, no SOURCES panel row
+- **Endpoints**: `https://www.eia.gov/todayinenergy/prices.php`, `https://www.eia.gov/coal/markets/coal_markets_json.php`, `https://data.nationalgas.com/api/find-gas-data-download`, `https://api.economicdata.alberta.ca/data`, `https://sistemaswebb3-balcao.b3.com.br/historicalSeriesProxy/historicalSeriesCall/`, `https://www.energy.gov/hgeo/articles/`, `https://www.dallasfed.org/research/surveys/des`, `https://www.ecb.europa.eu/stats/prices/indic/forecast/shared/files/SPF_individual_forecasts.zip`
+- **Auth**: none — public pages and files, no key
+- **Coverage**: spot crude, products and next-day gas and power by US region, British gas SAP, US weekly coal by basin, WCS, CBIO trades and stock, ICE API2 and RIN settlements, US LNG cargoes, producers' and forecasters' oil price expectations, STEO balance, API/EIA/rig releases with consensus (NRGP, DOE, BIOM, CPFC)
+- **Delay**: scheduled — daily pages the next day; weekly files weekly; LNG cargoes about three months late; surveys quarterly (basis: code)
+- **Revisions**: pages and files are replaced whole; the daily readings kept in kv are overwritten by day
+- **Automatic fallback**: none — none; the last cached answer is served marked stale
+- **Manual alternatives**: none
+- **Cache**: none declared; TTLs inline in energymkts.py (2 h to 30 days)
+- **Rate limits**: B3 answers an empty body to requests in quick succession; code gaps `B3 CBIO` 2.0s
+- **Storage / export / ASK**: sqlite_and_raw_cache / personal_use / public — órgãos oficiais; CBIO (B3) e ICE só para uso pessoal, sem redistribuição
+- **Declared exceptions**: none
+- **Declared gaps**: none
+- **Routes checked against ai_exposure**: `^/api/nrgp/hubs$`, `^/api/biom/credits$`, `^/api/doe/lng$`
+- **Fixtures**: none; older tests: test_energymkts.py; gap: fixtures mode and trimmed samples inside test_energymkts.py
+- **Canary**: none — no canary yet
+- **Unverified**: nothing flagged
+
+## Preços horários por operador (CAISO, MISO, ISO-NE, NYISO, PJM, energy-charts) (`isoprices`)
+
+- **Kind**: market_data; read by the worker, no SOURCES panel row
+- **Endpoints**: `https://docs.misoenergy.org/marketreports/`, `https://www.iso-ne.com/histRpts/da-lmp/`, `https://mis.nyiso.com/public/csv/damlbmp/`, `https://api.pjm.com/api/v1/da_hrl_lmps`, `https://api.energy-charts.info/price`
+- **Auth**: key_optional — public files; PJM needs a free Data Miner 2 key (PJM_API_KEY)
+- **Coverage**: hourly day-ahead prices by hub or zone (ELXN ISO); NYISO and PJM not checked live, ERCOT and SPP absent
+- **Delay**: scheduled — day-ahead results are published the day before delivery (basis: docs)
+- **Revisions**: a published day is kept; past days cached 7 days
+- **Automatic fallback**: none — none; an operator or zone that fails is listed as an error
+- **Manual alternatives**: none
+- **Cache**: 6h `sources/isoprices.py:TTL` (ttl); 7d `sources/isoprices.py:TTL_PAST` (ttl)
+- **Rate limits**: OASIS and energy-charts answer 429 to bursts; code gaps `CAISO OASIS` 5.0s, `energy-charts.info` 2.0s
+- **Storage / export / ASK**: sqlite_cache / allowed / public — arquivos públicos dos operadores; CC BY 4.0 (energy-charts)
+- **Declared exceptions**: none
+- **Declared gaps**: none
+- **Routes checked against ai_exposure**: `^/api/elxn/iso$`
+- **Fixtures**: none; older tests: test_isoprices.py; gap: fixtures mode and samples inside test_isoprices.py
+- **Canary**: none — no canary yet
+- **Unverified**: nothing flagged
+
+## ONS disponibilidade e intercâmbio; EIA-930 (`gridfeeds`)
+
+- **Kind**: alt; read by the worker, no SOURCES panel row
+- **Endpoints**: `https://ons-aws-prod-opendata.s3.amazonaws.com/dataset/`, `https://www.eia.gov/electricity/gridmonitor/sixMonthFiles/`
+- **Auth**: none — public files
+- **Coverage**: hourly plant availability and subsystem interchange (Brazil); balancing-authority balance (US) (FLSW, UOUT)
+- **Delay**: scheduled — ONS daily files; EIA-930 half-year file updated daily (basis: docs)
+- **Revisions**: files are replaced whole: the cache takes the revised history
+- **Automatic fallback**: none — none; the last cached answer is served marked stale
+- **Manual alternatives**: none
+- **Cache**: 6h `sources/gridfeeds.py:TTL` (ttl)
+- **Rate limits**: none documented
+- **Storage / export / ASK**: sqlite_and_raw_cache / allowed / public — dados públicos
+- **Declared exceptions**: none
+- **Declared gaps**: none
+- **Routes checked against ai_exposure**: `^/api/flsw/br$`, `^/api/flsw/us$`, `^/api/elxn/avail$`
+- **Fixtures**: none; older tests: test_gridfeeds.py; gap: fixtures mode and samples inside test_gridfeeds.py
+- **Canary**: none — no canary yet
+- **Unverified**: nothing flagged
+
+## Carbono: ICAP, Berkeley VROD, tokens BCT/NCT (`carbonfeeds`)
+
+- **Kind**: alt; read by the worker, no SOURCES panel row
+- **Endpoints**: `https://allowancepriceexplorer.icapcarbonaction.com/api/systems`, `https://gspp.berkeley.edu/`, `https://api.coingecko.com/api/v3/coins/markets`
+- **Auth**: none — public files and open APIs
+- **Coverage**: emissions trading systems and allowance prices, voluntary registry projects and credits (CARX, ENVR)
+- **Delay**: irregular — ICAP and Berkeley update every few months (basis: docs)
+- **Revisions**: files are replaced whole
+- **Automatic fallback**: none — none; the last cached answer is served marked stale
+- **Manual alternatives**: none
+- **Cache**: none declared; TTLs inline in carbonfeeds.py (6 h tokens, 1 day ICAP, 7 days VROD)
+- **Rate limits**: none documented
+- **Storage / export / ASK**: sqlite_and_raw_cache / personal_use / public — uso pessoal; citar ICAP e Berkeley Carbon Trading Project
+- **Declared exceptions**: none
+- **Declared gaps**: none
+- **Routes checked against ai_exposure**: `^/api/carx/markets$`, `^/api/carx/voluntary$`
+- **Fixtures**: none; older tests: test_carbonfeeds.py; gap: fixtures mode and samples inside test_carbonfeeds.py
+- **Canary**: none — no canary yet
+- **Unverified**: nothing flagged
+
+## EPA GHGRP (emissões por instalação) (`ghgrp`)
+
+- **Kind**: filings; read by the worker, no SOURCES panel row
+- **Endpoints**: `https://data.epa.gov/efservice`
+- **Auth**: none — open API
+- **Coverage**: US facilities above the reporting threshold, with parent companies (EMIT, ESG, GCAS)
+- **Delay**: scheduled — one reporting year, published the following autumn (basis: docs)
+- **Revisions**: EPA can restate a year
+- **Automatic fallback**: none — none
+- **Manual alternatives**: none
+- **Cache**: 30d `sources/ghgrp.py:TTL` (ttl)
+- **Rate limits**: none documented
+- **Storage / export / ASK**: sqlite_cache / allowed / public — dados públicos do governo dos EUA
+- **Declared exceptions**: none
+- **Declared gaps**: none
+- **Routes checked against ai_exposure**: `^/api/emit$`
+- **Fixtures**: none; older tests: test_emissions.py; gap: fixtures mode (3 facilities)
+- **Canary**: none — no canary yet
+- **Unverified**: nothing flagged
+
+## NHC previsão (ArcGIS) e WRI Global Power Plant Database (`geoassets`)
+
+- **Kind**: alt; read by the worker, no SOURCES panel row
+- **Endpoints**: `https://mapservices.weather.noaa.gov/tropical/rest/services/tropical/NHC_tropical_weather_summary/MapServer/5/query`, `https://raw.githubusercontent.com/wri/global-power-plant-database/master/output_database/global_power_plant_database.csv`
+- **Auth**: none — open data
+- **Coverage**: cyclone forecast positions; geolocated power plants of 300 MW or more (STORM, GCAS)
+- **Delay**: scheduled — NHC advisories every few hours; the WRI database stops in 2021 (basis: docs)
+- **Revisions**: NHC replaces each advisory; WRI is no longer updated
+- **Automatic fallback**: none — none
+- **Manual alternatives**: none
+- **Cache**: none declared; TTLs inline in geoassets.py (30 min NHC, 30 days WRI)
+- **Rate limits**: none documented
+- **Storage / export / ASK**: sqlite_and_raw_cache / allowed / public — NOAA domínio público; WRI CC BY 4.0
+- **Declared exceptions**: none
+- **Declared gaps**: none
+- **Routes checked against ai_exposure**: `^/api/gcas$`
+- **Fixtures**: none; older tests: test_stormwatch.py; gap: fixtures mode; NHC parser not checked with a live storm
+- **Canary**: none — no canary yet
+- **Unverified**: nothing flagged
+
+## ANBIMA títulos públicos (mercado secundário) (`anbima_tpf`)
+
+- **Kind**: market_data; read by the worker, no SOURCES panel row
+- **Endpoints**: `https://www.anbima.com.br/informacoes/merc-sec/arqs/ms{yymmdd}.txt`
+- **Auth**: none — public file
+- **Coverage**: Indicative, buy and sell rates, PU, std and intervals of every Brazilian government bond, last business days
+- **Delay**: eod — published after the close; walks back up to 10 business days (basis: code)
+- **Revisions**: a published day does not change (unverified)
+- **Automatic fallback**: none — none
+- **Manual alternatives**: none
+- **Cache**: 6h `sources/anbima_tpf.py:TTL` (ttl)
+- **Rate limits**: none documented
+- **Storage / export / ASK**: raw_file_cache / personal_use / public — dados públicos ANBIMA
+- **Declared exceptions**: none
+- **Declared gaps**: none
+- **Routes checked against ai_exposure**: `^/api/pxam$`, `^/api/bondrv/credit$`
+- **Fixtures**: none; older tests: test_pxam.py; gap: inline FIXTURE in sources/anbima_tpf.py
+- **Canary**: none — no canary yet
+- **Unverified**: revision
+
+## debentures.com.br (SND) negócios (`snd_trades`)
+
+- **Kind**: market_data; read by the worker, no SOURCES panel row
+- **Endpoints**: `https://www.debentures.com.br/exploreosnd/consultaadados/mercadosecundario/precosdenegociacao_e.asp`
+- **Auth**: none — public site
+- **Coverage**: Daily secondary-market debenture trades per bond: quantity, trades, min/avg/max PU
+- **Delay**: eod — next business day; walks back up to 8 days (basis: code)
+- **Revisions**: a published day may be corrected (unverified)
+- **Automatic fallback**: none — none
+- **Manual alternatives**: none
+- **Cache**: 6h `sources/snd_trades.py:TTL` (ttl)
+- **Rate limits**: none documented
+- **Storage / export / ASK**: raw_file_cache / personal_use / public — dados públicos SND
+- **Declared exceptions**: none
+- **Declared gaps**: none
+- **Routes checked against ai_exposure**: `^/api/bondrv/active$`
+- **Fixtures**: none; older tests: test_bondrv.py; gap: inline FIXTURE in sources/snd_trades.py
+- **Canary**: none — no canary yet
+- **Unverified**: revision
+
+## CVM ofertas públicas (Resolução 160) (`cvm_ofertas`)
+
+- **Kind**: filings; read by the worker, no SOURCES panel row
+- **Endpoints**: `https://dados.cvm.gov.br/dados/OFERTA/DISTRIB/DADOS/oferta_distribuicao.zip`
+- **Auth**: none — open data
+- **Coverage**: Public offering registration requests: issuer, security, amount registered, rite, audience, lead manager
+- **Delay**: scheduled — open-data file refreshed daily (unverified) (basis: unverified)
+- **Revisions**: status and dates change as offerings progress
+- **Automatic fallback**: none — none
+- **Manual alternatives**: none
+- **Cache**: 12h `sources/cvm_ofertas.py:TTL` (ttl)
+- **Rate limits**: none documented
+- **Storage / export / ASK**: raw_file_cache / allowed / public — dados abertos CVM
+- **Declared exceptions**: none
+- **Declared gaps**: none
+- **Routes checked against ai_exposure**: `^/api/nim$`
+- **Fixtures**: none; older tests: test_nim.py; gap: synthetic rows in sources/cvm_ofertas.py
+- **Canary**: none — no canary yet
+- **Unverified**: delay
+
+## Wikipedia (ratings dos estados americanos) (`us_state_ratings`)
+
+- **Kind**: alt; read by the worker, no SOURCES panel row
+- **Endpoints**: `https://en.wikipedia.org/w/api.php?action=parse&page=List_of_U.S._states_by_credit_rating`
+- **Auth**: none — public API
+- **Coverage**: S&P, Moody's and Fitch general-obligation ratings of the 50 states + DC, Fitch action dates
+- **Delay**: irregular — as editors update the page (basis: docs)
+- **Revisions**: community-edited page
+- **Automatic fallback**: none — none
+- **Manual alternatives**: none
+- **Cache**: 1d `sources/us_state_ratings.py:TTL` (ttl)
+- **Rate limits**: none documented
+- **Storage / export / ASK**: sqlite_cache / allowed / public — CC BY-SA
+- **Declared exceptions**: none
+- **Declared gaps**: none
+- **Routes checked against ai_exposure**: `^/api/muni/ratings$`
+- **Fixtures**: none; older tests: test_muni.py; gap: tests/fixtures/bonds/state_ratings.wiki
+- **Canary**: none — no canary yet
+- **Unverified**: coverage
+
+## Previsões de câmbio de bancos (ING THINK, Scotiabank) (`fxbanks`)
+
+- **Kind**: macro; read by the worker, no SOURCES panel row
+- **Endpoints**: `https://think.ing.com/articles/`, `https://www.scotiabank.com/content/dam/scotiabank/sub-brands/scotiabank-economics/english/documents/foreign-exchange-outlook/`
+- **Auth**: none — keyless
+- **Coverage**: ING FX Talking (G10, EMEA, LatAm, Asia; 1M-12M) and Scotiabank FX Outlook (quarter-ends, year-ends)
+- **Delay**: scheduled — monthly publications (basis: docs)
+- **Revisions**: each edition replaces the last; vintages kept in kv (fxfc.py)
+- **Automatic fallback**: none — a publisher that fails is named in errors
+- **Manual alternatives**: none
+- **Cache**: 12h `sources/fxbanks.py:TTL` (ttl)
+- **Rate limits**: none documented
+- **Storage / export / ASK**: sqlite_cache / personal_use / public — publicações abertas dos bancos, com atribuição e link
+- **Declared exceptions**: none
+- **Declared gaps**: none
+- **Routes checked against ai_exposure**: `^/api/fxfc$`, `^/api/fxecr$`
+- **Fixtures**: none; older tests: test_fxbanks.py; gap: synthetic issues in fixtures mode, trimmed samples in the test
+- **Canary**: none — no canary yet
+- **Unverified**: nothing flagged
+
+## BTS, BCB SGS veículos e ACEA (estatísticas do setor) (`industry_stats`)
+
+- **Kind**: macro; read by the worker, no SOURCES panel row
+- **Endpoints**: `https://data.bts.gov/resource/crem-w557.json`, `https://api.bcb.gov.br/dados/serie/bcdata.sgs.{code}/dados`, `https://www.acea.auto/files/Press_release_car_registrations_{month}_{year}.pdf`
+- **Auth**: none — public files and open APIs
+- **Coverage**: US airline and vehicle series (BTS), Brazil vehicle sales, production and exports (ANFAVEA / Fenabrave through SGS) and EU car registrations by country and power source (ACEA press release)
+- **Delay**: scheduled — monthly, one to three months after the period (basis: docs)
+- **Revisions**: BTS and SGS revise past months; each ACEA release is a new file
+- **Automatic fallback**: none — none; a failing source leaves its block with an error
+- **Manual alternatives**: none
+- **Cache**: 12h `sources/industry.py:TTL` (ttl)
+- **Rate limits**: none documented
+- **Storage / export / ASK**: sqlite_cache / allowed / public — BTS public domain, BCB open data; ACEA figures quoted with attribution
+- **Declared exceptions**: none
+- **Declared gaps**: none
+- **Routes checked against ai_exposure**: `^/api/indstats/(air|auto|retail)$`
+- **Fixtures**: none; older tests: test_indstats.py; gap: samples inside test_indstats.py
+- **Canary**: none — no canary yet
+- **Unverified**: delay
+
+## USGS, USDA PSD, OWID e LME (oferta de commodities) (`commsupply`)
+
+- **Kind**: macro; read by the worker, no SOURCES panel row
+- **Endpoints**: `https://www.sciencebase.gov/catalog/item/696a75d5d4be0228872d3bf8`, `https://ourworldindata.org/grapher/{slug}.csv`, `https://apps.fas.usda.gov/psdonline/downloads`, `https://www.westmetall.com/en/markdaten.php`
+- **Auth**: none — public files and pages
+- **Coverage**: world mine and smelter production by country (USGS MCS 2026), oil and gas production (OWID), agricultural production and exports (USDA PSD) and LME cash settlements (Westmetall)
+- **Delay**: scheduled — USGS yearly, PSD monthly, OWID yearly, LME daily (basis: docs)
+- **Revisions**: files are replaced whole on each release
+- **Automatic fallback**: none — none; a failing source leaves its table out with an error
+- **Manual alternatives**: none
+- **Cache**: 7d `sources/commsupply.py:TTL` (ttl)
+- **Rate limits**: none documented
+- **Storage / export / ASK**: sqlite_and_raw_cache / allowed / public — USGS and USDA public domain; OWID CC BY 4.0; Westmetall public table, quoted with attribution
+- **Declared exceptions**: none
+- **Declared gaps**: none
+- **Routes checked against ai_exposure**: `^/api/commresearch/playbook/([A-Za-z]{3,14})$`
+- **Fixtures**: none; older tests: test_commresearch.py; gap: samples inside test_commresearch.py
+- **Canary**: none — no canary yet
+- **Unverified**: delay
+
+## ESMA European Rating Platform (`esma_ratings`)
+
+- **Kind**: filings; read by the worker, no SOURCES panel row
+- **Endpoints**: `https://registers.esma.europa.eu/solr/esma_registers_radar/select`
+- **Auth**: none — keyless
+- **Coverage**: ratings and rating actions of the agencies registered in the EU, sovereigns and companies, since July 2015
+- **Delay**: irregular — published by the agencies to ESMA (basis: docs)
+- **Revisions**: replaced
+- **Automatic fallback**: none — none
+- **Manual alternatives**: none
+- **Cache**: 12h `sources/esma_ratings.py:TTL` (ttl)
+- **Rate limits**: none documented
+- **Storage / export / ASK**: sqlite_cache / allowed / public — public register of an EU authority; cite the source
+- **Declared exceptions**: none
+- **Declared gaps**: none
+- **Routes checked against ai_exposure**: `^/api/ratinghist$`, `^/api/ratingchanges$`, `^/api/ratingtrends$`
+- **Fixtures**: none; older tests: test_sovereign_screens.py; gap: inline records in test_sovereign_screens.py
+- **Canary**: none — no canary yet
+- **Unverified**: nothing flagged
+
+## DTCC SDR, CDS soberanos (`sdr_sovcds`)
+
+- **Kind**: market_data; read by the worker, no SOURCES panel row
+- **Endpoints**: none (local)
+- **Auth**: none — public bucket, no key (same as the DTCC SDR entry)
+- **Coverage**: sovereign single-name CDS trades disseminated in the US (SEC and CFTC daily files)
+- **Delay**: eod — the day's file appears after midnight UTC (basis: code)
+- **Revisions**: new trades only are read
+- **Automatic fallback**: none — none: Damodaran's yearly CDS snapshot is shown as such when nothing traded
+- **Manual alternatives**: none
+- **Cache**: 30d `sources/sdr_sovcds.py:TTL` (ttl)
+- **Rate limits**: none documented
+- **Storage / export / ASK**: sqlite_cache / allowed / public — public dissemination required by CFTC part 43 / SEC Regulation SBSR
+- **Declared exceptions**: none
+- **Declared gaps**: none
+- **Routes checked against ai_exposure**: `^/api/sovcds$`, `^/api/sovcds/history$`, `^/api/sovrisk$`
+- **Fixtures**: none; older tests: test_sovereign_screens.py; gap: inline CSV in test_sovereign_screens.py
+- **Canary**: none — no canary yet
+- **Unverified**: nothing flagged
+
+## Bank Negara Malaysia (Open API) (`bnm`)
+
+- **Kind**: macro; read by the worker, no SOURCES panel row
+- **Endpoints**: `https://api.bnm.gov.my/public`
+- **Auth**: none — keyless open API
+- **Coverage**: Islamic interbank rates by tenor and the overnight policy rate
+- **Delay**: eod — daily (basis: docs)
+- **Revisions**: replaced
+- **Automatic fallback**: none — none
+- **Manual alternatives**: none
+- **Cache**: 6h `sources/bnm.py:TTL` (ttl)
+- **Rate limits**: none documented
+- **Storage / export / ASK**: sqlite_cache / allowed / public — official open data; cite the source
+- **Declared exceptions**: none
+- **Declared gaps**: none
+- **Routes checked against ai_exposure**: `^/api/islm$`
+- **Fixtures**: none; older tests: test_macro_boards.py; gap: inline payloads in test_macro_boards.py
+- **Canary**: none — no canary yet
+- **Unverified**: nothing flagged
+
+## Fluxos de carteira (MoF Japão, BCE) (`portflows`)
+
+- **Kind**: macro; read by the worker, no SOURCES panel row
+- **Endpoints**: `https://www.mof.go.jp/policy/international_policy/reference/itn_transactions_in_securities/week.csv`, `https://data-api.ecb.europa.eu/service/data/BPS`
+- **Auth**: none — keyless public files
+- **Coverage**: Japan's weekly cross-border securities transactions and the euro area's monthly portfolio investment
+- **Delay**: scheduled — Japan about one week; euro area about two months (basis: docs)
+- **Revisions**: replaced, past periods revised
+- **Automatic fallback**: none — none
+- **Manual alternatives**: none
+- **Cache**: 12h `sources/portflows.py:TTL` (ttl)
+- **Rate limits**: none documented
+- **Storage / export / ASK**: sqlite_cache / allowed / public — official statistics; cite the source
+- **Declared exceptions**: none
+- **Declared gaps**: none
+- **Routes checked against ai_exposure**: `^/api/wfii/global$`
+- **Fixtures**: none; older tests: test_macro_boards.py; gap: inline CSV in test_macro_boards.py
+- **Canary**: none — no canary yet
+- **Unverified**: nothing flagged
+
+## Banco da Rússia (pesquisa monetária) (`cbr_survey`)
+
+- **Kind**: macro; read by the worker, no SOURCES panel row
+- **Endpoints**: `https://www.cbr.ru/vfs/eng/statistics/credit_statistics/survey/survey_cb_e.xlsx`
+- **Auth**: none — public file
+- **Coverage**: monthly central bank survey: net foreign assets, claims and monetary base
+- **Delay**: scheduled — about six weeks after the month (basis: docs)
+- **Revisions**: replaced whole
+- **Automatic fallback**: none — none
+- **Manual alternatives**: none
+- **Cache**: 1d `sources/cbr_survey.py:TTL` (ttl)
+- **Rate limits**: none documented
+- **Storage / export / ASK**: sqlite_cache / allowed / public — official statistics; cite the source
+- **Declared exceptions**: none
+- **Declared gaps**: none
+- **Routes checked against ai_exposure**: `^/api/cbrt/([A-Za-z]+)$`
+- **Fixtures**: none; older tests: test_macro_boards.py; gap: workbook built in test_macro_boards.py
+- **Canary**: none — no canary yet
+- **Unverified**: nothing flagged
+
+## Dívida municipal EUA (CDIAC DebtWatch, Texas BRB, dados abertos de NY, SEC N-PORT) (`muni_debt`)
+
+- **Kind**: market_data; read by the worker, no SOURCES panel row
+- **Endpoints**: `https://debtwatch.treasurer.ca.gov/api/dataset/issues/search`, `https://data.texas.gov/resource/3qmf-seku.json`, `https://data.ny.gov/resource/83xh-6x8i.json`, `https://www.sec.gov/cgi-bin/browse-edgar`
+- **Auth**: none — public APIs; the SEC N-PORT part needs the SEC_USER_AGENT of the edgar entry
+- **Coverage**: California muni issues, proposed sales and defaults; Texas local debt; New York authority issues with CUSIP; holdings of 4 muni ETFs
+- **Delay**: irregular — California as issuers report; Texas yearly; New York to fiscal year 2024; N-PORT about two months (basis: docs)
+- **Revisions**: issuers amend their reports
+- **Automatic fallback**: none — none
+- **Manual alternatives**: none
+- **Cache**: 6h `sources/muni_debt.py:TTL` (ttl); 7d `sources/muni_debt.py:NPORT_TTL` (ttl)
+- **Rate limits**: none documented
+- **Storage / export / ASK**: sqlite_and_raw_cache / allowed / public — dados oficiais públicos
+- **Declared exceptions**: none
+- **Declared gaps**: none
+- **Routes checked against ai_exposure**: `^/api/muni/calendar$`, `^/api/muni/search$`, `^/api/muni/actions$`
+- **Fixtures**: none; older tests: test_muni.py; gap: fixtures mode and trimmed samples inside test_muni.py
+- **Canary**: none — no canary yet
+- **Unverified**: nothing flagged
+
+## Incidentes em refinarias (US Coast Guard NRC, EIA Refinery Capacity Report) (`refinery_events`)
+
+- **Kind**: alt; read by the worker, no SOURCES panel row
+- **Endpoints**: `https://nrc.uscg.mil/FOIAFiles/CY{yy}.xlsx`, `https://www.eia.gov/petroleum/refinerycapacity/`
+- **Auth**: none — public files
+- **Coverage**: releases, fires and upsets reported by telephone at US refineries; capacity of each refinery by unit
+- **Delay**: scheduled — the NRC file is refreshed weekly; the capacity report is yearly (basis: docs)
+- **Revisions**: initial reports, later updates arrive as new reports
+- **Automatic fallback**: none — none
+- **Manual alternatives**: none
+- **Cache**: 2d `sources/refinery_events.py:NRC_TTL` (ttl); 30d `sources/refinery_events.py:CAP_TTL` (ttl)
+- **Rate limits**: none documented
+- **Storage / export / ASK**: sqlite_and_raw_cache / allowed / public — dados do governo dos EUA
+- **Declared exceptions**: none
+- **Declared gaps**: none
+- **Routes checked against ai_exposure**: `^/api/doe/outages$`
+- **Fixtures**: none; older tests: test_refinery_events.py; gap: fixtures mode and synthetic workbooks inside test_refinery_events.py
 - **Canary**: none — no canary yet
 - **Unverified**: nothing flagged
 
@@ -652,7 +1072,7 @@ Fields marked *unverified* were written from provider documentation or memory, n
 - **Storage / export / ASK**: sqlite_cache / personal_use / public — API não oficial; termos do Yahoo restringem uso automatizado; só uso pessoal
 - **Declared exceptions**: none
 - **Declared gaps**: none
-- **Routes checked against ai_exposure**: `^/api/prices/([A-Za-z0-9._^=\-]+)$`, `^/api/perps$`, `^/api/eeg/([A-Za-z0-9.\-]+)$`
+- **Routes checked against ai_exposure**: `^/api/prices/([A-Za-z0-9._^=\-]+)$`, `^/api/perps$`, `^/api/eeg/([A-Za-z0-9.\-]+)$`, `^/api/ratefut$`, `^/api/swpc/vol$`
 - **Fixtures**: `yahoo` (success, empty, revision, error)
 - **Canary**: `yahoo_qs`
 - **Unverified**: delay
@@ -992,7 +1412,7 @@ Fields marked *unverified* were written from provider documentation or memory, n
 - **Storage / export / ASK**: sqlite_cache / allowed / public — free reuse with attribution
 - **Declared exceptions**: none
 - **Declared gaps**: none
-- **Routes checked against ai_exposure**: `^/api/series/([A-Za-z0-9:%_.\-]+)$`
+- **Routes checked against ai_exposure**: `^/api/series/([A-Za-z0-9:%_.\-]+)$`, `^/api/rfr/em$`
 - **Fixtures**: none; older tests: test_sdmx_agencies.py; gap: covered by test_sdmx_agencies.py
 - **Canary**: `bis`
 - **Unverified**: nothing flagged
@@ -2192,7 +2612,7 @@ Fields marked *unverified* were written from provider documentation or memory, n
 - **Storage / export / ASK**: sqlite_cache / personal_use / public — páginas públicas não oficiais; só uso pessoal
 - **Declared exceptions**: none
 - **Declared gaps**: none
-- **Routes checked against ai_exposure**: `^/api/comm/curve/([A-Za-z0-9.=_\-]+)$`
+- **Routes checked against ai_exposure**: `^/api/comm/curve/([A-Za-z0-9.=_\-]+)$`, `^/api/ratefut$`
 - **Fixtures**: none; older tests: test_commcurve.py; gap: parsing covered by small real cuts in test_commcurve.py
 - **Canary**: `ice_futures`
 - **Unverified**: delay
@@ -2552,7 +2972,7 @@ Fields marked *unverified* were written from provider documentation or memory, n
 - **Storage / export / ASK**: sqlite_cache / allowed / public — public dissemination required by CFTC part 43 / SEC Regulation SBSR
 - **Declared exceptions**: none
 - **Declared gaps**: none
-- **Routes checked against ai_exposure**: `^/api/sdr/volumes$`
+- **Routes checked against ai_exposure**: `^/api/sdr/volumes$`, `^/api/swpc$`, `^/api/swpc/curve$`, `^/api/swpc/history$`, `^/api/swpc/inflation$`, `^/api/swpc/vol$`, `^/api/swpc/policy$`, `^/api/fwcm$`, `^/api/fwcm/surface$`, `^/api/fwcm/compare$`, `^/api/ilbe$`, `^/api/dlib/price$`, `^/api/ratefut/hedge$`, `^/api/rfr/term$`, `^/api/rfr/em$`, `^/api/rfr/mm$`
 - **Fixtures**: none; older tests: test_sdr.py; gap: covered by test_sdr.py
 - **Canary**: none — no canary yet
 - **Unverified**: nothing flagged
@@ -2977,10 +3397,10 @@ Fields marked *unverified* were written from provider documentation or memory, n
 - **Canary**: none — no canary yet
 - **Unverified**: nothing flagged
 
-## Fixings de bancos centrais (BoC, Norges, Riksbank, NBP, BoE) (`cbank_fixings`)
+## Fixings de bancos centrais (BoC, Norges, Riksbank, NBP, BoE, PBoC/CFETS, TCMB, BoI, CNB, BNR, BNM, BCRA, BanRep, BCCh, BCRP) (`cbank_fixings`)
 
 - **Kind**: macro; read by the worker, no SOURCES panel row
-- **Endpoints**: `https://www.bankofcanada.ca/valet/observations/group/FX_RATES_DAILY/json`, `https://data.norges-bank.no/api/data/EXR`, `https://api.riksbank.se/swea/v1/Observations/Latest/ByGroup/130`, `https://api.nbp.pl/api/exchangerates/tables/A`, `https://www.bankofengland.co.uk/boeapps/database/`
+- **Endpoints**: `https://www.bankofcanada.ca/valet/observations/group/FX_RATES_DAILY/json`, `https://data.norges-bank.no/api/data/EXR`, `https://api.riksbank.se/swea/v1/Observations/Latest/ByGroup/130`, `https://api.nbp.pl/api/exchangerates/tables/A`, `https://www.bankofengland.co.uk/boeapps/database/`, `https://www.chinamoney.com.cn/ags/ms/cm-u-bk-ccpr/CcprHisNew`, `https://www.tcmb.gov.tr/kurlar/`, `https://edge.boi.gov.il/FusionEdgeServer/sdmx/v2/data/`, `https://api.cnb.cz/cnbapi/exrates/daily`, `https://curs.bnr.ro/nbrfxrates10days.xml`, `https://api.bnm.gov.my/public/exchange-rate/`, `https://api.bcra.gob.ar/estadisticascambiarias/v1.0/`, `https://www.datos.gov.co/resource/32sa-8pi3.json`, `https://mindicador.cl/api/dolar`, `https://estadisticas.bcrp.gob.pe/estadisticas/series/api/`
 - **Auth**: none — public APIs, no key (the Fed H.10 series go through the FRED entry)
 - **Coverage**: Daily reference rates of each central bank against its own currency (FXFIX)
 - **Delay**: eod — published on the business day, at each bank's hour; Riksbank latest day only (basis: docs)

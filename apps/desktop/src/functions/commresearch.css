@@ -1,0 +1,5 @@
+/* CRR / FMV / CPLY / BBAR (commresearch.ts): the FMV totals line and the BBAR publication links. */
+.cr-sum { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; color: var(--text-secondary); }
+.cr-sum b { color: var(--text-primary); }
+.cr-links { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 3px; }
+.cr-links a { color: var(--accent); }

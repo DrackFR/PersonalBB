@@ -29,6 +29,7 @@ import { openStory } from "./storyreader";
 import "./bi.css";
 import "./news.css";
 import "./top.css";
+import { renderThemed, themeOfTails } from "./topthemes";
 
 const SECTIONS_KEY = "pbb.top.sections.v3", HIDDEN_KEY = "pbb.top.sources", SPOT_KEY = "pbb.top.spot";
 const DEFAULT_ON = ["deals", "esg", "finance", "ecogov", "tech", "markets", "companies", "energy", "regulation"];
@@ -100,14 +101,16 @@ function magIcon(): SVGElement {
 register({
   name: "TOP",
   title: ["Principais notícias", "Top News"],
-  tails: ["BR", "US", "EMEA", "APAC", "CRYPTO", "DOCS"],
-  usage: "TOP [BR|US|EMEA|APAC|CRYPTO|DOCS]",
+  tails: ["BR", "US", "EMEA", "APAC", "CRYPTO", "DOCS", "ECO", "BON", "EM", "CM", "CMD", "NRG", "ENERGY", "24H", "48H", "72H", "168H"],
+  usage: "TOP [BR|US|EMEA|APAC|CRYPTO|DOCS|ECO|BON|EM|CM|ENERGY]",
   help: [
-    "Principais notícias no leiaute do terminal: as matérias do feed Brasil, da imprensa internacional (CNBC, MarketWatch, WSJ, FT, BBC, Guardian, NYT, SCMP…), da imprensa setorial, de bancos centrais e reguladores, agrupadas por fato e ordenadas pela cobertura (número de veículos, alertas oficiais, temas, recência; a conta aparece na dica da linha) ou pela nota da IA quando ligada. Pages troca a edição (Mundo, Brasil, Américas, EMEA, Ásia, Cripto, Documentos CVM) e abre os temas-chave, as matérias com foto e as notícias do mercado (brapi); Custom Searches guarda buscas (as mesmas no First Word e no NSE); Translate traduz com a sua chave; Pause congela a tela e conta as novas; Fontes escolhe os veículos; a janela de datas vai de hoje a 60 dias. More » abre a lista inteira de um bloco. Destaque mostra a matéria com foto mais bem colocada das últimas 24 horas (a foto vem do próprio feed; ◄ ► passa as cinco) ou um gráfico, à escolha no ▾. Opinião, pesquisa e newsletters vêm da base de pesquisa do BI e de feeds de opinião. Esportes é opcional. ↑ ↓ PgUp PgDn Home End movem a seleção e Enter abre; número + Enter abre a matéria (título, lead e link, conforme os termos do RSS).",
-    "Top news in the terminal's layout: stories of the Brazil feed, the international press (CNBC, MarketWatch, WSJ, FT, BBC, Guardian, NYT, SCMP…), trade press, central banks and regulators, grouped by event and ranked by coverage (number of outlets, official alerts, topics, recency; the sum is in the row's tooltip) or by the AI score when it is on. Pages switches the edition (World, Brazil, Americas, EMEA, Asia, Crypto, CVM filings) and opens Key Themes, the photo stories and brapi's market news; Custom Searches keeps searches (shared with First Word and NSE); Translate uses your key; Pause freezes the page and counts the new ones; Sources picks the outlets; the date window goes from today to 60 days. More » lists a whole block. Spotlight shows the best-ranked photo story of the last 24 hours (the picture is the feed's own; ◄ ► steps through five) or a chart, as chosen in ▾. Opinion, research and newsletters come from BI's research store and opinion feeds. Sports is opt-in. ↑ ↓ PgUp PgDn Home End move the selection and Enter opens it; a number + Enter opens the story (title, lead and link, as the RSS terms allow).",
+    "Principais notícias no leiaute do terminal: as matérias do feed Brasil, da imprensa internacional (CNBC, MarketWatch, WSJ, FT, BBC, Guardian, NYT, SCMP…), da imprensa setorial, de bancos centrais e reguladores, agrupadas por fato e ordenadas pela cobertura (número de veículos, alertas oficiais, temas, recência; a conta aparece na dica da linha) ou pela nota da IA quando ligada. Pages troca a edição (Mundo, Brasil, Américas, EMEA, Ásia, Cripto, Documentos CVM) e abre os temas-chave, as matérias com foto e as notícias do mercado (brapi); Custom Searches guarda buscas (as mesmas no First Word e no NSE); Translate traduz com a sua chave; Pause congela a tela e conta as novas; Fontes escolhe os veículos; a janela de datas vai de hoje a 60 dias. More » abre a lista inteira de um bloco. Destaque mostra a matéria com foto mais bem colocada das últimas 24 horas (a foto vem do próprio feed; ◄ ► passa as cinco) ou um gráfico, à escolha no ▾. Opinião, pesquisa e newsletters vêm da base de pesquisa do BI e de feeds de opinião. Esportes é opcional. TOP ECO, TOP BON, TOP EM, TOP CM (commodities, também CTOP) e TOP ENERGY (também ETOP) mostram só o tema, por blocos. ↑ ↓ PgUp PgDn Home End movem a seleção e Enter abre; número + Enter abre a matéria (título, lead e link, conforme os termos do RSS).",
+    "Top news in the terminal's layout: stories of the Brazil feed, the international press (CNBC, MarketWatch, WSJ, FT, BBC, Guardian, NYT, SCMP…), trade press, central banks and regulators, grouped by event and ranked by coverage (number of outlets, official alerts, topics, recency; the sum is in the row's tooltip) or by the AI score when it is on. Pages switches the edition (World, Brazil, Americas, EMEA, Asia, Crypto, CVM filings) and opens Key Themes, the photo stories and brapi's market news; Custom Searches keeps searches (shared with First Word and NSE); Translate uses your key; Pause freezes the page and counts the new ones; Sources picks the outlets; the date window goes from today to 60 days. More » lists a whole block. Spotlight shows the best-ranked photo story of the last 24 hours (the picture is the feed's own; ◄ ► steps through five) or a chart, as chosen in ▾. Opinion, research and newsletters come from BI's research store and opinion feeds. Sports is opt-in. TOP ECO, TOP BON, TOP EM, TOP CM (commodities, also CTOP) and TOP ENERGY (also ETOP) show one theme only, in blocks. ↑ ↓ PgUp PgDn Home End move the selection and Enter opens it; a number + Enter opens the story (title, lead and link, as the RSS terms allow).",
   ],
   async render(v: View) {
     const tails = v.ctx.tails.map((x) => x.toUpperCase());
+    const theme = themeOfTails(tails);
+    if (theme) return renderThemed(v, theme);
     const edition = EDITIONS.find(([, tail]) => tail && tails.includes(tail)) ?? EDITIONS[0];
     const listId = tails.find((x) => x.startsWith("L:"))?.slice(2) ?? "";
     const st: Kept = kept.get(v.panelId) ?? { pills: [], only: [], ticker: "", dates: "all" };
@@ -133,6 +136,7 @@ register({
       { label: t("Temas-chave", "Key Themes"), head: t("Nesta tela", "On this screen"), sep: true, checked: themes.open, disabled: !!listId, run: () => themes.toggle() },
       { label: t("Matérias com foto", "Photo stories"), checked: listId === "SPOT", run: () => goList("SPOT") },
       { label: t("Notícias do mercado (brapi)", "Market news (brapi)"), checked: listId === "MKT", run: () => goList("MKT") },
+      ...([["ECO", "Economia", "Economics"], ["BON", "Renda fixa", "Bonds"], ["EM", "Emergentes", "Emerging markets"], ["CM", "Commodities", "Commodities"], ["ENERGY", "Energia", "Energy"]] as const).map(([w, pt, e], i): MenuItem => ({ label: `${t(pt, e)} (TOP ${w})`, ...(i ? {} : { head: t("Temas", "Themes"), sep: true }), run: () => v.retail([w]) })),
       { label: "First Word (FIRS)", sep: true, run: () => v.run("FIRS") },
       { label: t("Busca de notícias (NSE)", "News search (NSE)"), run: () => v.run("NSE") },
       { label: t("Busca de documentos (DS)", "Document search (DS)"), run: () => v.run("DS") },

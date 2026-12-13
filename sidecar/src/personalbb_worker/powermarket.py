@@ -8,12 +8,20 @@ Spark spreads (computed, gross):
   Brazil   PLD − CVU of each gas-fired plant (R$/MWh). CVU already holds fuel and variable O&M.
   US       hub peak price − heat rate × Henry Hub (default 7.0 MMBtu/MWh, a combined-cycle assumption).
   Germany  day-ahead − TTF/0.50 − (0.202/0.50)·EUA (clean spark, 50 % efficiency, 0.202 tCO2 per MWh of gas).
-ROUTES_GET: /api/elxn/br, /spark, /us, /outages, /lcoe."""
 
+Hourly day-ahead prices by hub (sources/isoprices.py: CAISO, MISO, ISO-NE, NYISO, Europe, PJM with a test key; PLD for
+Brazil). Volatility (VOLT): annualised standard deviation of daily log returns of peak hub prices, PLD, the German
+day-ahead and fuel prices (sessions with a price at or below zero are left out of the log returns; PLD has a floor).
+Generation cost (LCOE calculator): LCOE = (capex·CRF + fixed O&M) / (CF·8.76) + variable O&M + heat rate·(fuel price
++ emission factor·carbon price); CRF = r(1+r)^n / ((1+r)^n − 1). Default costs: NREL Annual Technology Baseline.
+ROUTES_GET: /api/elxn/br, /spark, /us, /outages, /lcoe, /iso, /vol, /lcoecalc."""
+
+import math
 from datetime import date, timedelta
 
 from . import energymath as m
 from .sources import energyfeeds as feeds
+from .sources import isoprices
 
 SUBS = (("SE", "Sudeste/Centro-Oeste", "Southeast/Centre-West"), ("S", "Sul", "South"), ("NE", "Nordeste", "Northeast"),
         ("N", "Norte", "North"))
@@ -305,7 +313,247 @@ def h_lcoe(q):
             **feeds.prov("IRENA (via Our World in Data) · EIA AEO2025", meta["url"], meta["fetched_at"], meta["stale"])}
 
 
+# ------------------------------------------------------------------ hourly day-ahead prices by hub
+
+PEAK_HOURS = range(7, 23)  # hour ending 7..22, the usual on-peak block of the US markets (every day of the week here)
+
+
+def day_stats(hours: list) -> dict:
+    """Average, on-peak, off-peak, minimum, maximum and the hour of each extreme of one day of 24 values."""
+    have = [(h, v) for h, v in enumerate(hours, 1) if v is not None]
+    if not have:
+        return {"avg": None, "peak": None, "off_peak": None, "min": None, "max": None, "min_hour": None, "max_hour": None}
+    lo, hi = min(have, key=lambda x: x[1]), max(have, key=lambda x: x[1])
+    return {"avg": _mean(v for _, v in have), "peak": _mean(v for h, v in have if h in PEAK_HOURS),
+            "off_peak": _mean(v for h, v in have if h not in PEAK_HOURS), "min": lo[1], "max": hi[1],
+            "min_hour": lo[0], "max_hour": hi[0]}
+
+
+def _day_arg(q, default_back: int = 1) -> str:
+    raw = str(q.get("day") or "").strip()
+    if not raw:
+        return (date.today() - timedelta(days=default_back)).isoformat()
+    try:
+        d = date.fromisoformat(raw)
+    except ValueError:
+        raise ValueError("day: AAAA-MM-DD / YYYY-MM-DD") from None
+    if not date(2018, 1, 1) <= d <= date.today() + timedelta(days=1):
+        raise ValueError("day: entre 2018-01-01 e amanhã / between 2018-01-01 and tomorrow")
+    return d.isoformat()
+
+
+def _br_hours(day: str, errors: list) -> tuple[dict, str | None, bool]:
+    got = feeds.attempt(errors, feeds.ccee_month, day[:7].replace("-", ""))
+    if not got or day not in got[0]:
+        return {}, None, False
+    by_sub = got[0][day]
+    return {sub: list(by_sub[sub]) for sub, _, _ in SUBS if sub in by_sub}, got[1], got[2]
+
+
+def h_iso(q):
+    op = str(q.get("op") or "ALL").upper()
+    ops = [*isoprices.OPERATORS, "BR"]
+    if op != "ALL" and op not in ops:
+        raise ValueError(f"op: ALL {' '.join(ops)}")
+    day = _day_arg(q)
+    errors: list = []
+    groups, stamps, stale = [], [], False
+    for code in ([op] if op != "ALL" else ops):
+        if code == "BR":
+            data, ingested, old = _br_hours(day, errors)
+            meta = {"source": "CCEE (PLD)", "page": "https://dadosabertos.ccee.org.br/dataset/pld_horario", "tz": "Brasília", "unit": "R$/MWh"}
+            names = {sub: (pt, en) for sub, pt, en in SUBS}
+            failed = [] if data else ["CCEE: sem PLD para o dia / no PLD for the day"]
+        else:
+            data, ingested, old, failed = isoprices.day(code, day)
+            meta = isoprices.OPERATORS[code]
+            names = {hub: (pt, en) for hub, (_, pt, en) in isoprices.HUBS[code].items()}
+        errors.extend(failed)
+        hubs = [{"id": hub, "name_pt": names[hub][0], "name_en": names[hub][1], "hours": [None if v is None else round(v, 2) for v in values],
+                 **day_stats(values)} for hub, values in data.items() if hub in names]
+        groups.append({"op": code, "source": meta["source"], "url": meta["page"], "tz": meta["tz"], "unit": meta["unit"], "hubs": hubs,
+                       "error": failed[0] if failed and not hubs else None})
+        if ingested:
+            stamps.append(ingested)
+        stale = stale or old
+    if not any(g["hubs"] for g in groups):
+        raise feeds.SourceError("ISO", "; ".join(errors) or "sem preços / no prices")
+    return {"day": day, "groups": groups, "errors": errors,
+            **feeds.prov("CAISO · MISO · ISO-NE · NYISO · energy-charts · CCEE", "https://www.energy-charts.info/", min(stamps, default=None), stale)}
+
+
+# ------------------------------------------------------------------ volatility (VOLT)
+
+WINDOWS = (30, 90, 250)
+
+
+def returns(obs: dict) -> list[tuple[str, float]]:
+    """Daily log returns between consecutive observations; pairs with a price ≤ 0 are skipped (power can be negative)."""
+    rows = m.pairs(obs)
+    return [(d, math.log(v / prev)) for (_, prev), (d, v) in zip(rows, rows[1:]) if v > 0 and prev > 0]
+
+
+def stdev(values: list[float]) -> float | None:
+    if len(values) < 2:
+        return None
+    mean = sum(values) / len(values)
+    return math.sqrt(sum((v - mean) ** 2 for v in values) / (len(values) - 1))
+
+
+def vol_block(obs: dict, per_year: int = 252) -> dict:
+    """Annualised volatility (%) over the last 30/90/250 returns, its rolling 30-return series, the percentile of the
+    latest value in that series and the largest daily move of the last 250 returns."""
+    ret = returns(obs)
+    out: dict = {f"vol{w}": None for w in WINDOWS}
+    out.update(points=[], percentile=None, max_move=None, max_move_date=None, n=len(ret))
+    for w in WINDOWS:
+        if len(ret) >= w:
+            out[f"vol{w}"] = stdev([r for _, r in ret[-w:]]) * math.sqrt(per_year) * 100
+    rolling = []
+    for i in range(30, len(ret) + 1):
+        s = stdev([r for _, r in ret[i - 30:i]])
+        rolling.append((ret[i - 1][0], s * math.sqrt(per_year) * 100))
+    if rolling:
+        last = rolling[-1][1]
+        out["percentile"] = sum(1 for _, v in rolling if v <= last) / len(rolling) * 100
+        out["points"] = [[d, round(v, 1)] for d, v in rolling[-500:]]
+    if ret:
+        d, r = max(ret[-250:], key=lambda x: abs(x[1]))
+        out.update(max_move=(math.exp(r) - 1) * 100, max_move_date=d)
+    return out
+
+
+def h_vol(q):
+    errors: list = []
+    series: list = []  # (id, pt, en, group, unit, per_year, {day: price})
+    hubs, ingested, stale = _ice(errors)
+    for hub, pt, en in feeds.HUBS.values():
+        obs = {d: v[0] for d, v in (hubs.get(hub) or {}).items()}
+        if obs:
+            series.append((hub, pt, en, "power", "US$/MWh", 252, obs))
+    pld, when, old = _pld(errors, 14)
+    stale = stale or old
+    for sub, pt, en in SUBS:
+        if pld.get(sub):
+            series.append((f"PLD_{sub}", f"PLD {pt}", f"PLD {en}", "power", "R$/MWh", 365, pld[sub]))
+    got = feeds.attempt(errors, feeds.dayahead, "DE-LU", 540)
+    if got:
+        series.append(("DE_DA", "Alemanha (dia seguinte)", "Germany day-ahead", "power", "EUR/MWh", 365, got[0]))
+        stale = stale or got[2]
+    spot = feeds.attempt(errors, feeds.eia_xls, "pet", "PET_PRI_SPT_S1_D", "2023")
+    for key, pt, en, unit in (("RWTC", "Petróleo WTI", "WTI crude", "US$/bbl"), ("RBRTE", "Petróleo Brent", "Brent crude", "US$/bbl")):
+        obs = (spot[0].get(key, {}).get("obs") if spot else None) or {}
+        if obs:
+            series.append((key, pt, en, "fuel", unit, 252, obs))
+    henry = _henry(errors)
+    if henry:
+        series.append(("HH", "Gás Henry Hub", "Henry Hub gas", "fuel", "US$/MMBtu", 252, henry))
+    fut = feeds.attempt(errors, feeds.yahoo_bars, ("TTF=F",))
+    if fut and fut[0].get("TTF=F"):
+        series.append(("TTF", "Gás TTF (1º futuro)", "TTF gas (front month)", "fuel", "EUR/MWh", 252, fut[0]["TTF=F"]))
+    rows = []
+    for sid, pt, en, group, unit, per_year, obs in series:
+        latest = m.pairs(obs)
+        if not latest:
+            continue
+        rows.append({"id": sid, "name_pt": pt, "name_en": en, "group": group, "unit": unit, "last": latest[-1][1], "date": latest[-1][0],
+                     "days_per_year": per_year, **vol_block(obs, per_year)})
+    if not rows:
+        raise feeds.SourceError("EIA · CCEE", "; ".join(errors) or "sem séries / no series")
+    return {"rows": rows, "computed": True, "errors": errors,
+            **feeds.prov("EIA · ICE · CCEE · energy-charts · Yahoo", feeds.ICE_PAGE, ingested or when, stale)}
+
+
+# ------------------------------------------------------------------ generation cost calculator
+
+# NREL Annual Technology Baseline 2025 v2.0 (ATBe.csv, read on 2026-12-12): scenario Moderate, case R&D (no tax credit),
+# 30-year recovery, default detail of each technology, base year 2025; constant 2023 US$. capex US$/kW, fixed O&M
+# US$/kW-year, variable O&M US$/MWh, heat rate MMBtu/MWh. `cf` is ATB's where it gives one; for dispatchable gas and coal
+# ATB leaves it to the system, so the value here is an editable assumption (flagged cf_assumed).
+ATB_PAGE = "https://atb.nlr.gov/electricity/2025/data"
+TECHS: dict[str, dict] = {
+    "solar": {"pt": "Solar fotovoltaica (usina)", "en": "Utility-scale solar PV", "capex": 1465, "fom": 23.9, "vom": 0.0, "hr": 0.0, "cf": 26.35, "fuel": None},
+    "solar_bess": {"pt": "Solar + bateria", "en": "Solar PV + storage", "capex": 2079, "fom": 56.9, "vom": 0.0, "hr": 0.0, "cf": 27.73, "fuel": None},
+    "wind": {"pt": "Eólica em terra", "en": "Land-based wind", "capex": 1872, "fom": 40.7, "vom": 0.0, "hr": 0.0, "cf": 44.1, "fuel": None},
+    "offshore": {"pt": "Eólica no mar (fixa)", "en": "Offshore wind (fixed)", "capex": 6058, "fom": 87.0, "vom": 0.0, "hr": 0.0, "cf": 46.38, "fuel": None},
+    "hydro": {"pt": "Hidrelétrica (barragem existente)", "en": "Hydropower (existing dam)", "capex": 9780, "fom": 168.0, "vom": 0.0, "hr": 0.0, "cf": 47.0, "fuel": None},
+    "geothermal": {"pt": "Geotérmica", "en": "Geothermal", "capex": 8995, "fom": 157.9, "vom": 0.0, "hr": 0.0, "cf": 80.0, "fuel": None},
+    "nuclear": {"pt": "Nuclear (grande, 2030)", "en": "Large nuclear (2030)", "capex": 7508, "fom": 143.9, "vom": 2.8, "hr": 10.497, "cf": 93.0, "fuel": "uranium"},
+    "ccgt": {"pt": "Gás, ciclo combinado", "en": "Gas combined cycle", "capex": 1354, "fom": 30.2, "vom": 2.0, "hr": 6.1, "cf": 55.0, "fuel": "gas", "cf_assumed": True},
+    "ccgt_ccs": {"pt": "Gás, ciclo combinado com captura (95%)", "en": "Gas combined cycle with 95% capture", "capex": 2829, "fom": 64.1, "vom": 4.86,
+                 "hr": 6.857, "cf": 55.0, "fuel": "gas", "cf_assumed": True, "capture": 0.95},
+    "coal": {"pt": "Carvão (usina nova)", "en": "New coal plant", "capex": 4013, "fom": 88.0, "vom": 9.3, "hr": 8.438, "cf": 50.0, "fuel": "coal", "cf_assumed": True},
+    "biomass": {"pt": "Biomassa dedicada", "en": "Dedicated biomass", "capex": 5484, "fom": 174.6, "vom": 5.59, "hr": 13.3, "cf": 60.0, "fuel": "biomass"},
+}
+# fuel prices, US$/MMBtu: gas is the latest Henry Hub (EIA); the others are editable assumptions (ATB fuel cost per MWh
+# divided by the heat rate for uranium and biomass; a round delivered coal price)
+FUEL_PRICE = {"uranium": 0.97, "coal": 2.5, "biomass": 5.84}
+CO2_PER_MMBTU = {"gas": 0.0531, "coal": 0.0953}  # tCO2 per MMBtu (EPA emission factors)
+
+
+def crf(rate: float, years: int) -> float:
+    return 1 / years if rate == 0 else rate * (1 + rate) ** years / ((1 + rate) ** years - 1)
+
+
+def lcoe(t: dict, rate: float, life: int, fuel_price: float, carbon: float) -> dict:
+    """US$/MWh and its parts (capital, fixed O&M, variable O&M, fuel, carbon)."""
+    mwh = t["cf"] / 100 * 8.76  # MWh per kW and year
+    capital = t["capex"] * crf(rate, life) / mwh
+    fixed = t["fom"] / mwh
+    fuel = t["hr"] * fuel_price
+    co2 = t["hr"] * CO2_PER_MMBTU.get(t["fuel"] or "", 0.0) * (1 - t.get("capture", 0.0)) * carbon
+    parts = {"capital": capital, "fixed": fixed, "variable": t["vom"], "fuel": fuel, "carbon": co2}
+    return {**{k: round(v, 2) for k, v in parts.items()}, "lcoe": round(sum(parts.values()), 2)}
+
+
+def _num_arg(q, name: str, default: float, lo: float, hi: float) -> float:
+    raw = str(q.get(name) or "").strip().replace(",", ".")
+    if not raw:
+        return default
+    try:
+        v = float(raw)
+    except ValueError:
+        raise ValueError(f"{name}: número / a number") from None
+    if not lo <= v <= hi:
+        raise ValueError(f"{name}: {lo} a {hi} / {lo} to {hi}")
+    return v
+
+
+def h_lcoecalc(q):
+    errors: list = []
+    henry = m.pairs(_henry(errors))
+    gas_default = henry[-1][1] if henry else None
+    wacc = _num_arg(q, "wacc", 6.0, 0.0, 30.0)
+    life = int(_num_arg(q, "life", 30, 1, 80))
+    gas = _num_arg(q, "gas", gas_default if gas_default is not None else 3.0, 0.0, 100.0)
+    coal = _num_arg(q, "coal", FUEL_PRICE["coal"], 0.0, 100.0)
+    carbon = _num_arg(q, "co2", 0.0, 0.0, 1000.0)
+    tech = str(q.get("tech") or "").strip().lower()
+    if tech and tech not in TECHS:
+        raise ValueError(f"tech: {' '.join(TECHS)}")
+    prices = {**FUEL_PRICE, "gas": gas, "coal": coal}
+    rows = []
+    for key, base in TECHS.items():
+        t = dict(base)
+        if key == tech:  # overrides apply to the chosen technology only
+            t["capex"] = _num_arg(q, "capex", t["capex"], 0, 100000)
+            t["fom"] = _num_arg(q, "fom", t["fom"], 0, 10000)
+            t["vom"] = _num_arg(q, "vom", t["vom"], 0, 10000)
+            t["hr"] = _num_arg(q, "hr", t["hr"], 0, 30)
+            t["cf"] = _num_arg(q, "cf", t["cf"], 0.1, 100)
+        fuel = prices.get(t["fuel"] or "", 0.0)
+        rows.append({"id": key, "name_pt": t["pt"], "name_en": t["en"], "capex": t["capex"], "fom": t["fom"], "vom": t["vom"], "hr": t["hr"],
+                     "cf": t["cf"], "cf_assumed": bool(t.get("cf_assumed")), "fuel": t["fuel"], "fuel_price": fuel if t["fuel"] else None,
+                     **lcoe(t, wacc / 100, life, fuel, carbon)})
+    return {"rows": sorted(rows, key=lambda r: r["lcoe"]), "wacc": wacc, "life": life, "gas": gas, "coal": coal, "co2": carbon, "tech": tech or None,
+            "gas_date": henry[-1][0] if henry else None, "computed": True, "unit": "US$/MWh", "dollars": 2023, "errors": errors,
+            **feeds.prov("NREL ATB 2025 v2.0 (custos) · EIA (Henry Hub)", ATB_PAGE, None, False)}
+
+
 ROUTES_GET = [
+    (r"^/api/elxn/iso$", h_iso),
+    (r"^/api/elxn/vol$", h_vol),
+    (r"^/api/elxn/lcoecalc$", h_lcoecalc),
     (r"^/api/elxn/br$", h_br),
     (r"^/api/elxn/spark$", h_spark),
     (r"^/api/elxn/us$", h_us),

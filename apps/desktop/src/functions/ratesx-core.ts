@@ -34,3 +34,34 @@ export function pick<T extends string>(tails: string[], allowed: readonly T[], d
   }
   return dflt;
 }
+
+/** The token after `key` in the tails (case-insensitive key), e.g. tailValue(["HIST", "N", "60"], "N") = "60". */
+export function tailValue(tails: string[], key: string): string | undefined {
+  const i = tails.findIndex((x) => x.toUpperCase() === key.toUpperCase());
+  return i >= 0 ? tails[i + 1] : undefined;
+}
+
+/** A swap trade typed in the tails, as the query of /api/dlib/price: product id (one of `products`), tenor (5Y, 18M…),
+ *  PAY / RECEIVE, and K <rate %>, N <notional>, START / END <ISO date>, FREQ <months>, DC <day count>, LAG <days>,
+ *  BDC <MF|F|P|U>. Unset keys are left out (the worker then uses the product's standard terms). */
+export function tradeQuery(tails: string[], products: readonly string[]): Record<string, string> {
+  const up = tails.map((x) => x.toUpperCase());
+  const q: Record<string, string> = {};
+  const product = up.find((x) => products.includes(x));
+  if (product) q.product = product;
+  const keyed = new Set<number>();
+  const keys: [string, string][] = [["K", "rate"], ["N", "notional"], ["START", "start"], ["END", "end"], ["FREQ", "fixed_months"],
+    ["DC", "fixed_dc"], ["LAG", "lag"], ["BDC", "bdc"]];
+  for (const [k, name] of keys) {
+    const i = up.indexOf(k);
+    if (i >= 0 && i + 1 < tails.length) {
+      q[name] = name === "fixed_dc" || name === "bdc" ? up[i + 1] : tails[i + 1];
+      keyed.add(i + 1);
+    }
+  }
+  const tenor = up.find((x, i) => !keyed.has(i) && /^\d+[DWMY]$/.test(x));
+  if (tenor) q.tenor = tenor;
+  if (up.includes("RECEIVE") || up.includes("REC")) q.side = "receive";
+  else if (up.includes("PAY")) q.side = "pay";
+  return q;
+}

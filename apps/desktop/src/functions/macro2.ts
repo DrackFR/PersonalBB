@@ -57,7 +57,7 @@ const GLCO_CHIPS: [string, string, string][] = [["energy", "Energia", "Energy"],
 register({
   name: "GLCO",
   title: ["Commodities", "Commodities monitor"],
-  aliases: ["NRG", "CMDTY"],
+  aliases: ["CMDTY"],
   tails: Object.keys(GLCO_TAILS),
   usage: "GLCO [ENERGIA|METAIS|GRAOS|SOFTS|PECUARIA|B3|EIA]",
   help: [
@@ -299,7 +299,7 @@ function renderWirpUS(v: View, d: any) {
 register({
   name: "SWAP",
   title: ["Taxas de swap", "Swap rates monitor"],
-  aliases: ["USSW", "SWYC", "SW"],
+  aliases: ["USSW", "SWYC"],
   usage: "SWAP",
   help: [
     "Taxas de swap por prazo. Brasil: DI × pré e DI × IPCA (cupom real) das Taxas de Mercado para Swaps da B3 (arquivo diário TS da Pesquisa por Pregão), em prazos padrão de dias corridos (1M … 30A), com inflação implícita e variação em bp contra o pregão anterior, 1 semana e 1 mês antes (cada um do seu próprio arquivo). Prazos que não são vértices do arquivo são interpolados flat-forward em dias úteis (em itálico). Se nenhum arquivo da B3 puder ser lido, a curva pré é derivada dos ajustes de DI1 e rotulada assim (só Δ 1 dia). EUA: rendimentos par dos Treasuries (CSV oficial do Tesouro) com Δ 1D/1S/1M/1A — não há curva gratuita de swaps em dólar (SOFR OIS; as taxas ICE saíram do FRED em 2022), então a SOFR overnight (FRED) aparece como referência da ponta flutuante.",

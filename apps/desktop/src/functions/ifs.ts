@@ -2,13 +2,15 @@
 // the AI reader (KPI, worker dockpi.py) found in each company's own releases. Worker kpisector.py (docs/kpisector.md):
 // GET /api/kpisector/<ticker>?n=12 (never calls the model) and POST /api/kpisector/read {ticker, max} (one background job,
 // on click only: at most `max` model calls, one per peer with nothing read yet; polled here while it runs).
-//   IFS <TICKER>
+//   IFS <TICKER>      IFS AIR | AUTO | RETAIL: public industry statistics (indstats.ts)
 import "./ifs.css";
 import { api, post } from "../api";
 import { register } from "../command";
 import { big, date, dateTime, num, t } from "../format";
 import type { View } from "../types";
 import { el, fill } from "../ui";
+import { renderIndustry } from "./indstats";
+import { industryOfTails } from "./indstats-core";
 
 interface Src { url: string | null; title: string | null; date: string | null; kind: string | null }
 interface Cell { value: number; unit: string | null; period: string | null; label: string; quote: string; source: Src }
@@ -36,14 +38,17 @@ const POLL_MS = 4000;
 
 register({
   name: "IFS",
-  title: ["Estatísticas do setor lidas pela IA", "Industry statistics read by AI"],
-  usage: "IFS <TICKER>",
-  examples: ["IFS SMFT3", "IFS LREN3", "IFS AAPL.US"],
+  title: ["Estatísticas do setor", "Industry statistics"],
+  usage: "IFS <TICKER> | IFS AIR|AUTO|RETAIL",
+  tails: ["AIR", "AUTO", "RETAIL"],
+  examples: ["IFS AIR", "IFS AUTO", "IFS RETAIL", "IFS SMFT3", "IFS AAPL.US"],
   help: [
-    "Estatísticas do setor — os indicadores operacionais (lojas, aberturas, países, clientes, frota, capacidade…) das empresas do mesmo setor, lado a lado. Os pares são as empresas listadas da mesma indústria do TradingView no mesmo mercado (B3 ou EUA), da maior para a menor. Cada número foi lido pela IA no release da própria empresa (função KPI) e só aparece quando a citação está no documento, palavra por palavra; passe o mouse ou clique na célula para ver a citação e abrir o documento. Entram só indicadores da empresa inteira que pelo menos duas empresas divulgam. Unidades e definições são as de cada empresa: nada é convertido, e o total só aparece quando todas usam a mesma unidade e o mesmo período. O que falta aparece como —, nunca como zero. Abrir esta tela não gasta nada; o botão ✦ Ler os releases do setor com IA lê o último release das empresas ainda não lidas (até o número escolhido, no máximo 12 chamadas ao modelo, uma por empresa), com a sua chave Anthropic, dentro do teto diário, e para no primeiro limite atingido. Clique numa empresa para abrir o KPI dela.",
-    "Industry statistics — the operating indicators (stores, openings, countries, customers, fleet, capacity…) of the companies of one industry, side by side. Peers are the listed companies of the same TradingView industry on the same market (B3 or US), largest first. Every number was read by the AI in the company's own release (the KPI function) and is shown only when its quote is in the document, word for word; hover or click a cell to see the quote and open the document. Only company-wide indicators that at least two companies report are shown. Units and definitions are each company's own: nothing is converted, and a total is shown only when all use the same unit and period. A missing value shows as —, never as zero. Opening this screen spends nothing; the ✦ Read the industry's releases with AI button reads the latest release of the companies not read yet (up to the number chosen, at most 12 model calls, one per company), with your Anthropic key, within the daily ceiling, and stops at the first limit reached. Click a company to open its KPI.",
+    "IFS AIR, IFS AUTO e IFS RETAIL mostram estatísticas públicas do setor: aviação (BTS nos EUA, ANAC no Brasil), veículos (BTS/BEA, ANFAVEA, Fenabrave e emplacamentos europeus da ACEA) e varejo (Census e PMC do IBGE). Com um ticker, a tela mostra os indicadores operacionais (lojas, aberturas, países, clientes, frota, capacidade…) das empresas do mesmo setor, lado a lado. Os pares são as empresas listadas da mesma indústria do TradingView no mesmo mercado (B3 ou EUA), da maior para a menor. Cada número foi lido pela IA no release da própria empresa (função KPI) e só aparece quando a citação está no documento, palavra por palavra; passe o mouse ou clique na célula para ver a citação e abrir o documento. Entram só indicadores da empresa inteira que pelo menos duas empresas divulgam. Unidades e definições são as de cada empresa: nada é convertido, e o total só aparece quando todas usam a mesma unidade e o mesmo período. O que falta aparece como —, nunca como zero. Abrir esta tela não gasta nada; o botão ✦ Ler os releases do setor com IA lê o último release das empresas ainda não lidas (até o número escolhido, no máximo 12 chamadas ao modelo, uma por empresa), com a sua chave Anthropic, dentro do teto diário, e para no primeiro limite atingido. Clique numa empresa para abrir o KPI dela.",
+    "IFS AIR, IFS AUTO and IFS RETAIL show public industry statistics: airlines (BTS for the US, ANAC for Brazil), vehicles (BTS/BEA, ANFAVEA, Fenabrave and ACEA European registrations) and retail (US Census and IBGE PMC). With a ticker, the screen shows the operating indicators (stores, openings, countries, customers, fleet, capacity…) of the companies of one industry, side by side. Peers are the listed companies of the same TradingView industry on the same market (B3 or US), largest first. Every number was read by the AI in the company's own release (the KPI function) and is shown only when its quote is in the document, word for word; hover or click a cell to see the quote and open the document. Only company-wide indicators that at least two companies report are shown. Units and definitions are each company's own: nothing is converted, and a total is shown only when all use the same unit and period. A missing value shows as —, never as zero. Opening this screen spends nothing; the ✦ Read the industry's releases with AI button reads the latest release of the companies not read yet (up to the number chosen, at most 12 model calls, one per company), with your Anthropic key, within the daily ceiling, and stops at the first limit reached. Click a company to open its KPI.",
   ],
   async render(v: View) {
+    const industry = v.ctx.security ? null : industryOfTails(v.ctx.tails);
+    if (industry) return renderIndustry(v, industry);
     v.subtitle(t("Estatísticas do setor", "Industry statistics"));
     v.tool.replaceChildren();
     const sig = v.signal;

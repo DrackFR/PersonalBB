@@ -20,11 +20,17 @@ BR DI at fixed vertices from curveanalytics' local history of stored DI1 settlem
 session) or month. Comparison (GET /api/fwcm/compare?region=&dates=): the curves on up to six dates (the latest session
 on or before each) and their changes in bp vs the first; regions=US,EU,BR compares the latest curves of several regions
 at common tenors (spreads in bp vs the first region).
+
+Swap curves (since 2026-12-12): every route also takes a swap / OIS curve id of swapcurves.CURVES as the region
+(USD-SOFR, EUR-ESTR, EUR-EURIBOR, GBP-SONIA, JPY-TONA, …): the curve bootstrapped from the DTCC SDR prints of the latest
+session (annual fixed leg; forwards par with an annual coupon, zero forwards annual), the surface and the dates
+comparison from the stored sessions (swapcurves.sessions: at most BACKFILL downloads a call, the answer counts the rest
+as pending), and region comparisons mixing government and swap curves (swap spreads in bp vs the first one).
 """
 
 from datetime import date, timedelta
 
-from . import config, curves, ratesmath as M
+from . import config, curves, ratesmath as M, swapcurves as SW
 from .kvcache import cached
 from .net import SourceError, now_iso
 from .sources import ecb, ust
@@ -57,15 +63,46 @@ def br_zero_curve(vertices: list[tuple[int, float]]) -> M.Curve:
 
 
 def market(region: str) -> dict:
-    """Compounding of the quoted forwards and the coupon frequency of the par forwards per region."""
-    return {"US": {"comp": 2, "freq": 2}, "EU": {"comp": "ann", "freq": 1}, "BR": {"comp": "ann", "freq": 1}}[region]
+    """Compounding of the quoted forwards and the coupon frequency of the par forwards per region (swaps: annual)."""
+    return {"US": {"comp": 2, "freq": 2}, "EU": {"comp": "ann", "freq": 1}, "BR": {"comp": "ann", "freq": 1}}.get(
+        region, {"comp": "ann", "freq": 1})
+
+
+SWAP_TENORS = ["3M", "6M", "1Y", "2Y", "3Y", "4Y", "5Y", "7Y", "10Y", "12Y", "15Y", "20Y", "25Y", "30Y"]
+
+
+def is_swap(region: str) -> bool:
+    return region in SW.CURVES
+
+
+def swap_table_from(sessions: list[dict], cid: str) -> dict:
+    """Stored SDR sessions → {"tenors": [[label, years]], "rows": {date: [rate % or None]}} (pure)."""
+    tenors = [[t, SW.YEARS[t]] for t in SWAP_TENORS]
+    rows = {}
+    for s in sessions:
+        cur = (s.get("curves") or {}).get(cid) or {}
+        vals = [(cur.get(t) or {}).get("rate") for t in SWAP_TENORS]
+        if any(v is not None for v in vals):
+            rows[s["date"]] = vals
+    return {"tenors": tenors, "rows": dict(sorted(rows.items()))}
+
+
+def _swap_table(cid: str, years: float) -> tuple[dict, str | None, bool, int]:
+    last = date.fromisoformat(SW.latest()["date"])
+    n = 1 if years < 0.05 else max(5, min(SW.MAX_SESSIONS, int(round(261 * years))))
+    got, pending = SW.sessions(last, n)
+    return swap_table_from(got, cid), None, False, pending
 
 
 def matrix(curve: M.Curve, region: str, kind: str, starts=STARTS, tenors=TENORS) -> list[dict]:
     mk = market(region)
     if region == "BR":
         kind = "zero"
-    m = M.forward_matrix(curve, starts, tenors, kind=kind, comp=mk["comp"], freq=mk["freq"])
+    if is_swap(region) and kind == "par":  # the fixed leg's own accrual (ACT/360 → τ = 365/360 a year)
+        tau = SW.tau_of(region)
+        m = [[SW.forward_swap(curve, s, s + t, tau)[0] for t in tenors] for s in starts]
+    else:
+        m = M.forward_matrix(curve, starts, tenors, kind=kind, comp=mk["comp"], freq=mk["freq"])
     return [{"start": s, "rates": [r * 100 if r is not None else None for r in row]} for s, row in zip(starts, m)]
 
 
@@ -77,7 +114,10 @@ def curve_table(curve: M.Curve, region: str, grid=GRID) -> list[dict]:
             break
         z = curve.zero(t, mk["comp"])
         f = M.forward_rate(curve, t, t + 0.25, mk["comp"])
-        p = M.forward_par(curve, 0, t, mk["freq"]) if region != "BR" and t >= 1 / mk["freq"] else None
+        if is_swap(region):
+            p = SW.forward_swap(curve, 0, t, SW.tau_of(region))[0] if t >= 1 else None
+        else:
+            p = M.forward_par(curve, 0, t, mk["freq"]) if region != "BR" and t >= 1 / mk["freq"] else None
         out.append({"years": t, "zero": z * 100 if z is not None else None, "fwd3m": f * 100 if f is not None else None,
                     "par": p * 100 if p is not None else None})
     return out
@@ -155,6 +195,9 @@ def _fixture_table(region: str, years: int) -> dict:
 
 
 def table(region: str, years: int) -> tuple[dict, str | None, bool, str]:
+    if is_swap(region):
+        t, i, st, _pending = _swap_table(region, max(years, 0.02))
+        return t, i, st, SW.SOURCE if config.MODE != "fixtures" else "FIXTURE (sintético)"
     if region == "US":
         t, i, s = _us_table(years)
         return t, i, s, ust.SOURCE
@@ -167,6 +210,8 @@ def table(region: str, years: int) -> tuple[dict, str | None, bool, str]:
 
 def curve_on(region: str, tbl: dict, day: str) -> M.Curve:
     vals = tbl["rows"][day]
+    if is_swap(region):
+        return SW.bootstrap([(y, v) for (_, y), v in zip(tbl["tenors"], vals) if v is not None], SW.tau_of(region))
     if region == "US":
         return us_zero_curve(tbl["tenors"], vals)
     if region == "EU":
@@ -182,8 +227,8 @@ def _live_br() -> tuple[M.Curve, str | None, dict]:
 
 def _region(q) -> str:
     region = (q.get("region") or "US").upper()
-    if region not in REGIONS:
-        raise ValueError("region: US, EU, BR")
+    if region not in REGIONS and not is_swap(region):
+        raise ValueError("region: US, EU, BR, " + ", ".join(SW.CURVES))
     return region
 
 
@@ -201,7 +246,13 @@ def h_fwcm(q):
     kind = (q.get("kind") or ("zero" if region == "BR" else "par")).lower()
     if kind not in ("par", "zero"):
         raise ValueError("kind: par ou zero / kind: par or zero")
-    if region == "BR":
+    if is_swap(region):
+        sess = SW.latest()
+        curve = SW.built_curve(sess, region)
+        if curve is None:
+            raise LookupError(f"{region}: sem negócios suficientes na sessão / not enough prints in the session")
+        day, source, ing, stale = sess["date"], SW.SOURCE if not sess.get("fixture") else "FIXTURE (sintético)", sess.get("ingested_at"), False
+    elif region == "BR":
         curve, day, src = _live_br()
         source, ing, stale = src.get("source"), src.get("ingested_at"), src.get("stale")
     else:
@@ -214,30 +265,35 @@ def h_fwcm(q):
     mk = market(region)
     return {"region": region, "date": day, "kind": "zero" if region == "BR" else kind, "starts": STARTS, "tenors": TENORS,
             "matrix": matrix(curve, region, kind), "curve": curve_table(curve, region), "last_years": curve.last,
-            "compounding": COMP_LABEL[region], "par_freq": mk["freq"], "source": source, "ingested_at": ing, "stale": stale,
-            "fixture": config.MODE == "fixtures",
+            "compounding": COMP_LABEL.get(region, "anual (efetiva)"), "par_freq": mk["freq"], "source": source, "ingested_at": ing,
+            "stale": stale, "fixture": config.MODE == "fixtures", "swap": is_swap(region),
             "method": {"pt": "Curva zero: " + {"US": "bootstrap da curva par do Treasury (aproximação linear do par)",
                                                  "EU": "spot Svensson do BCE (composição contínua)",
-                                                 "BR": "DI1 flat-forward DU/252"}[region] + "; sem extrapolação.",
+                                                 "BR": "DI1 flat-forward DU/252"}.get(region, "bootstrap dos swaps negociados no repositório DTCC (perna fixa anual)") + "; sem extrapolação.",
                        "en": "Zero curve: " + {"US": "bootstrap of the Treasury par curve (linear par interpolation)",
                                                  "EU": "ECB Svensson spot (continuous compounding)",
-                                                 "BR": "DI1 flat-forward DU/252"}[region] + "; no extrapolation."}}
+                                                 "BR": "DI1 flat-forward DU/252"}.get(region, "bootstrap of the swaps traded on the DTCC repository (annual fixed leg)") + "; no extrapolation."}}
 
 
 def h_surface(q):
     region = _region(q)
-    years = _int(q, "years", 1, 1, 10 if region != "BR" else 3)
+    years = _int(q, "years", 1, 1, 10 if region in ("US", "EU") else 3 if region == "BR" else 1)
     step = (q.get("step") or "W").upper()
     if step not in ("W", "M", "D"):
         raise ValueError("step: D, W ou M / step: D, W or M")
-    tbl, ing, stale, source = table(region, years)
+    pending = 0
+    if is_swap(region):
+        tbl, ing, stale, pending = _swap_table(region, years)
+        source = SW.SOURCE if config.MODE != "fixtures" else "FIXTURE (sintético)"
+    else:
+        tbl, ing, stale, source = table(region, years)
     cut = (date.today() - timedelta(days=365 * years)).isoformat()
     dates = [d for d, v in tbl["rows"].items() if d >= cut and any(x is not None for x in v)]
     picked = sorted(dates) if step == "D" else sample_dates(dates, step)
     picked = picked[-800:]
     return {"region": region, "years": years, "step": step, "tenors": tbl["tenors"], "dates": picked,
-            "values": [tbl["rows"][d] for d in picked], "kind": {"US": "par", "EU": "spot zero", "BR": "DI1 (vértices fixos)"}[region],
-            "source": source, "ingested_at": ing, "stale": stale, "fixture": config.MODE == "fixtures"}
+            "values": [tbl["rows"][d] for d in picked], "kind": {"US": "par", "EU": "spot zero", "BR": "DI1 (vértices fixos)"}.get(region, "swap (DTCC)"),
+            "source": source, "ingested_at": ing, "stale": stale, "fixture": config.MODE == "fixtures", "pending": pending}
 
 
 def default_dates(latest: str) -> list[str]:
@@ -248,12 +304,12 @@ def default_dates(latest: str) -> list[str]:
 def h_compare(q):
     regions = [r.strip().upper() for r in (q.get("regions") or "").split(",") if r.strip()]
     if regions:
-        if any(r not in REGIONS for r in regions) or len(regions) > 3:
-            raise ValueError("regions: até 3 de US, EU, BR / up to 3 of US, EU, BR")
+        if any(r not in REGIONS and not is_swap(r) for r in regions) or len(regions) > 6:
+            raise ValueError("regions: até 6 de US, EU, BR ou curvas de swap (USD-SOFR…) / up to 6 of US, EU, BR or swap curves")
         series, errors = [], {}
         for r in regions:
             try:
-                tbl, ing, stale, source = table(r, 0 if r != "BR" else 1)
+                tbl, ing, stale, source = table(r, 0 if r not in ("BR",) and not is_swap(r) else 1 if r == "BR" else 0.02)
                 dates = sorted(d for d, v in tbl["rows"].items() if sum(x is not None for x in v) >= 3)
                 day = dates[-1]
                 series.append({"label": r, "region": r, "date": day,
@@ -270,7 +326,10 @@ def h_compare(q):
     if want:
         oldest = min(want)
         years = max(1, min(10, (date.today() - date.fromisoformat(oldest)).days // 365 + 1))
-    tbl, ing, stale, source = table(region, years if region != "BR" else min(years, 3))
+    if is_swap(region):
+        tbl, ing, stale, source = _swap_dates_table(region, want)
+    else:
+        tbl, ing, stale, source = table(region, years if region != "BR" else min(years, 3))
     available = sorted(d for d, v in tbl["rows"].items() if any(x is not None for x in v))
     if not available:
         raise LookupError(f"{region}: sem histórico / no history")
@@ -282,6 +341,22 @@ def h_compare(q):
                        "points": [{"tenor": lbl, "years": y, "rate": v} for (lbl, y), v in zip(tbl["tenors"], tbl["rows"][d])] if d else []})
     return {"mode": "dates", "region": region, "series": series, "spreads": spreads(series), "source": source,
             "ingested_at": ing, "stale": stale, "fixture": config.MODE == "fixtures"}
+
+
+def _swap_dates_table(cid: str, want: list[str]) -> tuple[dict, str | None, bool, str]:
+    """Stored sessions on or before each wanted date (default dates: latest, 1M, 6M, 1Y back), downloading at most
+    one session per wanted date that is not stored yet."""
+    last = date.fromisoformat(SW.latest()["date"])
+    targets = [date.fromisoformat(w) for w in want] or [last - timedelta(days=n) for n in (0, 30, 182, 365)]
+    got = []
+    for d in targets:
+        for back in SW._weekdays_back(min(d, last), 4):
+            s = SW.session_rates(back)
+            if s:
+                got.append(s)
+                break
+    src = SW.SOURCE if config.MODE != "fixtures" else "FIXTURE (sintético)"
+    return swap_table_from(got, cid), None, False, src
 
 
 def spreads(series: list[dict]) -> list[dict]:

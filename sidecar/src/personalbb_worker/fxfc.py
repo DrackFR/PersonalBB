@@ -5,6 +5,9 @@ Contributors of a pair (nobody is invented; a source that does not cover the pai
             (short, medium and long term). USDARS: BCRA REM median and mean.
   official  ECB staff projections (EURUSD), OECD Economic Outlook and IMF WEO (dollar pairs and their crosses). The three are
             technical assumptions, not views, and the rows say so.
+  bank      publications that name their forecasts openly (sources/fxbanks.py): ING THINK "FX Talking" (1M-12M, read at
+            the quarter and year ends by linear interpolation from the article's spot, `interpolated`) and Scotiabank's
+            FX Outlook (quarter and year ends). Each release read is kept, so the ranking can score them from then on.
   model     random walk, mean of the last 12 months, 12-month momentum at half pace, reversion to PPP (IMF PPPEX, three-year
             half-life). Computed here, on the spot of the as-of date.
 The forward (fxrates.forward_curve) is a benchmark, never a contributor. Composite = median of surveys and official sources
@@ -28,7 +31,7 @@ from datetime import date, timedelta
 from . import fxrates, fxvol, store
 from .kvcache import cached
 from .net import SourceError, now_iso
-from .sources import bcb_olinda, fxsurveys as S
+from .sources import bcb_olinda, fxbanks, fxsurveys as S
 
 REGIONS = {
     "G10": ["EURUSD", "USDJPY", "EURJPY", "GBPUSD", "EURGBP", "USDCHF", "EURCHF", "USDCAD", "AUDUSD", "NZDUSD", "USDNOK", "USDSEK", "USDDKK", "EURNOK", "EURSEK"],
@@ -112,6 +115,37 @@ def _vintage(source: str, tag: str | None, data: dict) -> None:
         idx.setdefault(source, {})[tag] = {"first_seen": date.today().isoformat()}
         store.kv_set(f"fxfc:vint:{source}:{tag}", json.dumps(data))
         store.kv_set(key, json.dumps(idx))
+
+
+def bank_issues(errors: dict | None = None) -> list[dict]:
+    """The latest bank publications, each release kept for the ranking."""
+    notes: list[str] = []
+    issues = fxbanks.all_issues(notes)
+    if notes and errors is not None:
+        errors["Banks"] = "; ".join(notes)
+    for x in issues:
+        _vintage(f"BANK:{x['source']}:{x['region']}", x["published"], x)
+    return issues
+
+
+def bank_value(issue: dict, row: dict, key: str, end: str) -> float | None:
+    """A bank row read at a horizon: Scotiabank's own quarter / year end, else ING's points interpolated in days from
+    the article's spot (None before the article or past its 12-month point)."""
+    if issue["source"] == fxbanks.SCOTIA:
+        return row["quarters"].get(key) if "Q" in key else row["annual"].get(key)
+    base, at = date.fromisoformat(issue["published"]), date.fromisoformat(end)
+    pts = [(0, row.get("spot"))] + sorted((fxbanks.HORIZONS[h], v) for h, v in row["values"].items())
+    pts = [(n, v) for n, v in pts if v]
+    days = (at - base).days
+    if days < 20 or not pts or days > pts[-1][0] + 10:
+        return None
+    for (n0, v0), (n1, v1) in zip(pts, pts[1:]):
+        if days <= n1:
+            return v0 + (v1 - v0) * (days - n0) / (n1 - n0)
+    return pts[-1][1]
+
+
+BANK_ID = {fxbanks.ING: "BANK_ING", fxbanks.SCOTIA: "BANK_SCOTIA"}
 
 
 def eo_latest() -> dict:
@@ -306,6 +340,14 @@ def contributors(b: str, q: str, d: date, hz: list[dict], bars: list[tuple], err
                 x = [c["values"][i] for c in spfs if c["values"][i]]
                 vals.append(statistics.median(x) * fm["values"][i] if x and fm["values"][i] else None)
             add("SPFxFOCUS", "ECB SPF × BCB Focus", "survey", min(spfs[0]["date"], fm["date"]), vals, source="ECB SPF × BCB Focus", url=bcb_olinda.URL_FOCUS, basis="avg")
+    for issue in _safe("Banks", lambda: bank_issues(errors), errors) or []:
+        if issue["published"] > day:
+            continue
+        row = next((r for r in issue["rows"] if r["pair"] == pair), None)
+        if row:
+            add(BANK_ID[issue["source"]], issue["source"], "bank", issue["published"],
+                [bank_value(issue, row, h["key"], h["end"]) for h in hz], source=issue["source"], url=issue.get("url") or None,
+                basis="eop", interpolated=issue["source"] == fxbanks.ING, issue=issue.get("issue"))
     eo = _safe("OECD", eo_latest, errors)
     if eo and eo["seen"] <= day or eo and d >= date.today() - timedelta(days=1):
         add("OECD", f"OECD Economic Outlook {eo['edition'] or ''}".strip(), "official", min(eo["seen"], day), [cross_units(lambda c, k: _eo_units(eo, c, k), b, q, k) for k in keys], source="OECD EO",
@@ -508,6 +550,9 @@ def vintages(b: str, q: str, key: str, bars: list[tuple], errors: dict, months: 
             if v:
                 put("REMMED", "BCRA REM — mediana / median", "survey", "month", pub, v["median"])
                 put("REMAVG", "BCRA REM — promedio / mean", "survey", "month", pub, v["mean"])
+    for source in (f"BANK:{fxbanks.ING}:{r}" for r in fxbanks.ING_REGIONS):
+        _bank_vintages(source, pair, key, end, put)
+    _bank_vintages(f"BANK:{fxbanks.SCOTIA}:majors", pair, key, end, put)
     for known, data in stored_vintages("EO"):
         put("OECD", f"OECD Economic Outlook {data.get('edition') or ''}".strip(), "official", "avg", known, cross_units(lambda c, k, data=data: _eo_units(data, c, k), b, q, key), technical=True)
     weo = _safe("IMF WEO", weo_latest, errors)
@@ -529,6 +574,13 @@ def vintages(b: str, q: str, key: str, bars: list[tuple], errors: dict, months: 
     for x in out.values():
         x["points"].sort()
     return out
+
+
+def _bank_vintages(source: str, pair: str, key: str, end: date, put) -> None:
+    for known, data in stored_vintages(source):
+        row = next((r for r in data.get("rows", []) if r["pair"] == pair), None)
+        if row:
+            put(BANK_ID[data["source"]], data["source"], "bank", "eop", known, bank_value(data, row, key, end.isoformat()))
 
 
 def _upto(days: list[str], d: str) -> int:

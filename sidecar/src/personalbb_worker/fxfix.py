@@ -1,12 +1,14 @@
 """FXFIX: central-bank FX fixings side by side, an in-house dollar index, and traded NDF / cross-currency basis.
 
 Routes (public data):
-  GET /api/fxfix?quote=USD|BRL            latest fixing of each pair at each central bank, with the gaps between them
+  GET /api/fxfix?quote=USD|BRL|EM         latest fixing of each pair at each central bank, with the gaps between them
   GET /api/fxfix/pair?pair=USDBRL&days=   one pair's history at each source and its difference to the median
   GET /api/fxfix/index?basket=&years=     dollar index computed from the ECB reference rates
   GET /api/fxfix/ndf                      latest DTCC session: NDF forward points and traded basis (fxrates.py)
 
-Sources: BCB PTAX (selling rate of the closing bulletin), ECB reference rates, and sources/cbank_fixings.py. Fixings
+Sources: BCB PTAX (selling rate of the closing bulletin), ECB reference rates, and sources/cbank_fixings.py (majors
+for USD and BRL; the emerging-market fixings - CFETS, TCMB, Bank of Israel, CNB, BNR, BNM, BCRA, TRM, dólar observado -
+for quote=EM and for pairs of their own currency). Fixings
 are struck at different hours of the day (London, Frankfurt, Warsaw, New York …), so a gap between two of them is
 mostly the market moving, not an error. A gap is only computed between values of the same date.
 
@@ -20,11 +22,15 @@ Method:
                does not quote ARS, CLP, COP, RUB, TWD or VND, so coverage is below 100% and is reported. The Saudi riyal
                is held at its 3.75 peg. G6 = the ICE U.S. Dollar Index formula (50.14348112 x the weighted geometric
                mean of EUR, JPY, GBP, CAD, SEK, CHF) on ECB rates, not ICE's own print. EQUAL = nine G10 currencies,
-               one ninth each.
+               one ninth each. BBG = the published Bloomberg Dollar Spot Index (BBDXY) weights (rebalanced each July)
+               on Yahoo daily closes, chain linked geometrically: an approximation of BBDXY, not Bloomberg's print
+               (Bloomberg's own fix is at 17:00 New York and its history before July 2025 uses other weights; this
+               series holds the July 2025 weights before then). ICE's DXY (Yahoo DX-Y.NYB) is drawn beside it.
 
 NDF and basis come from DTCC's public swap reports (trades, not quotes). There is no free source for EFP pricing."""
 
 import math
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
 from html.parser import HTMLParser
 from statistics import median
@@ -56,7 +62,19 @@ PEGS = {"SAR": 3.75}
 DXY_WEIGHTS = {"EUR": 0.576, "JPY": 0.136, "GBP": 0.119, "CAD": 0.091, "SEK": 0.042, "CHF": 0.036}
 DXY_CONSTANT = 50.14348112
 EQUAL_CCYS = ["EUR", "JPY", "GBP", "CHF", "CAD", "AUD", "NZD", "NOK", "SEK"]
-BASKETS = ("BROAD", "G6", "EQUAL")
+BASKETS = ("BROAD", "G6", "EQUAL", "BBG")
+# Bloomberg's published BBDXY weights in %, effective after the close of 30 June of each year
+BBG_WEIGHTS = {
+    "2025-07-01": {"EUR": 29.47, "JPY": 12.38, "CAD": 11.65, "GBP": 10.27, "MXN": 9.62, "CNH": 7.00, "CHF": 4.47,
+                   "AUD": 4.39, "KRW": 3.16, "INR": 2.83, "SGD": 2.61, "TWD": 2.15},
+    "2026-07-01": {"EUR": 29.01, "JPY": 12.80, "CAD": 11.01, "MXN": 9.83, "GBP": 8.98, "CNH": 7.00, "CHF": 5.41,
+                   "AUD": 4.37, "KRW": 3.22, "INR": 3.14, "SGD": 2.73, "TWD": 2.50},
+}
+BBG_PAGE = "https://www.wisdomtree.com/us/media/bloomberg-us-dollar-index-updates"
+INVERTED = ("EUR", "GBP", "AUD")  # Yahoo quotes these as dollars per unit
+EM_PAIRS = ["USDCNY", "USDTRY", "USDILS", "USDCZK", "USDPLN", "USDRON", "USDHUF", "USDZAR", "USDMYR", "USDSGD", "USDHKD",
+            "USDINR", "USDKRW", "USDTHB", "USDIDR", "USDPHP", "USDBRL", "USDMXN", "USDARS", "USDCOP", "USDCLP", "USDPEN"]
+EM_SOURCE_ORDER = ["ptax", "ecb", "fed", "nbp", *cbank.EM_HOME]
 
 
 def meta(source: str) -> dict:
@@ -168,11 +186,18 @@ def matrix_rows(tables: dict[str, dict], pairs: list[str]) -> list[dict]:
     return out
 
 
-def _tables(days: int, errors: list[str]) -> dict[str, dict]:
+def sources_for(pair: str) -> list[str]:
+    """The publishers asked for a pair: the common eight plus the home fixing of an emerging currency in it."""
+    return SOURCE_ORDER + [s for s, c in cbank.EM_HOME.items() if c in (pair[:3], pair[3:])]
+
+
+def _tables(days: int, errors: list[str], sources: list[str] = SOURCE_ORDER) -> dict[str, dict]:
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        jobs = {s: pool.submit(table, s, days) for s in sources}
     out = {}
-    for s in SOURCE_ORDER:
+    for s in sources:
         try:
-            out[s] = table(s, days)
+            out[s] = jobs[s].result()
         except SourceError as e:
             errors.append(f"{meta(s)['name']}: {e}")
     return out
@@ -180,14 +205,15 @@ def _tables(days: int, errors: list[str]) -> dict[str, dict]:
 
 def matrix(q: dict) -> dict:
     quote = (q.get("quote") or "USD").upper()
-    if quote not in ("USD", "BRL"):
-        raise ValueError("quote: USD | BRL")
+    if quote not in ("USD", "BRL", "EM"):
+        raise ValueError("quote: USD | BRL | EM")
     errors: list[str] = []
-    tables = _tables(14, errors)
-    rows = matrix_rows(tables, PAIRS if quote == "USD" else BRL_PAIRS)
+    order = EM_SOURCE_ORDER if quote == "EM" else SOURCE_ORDER
+    tables = _tables(14, errors, order)
+    rows = matrix_rows(tables, {"USD": PAIRS, "BRL": BRL_PAIRS, "EM": EM_PAIRS}[quote])
     if not rows:
         raise LookupError("; ".join(errors) or "sem fixings / no fixings")
-    return {"quote": quote, "sources": [meta(s) for s in SOURCE_ORDER if s in tables], "rows": rows, "errors": errors,
+    return {"quote": quote, "sources": [meta(s) for s in order if s in tables], "rows": rows, "errors": errors,
             "fixture": config.MODE == "fixtures"}
 
 
@@ -219,11 +245,12 @@ def pair(q: dict) -> dict:
         raise ValueError("days: 7-365") from None
     days = max(7, min(365, days))
     errors: list[str] = []
-    tables = _tables(days, errors)
+    order = sources_for(name)
+    tables = _tables(days, errors, order)
     got = pair_history(tables, name)
     if not got["rows"]:
         raise LookupError(f"nenhuma fonte cota {name} / no source quotes {name}")
-    used = [s for s in SOURCE_ORDER if any(x["source"] == s for x in got["summary"])]
+    used = [s for s in order if any(x["source"] == s for x in got["summary"])]
     notes = []
     if "riksbank" in used:
         notes.append("Riksbank: só o último dia / latest day only")
@@ -361,6 +388,84 @@ def weights_for(all_weights: dict[str, dict[str, float]]):
     return pick
 
 
+def bbg_weights(d: str) -> dict[str, float]:
+    """Fractions of the weight set in force on a date (the first set before its own start)."""
+    starts = sorted(BBG_WEIGHTS)
+    usable = [x for x in starts if x <= d]
+    w = BBG_WEIGHTS[usable[-1] if usable else starts[0]]
+    return {c: v / 100 for c, v in w.items()}
+
+
+def yahoo_per_usd(history: dict[str, dict[str, float]]) -> dict[str, dict[str, float]]:
+    """{ccy: {date: Yahoo close}} -> {date: {ccy: units per USD}}; a day needs at least the euro and the yen."""
+    out: dict[str, dict[str, float]] = {}
+    for ccy, series in history.items():
+        for d, v in series.items():
+            if v:
+                out.setdefault(d, {})[ccy] = 1.0 / v if ccy in INVERTED else v
+    return {d: row for d, row in sorted(out.items()) if "EUR" in row and "JPY" in row}
+
+
+def yahoo_symbol(ccy: str) -> str:
+    return f"{ccy}USD=X" if ccy in INVERTED else "DX-Y.NYB" if ccy == "DXY" else f"{ccy}=X"
+
+
+def _yahoo_closes(ccys: list[str], start: date, errors: list[str]) -> tuple[dict, str | None, bool]:
+    """({ccy: {date: close}}, oldest ingested_at, any stale)."""
+    if config.MODE == "fixtures":
+        level = {"EUR": 1.10, "JPY": 150.0, "CAD": 1.38, "MXN": 18.0, "GBP": 1.30, "CNH": 7.1, "CHF": 0.85, "AUD": 0.66,
+                 "KRW": 1400.0, "INR": 88.0, "SGD": 1.30, "TWD": 32.0, "DXY": 100.0}
+        out: dict[str, dict[str, float]] = {}
+        day = date.today()
+        for i in range((date.today() - start).days):
+            day -= timedelta(days=1)
+            if day.weekday() >= 5:
+                continue
+            for k, c in enumerate(ccys):
+                out.setdefault(c, {})[day.isoformat()] = level[c] * (1 + 0.03 * math.sin((i + 40 * k) / 90))
+        return out, None, False
+    from .sources import yahoo
+    out, ingested, stale = {}, [], False
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        jobs = {c: pool.submit(yahoo.history, yahoo_symbol(c), start) for c in ccys}
+    for c, job in jobs.items():
+        try:
+            got = job.result()
+        except SourceError as e:
+            errors.append(f"Yahoo {yahoo_symbol(c)}: {e}")
+            continue
+        out[c] = {b[0]: b[4] for b in got["bars"] if b[0] >= start.isoformat() and b[4]}
+        ingested.append(got.get("ingested_at"))
+        stale = stale or bool(got.get("stale"))
+    return out, min((x for x in ingested if x), default=None), stale
+
+
+def _bbg_index(years: int, errors: list[str]) -> dict:
+    start = date.today() - timedelta(days=365 * years + 7)
+    ccys = sorted(bbg_weights(date.today().isoformat()))
+    closes, ingested, stale = _yahoo_closes([*ccys, "DXY"], start, errors)
+    missing = [c for c in ccys if not closes.get(c)]
+    if len(missing) > 2 or "EUR" in missing or "JPY" in missing:
+        raise LookupError("; ".join(errors) or "sem histórico do Yahoo / no Yahoo history")
+    table_ = yahoo_per_usd({c: closes[c] for c in ccys if closes.get(c)})
+    series = chain_index(table_, bbg_weights)
+    if len(series) < 2:
+        raise LookupError("histórico insuficiente do Yahoo / not enough Yahoo history")
+    return {"series": series, "last_row": table_[series[-1][0]], "market": _dxy_market(closes, series),
+            "weights_source": {"source": "Bloomberg (publicados / published)", "url": BBG_PAGE, "ingested_at": ingested, "stale": stale}}
+
+
+def _dxy_market(closes: dict, series: list) -> dict | None:
+    """ICE's DXY rescaled to start where the computed series starts, to draw them together."""
+    ice = sorted((d, v) for d, v in (closes.get("DXY") or {}).items() if d >= series[0][0])
+    if not ice:
+        return None
+    scale = series[0][1] / ice[0][1]
+    return {"id": "DXY", "name": "ICE U.S. Dollar Index", "source": "Yahoo Finance DX-Y.NYB",
+            "series": [[d, round(v * scale, 4)] for d, v in ice], "last_raw": ice[-1][1], "date": ice[-1][0],
+            "changes": changes(ice)}
+
+
 def _ecb_history(ccys: list[str], years: int) -> dict:
     """{date: {ccy: units per USD}} from the ECB."""
     if config.MODE == "fixtures":
@@ -394,6 +499,16 @@ def index(q: dict) -> dict:
         raise ValueError("years: 1-20") from None
     years = max(1, min(20, years))
     errors: list[str] = []
+    if basket == "BBG":
+        got = _bbg_index(years, errors)
+        series = got["series"]
+        last_date, last, coverage = series[-1]
+        current = bbg_weights(date.today().isoformat())
+        return {"basket": basket, "years": years, "date": last_date, "value": last, "coverage": coverage,
+                "series": [[d, round(v, 4)] for d, v, _ in series],
+                "weights": [{"ccy": c, "weight": w, "quoted": c in got["last_row"]} for c, w in sorted(current.items(), key=lambda x: -x[1])],
+                "changes": changes([(d, v) for d, v, _ in series]), "weights_source": got["weights_source"], "fed": None,
+                "market": got["market"], "errors": errors, "fixture": config.MODE == "fixtures"}
     weights_meta = None
     if basket == "BROAD":
         all_weights, ingested, stale = weights()
@@ -418,8 +533,11 @@ def index(q: dict) -> dict:
     out: dict = {"basket": basket, "years": years, "date": last_date, "value": last, "coverage": coverage,
                  "series": [[d, round(v, 4)] for d, v, _ in series],
                  "weights": [{"ccy": c, "weight": w, "quoted": c in latest_row} for c, w in sorted(current.items(), key=lambda x: -x[1])],
-                 "changes": changes([(d, v) for d, v, _ in series]), "weights_source": weights_meta, "fed": None, "errors": errors,
+                 "changes": changes([(d, v) for d, v, _ in series]), "weights_source": weights_meta, "fed": None, "market": None,
+                 "errors": errors,
                  "fixture": config.MODE == "fixtures"}
+    if basket == "G6":  # ICE's own print beside the formula on ECB rates
+        out["market"] = _dxy_market(_yahoo_closes(["DXY"], date.fromisoformat(series[0][0]), errors)[0], series)
     if basket == "BROAD" and config.MODE != "fixtures":
         try:
             from .sources import fred

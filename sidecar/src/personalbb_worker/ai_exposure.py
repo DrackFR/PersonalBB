@@ -977,15 +977,21 @@ ROUTES: dict[str, dict[str, str]] = {
              r"^/api/agri/([A-Z]+)/brazil$": PUBLIC, r"^/api/agri/([A-Z]+)/market$": PUBLIC},
     "barge": {r"^/api/barg$": PUBLIC, r"^/api/barg/basis$": PUBLIC, r"^/api/barg/brazil$": PUBLIC},
     "commrv": {r"^/api/crvp$": PUBLIC},
-    "commexp": {r"^/api/agex$": PUBLIC},
+    "commexp": {
+        r"^/api/agex/shares$": PUBLIC,r"^/api/agex$": PUBLIC},
     "fxfix": {r"^/api/fxfix$": PUBLIC, r"^/api/fxfix/pair$": PUBLIC, r"^/api/fxfix/index$": PUBLIC, r"^/api/fxfix/ndf$": PUBLIC},
     # Free rates (RFR, BTMM, FWCM, GC3D, ICVS, ILBE, COC, SOVM, WIR, DLIB): public fixings, curves and conventions
-    "rfr": {r"^/api/rfr$": PUBLIC, r"^/api/rfr/history$": PUBLIC, r"^/api/rfr/mm$": PUBLIC},
+    "rfr": {
+        r"^/api/rfr/term$": PUBLIC,
+        r"^/api/rfr/bills$": PUBLIC,
+        r"^/api/rfr/em$": PUBLIC,r"^/api/rfr$": PUBLIC, r"^/api/rfr/history$": PUBLIC, r"^/api/rfr/mm$": PUBLIC},
     "fwcm": {r"^/api/fwcm$": PUBLIC, r"^/api/fwcm/surface$": PUBLIC, r"^/api/fwcm/compare$": PUBLIC},
-    "ilbe": {r"^/api/ilbe$": PUBLIC},
+    "ilbe": {
+        r"^/api/ilbe/indices$": PUBLIC,r"^/api/ilbe$": PUBLIC},
     "coc": {r"^/api/coc$": PUBLIC, r"^/api/coc/history$": PUBLIC},
     "sovm": {r"^/api/sovm$": PUBLIC, r"^/api/sovm/history$": PUBLIC, r"^/api/sovm/futures$": PUBLIC},
-    "dlib": {r"^/api/dlib$": PUBLIC},
+    "dlib": {
+        r"^/api/dlib/price$": PUBLIC,r"^/api/dlib$": PUBLIC},
     # Central banks (CBRT…), FOMC diff/votes/dots, conditions, countries, ERP, TIC flows, surveys, commodity forecasts:
     # public statistics and releases only
     "cbpanel": {
@@ -1012,6 +1018,7 @@ ROUTES: dict[str, dict[str, str]] = {
         r"^/api/eqrp$": PUBLIC,
     },
     "wfii": {
+        r"^/api/wfii/global$": PUBLIC,
         r"^/api/wfii$": PUBLIC,
         r"^/api/wfii/country$": PUBLIC,
     },
@@ -1019,21 +1026,161 @@ ROUTES: dict[str, dict[str, str]] = {
         r"^/api/surv$": PUBLIC,
     },
     "cpfc": {
-        r"^/api/cpfc$": PUBLIC,
+        r"^/api/cpfc$": PUBLIC, r"^/api/cpfc/consensus$": PUBLIC,
     },
     # Energy screens (NRGP, DOE, ELXN, CARX, OPEC, BIOM, STORM): public files of official publishers only
     "energyprices": {r"^/api/nrgp/spot$": PUBLIC, r"^/api/nrgp/history$": PUBLIC, r"^/api/nrgp/cracks$": PUBLIC,
-                     r"^/api/nrgp/spreads$": PUBLIC, r"^/api/nrgp/global$": PUBLIC, r"^/api/nrgp/brazil$": PUBLIC},
-    "energystats": {r"^/api/doe/petroleum$": PUBLIC, r"^/api/doe/series$": PUBLIC, r"^/api/doe/gas$": PUBLIC,
-                    r"^/api/doe/rigs$": PUBLIC, r"^/api/doe/refining$": PUBLIC, r"^/api/doe/calendar$": PUBLIC},
-    "powermarket": {r"^/api/elxn/br$": PUBLIC, r"^/api/elxn/spark$": PUBLIC, r"^/api/elxn/us$": PUBLIC,
+                     r"^/api/nrgp/spreads$": PUBLIC, r"^/api/nrgp/global$": PUBLIC, r"^/api/nrgp/brazil$": PUBLIC,
+                     r"^/api/nrgp/grades$": PUBLIC, r"^/api/nrgp/hubs$": PUBLIC, r"^/api/nrgp/btu$": PUBLIC, r"^/api/nrgp/coal$": PUBLIC, r"^/api/nrgp/relval$": PUBLIC},
+    "energystats": {
+        r"^/api/doe/outages$": PUBLIC,r"^/api/doe/petroleum$": PUBLIC, r"^/api/doe/series$": PUBLIC, r"^/api/doe/gas$": PUBLIC,
+                    r"^/api/doe/rigs$": PUBLIC, r"^/api/doe/refining$": PUBLIC, r"^/api/doe/calendar$": PUBLIC,
+                    r"^/api/doe/releases$": PUBLIC, r"^/api/doe/lng$": PUBLIC, r"^/api/doe/burn$": PUBLIC, r"^/api/doe/world$": PUBLIC},
+    "powermarket": {
+        r"^/api/elxn/iso$": PUBLIC,
+        r"^/api/elxn/vol$": PUBLIC,
+        r"^/api/elxn/lcoecalc$": PUBLIC,r"^/api/elxn/br$": PUBLIC, r"^/api/elxn/spark$": PUBLIC, r"^/api/elxn/us$": PUBLIC,
                     r"^/api/elxn/outages$": PUBLIC, r"^/api/elxn/lcoe$": PUBLIC},
-    "carbonmarket": {r"^/api/carx/price$": PUBLIC, r"^/api/carx/countries$": PUBLIC, r"^/api/carx/cdm$": PUBLIC},
+    "carbonmarket": {
+        r"^/api/carx/markets$": PUBLIC,
+        r"^/api/carx/voluntary$": PUBLIC,r"^/api/carx/price$": PUBLIC, r"^/api/carx/countries$": PUBLIC, r"^/api/carx/cdm$": PUBLIC},
     "opecmarket": {r"^/api/opec$": PUBLIC},
-    "biofuels": {r"^/api/biom$": PUBLIC},
-    "stormwatch": {r"^/api/storm$": PUBLIC},
+    "biofuels": {r"^/api/biom$": PUBLIC, r"^/api/biom/credits$": PUBLIC},
+    "powerflows": {
+        r"^/api/flsw/br$": PUBLIC,
+        r"^/api/flsw/eu$": PUBLIC,
+        r"^/api/flsw/us$": PUBLIC,
+        r"^/api/elxn/avail$": PUBLIC,
+    },
+    "solarpv": {
+        r"^/api/pvmo$": PUBLIC,
+    },
+    "emissions": {
+        r"^/api/emis/regions$": PUBLIC,
+        r"^/api/emis/na$": PUBLIC,
+        r"^/api/emit$": PUBLIC,
+        r"^/api/emit/([A-Za-z0-9.\-]+(?: US)?)$": PUBLIC,
+    },
+    "esg": {
+        r"^/api/esg/([A-Za-z0-9.\-]+(?: (?:US|BZ))?)$": PUBLIC,
+    },
+    "oas": {
+        r"^/api/oas$": PUBLIC,
+    },
+    "pxam": {
+        r"^/api/pxam$": PUBLIC,
+    },
+    "bondrv": {
+        r"^/api/bondrv/credit$": PUBLIC,
+        r"^/api/bondrv/money$": PUBLIC,
+        r"^/api/bondrv/swap$": PUBLIC,
+        r"^/api/bondrv/active$": PUBLIC,
+    },
+    "strnotes": {
+        r"^/api/strnotes$": PUBLIC,
+    },
+    "nim": {
+        r"^/api/nim$": PUBLIC,
+    },
+    "muni": {
+        r"^/api/muni/actions$": PUBLIC,
+        r"^/api/muni/calendar$": PUBLIC,
+        r"^/api/muni/search$": PUBLIC,
+        r"^/api/muni/ratings$": PUBLIC,
+        r"^/api/muni/supply$": PUBLIC,
+    },
+    "fxintraday": {
+        r"^/api/fxfix/intraday$": PUBLIC,
+        r"^/api/fxfix/intraday/forwards$": PUBLIC,
+        r"^/api/fxfix/fixi$": PUBLIC,
+    },
+    "fxbasis": {
+        r"^/api/fxbasis/xccy$": PUBLIC,
+        r"^/api/fxbasis/xccy/([A-Za-z]{3})$": PUBLIC,
+        r"^/api/fxbasis/fxfa/([A-Za-z]{6})$": PUBLIC,
+        r"^/api/fxbasis/efp$": PUBLIC,
+    },
+    "fxndf": {
+        r"^/api/fxndf$": PUBLIC,
+        r"^/api/fxndf/([A-Za-z]{3})$": PUBLIC,
+    },
+    "fxem": {
+        r"^/api/fxem$": PUBLIC,
+    },
+    "fxecr": {
+        r"^/api/fxecr$": PUBLIC,
+    },
+    "indstats": {
+        r"^/api/indstats/(air|auto|retail)$": PUBLIC,
+    },
+    "secsegments": {
+        r"^/api/pgeo/([A-Za-z0-9.\-]{1,12})$": PUBLIC,
+    },
+    "commresearch": {
+        r"^/api/commresearch/returns$": PUBLIC,
+        r"^/api/commresearch/movers$": PUBLIC,
+        r"^/api/commresearch/playbook/([A-Za-z]{3,14})$": PUBLIC,
+    },
+    "techsummary": {
+        r"^/api/techsummary/([A-Za-z0-9.\-^=]{1,20})$": PUBLIC,
+    },
+    "sovratings": {
+        r"^/api/ratinghist$": PUBLIC,
+        r"^/api/ratingchanges$": PUBLIC,
+        r"^/api/ratingtrends$": PUBLIC,
+    },
+    "sovrisk": {
+        r"^/api/sovcds$": PUBLIC,
+        r"^/api/sovcds/history$": PUBLIC,
+        r"^/api/sovrisk$": PUBLIC,
+    },
+    "worldmkts": {
+        r"^/api/worldyields$": PUBLIC,
+        r"^/api/worldcurve$": PUBLIC,
+        r"^/api/bondindices$": PUBLIC,
+        r"^/api/indexfutures$": PUBLIC,
+        r"^/api/emmonitor$": PUBLIC,
+        r"^/api/emvalue$": PUBLIC,
+        r"^/api/emstocks$": PUBLIC,
+    },
+    "pmiboard": {
+        r"^/api/pmi$": PUBLIC,
+        r"^/api/pmi/history$": PUBLIC,
+    },
+    "byfc": {
+        r"^/api/byfc$": PUBLIC,
+    },
+    "islm": {
+        r"^/api/islm$": PUBLIC,
+    },
+    "oecdboard": {
+        r"^/api/oecd$": PUBLIC,
+        r"^/api/oecd/series$": PUBLIC,
+    },
+    "bbt": {
+        r"^/api/bbt$": PUBLIC,
+    },
+    "ddishist": {
+        r"^/api/ddis-hist/([A-Za-z0-9.\-]+)$": PUBLIC,
+    },
+    "swapcurves": {
+        r"^/api/swpc$": PUBLIC,
+        r"^/api/swpc/curve$": PUBLIC,
+        r"^/api/swpc/history$": PUBLIC,
+        r"^/api/swpc/inflation$": PUBLIC,
+        r"^/api/swpc/vol$": PUBLIC,
+        r"^/api/swpc/policy$": PUBLIC,
+    },
+    "ratefut": {
+        r"^/api/ratefut$": PUBLIC,
+        r"^/api/ratefut/hedge$": PUBLIC,
+    },
+    "stormwatch": {
+        r"^/api/gcas$": PUBLIC,
+        r"^/api/gcas/([A-Za-z0-9.\-]+(?: (?:US|BZ))?)$": PUBLIC,r"^/api/storm$": PUBLIC},
     # NI: thematic channels over the public feeds; MCN custom channels are the user's own definitions
     "newsthemes": {
+        r"^/api/newsthemes/top/([a-z]+)$": PUBLIC,
         r"^/api/newsthemes$": PUBLIC,  # lists custom channels only when personal data is allowed (history_free)
         r"^/api/newsthemes/custom$": PERSONAL,
         r"^/api/newsthemes/custom/([A-Z0-9]{1,10})$": PERSONAL,
@@ -1145,7 +1292,7 @@ ROUTES: dict[str, dict[str, str]] = {
         r"^/api/bnef/grid$": PUBLIC,
     },
     "commcurve": {
-        r"^/api/comm/roots$": PUBLIC,
+        r"^/api/comm/roots$": PUBLIC, r"^/api/comm/energy$": PUBLIC,
         r"^/api/comm/products$": PUBLIC,
         r"^/api/comm/fairvalues$": PUBLIC,
         r"^/api/comm/curve/([A-Za-z0-9.=_\-]+)$": PUBLIC,
@@ -2260,7 +2407,7 @@ KV: dict[str, str] = {
     # US REITs and FII documents: cached per REIT / fund the user opened
     "reitus": PERSONAL, "fiidocs": PERSONAL,
     "rfr": PUBLIC, "fwcm": PUBLIC, "sovm": PUBLIC,  # free rates: caches of public fixings and curves
-    "nrg": PUBLIC,  # energy screens' caches of public files (sources/energyfeeds.py)
+    "nrg": PUBLIC, "swpc": PUBLIC, "ratefut": PUBLIC, "cbrt": PUBLIC, "esma": PUBLIC, "wmk": PUBLIC, "sovcds": PUBLIC, "pmi": PUBLIC, "bnm": PUBLIC, "flows": PUBLIC, "oecdboard": PUBLIC, "bbt": PUBLIC, "muni": PUBLIC, "esg": PUBLIC,  # energy screens' caches of public files (sources/energyfeeds.py)
     "newsthemes:custom": PERSONAL,  # MCN: the user's custom news channels  # BI VIEW: cached AI views and daily multiples snapshots, built with the user's KPI readings
     # ALTD: the user's mapping overrides (altd:map:<SEC>) and the 8-K read marks of the tickers opened (altd:kpi8k:);
     # its signal caches are keyed by the articles, search terms, domains and apps of the companies opened or mapped
@@ -2295,7 +2442,7 @@ KV: dict[str, str] = {
         "weather", "wei", "wirp", "yf",
         # BF wave caches of public data (BI, BNEF, COMM, CHART, COMP, DSET / LINE, FX screens, DS, TOP / FIRS)
         "bi:kd", "bi:peers", "bi:spot", "bi:pod", "bnef", "chart", "commcurve", "compfree", "dset", "line",
-        "fxfc", "fxq", "fxr", "fxi", "etfopt", "optus", "fts", "newspages:8k", "skpi",
+        "fxfc", "fxfix", "fxq", "fxr", "fxi", "etfopt", "optus", "fts", "newspages:8k", "skpi",
         # economics analyzers (WMA, ECFC, ECTR, ECST, FEDS, BECO): caches of public statistics, forecasts and Fed texts
         "wma", "ecfc", "ectr", "wes", "fedsent", "beco",
         # SMF category spending panels (spend.py sources): CARTS, Stone, IBGE PMC, BCB Pix, NY Fed EHI

@@ -119,3 +119,81 @@ class Routes(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+BILLS = """Date,4 WEEKS BANK DISCOUNT,4 WEEKS COUPON EQUIVALENT,13 WEEKS BANK DISCOUNT,13 WEEKS COUPON EQUIVALENT,52 WEEKS BANK DISCOUNT,52 WEEKS COUPON EQUIVALENT
+12/11/2026,4.10,4.18,4.20,4.30,4.31,4.50
+12/10/2026,4.11,4.19,4.22,4.32,,
+"""
+ESTR_AVG = """KEY,FREQ,BENCHMARK_ITEM,DATA_TYPE_EST,TIME_PERIOD,OBS_VALUE
+EST.B.EU000A2QQF16.CR,B,EU000A2QQF16,CR,2026-12-11,2.44514
+EST.B.EU000A2QQF32.CR,B,EU000A2QQF32,CR,2026-12-11,2.30100
+EST.B.EU000A2QQF32.CR,B,EU000A2QQF32,CR,2026-12-10,2.30200
+"""
+IMA = ("0@ANBIMA - Associação\n1@TOTAIS\n"
+       "1@Data de Referência@INDICE@Número Índice@Variação Diária(%)@Duration(d.u.)@Peso(Geral)(%)@Yield\n"
+       "1@11/12/2026@IMA-B@12.335,58123000@0,0412@1668@20,1@7,0012\n"
+       "1@11/12/2026@IMA-B 5@10.001,5@-0,01@560@8,2@--\n"
+       "2@COMPOSIÇÃO\n1@11/12/2026@NTN-B@1@2@3@4@5\n")
+
+
+class TermFeeds(unittest.TestCase):
+    def test_bills(self):
+        b = F.parse_ust_bills(BILLS)
+        self.assertEqual(b["weeks"], [4, 13, 52])
+        self.assertEqual(list(b["rows"]), ["2026-12-10", "2026-12-11"])
+        self.assertEqual(b["rows"]["2026-12-11"][13], {"discount": 4.20, "coupon_eq": 4.30})
+        self.assertIsNone(b["rows"]["2026-12-10"][52]["coupon_eq"])
+        with self.assertRaises(SourceError):
+            F.parse_ust_bills("x,y\n1,2\n")
+
+    def test_ecb_by(self):
+        e = F.parse_ecb_by(ESTR_AVG, "BENCHMARK_ITEM")
+        self.assertEqual(e["EU000A2QQF32"], [("2026-12-10", 2.302), ("2026-12-11", 2.301)])
+        with self.assertRaises(SourceError):
+            F.parse_ecb_by(ESTR_AVG, "INSTRUMENT")
+
+    def test_ima(self):
+        r = F.parse_anbima_ima(IMA)
+        self.assertEqual(r["date"], "2026-12-11")
+        self.assertEqual([x["name"] for x in r["rows"]], ["IMA-B", "IMA-B 5"])
+        self.assertAlmostEqual(r["rows"][0]["level"], 12335.58123)
+        self.assertEqual(r["rows"][0]["duration_du"], 1668)
+        self.assertIsNone(r["rows"][1]["yield"])
+
+
+class TermRoutes(unittest.TestCase):
+    def setUp(self):
+        p = mock.patch.object(config, "MODE", "fixtures")
+        p.start()
+        self.addCleanup(p.stop)
+
+    def test_term(self):
+        r = rfr.h_term({})
+        kinds = {x["kind"] for x in r["rows"]}
+        self.assertTrue({"backward_published", "forward_ois", "ibor_monthly", "bill"} <= kinds)
+        self.assertEqual(set(r["kinds"]), set(rfr.TERM_KINDS))
+
+    def test_bills(self):
+        r = rfr.h_bills({"years": "1"})
+        self.assertEqual([x["weeks"] for x in r["rows"]], [4, 6, 8, 13, 17, 26, 52])
+        self.assertIsNotNone(r["rows"][0]["d1W"])
+        self.assertGreater(len(r["history"]["13"]), 200)
+        with self.assertRaises(ValueError):
+            rfr.h_bills({"years": "x"})
+
+    def test_em(self):
+        r = rfr.h_em({})
+        mx = next(x for x in r["rows"] if x["country"] == "MX")
+        self.assertEqual(mx["curve"], "MXN-TIIE")
+        pe = next(x for x in r["rows"] if x["country"] == "PE")
+        self.assertIsNone(pe["y1"])
+        self.assertIsNone(pe["y1_vs_policy_bp"])
+        self.assertEqual(len(r["rows"]), len(rfr.EM))
+
+    def test_mm_ois_fill(self):
+        r = rfr.h_mm({})
+        rows = r["rows"] if isinstance(r, dict) and "rows" in r else r
+        ch = next(x for x in rows if x.get("country") in ("CH", "Switzerland") or x.get("id") == "CH")
+        self.assertIsNotNone(ch["m3"])
+        self.assertIn("OIS", ch.get("m3_src", ""))

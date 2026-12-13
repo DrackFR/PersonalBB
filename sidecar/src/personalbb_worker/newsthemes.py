@@ -837,6 +837,133 @@ def h_channel(q, code):
             "hours": hours, "ai": ai_state(), "brief": _last_brief(c["code"]), "as_of": now_iso(), "source": SOURCE}
 
 
+# ------------------------------------------------------------------ themed TOP pages (TOP ECO / BON / EM / CM, CTOP, ETOP)
+
+def _words(*terms: str):
+    return re.compile(r"\b(?:" + "|".join(terms) + r")\b")
+
+
+METALS_RX = _words("minerio", "iron ore", "cobre", "copper", "aluminio", "alumini?um", "niquel", "nickel", "zinco", "zinc", "chumbo",
+                   "litio", "lithium", "ouro", "gold", "prata", "silver", "platina", "platinum", "paladio", "palladium", "aco",
+                   "steel", "siderurg\\w*", "mining", "mineracao", "mineradora\\w*", "miners?")
+AGRI_RX = _words("soja", "soybeans?", "milho", "corn", "trigo", "wheat", "cafe", "coffee", "acucar", "sugar", "algodao", "cotton",
+                 "cacau", "cocoa", "laranja", "orange juice", "boi", "cattle", "hogs?", "suinos?", "frango", "poultry", "safra",
+                 "colheita", "plantio", "crops?", "harvest", "grain\\w*", "graos", "fertilizante\\w*", "fertiliz\\w*", "etanol",
+                 "ethanol", "usda", "conab")
+ENERGY_RX = _words("petroleo", "oil", "brent", "wti", "opec\\+?", "opep\\+?", "gas natural", "natural gas", "lng", "gnl",
+                   "gasolina", "gasoline", "diesel", "refinar\\w*", "refiner\\w*", "carvao", "coal", "uranio", "uranium",
+                   "energia", "energy", "eletric\\w*", "electricity", "power")
+RENEW_RX = _words("renovave\\w*", "renewable\\w*", "solar", "eolic\\w*", "wind (?:farm|power)\\w*", "hidrogenio", "hydrogen",
+                  "bateria\\w*", "batter(?:y|ies)", "transicao energetica", "energy transition", "biocombust\\w*", "biofuels?",
+                  "carbono", "carbon")
+
+
+def _in(*codes):
+    return lambda s, cls, text: any(c in cls for c in codes)
+
+
+def _region(code, *regions):
+    return lambda s, cls, text: code in cls and any(r in (s.get("regions") or []) for r in regions)
+
+
+def _both(a, *codes):
+    return lambda s, cls, text: a in cls and any(c in cls for c in codes)
+
+
+def _kw(rx, *codes):
+    return lambda s, cls, text: any(c in cls for c in codes) and bool(rx.search(text))
+
+
+ENERGY_CODES = ("OILMARKET", "GASMARKET", "PWRMARKET", "NRGMARKET")
+
+# theme id -> Bloomberg page, titles, gate (which stories belong) and sections; a story goes to the first section it fits
+THEMES: dict[str, dict] = {
+    "eco": {"code": "TOP ECO", "pt": "Principais notícias de economia", "en": "Top economics news", "gate": _in("ECO"), "sections": [
+        ("br", "Brasil", "Brazil", _region("ECO", "BR")),
+        ("na", "Estados Unidos e Américas", "US and Americas", _region("ECO", "NA")),
+        ("emea", "Europa, Oriente Médio e África", "Europe, Middle East and Africa", _region("ECO", "EMEA")),
+        ("apac", "Ásia-Pacífico", "Asia Pacific", _region("ECO", "APAC")),
+        ("world", "Mundo", "World", _in("ECO"))]},
+    "bon": {"code": "TOP BON", "pt": "Principais notícias de renda fixa", "en": "Top bond news", "gate": _in("BON", "CREDIT", "SWAPSCOL"), "sections": [
+        ("sov", "Títulos públicos e curvas", "Government bonds and curves", _in("BON")),
+        ("credit", "Crédito corporativo", "Corporate credit", _in("CREDIT")),
+        ("swaps", "Swaps e colateral", "Swaps and collateral", _in("SWAPSCOL"))]},
+    "em": {"code": "TOP EM", "pt": "Principais notícias de emergentes", "en": "Top emerging-market news", "gate": _in("EMD"), "sections": [
+        ("eco", "Economia e política monetária", "Economy and monetary policy", _both("EMD", "ECO")),
+        ("rates", "Juros, crédito e câmbio", "Rates, credit and currencies", _both("EMD", "BON", "CREDIT", "FXKEY")),
+        ("eq", "Ações e empresas", "Equities and companies", _both("EMD", "STK", "MNA", "PE")),
+        ("cmd", "Commodities", "Commodities", _both("EMD", "CMD", *ENERGY_CODES)),
+        ("other", "Outros", "Other", _in("EMD"))]},
+    "cm": {"code": "CTOP", "pt": "Principais notícias de commodities", "en": "Top commodity news",
+           "gate": _in("CMD", *ENERGY_CODES), "sections": [
+               ("energy", "Energia", "Energy", lambda s, cls, text: any(c in cls for c in ENERGY_CODES) or ("CMD" in cls and bool(ENERGY_RX.search(text)))),
+               ("metals", "Metais e mineração", "Metals and mining", _kw(METALS_RX, "CMD")),
+               ("agri", "Agricultura e pecuária", "Agriculture and livestock", _kw(AGRI_RX, "CMD")),
+               ("other", "Outras commodities", "Other commodities", _in("CMD"))]},
+    "nrg": {"code": "ETOP", "pt": "Principais notícias de energia", "en": "Top energy news", "gate": _in(*ENERGY_CODES), "sections": [
+        ("renew", "Renováveis e transição", "Renewables and transition", _kw(RENEW_RX, *ENERGY_CODES)),
+        ("oil", "Petróleo e combustíveis", "Oil and fuels", _in("OILMARKET")),
+        ("gas", "Gás natural e GNL", "Natural gas and LNG", _in("GASMARKET")),
+        ("power", "Energia elétrica", "Power", _in("PWRMARKET")),
+        ("other", "Outras de energia", "Other energy", _in("NRGMARKET"))]},
+}
+THEME_TOP = 10
+THEME_SECTION = 40
+
+
+def _order(x: dict):
+    return (x.get("rank") if x.get("rank") is not None else -1, x.get("latest") or x.get("published_at") or "")
+
+
+def themed(theme: str, hours: int, q: dict) -> dict:
+    """The page of one theme: the most covered stories first, then one block per section."""
+    from .newspages import searched
+    t = THEMES.get(theme)
+    if not t:
+        raise LookupError(f"tema desconhecido: {theme} / unknown theme: {theme}")
+    cache = ai_cache()
+    buckets: dict[str, list] = {sec[0]: [] for sec in t["sections"]}
+    every = []
+    for s in stories(hours):
+        cls = classify(s, cache)
+        text = fold(f"{s.get('title') or ''} {s.get('summary') or ''}")
+        if not t["gate"](s, cls, text):
+            continue
+        for sid, _pt, _en, test in t["sections"]:
+            if test(s, cls, text):
+                codes = [c for c in cls if c in CODES]
+                best = max((cls[c] for c in codes), key=lambda x: (x["via"] == "dict", x["confidence"]))
+                item = _item(s, best, sorted(codes))
+                item["authors"], item["tickers"] = item.get("authors") or [], item.get("tickers") or []
+                item["section"] = sid
+                buckets[sid].append(item)
+                every.append(item)
+                break
+    if q.get("q"):
+        hit = {x["key"] for x in searched(every, str(q["q"])[:300])}
+        every = [x for x in every if x["key"] in hit]
+        buckets = {k: [x for x in v if x["key"] in hit] for k, v in buckets.items()}
+    every.sort(key=_order, reverse=True)
+    top = every[:THEME_TOP]
+    shown = {x["key"] for x in top}
+    sections = []
+    for sid, pt, en, _test in t["sections"]:
+        rows = sorted((x for x in buckets[sid] if x["key"] not in shown),
+                      key=lambda x: x.get("latest") or x.get("published_at") or "", reverse=True)
+        sections.append({"id": sid, "pt": pt, "en": en, "items": rows[:THEME_SECTION], "total": len(buckets[sid])})
+    return {"theme": theme, "code": t["code"], "pt": t["pt"], "en": t["en"], "top": top, "sections": sections,
+            "total": len(every), "hours": hours, "as_of": now_iso(), "source": SOURCE}
+
+
+def h_themed(q, theme):
+    """GET /api/newsthemes/top/<eco|bon|em|cm|nrg>?hours=&q= → a themed TOP page built from the channel classification
+    of the public feeds (no personal data): `top` = most covered (newspages rank score, then recency), `sections`."""
+    if config.MODE != "fixtures":
+        from . import newspages
+        newspages.ensure()
+    return themed(theme, _hours(q, 48), q)
+
+
 def h_custom_list(q):
     """GET /api/newsthemes/custom → the user's custom channels (MCN), personal."""
     return {"custom": custom_list(), "codes": [_channel_out(c) for c in CHANNELS], "max": CUSTOM_MAX}
@@ -947,6 +1074,7 @@ def h_brief(body: dict | None = None) -> dict:
 
 ROUTES_GET: list = [
     (r"^/api/newsthemes$", h_directory),
+    (r"^/api/newsthemes/top/([a-z]+)$", h_themed),
     (r"^/api/newsthemes/custom$", h_custom_list),
     (r"^/api/newsthemes/custom/([A-Z0-9]{1,10})$", h_custom_items),
     (r"^/api/newsthemes/([A-Z][A-Z0-9]{0,11})$", h_channel),

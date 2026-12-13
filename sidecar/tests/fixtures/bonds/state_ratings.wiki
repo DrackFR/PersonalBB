@@ -1,0 +1,70 @@
+{| class="wikitable sortable plainrowheaders" style="text-align: center;"
+! scope="col" rowspan="2" | State
+! scope="col" rowspan="2" | S&P Global<ref name=":0">{{Cite web|title=History Of U.S. State Ratings|url=https://www.spglobal.com/ratings/en/research/articles/190319-history-of-u-s-state-ratings-2185306|access-date=2026-01-24|website=S&P Global|language=en-us}}</ref>
+! scope="col" rowspan="2" | Moody's
+! scope="col" rowspan="2" class="unsortable" | {{Reference heading}}
+! scope="col" colspan="3" | [[Fitch Ratings]]
+|-
+! scope="col" | Rating
+! scope="col" data-sort-type="date" | Date
+! scope="col" | {{Reference heading}}
+|-
+! scope="row" |[[Alabama]]
+| style="background-color:#66bd63;" |AA
+| style="background-color:#1a9850;" |Aa1
+| <ref name=":1">{{Cite web|last=California State Treasurer|title=California's Current Credit Ratings|url=https://www.treasurer.ca.gov/ratings/current.asp|access-date=2025-06-13|website=www.treasurer.ca.gov}}</ref>
+| style="background-color:#1a9850;" |AA+
+| style="text-align: right;" | May 10, 2022
+| <ref>{{cite web |title=Alabama, State of (AL) [General Government] |website=[[Fitch Ratings]] |url=https://www.fitchratings.com/entity/alabama-state-of-al-general-government-credit-summary-96249875 |access-date=2022-08-12}}</ref>
+|-
+! scope="row" |[[Alaska]]
+| style="background-color:#66bd63;" | AA
+| style="background-color:#66bd63;" | Aa2
+|<ref name=":1" /><ref>{{Cite web|title=Alaska Credit Ratings|url=https://treasury.dor.alaska.gov/home/debt-management/alaska-credit-ratings|access-date=2021-05-11|website=treasury.dor.alaska.gov}}</ref>
+| style="background-color:#d9ef8b;" | A+
+| style="text-align: right;" | April 13, 2022
+| <ref>{{cite web |title=Alaska, State of (AK) [General Government] |website=[[Fitch Ratings]] |url=https://www.fitchratings.com/entity/alaska-state-of-ak-general-government-credit-summary-96249456 |access-date=2022-08-12}}</ref>
+|-
+! scope="row" |[[Arizona]]
+| style="background-color:#66bd63;" | AA
+| style="background-color:#1a9850;" | Aa1
+|<ref name=":1" />
+| colspan="2" {{n/a}}
+| <ref>{{cite web |title=Arizona, State of (AZ) [General Government] |website=[[Fitch Ratings]] |url=https://www.fitchratings.com/entity/arizona-state-of-az-general-government-credit-summary-96248456 |access-date=2022-08-12}}</ref>
+|-
+! scope="row" |[[Arkansas]]
+| style="background-color:#1a9850;" | AA+
+| style="background-color:#1a9850;" | Aa1
+|<ref name=":1" />
+| colspan="3" {{n/a}}
+|-
+! scope="row" |[[California]]
+| style="background-color:#a6d96a;" | AA−
+| style="background-color:#66bd63;" | Aa2
+|<ref name=":1" />
+| style="background-color:#66bd63;" | AA
+| style="text-align: right;" | March 1, 2022
+| <ref>{{cite web |title=California, State of (CA) [General Government] |website=[[Fitch Ratings]] |url=https://www.fitchratings.com/entity/california-state-of-ca-general-government-credit-summary-96250133 |access-date=2022-08-12}}</ref>
+|-
+! scope="row" |[[Colorado]]
+| style="background-color:#66bd63;" | AA
+| style="background-color:#1a9850;" | Aa1
+|<ref name=":1" />
+| colspan="2" {{n/a}}
+| <ref>{{cite web |title=Colorado, State of (CO) [General Government] |website=[[Fitch Ratings]] |url=https://www.fitchratings.com/entity/colorado-state-of-co-general-government-credit-summary-96248586 |access-date=2022-08-12}}</ref>
+|-
+! scope="row" |[[California]]
+| style="background-color:#a6d96a;" | AA−
+| style="background-color:#66bd63;" | Aa2
+|<ref name=":1" />
+| style="background-color:#66bd63;" | AA
+| style="text-align: right;" | March 1, 2022
+| <ref>{{cite web |title=California, State of (CA) [General Government] |website=[[Fitch Ratings]] |url=https://www.fitchratings.com/entity/california-state-of-ca-general-government-credit-summary-96250133 |access-date=2022-08-12}}</ref>
+|-
+! scope="row" |[[Wyoming]]
+| style="background-color:#1a9850;" | AA+
+| {{n/a}}
+|<ref name=":1" />
+| colspan="3" {{n/a}}
+
+|}

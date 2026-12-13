@@ -106,7 +106,7 @@ const HELP: [string, string] = [
 ];
 
 register({ name: "SOVM", title: ["Painel de soberanos", "Sovereign panel"], usage: "SOVM [PANEL|HIST <país> [Y n]|FUT]",
-  tails: TABS.map((x) => x[0]), examples: ["SOVM", "SOVM HIST IT", "SOVM FUT"], aliases: ["WBX", "WBMV", "WBIX", "WCDM", "SRSK", "CSDR", "BBT"],
+  tails: TABS.map((x) => x[0]), examples: ["SOVM", "SOVM HIST IT", "SOVM FUT"],
   help: HELP, render: render("PANEL") });
 register({ name: "WIR", title: ["Futuros de juros soberanos", "Government rate futures"], usage: "WIR",
-  tails: TABS.map((x) => x[0]), examples: ["WIR"], aliases: ["WBF"], help: HELP, render: render("FUT") });
+  tails: TABS.map((x) => x[0]), examples: ["WIR"], help: HELP, render: render("FUT") });

@@ -14,6 +14,17 @@
   NY Fed            Markets Data API: SOFR / EFFR / OBFR history (rates/<secured|unsecured>/<id>/last/N) and the
                     published SOFR averages and index (SOFRAI: 30/90/180-day compounded averages).
 
+Term rates, bills and linker indices (added 2026-12-12, same keyless rules):
+  ECB data portal   EST/B..CR — the ECB's compounded €STR average rates, one series per tenor (benchmark item ISIN):
+                    EU000A2QQF16 1W, …F24 1M, …F32 3M, …F40 6M, …F57 12M (published each TARGET day, backward-looking).
+                    FM/M.U2.EUR.RT.MM.EURIBOR<1M|3M|6M|1Y>D_.HSTA — EURIBOR monthly averages (EMMI data; daily
+                    fixings are not on the portal).
+  US Treasury       daily_treasury_bill_rates CSV (one file per year): 4, 6, 8, 13, 17, 26 and 52-week bills, bank
+                    discount and coupon-equivalent rates of the day's closing bids.
+  ANBIMA            ima_completo.txt ('@'-separated, Latin-1, the latest session): IMA family indices — IRF-M, IMA-B (the
+                    NTN-B linker index), IMA-B 5, IMA-B 5+, IMA-S, IMA-Geral: number index, returns, duration (DU),
+                    market value, yield. Free download from anbima.com.br.
+
 Not available keyless: AONIA (the RBA's statistics tables answer HTTP 403 to automated clients) — callers say so.
 """
 
@@ -40,6 +51,17 @@ BOJ_PAGE = "https://www.stat-search.boj.or.jp/"
 NYFED_API = "https://markets.newyorkfed.org/api/rates"
 NYFED_PAGE = "https://www.newyorkfed.org/markets/reference-rates"
 RBA_PAGE = "https://www.rba.gov.au/statistics/cash-rate/"
+UST_BILLS = ("https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rates.csv/{year}/all"
+             "?type=daily_treasury_bill_rates&field_tdr_date_value={year}&page&_format=csv")
+UST_BILLS_PAGE = "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/TextView?type=daily_treasury_bill_rates"
+ECB_ESTR_AVG = "EST/B..CR"
+ESTR_AVG_ISIN = {"EU000A2QQF16": "1W", "EU000A2QQF24": "1M", "EU000A2QQF32": "3M", "EU000A2QQF40": "6M", "EU000A2QQF57": "12M"}
+ECB_EURIBOR = "FM/M.U2.EUR.RT.MM.EURIBOR1MD_+EURIBOR3MD_+EURIBOR6MD_+EURIBOR1YD_.HSTA"
+EURIBOR_ID = {"EURIBOR1MD_": "1M", "EURIBOR3MD_": "3M", "EURIBOR6MD_": "6M", "EURIBOR1YD_": "12M"}
+ANBIMA_IMA = "https://www.anbima.com.br/informacoes/ima/arqs/ima_completo.txt"
+JPX_SETTLE_PAGE = "https://www.jpx.co.jp/english/markets/derivatives/settlement-price/index.html"
+JPX_BASE = "https://www.jpx.co.jp"
+ANBIMA_IMA_PAGE = "https://www.anbima.com.br/pt_br/informar/precos-e-indices/indices/ima.htm"
 
 NYFED_PATHS = {"SOFR": "secured/sofr", "EFFR": "unsecured/effr", "OBFR": "unsecured/obfr", "TGCR": "secured/tgcr",
                "BGCR": "secured/bgcr", "SOFRAI": "secured/sofrai"}
@@ -136,6 +158,88 @@ def parse_nyfed(payload: dict) -> list[dict]:
     return sorted(out, key=lambda r: r["date"])
 
 
+def parse_ecb_by(text: str, column: str) -> dict[str, list[tuple[str, float]]]:
+    """ECB csvdata with several series → {value of `column` (e.g. BENCHMARK_ITEM, INSTRUMENT…): [(day, value)]}."""
+    rows = list(csv.DictReader(io.StringIO(text.lstrip("\ufeff"))))
+    out: dict[str, list[tuple[str, float]]] = {}
+    for r in rows:
+        if column not in r or "TIME_PERIOD" not in r:
+            raise SourceError("ECB", f"csvdata sem {column} / csvdata without {column}")
+        v = _num(r.get("OBS_VALUE"))
+        if v is not None:
+            out.setdefault(r[column], []).append((r["TIME_PERIOD"][:10], v))
+    return {k: sorted(v) for k, v in out.items()}
+
+
+_BILL_HEAD = re.compile(r"^\s*(\d+)\s+WEEKS?\s+(BANK DISCOUNT|COUPON EQUIVALENT)\s*$", re.I)
+
+
+def parse_ust_bills(text: str) -> dict:
+    """Treasury daily bill rates CSV → {"weeks": [4, 6, …], "rows": {day: {weeks: {"discount", "coupon_eq"}}}}."""
+    rows = list(csv.reader(io.StringIO(text.lstrip("\ufeff"))))
+    if not rows or rows[0][0].strip().lower() != "date":
+        raise SourceError("US Treasury", "CSV de bills inesperado / unexpected bills CSV")
+    cols = []
+    for h in rows[0][1:]:
+        m = _BILL_HEAD.match(h)
+        cols.append((int(m.group(1)), "discount" if m.group(2).upper().startswith("BANK") else "coupon_eq") if m else None)
+    out: dict[str, dict] = {}
+    for r in rows[1:]:
+        if not r or "/" not in r[0]:
+            continue
+        mo, d, y = r[0].strip().split("/")
+        day = f"{y}-{mo}-{d}"
+        rec: dict[int, dict] = {}
+        for c, x in zip(cols, r[1:]):
+            if c is None:
+                continue
+            rec.setdefault(c[0], {"discount": None, "coupon_eq": None})[c[1]] = _num(x)
+        out[day] = rec
+    weeks = sorted({c[0] for c in cols if c})
+    return {"weeks": weeks, "rows": dict(sorted(out.items()))}
+
+
+def _br_num(x: str) -> float | None:
+    s = (x or "").strip().replace(".", "").replace(",", ".")
+    return float(s) if _NUM.match(s) else None
+
+
+IMA_FIELDS = {"Número Índice": "index", "Variação Diária(%)": "d1", "Variação Mensal(%)": "mtd", "Variação Anual(%)": "ytd",
+              "Variação Últimos 12 Meses(%)": "m12", "Variação Últimos 24 Meses(%)": "m24", "Duration(d.u.)": "duration_du",
+              "Peso(Geral)(%)": "weight", "Carteira a Mercado(R$ mil)": "market_value", "PMR": "pmr", "Convexidade": "convexity",
+              "Yield": "yield", "Redemption Yield": "redemption_yield"}
+
+
+def parse_anbima_ima(text: str) -> dict:
+    """ANBIMA ima_completo.txt → {"date": ISO, "rows": [{"index": name, "level", "d1", …, "duration_du", "yield"}]} (the
+    TOTAIS block: one row per IMA sub-index)."""
+    head, out, day = None, [], None
+    for line in text.splitlines():
+        parts = line.split("@")
+        if len(parts) < 3 or parts[0] != "1":
+            if head and parts and parts[0] not in ("1", ""):
+                break  # the next block (per-title detail) starts
+            continue
+        if parts[1].startswith("Data de Refer"):
+            if head is not None:
+                break
+            head = parts
+            continue
+        if head is None or "/" not in parts[1]:
+            continue
+        dd, mm, yy = parts[1].split("/")
+        day = f"{yy}-{mm}-{dd}"
+        rec = {"name": parts[2].strip()}
+        for h, x in zip(head[3:], parts[3:]):
+            key = IMA_FIELDS.get(h.strip())
+            if key:
+                rec["level" if key == "index" else key] = _br_num(x)
+        out.append(rec)
+    if not out:
+        raise SourceError("ANBIMA", "arquivo IMA sem totais / IMA file without totals")
+    return {"date": day, "rows": out}
+
+
 # ------------------------------------------------------------------ fetchers
 
 def ecb(key: str, start: date) -> list[tuple[str, float]]:
@@ -179,3 +283,64 @@ def nyfed(rate: str, last: int) -> list[dict]:
         raise ValueError(f"rate: {', '.join(NYFED_PATHS)}")
     last = max(1, min(int(last), 2500))
     return parse_nyfed(get_json(f"{NYFED_API}/{NYFED_PATHS[rate]}/last/{last}.json", "NY Fed", timeout=40))
+
+
+def ust_bills(year: int) -> dict:
+    return parse_ust_bills(get_bytes(UST_BILLS.format(year=year), "US Treasury", timeout=60).decode("utf-8-sig", "replace"))
+
+
+def ecb_estr_averages(start: date) -> dict[str, list[tuple[str, float]]]:
+    """{"1W": [(day, %)], "1M": …} — the ECB's compounded €STR averages."""
+    text = get_bytes(f"{ECB_API}/{ECB_ESTR_AVG}?format=csvdata&startPeriod={start.isoformat()}", "ECB", timeout=40).decode("utf-8", "replace")
+    by = parse_ecb_by(text, "BENCHMARK_ITEM")
+    return {ESTR_AVG_ISIN[k]: v for k, v in by.items() if k in ESTR_AVG_ISIN}
+
+
+def ecb_euribor_monthly(start: date) -> dict[str, list[tuple[str, float]]]:
+    text = get_bytes(f"{ECB_API}/{ECB_EURIBOR}?format=csvdata&startPeriod={start:%Y-%m}", "ECB", timeout=40).decode("utf-8", "replace")
+    by = parse_ecb_by(text, "PROVIDER_FM_ID")
+    return {EURIBOR_ID[k]: v for k, v in by.items() if k in EURIBOR_ID}
+
+
+def anbima_ima() -> dict:
+    return parse_anbima_ima(get_bytes(ANBIMA_IMA, "ANBIMA", timeout=60).decode("latin-1"))
+
+
+# ------------------------------------------------------------------ JPX (OSE) settlement prices: JGB and TONA futures
+
+_JPX_LINK = re.compile(r'href="(/english/markets/derivatives/settlement-price/[^"]+/rb_e(\d{8})\.csv)"')
+JPX_KEEP = ("FUT_JBL_", "FUT_JBM_", "FUT_JBS_", "FUT_TOA3M_")
+
+
+def parse_jpx_link(html: str) -> tuple[str, str] | None:
+    """The settlement-price page → (path of the latest rb_e<YYYYMMDD>.csv, ISO date) or None."""
+    m = _JPX_LINK.search(html)
+    return (m.group(1), f"{m.group(2)[:4]}-{m.group(2)[4:6]}-{m.group(2)[6:]}") if m else None
+
+
+def parse_jpx_settle(text: str, keep=JPX_KEEP) -> list[dict]:
+    """JPX daily settlement CSV (Issue Code, Issue Name, Put/Call, Contract Month, Strike, Settlement Price, …, Days until
+    Maturity, Underlying Name) → the futures rows whose issue name starts with one of `keep`."""
+    out = []
+    for r in csv.reader(io.StringIO(text.lstrip("\ufeff"))):
+        if len(r) < 12 or not r[1].startswith(keep):
+            continue
+        settle = _num(r[5])
+        if settle is None:
+            continue
+        out.append({"code": r[0].strip(), "name": r[1].strip(), "product": r[1].rsplit("_", 1)[0][4:], "month": f"{r[3][:4]}-{r[3][4:6]}",
+                    "last_trade": f"20{r[1][-6:-4]}-{r[1][-4:-2]}-{r[1][-2:]}", "settle": settle,
+                    "days": int(r[10]) if r[10].strip().isdigit() else None, "underlying": r[11].strip()})
+    return out
+
+
+def jpx_settlements() -> dict:
+    """{"date", "rows"}: JGB (5/10/20-year, 10-year mini) and 3-month TONA futures of JPX's latest settlement file."""
+    link = parse_jpx_link(get_bytes(JPX_SETTLE_PAGE, "JPX", timeout=30).decode("utf-8", "replace"))
+    if not link:
+        raise SourceError("JPX", "página de ajustes sem CSV / settlement page without a CSV")
+    text = get_bytes(JPX_BASE + link[0], "JPX", timeout=90).decode("utf-8", "replace")
+    rows = parse_jpx_settle(text)
+    if not rows:
+        raise SourceError("JPX", "CSV de ajustes sem futuros de JGB / settlement CSV without JGB futures")
+    return {"date": link[1], "rows": rows}

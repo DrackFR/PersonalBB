@@ -38,3 +38,8 @@
 .nrg-conv { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; }
 .nrg-conv label { display: flex; flex-direction: column; gap: 2px; color: var(--text-muted); font-size: var(--fs-xs); }
 .nrg-conv input { width: 150px; }
+
+/* bar mark of the MMBtu table and the shortcut grid of the energy menu (energyphys.ts, energyfwd.ts) */
+.nrg-barmark { display: block; height: 6px; min-width: 2px; background: var(--series-1); border-radius: var(--r-sm); }
+.nrg-menu { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 4px; }
+.nrg-menu .chip { justify-content: flex-start; text-align: left; }

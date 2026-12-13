@@ -1,15 +1,20 @@
-"""STORM: storms and natural events near major energy assets.
+"""STORM and GCAS: storms and natural events near energy assets, and where the assets are.
 
-Sources (keyless): NOAA National Hurricane Center (active Atlantic and Pacific cyclones) and NASA EONET (open natural
-events worldwide: severe storms, wildfires, volcanoes, floods).
+Sources (keyless): NOAA National Hurricane Center (active Atlantic and East Pacific cyclones and their forecast
+positions), NASA EONET (open natural events worldwide: severe storms, wildfires, volcanoes, floods), the WRI Global
+Power Plant Database, EPA GHGRP facilities (US) and the assets Climate TRACE links to a company.
 
-The asset list is a short static selection of large oil, gas and power sites with approximate coordinates (basins and
-clusters are one point). Distances are great-circle distances to the latest reported position, computed here: this
-says what is near, not what was damaged, and uses no forecast track. ROUTES_GET: /api/storm."""
+The STORM asset list is a short static selection of large oil, gas and power sites with approximate coordinates (basins
+and clusters are one point); GCAS also places power plants, US emitting facilities and one company's assets.
+Distances are great-circle distances computed here, to the latest reported position of an event and, for cyclones, to
+each forecast point (not to the forecast cone): this says what is near, not what was damaged.
+ROUTES_GET: /api/storm, /api/gcas, /api/gcas/<ticker>."""
 
 import math
 
+from . import co2, emissions, secmaster
 from .sources import energyfeeds as feeds
+from .sources import geoassets, ghgrp
 
 # (name pt, name en, kind, lat, lon) — approximate
 ASSETS = (
@@ -81,6 +86,148 @@ def exposure(events: list[dict], assets=ASSETS) -> list[dict]:
     return sorted(rows, key=lambda r: (not r["events"], r["events"][0]["km"] if r["events"] else 0, r["name_en"]))
 
 
+# kilometres from a forecast position of a cyclone within which a site is listed as in its way
+FORECAST_KM = 300
+
+
+def threats(forecast: list[dict], lat: float, lon: float) -> list[dict]:
+    """One row per cyclone whose forecast positions pass within FORECAST_KM of the site: the closest one and its hour."""
+    out = []
+    for s in forecast:
+        if not s["points"]:
+            continue
+        km, point = min(((distance_km(p["lat"], p["lon"], lat, lon), p) for p in s["points"]), key=lambda x: x[0])
+        if km <= FORECAST_KM:
+            out.append({"storm": s["storm"], "km": round(km), "tau": point["tau"]})
+    return sorted(out, key=lambda x: x["km"])
+
+
+def locate(sites: list[dict], hazards: list[dict], forecast: list[dict]) -> list[dict]:
+    """Every site with coordinates plus the events around it now and the cyclones forecast to pass near it."""
+    out = []
+    for site in sites:
+        if site.get("lat") is None or site.get("lon") is None:
+            continue
+        found = []
+        for e in hazards:
+            # the cheap latitude test first: there are thousands of wildfires
+            if abs(e["lat"] - site["lat"]) <= 6:
+                km = distance_km(e["lat"], e["lon"], site["lat"], site["lon"])
+                if km <= RADIUS.get(e["kind"], 150):
+                    found.append({"title": e["title"], "kind": e["kind"], "km": round(km)})
+        out.append({**site, "events": sorted(found, key=lambda x: x["km"])[:5], "forecast": threats(forecast, site["lat"], site["lon"])})
+    return out
+
+
+def hazards_now(errors: list) -> tuple[list, list, list, bool]:
+    """(hazard points, cyclone forecasts, timestamps, stale) from NHC and EONET."""
+    hazards, forecast, when, stale = [], [], [], False
+    got = feeds.attempt(errors, feeds.nhc)
+    if got:
+        hazards += [{"title": f"{s['class'] or ''} {s['name']}".strip(), "kind": "hurricane", "lat": s["lat"], "lon": s["lon"]} for s in got[0]]
+        when.append(got[1])
+        stale = got[2]
+    got = feeds.attempt(errors, feeds.eonet)
+    if got:
+        hazards += [e for e in got[0] if e["kind"] not in IGNORED]
+        when.append(got[1])
+        stale = stale or got[2]
+    got = feeds.attempt(errors, geoassets.nhc_forecast)
+    if got:
+        forecast = got[0]
+        when.append(got[1])
+        stale = stale or got[2]
+    return hazards, forecast, [w for w in when if w], stale
+
+
+def summarise(rows: list[dict], weight: str) -> dict:
+    """Totals of all sites and of the exposed ones (an event around or a forecast cyclone nearby)."""
+    exposed = [r for r in rows if r["events"] or r["forecast"]]
+
+    def total(group):
+        return sum(r.get(weight) or 0 for r in group)
+    by: dict[str, list] = {}
+    for r in rows:
+        x = by.setdefault(r.get("type") or "—", [0, 0, 0.0, 0.0])
+        hit = bool(r["events"] or r["forecast"])
+        x[0] += 1
+        x[1] += hit
+        x[2] += r.get(weight) or 0
+        x[3] += (r.get(weight) or 0) if hit else 0
+    return {"sites": len(rows), "exposed": len(exposed), "total": total(rows), "exposed_total": total(exposed),
+            "by_type": [{"type": k, "sites": v[0], "exposed": v[1], "total": v[2], "exposed_total": v[3]}
+                        for k, v in sorted(by.items(), key=lambda kv: -kv[1][2])]}
+
+
+def _order(r: dict, weight: str) -> tuple:
+    near = min([e["km"] for e in r["events"]] + [f["km"] for f in r["forecast"]], default=None)
+    return (near is None, -(r.get(weight) or 0))
+
+
+def h_gcas(q):
+    layer = str(q.get("layer") or "power").lower()
+    if layer not in ("power", "industry"):
+        raise ValueError("layer: power | industry")
+    country = str(q.get("country") or ("USA" if layer == "industry" else "BRA")).upper()
+    fuel = str(q.get("fuel") or "").strip()
+    errors: list = []
+    hazards, forecast, when, stale = hazards_now(errors)
+    if layer == "power":
+        rows, at, old = geoassets.power_plants()
+        countries = sorted({r["country"] for r in rows})
+        sites = [{**r, "type": r["fuel"]} for r in rows if (country == "ALL" or r["country"] == country) and (not fuel or r["fuel"] == fuel)]
+        weight, unit, source, url = "mw", "MW", "WRI Global Power Plant Database (2021, ≥ 300 MW) · NHC · EONET", geoassets.WRI_PAGE
+    else:
+        data, at, old = ghgrp.facilities()
+        countries = ["USA"]
+        sites = [{"name": f["name"], "country": "USA", "type": f["sector"], "co2e_t": f["co2e_t"], "lat": f["lat"], "lon": f["lon"],
+                  "owner": "; ".join(n for n, _ in f["parents"]) or None, "state": f["state"]}
+                 for f in data["facilities"] if not fuel or f["sector"] == fuel]
+        weight, unit, source, url = "co2e_t", "t CO2e", f"EPA GHGRP {data['year']} · NHC · EONET", ghgrp.PAGE
+    types = sorted({s["type"] for s in sites if s.get("type")})
+    placed = locate(sites, hazards, forecast)
+    placed.sort(key=lambda r: _order(r, weight))
+    return {"layer": layer, "country": country if layer == "power" else "USA", "fuel": fuel or None, "countries": countries,
+            "types": types, "weight": weight, "unit": unit, "summary": summarise(placed, weight), "rows": placed[:300],
+            "forecast": forecast, "errors": errors, "computed": True,
+            **feeds.prov(source, url, min(when + ([at] if at else []), default=None), stale or old)}
+
+
+def company_sites(ticker: str, errors: list) -> tuple[list, str | None]:
+    """Sites of one company: Climate TRACE assets (reviewed owner links) and US GHGRP facilities under its name."""
+    sites = []
+    bare, key = emissions.security_id(ticker)
+    got = feeds.attempt(errors, co2.company, key)
+    name = got.get("name") if got else None
+    if got:
+        errors.extend(got.get("errors") or [])
+        sites += [{"name": a["name"], "country": a.get("country"), "type": a.get("sector"), "co2e_t": a.get("co2e_t"), "lat": a.get("lat"),
+                   "lon": a.get("lon"), "from": "Climate TRACE"} for a in got.get("assets") or []]
+    if not name:
+        try:
+            name = secmaster.ids_for(key).get("name")
+        except Exception as e:  # noqa: BLE001 — registry unavailable: the panel says so
+            errors.append(f"IDS: {e}")
+    if name and key != bare:  # B3 companies have no US facilities under their Brazilian name
+        data = feeds.attempt(errors, ghgrp.facilities)
+        if data:
+            view = emissions.company_view(data[0], name)
+            sites += [{"name": f["name"], "country": "USA", "type": f["sector"], "co2e_t": f["co2e_t"], "lat": f["lat"], "lon": f["lon"],
+                       "from": "EPA GHGRP"} for f in view["facilities"]]
+    return sites, name
+
+
+def h_gcas_ticker(q, ticker):
+    errors: list = []
+    hazards, forecast, when, stale = hazards_now(errors)
+    sites, name = company_sites(ticker, errors)
+    placed = locate(sites, hazards, forecast)
+    placed.sort(key=lambda r: _order(r, "co2e_t"))
+    return {"ticker": ticker.upper(), "name": name, "weight": "co2e_t", "unit": "t CO2e", "summary": summarise(placed, "co2e_t"),
+            "rows": placed, "forecast": forecast, "errors": errors, "computed": True,
+            **feeds.prov("Climate TRACE (CC BY 4.0) · EPA GHGRP · NHC · EONET", "https://climatetrace.org/", min(when, default=None), stale)}
+
+
 def h_storm(q):
     errors: list = []
     storms, events, when, stale = [], [], [], False
@@ -104,9 +251,18 @@ def h_storm(q):
     counts: dict[str, int] = {}
     for e in events:
         counts[e["kind"]] = counts.get(e["kind"], 0) + 1
+    forecast = []
+    got = feeds.attempt(errors, geoassets.nhc_forecast)
+    if got:
+        forecast = got[0]
+    assets = [{**a, "forecast": threats(forecast, a["lat"], a["lon"])} for a in exposure(hazards)]
     return {"storms": storms, "nhc_ok": nhc_ok, "events": [e for e in events if e["near"] or e["kind"] == "severeStorms"][:100],
-            "counts": counts, "assets": exposure(hazards), "errors": errors,
+            "counts": counts, "assets": assets, "forecast": forecast, "errors": errors,
             **feeds.prov("NOAA NHC · NASA EONET", feeds.NHC_PAGE, min(when, default=None), stale)}
 
 
-ROUTES_GET = [(r"^/api/storm$", h_storm)]
+ROUTES_GET = [
+    (r"^/api/storm$", h_storm),
+    (r"^/api/gcas$", h_gcas),
+    (r"^/api/gcas/([A-Za-z0-9.\-]+(?: (?:US|BZ))?)$", h_gcas_ticker),
+]

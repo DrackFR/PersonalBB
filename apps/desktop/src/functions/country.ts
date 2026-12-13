@@ -19,6 +19,18 @@ function picker(v: View, current?: string) {
     el("span", { class: "tb-spacer" }), el("button", { type: "button", class: "btn", onclick: () => v.run("EMRV") }, "EMRV"));
 }
 
+function governanceBlock(d: any): HTMLElement[] {
+  if (!d.governance?.length) return [];
+  const cols: Col<any>[] = [
+    { key: "name", label: t("Indicador", "Indicator"), fmt: (_, r) => t(r.pt, r.en), raw: (r) => t(r.pt, r.en) },
+    { key: "value", label: t("Nota (−2,5 a 2,5)", "Score (−2.5 to 2.5)"), num: true, fmt: (x) => num(x, 2), cls: (x) => signClass(x) },
+    { key: "chg", label: t("Var. 1 ano", "1y change"), num: true, fmt: (x) => signed(x, 2), cls: (x) => signClass(x) },
+    { key: "year", label: t("Ano", "Year"), num: true },
+  ];
+  return [sect(t("Governança (Banco Mundial, WGI)", "Governance (World Bank, WGI)")),
+    el("div", { class: "ms-scroll" }, table(d.governance, cols, { sortable: false, kit: false }))];
+}
+
 async function country(v: View) {
   const word = v.ctx.tails[0];
   picker(v, word);
@@ -50,6 +62,9 @@ async function country(v: View) {
         tile(t("IED líquido", "Net FDI"), pc(d.fdi_pct_gdp?.value, 1), d.fdi_pct_gdp?.year ? t(`% do PIB, ${d.fdi_pct_gdp.year}`, `% of GDP, ${d.fdi_pct_gdp.year}`) : null)),
       sect(t("Macro, com projeções do FMI (p)", "Macro, with IMF forecasts (p)")),
       el("div", { class: "ms-scroll" }, table(rows, macroCols, { sortable: false, kit: false })),
+      ...governanceBlock(d),
+      el("div", { class: "ms-m ms-links" }, t("Relacionados: ", "Related: "),
+        ...[`CRPR ${d.code}`, "SRSK", "WCDM", "OECD"].map((c) => el("button", { type: "button", class: "btn sm", onclick: () => v.run(c) }, c.split(" ")[0]))),
       sourceList(d.sources)));
     v.setExport(() => tableExport(`country_${d.code}`, rows, macroCols));
     statusOf(v, "IMF · BIS", d.sources, d.fixture, 36 * 60);
@@ -98,8 +113,8 @@ register({
   examples: ["COUN BR", "COUN CN", "COUN US"],
   usage: "COUN <país>   ex.: COUN BR, COUN CHN",
   help: [
-    "Um país numa tela: juro básico, inflação e juro real (calculado), câmbio e índice de ações no ano, ratings, prêmio de risco (Damodaran), reservas em meses de importação, investimento direto e a tabela macro do FMI (WEO) com projeções. Fontes e datas em cada bloco; o que a fonte não cobre fica em branco.",
-    "One country on one screen: policy rate, inflation and real rate (computed), currency and equity index year to date, ratings, risk premium (Damodaran), reserves in months of imports, direct investment and the IMF WEO macro table with forecasts. Sources and dates on every block; what a source does not cover stays blank.",
+    "Um país numa tela: juro básico, inflação e juro real (calculado), câmbio e índice de ações no ano, ratings, prêmio de risco (Damodaran), reservas em meses de importação, investimento direto, a tabela macro do FMI (WEO) com projeções e os indicadores de governança do Banco Mundial (WGI). Fontes e datas em cada bloco; o que a fonte não cobre fica em branco.",
+    "One country on one screen: policy rate, inflation and real rate (computed), currency and equity index year to date, ratings, risk premium (Damodaran), reserves in months of imports, direct investment, the IMF WEO macro table with forecasts and the World Bank governance indicators (WGI). Sources and dates on every block; what a source does not cover stays blank.",
   ],
   aliases: ["EIU"],
   render: (v) => country(v),
@@ -114,7 +129,6 @@ register({
     "Tabela comparativa de países: crescimento e inflação (FMI), juro e juro real (BIS), conta corrente, resultado fiscal e dívida (% do PIB), reservas em meses de importação, moeda e bolsa no ano, rating S&P e prêmio de risco-país. Clique numa linha para abrir COUN.",
     "Country comparison: growth and inflation (IMF), policy and real rate (BIS), current account, fiscal balance and debt (% of GDP), reserves in months of imports, currency and equity year to date, S&P rating and country risk premium. Click a row to open COUN.",
   ],
-  aliases: ["MRV", "EMKT", "EMG"],
   tails: ["EM", "DM", "ALL"],
   render: (v) => compare(v),
 });

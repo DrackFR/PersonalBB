@@ -31,3 +31,12 @@ kv: `fwcm:ecb:<issuers>:<years>` (6 h); the US CSVs and DI1 use the existing cur
 US par interpolation is linear (not the Treasury's monotone convex), so off-node zeros differ by a few bp. No swap
 curves (no free SOFR/€STR OIS curve), so FWCM is a government-curve matrix. EU has only AAA/all-issuer Svensson curves,
 not per-country curves. BR surface depth = what curveanalytics has stored locally.
+
+
+## Swap curves as regions (2026-12-12)
+
+Every DTCC swap / OIS curve id of swapcurves.py (USD-SOFR, EUR-ESTR, EUR-EURIBOR, GBP-SONIA, JPY-TONA, … 32 ids) is a
+region of FWCM, GC3D and ICVS next to the government curves: FWCM builds forwards from the bootstrapped swap curve (par
+forwards with the curve's own fixed-leg τ, `SW.forward_swap`); GC3D draws the stored sessions (at most 1 year, the
+answer carries `pending` while older sessions download); ICVS REGIONS takes up to 6 regions mixing government and swap
+curves (e.g. `ICVS REGIONS US USD-SOFR` → the swap spread), and ICVS DATES compares stored sessions of one swap curve.

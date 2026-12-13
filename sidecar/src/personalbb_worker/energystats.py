@@ -1,17 +1,28 @@
 """DOE: energy statistics the market trades on — EIA Weekly Petroleum Status Report, weekly gas storage, rotary rigs,
 refinery utilisation (US) and refinery runs (Brazil, ANP).
 
-There is no free consensus, so each weekly number is compared with the same week of the five previous years (average,
-minimum, maximum) and each weekly change with the average change of that week. These are computed here.
+Each weekly number is compared with the same week of the five previous years (average, minimum, maximum) and each
+weekly change with the average change of that week; these are computed here. The market consensus, where there is one,
+comes with the weekly releases (/releases: API and EIA petroleum figures and Baker Hughes rig counts, as the TradingView
+calendar publishes them).
+
+Also: US LNG cargoes (/lng, DOE/FECM export details: date, terminal, destination, tanker, volume), US natural gas burn
+and balance by sector with the STEO forecast (/burn) and world oil and gas statistics by country (/world: JODI; STEO
+world balance).
+
+And US refinery incidents by refinery and unit (/outages?days=: US Coast Guard National Response Center reports matched
+to the EIA Refinery Capacity Report, plus GDELT refinery-outage headlines); see sources/refinery_events.py.
 
 Sources (keyless): EIA dnav spreadsheets and NG.zip bulk file; ANP open data. Rig counts are Baker Hughes' as
-republished monthly by the EIA. ROUTES_GET: /api/doe/petroleum, /series?id=, /gas, /rigs, /refining, /calendar."""
+republished monthly by the EIA. ROUTES_GET: /api/doe/petroleum, /series?id=, /gas, /rigs, /refining, /calendar,
+/releases, /lng, /burn, /world, /outages."""
 
 import calendar
+import re
 from datetime import date, timedelta
 
 from . import energymath as m
-from .sources import eia_bulk, energyfeeds as feeds
+from .sources import eia_bulk, energyfeeds as feeds, energymkts as mkts, gdelt, jodi, refinery_events
 
 FIRST = "2019"
 SUMMARY = "PET_SUM_SNDW_DCUS_NUS_W"
@@ -305,6 +316,256 @@ def h_calendar(q):
             **feeds.prov("Regra de publicação de cada órgão / publisher's usual schedule", "https://www.eia.gov/petroleum/supply/weekly/schedule.php", feeds.now_iso(), False)}
 
 
+# ------------------------------------------------------------------ weekly releases with consensus
+
+GROUP_META = {"api": ("API (boletim semanal, terça)", "API (weekly bulletin, Tuesday)"),
+              "eia": ("EIA (semanal)", "EIA (weekly)"),
+              "rigs": ("Sondas Baker Hughes (sexta)", "Baker Hughes rigs (Friday)")}
+
+
+def release_row(wid: str, meta: tuple, obs: dict, today: str) -> dict:
+    """Last published figure (with consensus and surprise), the next release and the history of one weekly series."""
+    days = sorted(obs)
+    done = [d for d in days if obs[d][0] is not None]
+    ahead = [d for d in days if d >= today and obs[d][0] is None]
+    last = None
+    if done:
+        d = done[-1]
+        actual, consensus, previous = obs[d]
+        last = {"date": d, "actual": actual, "consensus": consensus, "previous": previous,
+                "surprise": actual - consensus if consensus is not None else None}
+    nxt = {"date": ahead[0], "consensus": obs[ahead[0]][1], "previous": obs[ahead[0]][2]} if ahead else None
+    return {"id": wid, "name_pt": meta[2], "name_en": meta[3], "unit": meta[4], "last": last, "next": nxt,
+            "points": [[d, obs[d][0], obs[d][1]] for d in done[-104:]]}
+
+
+def h_releases(q):
+    data, ingested, stale = mkts.weekly_releases()
+    today = date.today().isoformat()
+    groups = []
+    for gid, (pt, en) in GROUP_META.items():
+        rows = [release_row(meta[0], meta, data[meta[0]], today) for meta in mkts.WEEKLY.values() if meta[1] == gid and data.get(meta[0])]
+        groups.append({"id": gid, "name_pt": pt, "name_en": en, "rows": rows})
+    return {"groups": groups, "errors": [],
+            **feeds.prov("Calendário TradingView (API, EIA, Baker Hughes) / TradingView calendar", "https://www.tradingview.com/economic-calendar/",
+                         ingested, stale)}
+
+
+# ------------------------------------------------------------------ US LNG cargoes
+
+MMCF_PER_BCF = 1000
+
+
+def lng_summary(rows: list[list]) -> dict:
+    """Monthly totals, destinations and terminals of the last 12 months of data, and the latest cargoes."""
+    cols = {k: i for i, k in enumerate(mkts.LNG_COLS)}
+    exports = [r for r in rows if r[cols["activity"]].lower().startswith(("export", "re-export"))]
+    if not exports:
+        return {"months": [], "countries": [], "terminals": [], "cargoes": [], "last_month": None}
+    last_month = max(r[0] for r in exports)[:7]
+    y, mo = int(last_month[:4]), int(last_month[5:7])
+    cut = f"{y - 1}-{mo:02d}"
+    months: dict = {}
+    countries: dict = {}
+    terminals: dict = {}
+    for r in exports:
+        month = r[0][:7]
+        vol = r[cols["mmcf"]] / MMCF_PER_BCF
+        vessel = r[cols["mode"]].lower().startswith("vessel")
+        cell = months.setdefault(month, [0.0, 0])
+        cell[0] += vol
+        cell[1] += 1 if vessel else 0
+        if month > cut:
+            for table, key in ((countries, r[cols["country"]]), (terminals, r[cols["terminal"]])):
+                c = table.setdefault(key or "—", [0.0, 0])
+                c[0] += vol
+                c[1] += 1 if vessel else 0
+    total = sum(v[0] for v in countries.values()) or 1.0
+
+    def ranked(table: dict) -> list:
+        return [{"name": k, "bcf": round(v[0], 1), "cargoes": v[1], "share": round(100 * v[0] / total, 1)}
+                for k, v in sorted(table.items(), key=lambda kv: -kv[1][0])]
+
+    latest = [{"date": r[0], "terminal": r[cols["terminal"]], "country": r[cols["country"]], "tanker": r[cols["tanker"]] or None,
+               "mode": r[cols["mode"]], "company": r[cols["company"]], "bcf": round(r[cols["mmcf"]] / MMCF_PER_BCF, 3)}
+              for r in exports if r[cols["mode"]].lower().startswith("vessel")]
+    return {"months": [[k, round(v[0], 1), v[1]] for k, v in sorted(months.items())], "countries": ranked(countries),
+            "terminals": ranked(terminals), "cargoes": latest[::-1][:400], "last_month": last_month}
+
+
+def h_lng(q):
+    data, ingested, stale = mkts.lng_cargoes(date.today().year - 3)
+    return {**lng_summary(data["rows"]), "computed": True, "errors": [],
+            **feeds.prov("DOE / FECM Natural Gas Imports and Exports Monthly", data.get("url") or "https://www.energy.gov/hgeo/listings/natural-gas-imports-and-exports-monthly-reports",
+                         ingested, stale)}
+
+
+# ------------------------------------------------------------------ gas burn and balance (STEO)
+
+BURN_ROWS = ("ngtcpus", "ngepcon", "nginx", "ngrcpus", "ngccpus", "nglppus", "ngacpus", "ngexpus_lng", "ngexpus_pipe", "ngprpus")
+
+
+def balance_row(code: str, series: dict, forecast_from: str | None) -> dict | None:
+    """Last historical month of one STEO series, its change on a year, and the history plus forecast."""
+    obs = series.get(code)
+    if not obs:
+        return None
+    months = sorted(obs)
+    hist = [k for k in months if not forecast_from or k < forecast_from]
+    last = hist[-1] if hist else months[-1]
+    ago = obs.get(f"{int(last[:4]) - 1}{last[4:]}")
+    ahead = obs.get(f"{int(last[:4]) + 1}{last[4:]}")
+    meta = mkts.BALANCE[code]
+    return {"id": code, "name_pt": meta[1], "name_en": meta[2], "unit": meta[3], "month": last, "last": obs[last],
+            "y_chg": obs[last] - ago if ago is not None else None, "next_year": ahead, "forecast_from": forecast_from,
+            "points": [[k, round(obs[k], 3)] for k in months]}
+
+
+def _balance(codes) -> dict:
+    data, ingested, stale = mkts.steo_balance()
+    rows = [r for r in (balance_row(c, data["series"], data["forecast_from"]) for c in codes) if r]
+    return {"rows": rows, "issue": data["issue"], "forecast_from": data["forecast_from"], "errors": [],
+            **feeds.prov("EIA Short-Term Energy Outlook", "https://www.eia.gov/outlooks/steo/", ingested, stale)}
+
+
+def h_burn(q):
+    return _balance(BURN_ROWS)
+
+
+# ------------------------------------------------------------------ world statistics (JODI + STEO)
+
+WORLD_ROWS = ("papr_world", "patc_world", "t3_stchange_world", "papr_opec", "papr_nonopec", "patc_oecd", "patc_non_oecd", "patc_us",
+              "patc_ch", "pasc_oecd_t3", "papr_us", "papr_br", "papr_ca", "papr_gy", "papr_rs", "papr_ch")
+OIL_FLOWS = (("INDPROD", "production"), ("TOTEXPSB", "exports"), ("TOTIMPSB", "imports"), ("REFINOBS", "refinery_intake"),
+             ("CLOSTLV", "stocks"))
+GAS_FLOWS = (("INDPROD", "production"), ("TOTDEMC", "demand"), ("EXPLNG", "lng_exports"), ("IMPLNG", "lng_imports"),
+             ("EXPPIP", "pipe_exports"), ("IMPPIP", "pipe_imports"))
+
+
+def jodi_table(data: dict, product: str, flows) -> list[dict]:
+    """One row per country: the latest month of each flow (kept with its own month) and production a year before."""
+    areas: dict = {}
+    for flow, key in flows:
+        suffix = f"|{product}|{flow}"
+        for k, obs in data.items():
+            if k.endswith(suffix) and obs:
+                area = k.split("|", 1)[0]
+                month = max(obs)
+                row = areas.setdefault(area, {"area": area, "month": month})
+                row[key] = obs[month]
+                row["month"] = max(row["month"], month)
+                if key == "production":
+                    row["prod_prev"] = obs.get(f"{int(month[:4]) - 1}{month[4:]}")
+    for row in areas.values():
+        a, b = row.get("production"), row.get("prod_prev")
+        row["prod_y_pct"] = (a / b - 1) * 100 if a is not None and b else None
+    return sorted(areas.values(), key=lambda r: -(r.get("production") or 0))
+
+
+def _fixture_jodi(product: str, flows) -> dict:
+    year = date.today().year
+    out = {}
+    for area, level in (("US", 13500.0), ("SA", 9900.0), ("BR", 3600.0), ("NO", 1800.0), ("CN", 4300.0)):
+        for flow, _ in flows:
+            out[f"{area}|{product}|{flow}"] = {f"{year - 1}-{m:02d}": level for m in range(1, 13)} | {f"{year}-{m:02d}": level * 1.02 for m in range(1, 9)}
+    return out
+
+
+def h_world(q):
+    errors: list = []
+    year = date.today().year
+    oil, gas, ingested, stale = [], [], None, False
+    if feeds.fixture_mode():
+        oil = jodi_table(_fixture_jodi("CRUDEOIL", OIL_FLOWS), "CRUDEOIL", OIL_FLOWS)
+        gas = jodi_table(_fixture_jodi("NATGAS", GAS_FLOWS), "NATGAS", GAS_FLOWS)
+    else:
+        merged: dict = {}
+        for y in (year - 1, year):
+            got = feeds.attempt(errors, jodi.oil_year, y)
+            if got:
+                for k, v in got[0].items():
+                    merged.setdefault(k, {}).update(v)
+                ingested, stale = got[1], stale or got[2]
+        oil = jodi_table(merged, "CRUDEOIL", OIL_FLOWS)
+        got = feeds.attempt(errors, jodi.gas)
+        if got:
+            gas = jodi_table(got[0], "NATGAS", GAS_FLOWS)
+            ingested = ingested or got[1]
+    balance = feeds.attempt(errors, _balance, WORLD_ROWS)
+    if not (oil or gas or balance):
+        raise feeds.SourceError("JODI", "; ".join(errors) or "sem dados / no data")
+    gas_month = max((r["month"] for r in gas), default=None)
+    return {"oil": oil, "gas": gas, "gas_month": gas_month, "balance": balance["rows"] if balance else [],
+            "forecast_from": balance["forecast_from"] if balance else None, "errors": errors,
+            **feeds.prov("JODI · EIA STEO", jodi.PAGE, ingested or (balance or {}).get("ingested_at"), stale)}
+
+
+# ------------------------------------------------------------------ refinery incidents (REFO)
+
+OUTAGE_QUERY = "refinery (fire OR outage OR shutdown OR turnaround OR maintenance OR flaring)"
+_OUTAGE_TITLE = re.compile(r"\b(?:fire|blaze|outage|shut|shuts|shutdown|turnaround|maintenance|flaring|explosion|upset|restart|"
+                           r"repairs?|halts?|offline)\b", re.I)
+
+
+def by_refinery(rows: list[dict]) -> list[dict]:
+    """One line per EIA refinery with the number of reports, the units named and the latest one; `rows` newest first."""
+    out: dict[str, dict] = {}
+    for r in rows:
+        if not r["refinery"]:
+            continue
+        got = out.setdefault(r["refinery"], {"refinery": r["refinery"], "state": r["state"], "padd": r["padd"],
+                                             "crude_bpd": r["crude_bpd"], "n": 0, "fires": 0, "units": [],
+                                             "last": r["date"], "last_kind": r["kind"]})
+        got["n"] += 1
+        got["fires"] += 1 if r["kind"] == "fire" else 0
+        if r["unit"] and r["unit"] not in got["units"]:
+            got["units"].append(r["unit"])
+    return sorted(out.values(), key=lambda x: (x["last"] or "", x["n"]), reverse=True)
+
+
+def _outage_headlines() -> list[dict]:
+    if feeds.fixture_mode():
+        return [{"date": date.today().isoformat(), "title": "Sample refinery shuts unit for maintenance (fixture)",
+                 "url": None, "domain": "example.com"}]
+    got = gdelt.articles(OUTAGE_QUERY, timespan="1m", maxrecords=150, country="US")
+    out, seen = [], set()
+    for a in got.get("items", []):
+        title = (a.get("title") or "").strip()
+        low = title.lower()
+        if "refiner" not in low or low in seen or not _OUTAGE_TITLE.search(title):
+            continue
+        seen.add(low)
+        out.append({"date": a.get("date"), "title": title, "url": a.get("url"), "domain": a.get("domain")})
+    return sorted(out, key=lambda x: x["date"] or "", reverse=True)[:60]
+
+
+def h_outages(q):
+    try:
+        days = max(7, min(365, int(q.get("days") or 90)))
+    except ValueError:
+        raise ValueError("days: número de dias / number of days") from None
+    errors: list = []
+    data, ingested, stale = refinery_events.reports(date.today(), days)
+    errors += data["errors"]
+    cap = feeds.attempt(errors, refinery_events.capacity)
+    refineries = cap[0]["refineries"] if cap else []
+    rows = refinery_events.enrich(data["rows"], refineries)
+    matched = [r for r in rows if r["refinery"]]
+    headlines = feeds.attempt(errors, _outage_headlines)
+    return {"days": days, "rows": matched[:500], "unmatched": [r for r in rows if not r["refinery"]][:100],
+            "refineries": by_refinery(matched), "headlines": headlines or [],
+            "capacity_year": cap[0]["year"] if cap else None, "computed": True, "errors": errors,
+            "notes": {
+                "pt": "Relatos iniciais, não verificados, feitos por telefone ao National Response Center. Unidade, tipo e "
+                      "refinaria são lidos do texto (aproximado). A capacidade é a nominal da EIA para a unidade citada, "
+                      "não o volume parado; volume parado, data de retorno e paradas programadas só em serviços pagos "
+                      "(IIR, Genscape).",
+                "en": "Initial, unverified telephone reports to the National Response Center. Unit, kind and refinery are read "
+                      "from the text (approximate). The capacity is the EIA nameplate of the unit named, not the volume "
+                      "offline; offline volume, restart date and planned turnarounds are only sold (IIR, Genscape)."},
+            **feeds.prov("US Coast Guard NRC · EIA Refinery Capacity Report · GDELT", refinery_events.NRC_PAGE, ingested, stale)}
+
+
 ROUTES_GET = [
     (r"^/api/doe/petroleum$", h_petroleum),
     (r"^/api/doe/series$", h_series),
@@ -312,4 +573,9 @@ ROUTES_GET = [
     (r"^/api/doe/rigs$", h_rigs),
     (r"^/api/doe/refining$", h_refining),
     (r"^/api/doe/calendar$", h_calendar),
+    (r"^/api/doe/releases$", h_releases),
+    (r"^/api/doe/lng$", h_lng),
+    (r"^/api/doe/burn$", h_burn),
+    (r"^/api/doe/world$", h_world),
+    (r"^/api/doe/outages$", h_outages),
 ]

@@ -1,0 +1,12 @@
+/* Bond analytics screens (bondkit.ts and the screens that use it): tokens and kit classes only. */
+.bk-form { border-bottom: 1px solid var(--border); }
+.bk-prov { display: flex; flex-direction: column; gap: 2px; padding: 4px 0; }
+.bk-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 8px; }
+.bk-tbl { overflow: auto; max-height: 460px; }
+.bk-tbl.tall { max-height: 640px; }
+.bk-worst td { font-weight: 600; }
+.bk-pill { display: inline-block; padding: 0 6px; border-radius: 8px; font-size: var(--fs-sm); border: 1px solid var(--border); }
+.bk-pill.alta, .bk-pill.high { color: var(--up); border-color: var(--up); }
+.bk-pill.media, .bk-pill.medium { color: var(--text-primary); }
+.bk-pill.baixa, .bk-pill.low { color: var(--down); border-color: var(--down); }
+.bk-search { display: flex; gap: 6px; align-items: center; padding: 4px var(--pad); }
