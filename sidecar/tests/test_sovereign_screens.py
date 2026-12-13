@@ -106,6 +106,26 @@ class Cds(Fixtures):
 
 
 class Markets(Fixtures):
+    def test_benchmark_tenor_and_missing_price(self):
+        quotes = {"TVC:US05Y": {"close": 4}, "TVC:BR05Y": {"close": 10, "price_52_week_low": 8},
+                  "TVC:BR02Y": {"close": 9}, "TVC:BR10Y": {"close": 11}}
+        with mock.patch.object(worldmkts, "quotes", return_value=(quotes, None, False)):
+            row, = worldmkts.h_worldyields({"set": "em", "tenor": ["05Y"]})["rows"]
+            self.assertEqual((row["symbol"], row["y"], row["low"]), ("TVC:BR05Y", 10, 8))
+            self.assertEqual((row["vs_us_bp"], row["slope_bp"]), (600, 200))
+            self.assertIsNone(row["price"])
+            with self.assertRaises(ValueError):
+                worldmkts.h_worldyields({"tenor": "99Y"})
+
+    def test_credit_monitor(self):
+        data = worldmkts.h_bondindices({"mode": ["ficm"]})
+        self.assertTrue(data["fixture"])
+        self.assertEqual({r["group"] for r in data["rows"]}, {"ig", "hy", "em"})
+        self.assertEqual(data["rows"][0]["points"][0][1], 100)
+        funds = worldmkts.h_bondindices({"mode": "ETF"})["rows"]
+        self.assertEqual({r["symbol"] for r in funds}, {"AMEX:LQD", "AMEX:HYG", "NASDAQ:EMB"})
+
+
     def test_pure(self):
         self.assertEqual(worldmkts.bp_change(11.0, 10.0), 100.0)  # 10% -> 11%
         self.assertIsNone(worldmkts.bp_change(5, None))

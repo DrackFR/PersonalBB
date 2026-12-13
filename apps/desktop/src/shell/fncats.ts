@@ -36,7 +36,7 @@ export const FN_CATS: Readonly<Record<string, readonly [Cat, Pic]>> = {
   WS: ["macro", "heat"], OIS: ["macro", "table"], NSV: ["macro", "heat"], VCUB: ["macro", "heat"], BBAM: ["macro", "table"], BBTI: ["macro", "table"],
   EMMR: ["macro", "table"], SWIL: ["macro", "curve"], ILBI: ["macro", "table"], IRDD: ["macro", "table"], WBF: ["macro", "table"], HG: ["macro", "table"],
   RATC: ["macro", "list"], RATT: ["macro", "matrix"], SRSK: ["macro", "table"], WCDM: ["macro", "table"],
-  WB: ["macro", "table"], WBIX: ["macro", "table"], WEIF: ["market", "table"], EMKT: ["market", "table"],
+  FICM: ["macro", "table"], WB: ["macro", "table"], WBIX: ["macro", "table"], WEIF: ["market", "table"], EMKT: ["market", "table"],
   MRV: ["macro", "table"], EMEQ: ["market", "table"], PMI: ["macro", "table"], OECD: ["macro", "grid"],
   BYFC: ["macro", "curve"], ISLM: ["market", "table"], BBT: ["macro", "curve"], DDISH: ["company", "line"],
   SDIR: ["macro", "list"],

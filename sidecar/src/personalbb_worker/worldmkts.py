@@ -30,7 +30,7 @@ from .net import SourceError, now_iso, post_json
 from .sources import fred, tradingview_scanner as tv
 
 QUOTE_TTL = 600
-PERF = ["close", "change", "change_abs", "Perf.W", "Perf.1M", "Perf.YTD", "Perf.Y", "update_mode", "description"]
+PERF = ["close", "change", "change_abs", "Perf.W", "Perf.1M", "Perf.YTD", "Perf.Y", "update_mode", "description", "price_52_week_low", "price_52_week_high"]
 
 # Countries beyond countryref (iso2: pt, en, emerging)
 EXTRA = {"PT": ("Portugal", "Portugal", False), "NL": ("Holanda", "Netherlands", False), "BE": ("Bélgica", "Belgium", False),
@@ -235,28 +235,38 @@ def _meta(ingested, stale, source=tv.SOURCE, url=tv.URL) -> dict:
             "stale": stale, "fixture": fix, "fetched_at": now_iso()}
 
 
-def world_yields(which: str) -> tuple[list[dict], str | None, bool]:
+def world_yields(which: str, tenor: str = "10Y") -> tuple[list[dict], str | None, bool]:
     ctry = countries("all")
     ctry = {k: v for k, v in ctry.items() if k != "XM"}
-    tickers = [f"TVC:{iso}{t}" for iso in ctry for t in ("10Y", "02Y")]
-    got, ingested, stale = quotes("yields", tickers)
-    us, de = yield_quote(got.get("TVC:US10Y")), yield_quote(got.get("TVC:DE10Y"))
+    if tenor not in ("02Y", "05Y", "10Y", "30Y"):
+        raise ValueError("tenor: 02Y, 05Y, 10Y, 30Y")
+    symbols = dict.fromkeys((tenor, tenor[:-1], "10Y", "02Y"))
+    tickers = [f"TVC:{iso}{t}" for iso in ctry for t in symbols]
+    got, ingested, stale = quotes(f"benchmarks:{tenor}", tickers)
+    us, de = (yield_quote(got.get(f"TVC:{iso}{tenor}")) for iso in ("US", "DE"))
     rows = []
     for iso, c in ctry.items():
         ten, two = yield_quote(got.get(f"TVC:{iso}10Y")), yield_quote(got.get(f"TVC:{iso}02Y"))
-        if ten is None or not (which == "all" or c["em"] == (which == "em")):
+        symbol = f"TVC:{iso}{tenor}"
+        raw = got.get(symbol) or {}
+        price = got.get(symbol[:-1]) or {}
+        current = yield_quote(raw)
+        if current is None or not (which == "all" or c["em"] == (which == "em")):
             continue
-        rows.append({**c, **ten, "y2": two["y"] if two else None,
-                     "slope_bp": round((ten["y"] - two["y"]) * 100, 1) if two else None,
-                     "vs_us_bp": None if us is None or iso == "US" else round((ten["y"] - us["y"]) * 100, 1),
-                     "vs_de_bp": None if de is None or iso == "DE" else round((ten["y"] - de["y"]) * 100, 1)})
+        rows.append({**c, **current, "symbol": symbol, "description": raw.get("description"),
+                     "price": num(price.get("close")), "price_change": num(price.get("change_abs")),
+                     "low": num(raw.get("price_52_week_low")), "high": num(raw.get("price_52_week_high")),
+                     "y10": ten["y"] if ten else None, "y2": two["y"] if two else None,
+                     "slope_bp": round((ten["y"] - two["y"]) * 100, 1) if ten and two else None,
+                     "vs_us_bp": None if us is None or iso == "US" else round((current["y"] - us["y"]) * 100, 1),
+                     "vs_de_bp": None if de is None or iso == "DE" else round((current["y"] - de["y"]) * 100, 1)})
     rows.sort(key=lambda r: -r["y"])
     return rows, ingested, stale
 
 
 def h_worldyields(q):
     which = _set(q)
-    rows, ingested, stale = world_yields(which)
+    rows, ingested, stale = world_yields(which, _param(q, "tenor", "10Y"))
     return {"set": which, "rows": rows, **_meta(ingested, stale)}
 
 
@@ -296,7 +306,35 @@ def ice_row(key: str, pt: str, en: str, tr: list, oas: list) -> dict:
             "oas_m1_bp": bp(o["m1"]), "oas_y1_bp": bp(o["y1"])}
 
 
+def credit_monitor():
+    from .credit import US_OAS
+
+    specs = list(US_OAS) + [(oas, pt, en, "em") for key, _, oas, pt, en in ICE
+                            if key.startswith("EM_") and key != "EM_CORP"]
+    start = date.today() - timedelta(days=365)
+    ids = [sid for sid, *_ in specs]
+    if config.MODE == "fixtures":
+        series = {sid: [((start + timedelta(days=k)).isoformat(), 1 + i + k / 100)
+                        for k in range(366)] for i, sid in enumerate(ids)}
+        ingested, stale = None, False
+    else:
+        series, ingested, stale = fred.public_many(ids, start.isoformat())
+    rows = [{"id": sid, "name": [pt, en], "group": group,
+             "points": [[d, round(value * 100, 2)] for d, value in series.get(sid, [])]}
+            for sid, pt, en, group in specs]
+    return {"rows": rows, **_meta(ingested, stale, "ICE BofA / FRED", "https://fred.stlouisfed.org/")}
+
+
 def h_bondindices(q):
+    mode = _param(q, "mode")
+    if mode == "FICM":
+        return credit_monitor()
+    if mode == "ETF":
+        got, ingested, stale = quotes("credit-etf", ["AMEX:LQD", "AMEX:HYG", "NASDAQ:EMB"])
+        return {"rows": [{"symbol": symbol, **pq, "low": num(row.get("price_52_week_low")),
+                          "high": num(row.get("price_52_week_high"))}
+                         for symbol, row in got.items() if (pq := price_quote(row))],
+                **_meta(ingested, stale)}
     errors: dict[str, str] = {}
     series, ingested, stale = {}, None, False
     ids = [i for _, tr, oas, *_ in ICE for i in (tr, oas)]

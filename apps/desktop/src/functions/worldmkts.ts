@@ -1,6 +1,7 @@
 // WB / WBIX / WEIF / EMKT / MRV / EMEQ (worker: worldmkts.py, docs/worldmkts.md): world sovereign yields and curves,
 // bond indices and ETFs, stock index futures, the emerging and developed market monitor with the EM regions, relative
 // value across countries and the largest companies of an emerging market.
+import { creditBoard, worldBoard } from "./fixedmonitor";
 import { api, qs } from "../api";
 import { register } from "../command";
 import { big, date, t } from "../format";
@@ -50,14 +51,14 @@ async function curve(v: View, iso: string) {
 
 register({
   name: "WB",
-  title: ["Juros soberanos no mundo", "World bond yields"],
+  title: ["Juros soberanos no mundo", "World Bond Markets"],
   usage: "WB [E|DM] | WB <BR|US|…>",
   tails: ["E", "EM", "DM", "D", "ALL"],
   aliases: ["WBX", "WBMV", "WBI"],
   examples: ["WB", "WB E", "WB BR"],
   help: [
-    "Juros de 10 e 2 anos de cerca de 55 países com variações de 1 dia, 1 semana, 1 mês, no ano e em 12 meses (pontos-base), inclinação e spread contra EUA e Alemanha. WB E mostra só emergentes; clique num país (ou WB BR) para a curva por prazo. Cotações da TradingView, com atraso.",
-    "10- and 2-year yields of about 55 countries with 1-day, 1-week, 1-month, year-to-date and 1-year changes (basis points), slope and spreads to the US and Germany. WB E shows emerging markets only; click a country (or WB BR) for its curve by tenor. TradingView quotes, delayed.",
+    "Referências soberanas de 2, 5, 10 e 30 anos conforme disponibilidade com variações de 1 dia, 1 semana, 1 mês, no ano e em 12 meses (pontos-base), inclinação e spread contra EUA e Alemanha. WB E mostra só emergentes; clique no país para análise ou na referência para a curva (WB BR). Cotações da TradingView, com atraso.",
+    "Sovereign benchmarks at 2, 5, 10 and 30 years where available with 1-day, 1-week, 1-month, year-to-date and 1-year changes (basis points), slope and spreads to the US and Germany. WB E shows emerging markets only; click a country for analysis or its benchmark for the curve (WB BR). TradingView quotes, delayed.",
   ],
   async render(v) {
     const w = words(v);
@@ -66,24 +67,22 @@ register({
     v.tool.replaceChildren(setSeg(iso ? "" : set, (s) => v.retail(s === "ALL" ? [] : [s])),
       el("button", { type: "button", class: "btn sm ghost", onclick: () => v.run("WBIX") }, "WBIX"));
     if (iso) return curve(v, iso);
-    let d: any;
-    try { d = await load(v, `/api/worldyields?set=${set.toLowerCase()}`, "TradingView"); } catch (e) { return showError(v, e); }
-    const cols: Col<any>[] = [nameCol, { key: "y", label: t("10 anos", "10Y"), num: true, fmt: (x) => pc(x, 3) },
-      bpCol("d1_bp", "1D"), bpCol("w1_bp", "1S"), bpCol("m1_bp", "1M"), bpCol("ytd_bp", "YTD"), bpCol("y1_bp", "1A"),
-      { key: "y2", label: t("2 anos", "2Y"), num: true, fmt: (x) => pc(x, 3) },
-      { key: "slope_bp", label: "10a−2a", num: true, fmt: (x) => calc(bp(x, 0)) },
-      { key: "vs_us_bp", label: t("vs EUA", "vs US"), num: true, fmt: (x) => calc(bp(x, 0)) },
-      { key: "vs_de_bp", label: t("vs Alemanha", "vs Germany"), num: true, fmt: (x) => calc(bp(x, 0)) }];
-    const box = root(v);
-    box.replaceChildren(card(t("Juros soberanos (variações em pontos-base)", "Sovereign yields (changes in basis points)"),
-      table(d.rows, cols, { onRow: (r) => v.retail([r.code]) }),
-      note(t("Variações em pontos-base calculadas da variação percentual do rendimento. Itálico = calculado.", "Basis-point changes computed from the percentage change of the yield. Italics = computed.")),
-      source(d)));
-    v.setExport(() => tableExport(`world_yields_${set}`, d.rows, cols));
-    status(v, "WB", d);
+    return worldBoard(v, set);
   },
 });
 
+register({
+  name: "FICM",
+  title: ["Monitor de crédito", "Fixed Income Credit Monitor"],
+  usage: "FICM [IG|HY|EM]",
+  tails: ["IG", "HY", "EM"],
+  examples: ["FICM", "FICM HY", "FICM EM"],
+  help: [
+    "Spreads ajustados por opções em pontos-base por rating e região (ICE BofA via FRED), preços de ETFs em dólares e notícias. Selecione uma linha para comparar com o índice.",
+    "Option-adjusted spreads in basis points by rating and region (ICE BofA via FRED), USD ETF prices and headlines. Select a row to compare it with the index.",
+  ],
+  render(v) { return creditBoard(v); },
+});
 // ------------------------------------------------------------------ WBIX: bond indices
 
 register({
