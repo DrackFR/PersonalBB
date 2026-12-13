@@ -1,0 +1,76 @@
+.rv, .rv-head {
+  --rv-amber: #ffa329;
+  --rv-row: calc(17px * var(--fs-scale, 1));
+  background: #000;
+  color: var(--rv-amber);
+  font: calc(14px * var(--fs-scale, 1))/var(--rv-row) "Arial Narrow", "Roboto Condensed", Arial, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+.rv-head .fa-bar { background:#850d1c; min-height:20px; padding:0; gap:0; align-items:stretch }
+.rv-head .fa-sec { width: min(199px,36%); background:var(--rv-amber); color:#000; margin:1px 0 }
+.rv-head .fa-bar .fa-act { color:white; border-right:1px solid #37040a; height:auto; padding:0 6px; font:inherit }
+.rv-filters, .rv-controls, .rv-filters label, .rv-editor:not([hidden]) { display:flex; align-items:center; gap:4px }
+.rv-filters { min-height:39px; flex-wrap:wrap; padding:4px 1px; gap:4px 12px; box-sizing:border-box }
+.rv-filters label { white-space:nowrap; color:inherit; font:inherit }
+.rv-head .rv-filters input, .rv-head .rv-editor input, .rv-controls .fa-pick, .rv-filters .fa-pick {
+  background:var(--rv-amber); color:#000; border:1px solid #413424; height:var(--rv-row); border-radius:0; font:inherit; padding:0;
+}
+.rv-filters .fa-pick .fa-fld, .rv-controls .fa-pick .fa-fld { padding:0 2px; font:inherit; color:inherit; line-height:1 }
+.rv-filters .fa-pick .fa-arrow, .rv-controls .fa-pick .fa-arrow { background:#444; color:#ddd; width:13px }
+.rv-filters label:first-child .fa-pick { width:143px }
+.rv-head .rv-filters .fa-pick.rv-region { width:178px }
+.rv-filters input { width:42px; text-align:right; appearance:textfield }
+.rv-filters input::-webkit-inner-spin-button { appearance:none }
+.rv-head .rv-editor input { flex:1; min-width:0; height:22px }
+.rv-editor { padding:0 2px 6px }
+.rv button:not(.fa-pick), .rv-head .rv-pencil, .rv-editor button { background:#444; color:#ddd; border:0; border-radius:0; padding:0 4px; font:inherit; cursor:pointer }
+.rv-head .rv-pencil { font: bold 17px/1 "Segoe UI Symbol"; background:transparent; padding:0 }
+.rv { min-width:680px; height:100%; min-height:310px; display:flex; flex-direction:column; overflow:hidden }
+.rv-top { display:grid; grid-template-columns:1fr 1fr; gap:9px; padding:0 9px 0 0; height:clamp(100px,34%,240px); margin-bottom:15px; flex:none }
+.rv-segments { overflow:auto }
+.rv-title { background:#222; color:#ddd; height:var(--rv-row); overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
+.rv-segments .rv-title { display:grid; grid-template-columns:58% auto; text-align:center }
+.rv-segments .rv-title span { text-align:left; border-right:1px solid black }
+.rv-segment { display:grid; grid-template-columns:58% 15% 27%; align-items:center; height:var(--rv-row) }
+.rv-segment span:first-child { overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
+.rv-segment span:nth-child(2) { text-align:right; color:#fff; padding-right:2px }
+.rv-segment i { height:78%; background:#aaa }
+.rv-segment:nth-child(2), .rv-segment:hover { background:#0d2d4e }
+.rv-segment:nth-child(2) i { background:#3269ad }
+.rv-chart { border:1px solid #383838; display:flex; flex-direction:column; min-width:0 }
+.rv-chart .rv-title { color:#fff; padding-left:2px }
+.rv-controls { padding:0 2px; gap:1px }
+.rv .rv-controls .fa-pick { width:111px; margin-left:4px }
+.rv .rv-controls button { font-size:.9em }
+.rv .rv-controls .active, .rv button:not(.fa-pick):hover, .rv-editor button:hover { background:#888; color:#fff }
+.rv-plot { flex:1; display:grid; place-items:center; position:relative; min-height:0 }
+.rv-plot svg { position:absolute; width:100%; height:calc(100% - var(--rv-row)); top:0 }
+.rv-plot span { position:absolute; left:4px; bottom:0; color:white; white-space:pre; font-size:.92em }
+.rv-tabs { display:flex; gap:2px; border-bottom:1px solid #858585; overflow-x:auto; flex:none }
+.rv .rv-tabs button { clip-path:polygon(0 0,calc(100% - 4px) 0,100% 100%,0 100%); padding:0 12px 0 8px; white-space:nowrap; font-size:.95em }
+.rv .rv-tabs .active { color:black; background:#aaa }
+.rv .rv-tabs button:last-child { background:transparent; padding:0 2px; font-size:1em }
+.rv-grid { flex:1; overflow:auto; min-height:0 }
+.rv-grid table { border-spacing:0; border-collapse:separate; width:100%; color:inherit; font:inherit; table-layout:fixed }
+.rv-grid :is(th,td) { padding:0 2px; box-sizing:border-box; height:var(--rv-row); text-align:right; border:0; border-right:1px solid #232323; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font:inherit; background:transparent; color:inherit }
+.rv-grid th { position:sticky; top:0; background:#232323; color:#eee; white-space:pre; vertical-align:top; border-color:#080808; cursor:pointer }
+.rv-grid :is(th,td):first-child { width:35px; font-size:.83em; color:#aaa; padding:0 }
+.rv-grid :is(th,td):nth-child(2) { width:25%; text-align:left }
+.rv-grid tbody tr { cursor:pointer }
+.rv-grid tbody tr:hover { background:#102e48 }
+.rv-grid .rv-avg { color:#fff; cursor:default }
+.rv-overview td:nth-child(7), .rv-overview td:nth-child(8), .rv-overview td:nth-child(10) { color:#fff6a8 }
+.rv-grid .rv-avg td { color:#fff }
+.rv-grid .rv-company { color:#55e4ee }
+.rv-grid tr:not(.rv-company) td.up { color:#6af18c }
+.rv-grid tr:not(.rv-company) td.down { color:#ff364a }
+.rv-footer { border-top:1px solid #333; color:#ddd; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; padding:0 2px }
+.rv :focus-visible,.rv-head :focus-visible { outline:1px solid white; outline-offset:-1px }
+.rv-icon { display:inline-block; width:13px; height:13px; vertical-align:middle; flex:none }
+.rv-icon-pencil { width:15px; height:15px; transform:translateY(-1px) }
+.rv-icon-row, .rv-icon-header { margin:0 2px 0 3px }
+.rv-icon-header { width:12px; height:12px }
+.rv-icon-bi { float:left; margin:2px 0 0 5px }
+.rv-grid :is(td,th):first-child { font-size:10px; letter-spacing:-.3px }
+.rv-grid td:first-child { overflow:visible; text-overflow:clip }
+.rv-grid th:first-child { vertical-align:top; padding-top:2px }

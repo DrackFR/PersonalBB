@@ -49,7 +49,6 @@ register({
   name: "COMP",
   title: ["Comparáveis (múltiplos)", "Comparable companies"],
   needsSecurity: true,
-  aliases: ["RV"],
   tails: ["PRO", "TV", "FIL", "GLOBAL", "SETOR", "USD", "ATV"],
   usage: "COMP <ticker> [par par …] [n] [PRO|TV|FIL] [GLOBAL] [SETOR] [USD] [ATV]",
   examples: ["PETR4 COMP", "AAPL.US COMP", "VALE3 COMP FIL"],

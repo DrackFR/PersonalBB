@@ -36,7 +36,9 @@ COLUMNS = ["name", "description", "exchange", "country", "sector", "industry", "
            "enterprise_value_current", "price_earnings_ttm", "price_book_ratio", "ebitda_ttm", "total_revenue_ttm", "dividends_yield_current",
            "return_on_equity", "return_on_invested_capital", "gross_margin_ttm", "ebitda_margin_ttm", "net_margin_ttm", "net_debt_to_ebitda_fq",
            "price_target_average", "price_target_high", "price_target_low", "recommendation_mark", "recommendation_total",
-           "fiscal_period_end_current"]
+           "fiscal_period_end_current", "Perf.1M", "Perf.3M", "Perf.6M", "Perf.Y", "total_revenue_yoy_growth_ttm",
+           "earnings_per_share_diluted_yoy_growth_ttm", "float_shares_outstanding", "total_shares_outstanding",
+           "debt_to_equity_fq", "earnings_per_share_forecast_next_fy", "earnings_per_share_diluted_ttm"]
 # Yahoo suffix of the id -> scanner path. Each path answers in its own currency; "global" converts everything to US$.
 SUFFIX_MARKET = {s: m for m, ss in {
     "america": "US", "canada": "TO V NE CN", "mexico": "MX", "argentina": "BA", "chile": "SN", "uk": "L IL", "germany": "DE F BE DU HM HA MU SG",
@@ -106,7 +108,7 @@ def lookup(ids: list[str]) -> tuple[dict[str, dict], str, bool]:
     for m, group in by.items():
         want = {c: i for i in group for c in candidates(i)}
         tickers = sorted(want)
-        rows, ingested, stale = kvcache.cached(f"compfree:q:{m}:" + ",".join(sorted(group)), TTL,
+        rows, ingested, stale = kvcache.cached(f"compfree:q2:{m}:" + ",".join(sorted(group)), TTL,
                                                lambda m=m, tickers=tickers: tvs.scan(m, COLUMNS, [], None, True, len(tickers) + 5, False, {"tickers": tickers})[1])
         at.append(ingested)
         old = old or stale
@@ -202,6 +204,12 @@ def tv_row(sec_id: str, r: dict, ingested: str, stale: bool) -> dict:
         "ticker": sec_id, "name": r.get("description"), "sector": r.get("sector"), "subsector": r.get("industry"), "currency": r.get("currency"),
         "country": r.get("country"), "exchange": r.get("exchange"), "tv": r["symbol"],
         "statement_date": datetime.fromtimestamp(end, timezone.utc).date().isoformat() if end else None,
+        "change_1m": pc("Perf.1M"), "change_3m": pc("Perf.3M"), "change_6m": pc("Perf.6M"), "change_1y": pc("Perf.Y"),
+        "rev_growth": pc("total_revenue_yoy_growth_ttm"), "eps_growth": pc("earnings_per_share_diluted_yoy_growth_ttm"),
+        "float_shares": _f(r.get("float_shares_outstanding")), "shares": _f(r.get("total_shares_outstanding")),
+        "float_pct": _div(r.get("float_shares_outstanding"), r.get("total_shares_outstanding")),
+        "debt_equity": _f(r.get("debt_to_equity_fq")), "eps": _f(r.get("earnings_per_share_diluted_ttm")),
+        "eps_next": _f(r.get("earnings_per_share_forecast_next_fy")),
         "price": _f(r.get("close")), "change_1d": pc("change"), "market_cap": _f(r.get("market_cap_basic")), "ev": ev, "pe": _f(r.get("price_earnings_ttm")),
         "pvp": _f(r.get("price_book_ratio")), "ev_ebitda": _div(ev, ebitda) if ebitda and ebitda > 0 else None, "ev_revenue": _div(ev, rev),
         "dy": pc("dividends_yield_current"), "roe": pc("return_on_equity"), "roic": pc("return_on_invested_capital"),
@@ -340,7 +348,21 @@ def view(ticker: str, q: dict | None = None) -> dict:
                 raise SourceError("Filings", f"as demonstrações ainda estão carregando ({', '.join(pending)}): tente de novo em instantes / "
                                              f"statements still loading ({', '.join(pending)}): try again in a moment")
             raise LookupError(f"{tid}: sem demonstrações para recalcular ({why}) / {tid}: no statements to recompute ({why})")
-    if usd:
+    if q.get("rv") == "1" and basis == "tv":
+        # Translate monetary values with the scanner's same-snapshot market-cap cross rates.
+        out[tid]["listing_currency"] = out[tid]["currency"]
+        currency = "USD" if usd else out[tid]["currency"]
+        if any(r["currency"] != currency for r in out.values()):
+            dollars = usd_values(list(out), rows)
+            base = 1 if usd else _div(out[tid]["market_cap"], dollars[tid][0])
+            for i, r in out.items():
+                if r["currency"] == currency:
+                    continue
+                rate = _div(dollars[i][0], r["market_cap"])
+                for key in ("price", "market_cap", "ev", "target_mean", "target_high", "target_low", "eps", "eps_next"):
+                    r[key] = r[key] * rate * base if r[key] is not None and rate and base else None
+                r["currency"] = currency
+    elif usd:
         conv = usd_values(list(out), rows)
         for i, r in out.items():
             cap, ev = conv.get(i, (None, None))
@@ -355,7 +377,7 @@ def view(ticker: str, q: dict | None = None) -> dict:
     if len(ccys) > 1 and not usd:
         notes.append(f"preço, valor de mercado e EV em moedas diferentes ({', '.join(ccys)}): use US$ para comparar / "
                      f"price, market cap and EV in different currencies ({', '.join(ccys)}): use US$ to compare")
-    if usd:
+    if usd and q.get("rv") != "1":
         notes.append("valor de mercado e EV em US$; preço e preço-alvo na moeda da listagem / market cap and EV in US$; price and target in the listing currency")
     return {
         "ticker": tid, "target": target, "peers": peer_rows, "rows": [target, *peer_rows], "median": med, "mean": mean, "count": cnt,
@@ -370,7 +392,7 @@ def view(ticker: str, q: dict | None = None) -> dict:
 
 def h_compfree(q, ticker):
     """COMP without a brapi token: any listed stock. q: peers=, n= (1-30, default 8), basis=tv|filings, by=industry|sector,
-    scope=market|global, ccy=local|USD."""
+    scope=market|global, ccy=local|USD. rv=1 translates money fields into the target currency or USD."""
     return view(ticker, q)
 
 

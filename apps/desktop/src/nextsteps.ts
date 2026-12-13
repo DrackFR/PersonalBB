@@ -17,6 +17,7 @@ export const NEXT_STEPS: Readonly<Record<string, readonly string[]>> = {
   DESC: ["FIN", "DOCS", "HDS"],
   FIN: ["DCF", "COMP", "EST"],
   COMP: ["FIN", "DCF", "WACC"],
+  RV: ["COMP", "FIN", "ANR"],
   SPLC: ["COMP", "HDS", "GOVC"],
   DCF: ["WACC", "COMP", "EST"],
   WACC: ["DCF", "COMP"],

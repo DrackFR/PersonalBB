@@ -10,7 +10,7 @@ Quotes, fundamentals, rates, macro, quant tools and an AI analyst, all in one de
 ![Tauri](https://img.shields.io/badge/Tauri-2-24C8DB?logo=tauri&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-UI-3178C6?logo=typescript&logoColor=white)
 ![Python](https://img.shields.io/badge/Python-3.11%2B%20·%20stdlib%20core%20%2B%20optional%20packs-3776AB?logo=python&logoColor=white)
-![Functions](https://img.shields.io/badge/functions-504-ff9800)
+![Functions](https://img.shields.io/badge/functions-505-ff9800)
 ![Tests](https://img.shields.io/badge/tests-3500%2B-2ea44f)
 ![Supabase](https://img.shields.io/badge/accounts-Supabase-3ECF8E?logo=supabase&logoColor=white)
 
@@ -63,7 +63,7 @@ PersonalBB opens in Classic. Use **Options** to change the appearance. `FONTS` s
 
 ## 🧭 Functions
 
-504 functions, each opened by a mnemonic. Every one has `HELP <FN>`. Click a group to expand it.
+505 functions, each opened by a mnemonic. Every one has `HELP <FN>`. Click a group to expand it.
 
 <details open>
 <summary><b>📈 Markets and monitors</b></summary>
@@ -114,6 +114,7 @@ PersonalBB opens in Classic. Use **Options** to change the appearance. `FONTS` s
 | `KPI` · `GUID` · `COV` · `LITI` · `IFS` | Operating KPIs, guidance, covenants and contingencies the AI reads in each company's releases (every item quoted from the document), and the same KPIs across industry peers |
 | `DDM` · `PEBD` · `MRGC` · `PFP` | Dividend discount model, valuation bands, merger accretion/dilution, point and figure chart |
 | `RVC` · `RVH` · `MGF` | Relative value against peers (scatter with fit, residual and z-score; histogram with percentile); fundamentals over time beside peers (margins, growth, ROE/ROIC, leverage, TTM) |
+| `RV` | Relative valuation, editable peer groups and historical premiums |
 | `COMP` · `DCF` · `WACC` · `EST` · `ERN` | Peers, valuation (FCFF or residual income for banks), cost of capital, estimates and surprises, earnings calendar |
 | `DIV` · `DVDCAL` · `HDS` · `INS` · `MEMB` · `RELS` | Dividends, dividend calendar, shareholders, insider trades, index members, share classes / ADRs / BDRs / debt |
 | `SCREEN` · `SETOR` | Screen ~440 companies with formulas (`roe > 15% and dl_ebit < 2`); sector panel |

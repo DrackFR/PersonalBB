@@ -97,6 +97,23 @@ class OptusFallbackTest(unittest.TestCase):
 
 
 class CompFreeTest(unittest.TestCase):
+    def test_rv_cross_currency_and_missing(self):
+        rows = {"VOW.DE": {"symbol": "XETR:VOW", "currency": "EUR", "market_cap_basic": 100, "close": 10},
+                "F.US": {"symbol": "NYSE:F", "currency": "USD", "market_cap_basic": 60, "close": 12,
+                         "Perf.1M": -5, "total_revenue_yoy_growth_ttm": 0, "float_shares_outstanding": 8,
+                         "total_shares_outstanding": 10, "price_earnings_ttm": 7, "price_target_average": 18}}
+        with mock.patch.object(config, "MODE", "live"), mock.patch.object(compfree, "lookup", return_value=(rows, "now", False)), \
+                mock.patch.object(compfree, "usd_values", return_value={"VOW.DE": (120, None), "F.US": (60, None)}):
+            d = compfree.view("VOW.DE", {"rv": "1", "peers": "F.US,F.US,VOW.DE,MISSING.US"})
+            original = compfree.view("VOW.DE", {"peers": "F.US"})
+        self.assertEqual(d["missing"], ["MISSING.US"])
+        self.assertEqual(len(d["peers"]), 1)
+        peer = d["peers"][0]
+        self.assertEqual((d["currency"], peer["price"], peer["market_cap"], peer["target_mean"]), ("EUR", 10, 50, 15))
+        self.assertEqual((peer["change_1m"], peer["rev_growth"], peer["float_pct"], peer["pe"]), (-.05, 0, .8, 7))
+        self.assertIsNone(peer["eps_growth"])
+        self.assertEqual(original["peers"][0]["price"], 12)
+
     def test_ids(self):
         self.assertEqual(compfree.canonical("aapl us"), "AAPL.US")
         self.assertEqual(compfree.canonical("msft", us=True), "MSFT.US")
