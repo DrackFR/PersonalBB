@@ -1,5 +1,5 @@
 /* FXIP — FX information portal: region accordion at the left, slanted tabs (kit .bb-folder-tabs) and dense tables at the
-   right, the suggested-functions strip at the bottom. Tokens only; the flags are the only literal colours (in fxip.ts). */
+   right, the suggested-functions strip at the bottom. The Economics view uses the compact terminal frame. */
 .fxip { position: absolute; inset: 0; display: flex; flex-direction: column; min-height: 0; background: var(--bg-panel); container-type: inline-size; }
 .fxip-cols { flex: 1; min-height: 0; display: grid; grid-template-columns: 158px minmax(0, 1fr); }
 .fxip-right { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
@@ -131,8 +131,95 @@ table.grid.fxip-tbl td.fxip-ev { max-width: 320px; overflow: hidden; color: var(
 
 @container (max-width: 700px) {
   .fxip-cols { grid-template-columns: 122px minmax(0, 1fr); }
-  .fxip-it .fxip-flag { display: none; }
+  .fxip-it .fxip-flag { width: 22px; }
   .fxip-cgrid, .fxip-c1, .fxip-e1, .fxip-e3 { grid-template-columns: minmax(0, 1fr); }
   .fxip-cr, .fxip-gd { border-left: 0; }
   .fxip-e3 { max-height: none; }
+}
+/* FXIP uses the same terminal frame and palette as DES and GP. */
+.panel.fxip-term {
+  --bg-panel: black; --bg-topbar: var(--dt-hdr); --chart-bg: black;
+  --text-primary: var(--dt-white); --text-secondary: gainsboro; --text-muted: var(--dt-grey);
+  --bb-amber-text: var(--dt-amber); --border-strong: var(--dt-line); --border-faint: var(--dt-line);
+  --up: var(--dt-green); --down: var(--dt-red); --series-3: lime; --series-5: red; --series-1: white;
+  --chart-axis: silver; --chart-grid: var(--dt-line); --fx-row: calc(18.75px * var(--fs-scale));
+  background: black; font-family: var(--dt-font);
+}
+.panel.bbterm.fxip-term > .ptitle .fxip-picker { background: none; cursor: pointer; border-block: 0; border-right: 0; }
+.panel.bbterm.fxip-term > .ptitle .fxip-picker:hover { color: white; text-decoration: underline; }
+.panel.bbterm.fxip-term > .ptitle :is(.sub, .spill, .pgear) { display: none; }
+.panel.panel.panel.bbterm.fxip-term > :is(.psug.psug, .pquote), .fxip-term .fa-title .scr-popout { display: none; }
+.fxip-term .fa-head { gap: 0; padding: 0; background: black; }
+.fxip-term .fa-bar.scr-bar {
+  background: var(--dt-bar); height: calc(22px * var(--fs-scale)); min-height: 0; padding: 0; border: 0; border-radius: 0;
+}
+.fxip-term .fa-bar :is(.fa-act, .fa-title) { height: 100%; font: 400 calc(17px * var(--fs-scale))/1 var(--dt-font); color: white; }
+.fxip-term .fa-bar .fa-act { width: calc(156px * var(--fs-scale)); justify-content: center; border-right: 1px solid black; }
+.fxip-strip { overflow-x: auto; scrollbar-width: none; color: var(--dt-white); font: 400 calc(19px * var(--fs-scale))/1 var(--dt-font); }
+.fxip-strip > div { display: flex; align-items: center; gap: .95em; height: 1.18em; padding-left: 10px; white-space: nowrap; width: max-content; }
+.fxip-strip > div:first-child { border-left: 9px solid var(--bb-blue); padding-left: 2px; }
+.fxip-strip b { color: var(--dt-amber); font-weight: 400; }
+.fxip-strip small { color: var(--dt-grey); font-size: .94em; }
+.fxip-mini { width: 158px; display: flex; }
+.fxip-gauge { display: flex; width: 1.13em; background: var(--dt-yellow); margin-right: -.85em; }
+.fxip-gauge svg { stroke: black; stroke-width: 1.4; fill: none; }
+.fxip-term .fxip { font: 400 calc(13px * var(--fs-scale))/1 var(--dt-font); }
+.fxip .fxip-cols { padding: 4px 0; }
+.fxip .fxip-nav { border-right: 4px solid black; background: var(--dt-hdr); }
+.fxip .fxip-rg, .fxip .fxip-it { height: var(--fx-row); font: inherit; padding: 0 3px; gap: 3px; color: var(--dt-white); }
+.fxip .fxip-rg { background: linear-gradient(dimgray, color-mix(in srgb, dimgray 70%, black)); border-color: var(--dt-line); }
+.fxip .fxip-rg:hover { background: gray; }
+.fxip .fxip-it.all { padding-left: 10px; color: silver; }
+.fxip .fxip-it .fxip-n { min-width: 28px; font-size: 1em; color: inherit; }
+.fxip .fxip-it.all .fxip-n { min-width: 0; }
+.fxip .fxip-it.on { background: color-mix(in srgb, var(--dt-link) 38%, var(--bb-blue)); }
+.fxip .fxip-it.on .fxip-flag { opacity: .55; }
+.fxip .fxip-flag, .fxip .fxip-flag > svg { width: 30px; height: var(--fx-row); }
+.fxip .bb-folder-tabs { min-height: 0; height: var(--fx-row); padding: 0; gap: 3px; border-bottom: 1px solid gray; overflow: auto; scrollbar-width: none; }
+.fxip .bb-folder-tabs > button { flex: none; font: inherit; height: 100%; min-height: 0; padding: 0 8px 0 6px; border: 0; border-radius: 0; clip-path: polygon(0 0, calc(100% - 4px) 0, 100% 100%, 0 100%); background: color-mix(in srgb, gray 58%, black); color: gainsboro; }
+.fxip .bb-folder-tabs > button:is(.on,[aria-current="page"]) { background: darkgray; color: black; }
+.fxip .bb-folder-tabs > button:hover { background: gray; }
+.fxip-econ .fxip-cols { width: min(100%, calc(835px * var(--fs-scale))); margin-inline: auto; grid-template-columns: min(22%, calc(157px * var(--fs-scale))) minmax(0,1fr); }
+.fxip-econ .fxip-main { font-size: calc(14px * var(--fs-scale)); }
+.fxip-econ :is(.fxip-sh, .fxip-gt) { display: flex; align-items: center; padding: 0 2px; background: var(--dt-hdr); border: 0; height: var(--fx-row); min-height: 0; font: inherit; white-space: nowrap; }
+.fxip-econ .fxip-sh .scr-bl { color: inherit; font: inherit; background: none; border: 0; padding: 0; }
+.fxip-econ .fxip-sh .scr-bl:hover { text-decoration: underline; }
+.fxip-econ .fxip-n, .fxip-econ .scr-n, .fxip-econ .rn { color: silver; font-size: .82em; }
+.fxip-econ .fxip-sh .scr-n, .fxip-econ td .fxip-n { display: inline-block; width: 15px; letter-spacing: -.08em; }
+.fxip-econ .fxip-pop svg { stroke-width: 2.4; }
+.fxip-econ .fxip-e1 { min-height: 0; grid-template-columns: 44% 1fr; gap: 6px; }
+.fxip-econ .fxip-gd { border: 0; }
+.fxip-econ .fxip-gdp { min-height: 0; height: 0; }
+.fxip-econ .fxip-gdp .g { stroke-dasharray: 1 1; stroke-width: .6; }
+.fxip-econ .fxip-gdp .z { stroke-width: .6; }
+.fxip-econ .fxip-gdp .ax { font-size: 6px; }
+.fxip-econ .fxip-glg { right: 26px; top: calc(var(--fx-row) + 3px); flex-direction: column; font-size: 6px; gap: 1px; }
+.fxip-econ .fxip-glg i { width: 5px; height: 5px; }
+.fxip-econ table.grid.fxip-tbl { table-layout: fixed; width: 100%; font: inherit; border-spacing: 0; }
+.fxip-econ table.grid.fxip-tbl :is(td,th) { height: var(--fx-row); padding: 0 2px; font: inherit; letter-spacing: -.025em; line-height: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; border: 0; border-left: 1px solid var(--dt-line); }
+.fxip-econ table.grid.fxip-tbl th { background: var(--dt-hdr); color: gainsboro; }
+.fxip-econ table.grid.fxip-tbl td { background: black; }
+.fxip-econ table.grid.fxip-tbl tr.sel td { background: color-mix(in srgb, var(--bb-blue) 42%, black); }
+.fxip-econ table.grid.fxip-tbl tr:hover td { background: var(--dt-line); }
+.fxip-econ .fxip-e1 table.grid.fxip-tbl th:first-child { width: 50%; padding-left: 20px; }
+.fxip-econ .fxip-e1 th:nth-child(2) { width: 23%; }
+.fxip-econ .fxip-cal { border-top: 0; min-height: calc(5 * var(--fx-row)); }
+.fxip-econ .fxip-cs { scrollbar-width: thin; }
+.fxip-econ .fxip-cs table.grid :is(th,td) { padding-inline: 1px; }
+.fxip-econ .fxip-cs table.grid :nth-child(2):is(th,td) { border: 0; }
+.fxip-econ .fxip-cs table.grid td.rn { font-size: .82em; text-align: center; color: silver; }
+.fxip-econ .fxip-bell:disabled { opacity: .9; }
+.fxip-econ .fxip-bell { vertical-align: middle; }
+.fxip-econ .fxip-e3 { min-height: 0; max-height: none; height: calc(5 * var(--fx-row)); grid-template-columns: 61% 1fr; gap: 7px; }
+.fxip-econ .fxip-nbox { min-height: 0; }
+.fxip-econ .fxip-e3 td:first-child { width: 57%; }
+.fxip-econ .fxip-hl { height: var(--fx-row); font: inherit; grid-template-columns: 28px 1fr 42px 46px; }
+.fxip-econ .fxip-news { scrollbar-width: thin; }
+@container (max-width: 810px) {
+  .fxip-econ .fxip-cols { grid-template-columns: 126px minmax(0,1fr); }
+  .fxip-econ .fxip-e1, .fxip-econ .fxip-e3 { grid-template-columns: minmax(0,1fr); height: auto; }
+  .fxip-econ .fxip-gd { height: 190px; }
+  .fxip-econ .fxip-nbox { flex: none; height: 100px; }
+  .fxip-econ .fxip-cs table.grid { min-width: 665px; }
+  .fxip-econ .fxip-tb table.grid { min-width: 280px; }
 }

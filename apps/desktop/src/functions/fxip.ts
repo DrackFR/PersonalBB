@@ -9,6 +9,8 @@
 // reported to DTCC, ETF options (proxy) and the pair's history. Sovereign ratings: the dated rows of CRPR. What no free
 // source publishes (intervention, CDS) reads "—".
 import "./fxip.css";
+import { spotDate } from "./fxcore";
+import { terminalChrome } from "../shell/bbterm";
 import { LineSeries, type Time } from "lightweight-charts";
 import { api, qs } from "../api";
 import type { PricesV1 } from "../contracts.gen";
@@ -89,7 +91,7 @@ const FLAGS: Record<string, () => string> = {
 function flagOf(c: string): HTMLElement {
   const f = FLAGS[c];
   const box = el("span", { class: "fxip-flag", "aria-hidden": "true" });
-  if (f) box.innerHTML = `<svg viewBox="0 0 28 20" width="28" height="20">${f()}</svg>`;  // constant markup, no data in it
+  if (f) box.innerHTML = `<svg viewBox="0 0 28 20" preserveAspectRatio="none" width="28" height="20">${f()}</svg>`;  // constant markup, no data in it
   else if (METALS[c]) box.append(el("b", {}, c.slice(1)));
   else box.append(flag(ccy(c).flag));
   return box;
@@ -183,11 +185,16 @@ const plainText = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLo
 
 const sgn = (x: number, d: number) => `${x > 0 ? "+" : ""}${num(x, d)}`;
 const bp = (x: number | null) => (x == null ? "" : `${x > 0 ? "+" : ""}${num(x, 0)} bp`);
+function shortDate(value?: string | null) {
+  if (!value) return "—";
+  const [year, month, day] = value.slice(0, 10).split("-");
+  return day ? t(day + "/" + month, month + "/" + day) + "/" + year.slice(-2) : value;
+}
 /** "14:28" today, "10/23" otherwise. */
 function clock(x: string | null | undefined): string {
   if (!x) return "";
   const loc = t("pt-BR", "en-US");
-  if (/^\d{4}-\d{2}-\d{2}$/.test(x)) return date(x).slice(0, 5);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(x)) return shortDate(x).slice(0, 5);
   const d = new Date(x);
   if (Number.isNaN(d.getTime())) return "";
   const day = (y: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: settings.tz }).format(y);
@@ -224,7 +231,7 @@ watchBells();
 /** The pop-out mark at the right of a section: opens its function. */
 function popMark(run: () => void, title: string): HTMLElement {
   const b = el("button", { type: "button", class: "fxip-pop", title, "aria-label": title, onclick: run });
-  b.innerHTML = '<svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M9.5 2h4.5v4.5M14 2 7.5 8.5M12 9.5V14H2V4h4.5"/></svg>';
+  b.innerHTML = '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M9.5 2h4.5v4.5M14 2 7.5 8.5M12 9.5V14H2V4h4.5"/></svg>';
   return b;
 }
 const sect = (n: number | null, title: string, link?: { label: string; run: () => void }, ...right: (HTMLElement | null)[]) => {
@@ -274,7 +281,7 @@ function priceChart(v: View, label: string, pts: { date: string; close: number }
 /** Annual bars: green up, red down, white projections (the Economics tab). */
 function gdpBars(title: string, rows: { year: string; value: number | null; proj: boolean }[], label: string): HTMLElement {
   const ns = "http://www.w3.org/2000/svg";
-  const L = 8, R = 42, T = 10, B = 16;
+  const L = 0, R = 23, T = 10, B = 9;
   let W = 480, H = 190;
   const svg = document.createElementNS(ns, "svg");
   svg.setAttribute("class", "fxip-gdp");
@@ -284,15 +291,24 @@ function gdpBars(title: string, rows: { year: string; value: number | null; proj
     svg.replaceChildren();
     svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
     if (!vals.length) return;
-    const lo = Math.min(0, ...vals), hi = Math.max(0, ...vals), pad = (hi - lo || 1) * 0.1, top = hi + pad, bot = lo - (lo < 0 ? pad : 0);
-    const y = (p: number) => T + ((top - p) / (top - bot || 1)) * (H - T - B);
-    for (let k = 0; k <= 4; k++) { const p = bot + ((top - bot) * k) / 4; add("line", { x1: L, x2: W - R, y1: y(p), y2: y(p), class: "g" }); add("text", { x: W - R + 4, y: y(p) + 3, class: "ax" }, num(p, 2)); }
-    const step = (W - L - R) / rows.length;
+    const lo = Math.min(0, ...vals), hi = Math.max(0, ...vals);
+    const raw = (hi - lo || 1) / 6, power = 10 ** Math.floor(Math.log10(raw));
+    const tick = ([1, 2, 2.5, 5, 10].find((x) => x >= raw / power) ?? 10) * power;
+    const top = hi + tick * .15, bot = lo - tick * .55;
+    const y = (p: number) => T + ((top - p) / (top - bot)) * (H - T - B);
+    for (let k = Math.ceil(bot / tick); k <= Math.floor(top / tick); k++) {
+      const p = k * tick;
+      add("line", { x1: L, x2: W - R, y1: y(p), y2: y(p), class: "g" });
+      add("text", { x: W - R + 3, y: y(p) + 2, class: "ax" }, num(p, 2));
+    }
+    add("path", { d: `M0 ${H - B}H${W - R}V0`, class: "z", fill: "none" });
+    const step = (W - L - R) / (rows.length + 1);
     rows.forEach((r, i) => {
-      const x = L + i * step + step * 0.12;
-      add("text", { x: x + step * 0.38, y: H - 4, class: "ax", "text-anchor": "middle" }, r.year);
+      const x = L + (i + .61) * step;
+      add("line", { x1: x + step * .39, x2: x + step * .39, y1: 0, y2: H - B, class: "g" });
+      add("text", { x: x + step * .39, y: H - 2, class: "ax", "text-anchor": "middle" }, r.year);
       if (r.value == null) return;
-      add("rect", { x, width: step * 0.76, y: Math.min(y(0), y(r.value)), height: Math.max(1, Math.abs(y(r.value) - y(0))), class: r.proj ? "proj" : r.value >= 0 ? "up" : "down" });
+      add("rect", { x, width: step * .78, y: Math.min(y(0), y(r.value)), height: Math.max(1, Math.abs(y(r.value) - y(0))), class: r.proj ? "proj" : r.value >= 0 ? "up" : "down" });
     });
     add("line", { x1: L, x2: W - R, y1: y(0), y2: y(0), class: "z" });
   };
@@ -311,7 +327,7 @@ function gdpBars(title: string, rows: { year: string; value: number | null; proj
 
 register({
   name: "FXIP",
-  title: ["Portal de informações de câmbio", "FX information portal"],
+  title: ["Portal de informações de câmbio", "FX Information Portal"],
   tails: ["OVERVIEW", "FORWARDS", "OPTIONS", "ECON"],
   usage: "FXIP [OVERVIEW|FORWARDS|OPTIONS|ECON] [G10|ASIA|EMEA|LATAM|MIDEAST|METALS] [EUR]",
   help: [
@@ -320,8 +336,8 @@ register({
   ],
   async render(v) {
     const tails = v.ctx.tails.map((x) => x.toUpperCase());
-    const tab: TabKey = TAB_TAILS.find((x) => tails.includes(x)) ?? "OVERVIEW";
-    const item = tails.find((x) => (isCcy(x) || METALS[x]) && REGIONS.some((r) => r.items.includes(x)))
+    const tab: TabKey = TAB_TAILS.find((x) => tails.includes(x)) ?? (tails.length ? "OVERVIEW" : "ECON");
+    const item = !tails.length ? "EUR" : tails.find((x) => (isCcy(x) || METALS[x]) && REGIONS.some((r) => r.items.includes(x)))
       ?? (() => { const p = pairFromTails(tails.filter((x) => /[A-Z]{6}/.test(x))); return p ? (p[0] === "USD" ? p[1] : p[0]) : null; })();
     const region = REGIONS.find((r) => tails.includes(r.id)) ?? REGIONS.find((r) => item && r.items.includes(item)) ?? REGIONS[0];
     let base = load<string>(BASE_KEY, "USD");
@@ -329,13 +345,15 @@ register({
     const opts = { spark: true, auto: true, newsMacro: false, ...load<{ spark?: boolean; auto?: boolean; newsMacro?: boolean }>(OPT_KEY, {}) };
     const go = (o: { tab?: TabKey; region?: string; item?: string | null }) => {
       const tb = o.tab ?? tab, rg = o.region ?? region.id, it = o.item === undefined ? item : o.item;
-      v.retail([...(tb !== "OVERVIEW" ? [tb] : []), ...(rg !== "G10" ? [rg] : []), ...(it ? [it] : [])]);
+      v.retail([tb, ...(rg !== "G10" ? [rg] : []), ...(it ? [it] : [])]);
     };
     const setBase = (c: string) => { base = c; save(BASE_KEY, c); v.retail(v.ctx.tails); };
     const list = [null, ...region.items];
 
     // ---- crimson bar and the left accordion
-    v.tool.replaceChildren(head(redBar({
+    terminalChrome(v, { cls: "fxip-term" });
+    const strip = el("div", { class: "fxip-strip" });
+    v.tool.replaceChildren(head(strip, redBar({
       acts: [menuAct(98, t("Configurações", "Settings"), () => [
         ...ccyMenu(base, setBase).map((m, i) => ({ ...m, head: i ? undefined : t("Moeda base", "Base currency") })),
         { label: t("Minigráficos de 2 dias", "2-day sparklines"), checked: opts.spark, sep: true, run: () => { save(OPT_KEY, { ...opts, spark: !opts.spark }); v.retail(v.ctx.tails); } },
@@ -357,9 +375,52 @@ register({
       { fn: "CRYP", text: ["Monitorar preços e futuros de criptomoedas", "Monitor cryptocurrency pricing & futures"], run: () => v.run("CRYPTO") },
       { fn: "FRD", text: ["Obter juros implícitos do câmbio a termo", "Get implied yields from FX forwards"], run: () => v.run(`FRD ${pairOf(main0, "USD").join("")}`) },
       { fn: "FXFC", text: ["Previsões de câmbio", "FX forecasts"], run: () => v.run(`FXFC ${pairOf(main0, "USD").join("")}`) }]);
-    v.body.replaceChildren(el("div", { class: "fxip" }, el("div", { class: "fxip-cols" }, nav, el("div", { class: "fxip-right" },
-      folderTabs(TABS.map(([k, pt, en], i) => ({ n: 90 + i, label: t(pt, en), on: k === tab, run: () => go({ tab: k }) }))), main)), foot));
+    v.body.replaceChildren(el("div", { class: tab === "ECON" ? "fxip fxip-econ" : "fxip" }, el("div", { class: "fxip-cols" }, nav, el("div", { class: "fxip-right" },
+      folderTabs(TABS.map(([k, pt, en], i) => ({ n: 90 + i, label: t(pt, en), on: k === tab, run: () => go({ tab: k }) }))), main)), tab === "ECON" ? null : foot));
     v.subtitle(item ? nameOf(item) : t(region.pt, region.en));
+    if (item && isCcy(item)) {
+      const [a, b] = pairOf(item, item === "USD" ? "EUR" : "USD");
+      const title = v.header?.closest(".panel")?.querySelector(".ptitle");
+      if (title) {
+        const picker: HTMLButtonElement = el("button", { type: "button", class: "secsel fxip-picker", "aria-haspopup": "menu",
+          onclick: () => openMenu(picker, REGIONS.flatMap((r) => r.items.filter(isCcy).map((code, i) => ({
+            head: i === 0 ? t(r.pt, r.en) : undefined, label: code + "  " + nameOf(code), checked: code === item,
+            run: () => go({ region: r.id, item: code }),
+          })))) }, t(...ccy(item).name) + " Spot Curncy ▾");
+        title.append(picker);
+        v.onDispose(() => picker.remove());
+      }
+      const gauge = el("span", { class: "fxip-gauge", "aria-hidden": "true" });
+      gauge.innerHTML = '<svg viewBox="0 0 22 20"><path d="M4 17a9 9 0 1 1 14 0M11 2v3M5 5l2 2M17 5l-2 2M2 11h3m12 0h3M11 15V6"/><circle cx="11" cy="13" r="1"/></svg>';
+      const spark = el("span", { class: "fxip-mini" });
+      const paint = (p: PairData | null, valueDate?: string) => {
+        const dp = pairScale(b, p?.last ?? 1).dp, price = (x?: number | null) => x == null ? "—" : num(x, dp);
+        const delta = p?.chg, ink = signClass(delta ?? null);
+        const field = (label: string, value: string) => el("span", {}, el("b", {}, label), " ", value);
+        strip.title = [a + "/" + b, p?.source, p?.date, p?.stale ? t("Defasado", "Stale") : null].filter(Boolean).join(" · ");
+        fill(strip, el("div", {}, el("span", {}, a), el("span", { class: ink }, delta ? (delta > 0 ? "↑ " : "↓ ") + price(p?.last) : price(p?.last)),
+          el("span", { class: ink }, delta == null ? "—" : sgn(delta, dp).replace(/^([+-])0\./, "$1.")), spark,
+          el("span", {}, el("small", {}, b), " ", price(p?.bid), " / ", price(p?.ask), " ", el("small", {}, p?.stale ? t("Defasado", "Stale") : p?.source ?? ""))),
+          el("div", {}, gauge, field(t("Às", "At"), p?.date?.includes("T") ? clock(p.date) : "—"), field(t("Ab", "Op"), price(p?.open)),
+            field(t("Máx", "Hi"), price(p?.high)), field(t("Mín", "Lo"), price(p?.low)), field(t("Fech", "Close"), price(p?.prev)), valueDate ? field(t("Valor", "Value"), shortDate(valueDate)) : field(t("Data", "Date"), shortDate(p?.date))));
+      };
+      paint(null);
+      const refresh = async () => {
+        if (opts.spark) void intraday5d(pairCmd(a, b)).then((bars) => {
+          if (bars.length && !v.signal.aborted) spark.replaceChildren(split2Day(bars, 158, 20, true));
+        }).catch(() => undefined);
+        const holidays = loadCal(a, b);
+        const p = await loadPair(a, b).catch(() => null);
+        if (v.signal.aborted) return;
+        paint(p);
+        const { cal, missing } = await holidays;
+        if (!v.signal.aborted && cal && !missing.length && p?.date && !p.stale) {
+          paint(p, iso(spotDate(a, b, fromIso(p.date.slice(0, 10)), cal)));
+        }
+      };
+      void refresh();
+      if (opts.auto) v.every(60_000, refresh);
+    }
 
     const keys = new Map<number, () => void>();
     numberKeys(v, (n) => {
@@ -803,21 +864,22 @@ register({
                 el("td", { class: "am" }, el("span", { class: "fxip-n" }, `${n})`), ` ${t(pt, en)}`), td(val, "n am"), td(x ? x.d : y ?? "—", "n am"));
             }))));
         const r = row(sel), spec = ROWS.find((x) => x[1] === sel);
-        if (r && spec) fill(gd, gdpBars(`${nm} ${t(spec[2], spec[3])} (${t("anual", "annual")}, ${r.unit})`, weo.years.map((y: string) => ({ year: y, value: r.values[y] ?? null, proj: y >= weo.first_projection })), t(spec[2], spec[3])));
+        if (r && spec) fill(gd, gdpBars(`${nm} ${t(spec[2], spec[3])} (${sel === "NGDP_RPCH" ? t("anual", "Annual YoY") : t("anual", "Annual")} ${r.unit})`, weo.years.slice(0, 7).map((y: string) => ({ year: y, value: r.values[y] ?? null, proj: y >= weo.first_projection })), t(spec[2], spec[3])));
         else fill(gd, el("div", { class: "empty" }, weoErr ? t("FMI WEO indisponível", "IMF WEO unavailable") : "…"));
       };
+      draw();
       const w = api(`/api/econ/weo/${iso3}`, { signal: v.signal, timeoutMs: 60_000 }).then((d) => { weo = d; sources.add(String(d.source)); }).catch(() => { weoErr = true; }).then(() => { if (!v.signal.aborted) draw(); });
       const ex = (async () => {
         const [a, b] = pairOf(c, c === "USD" ? "EUR" : "USD");
-        const [cv, p] = await Promise.all([getCurve(c), loadPair(a, b).catch(() => null)]);
+        const [cv, p] = await Promise.all([getCurve(c).catch(() => null), loadPair(a, b).catch(() => null)]);
         if (v.signal.aborted) return;
-        const dd = (x: string) => date(x.length === 7 ? `${x}-01` : x);
+        const dd = (x: string) => x.slice(5, 7) + "/" + x.slice(2, 4);
         const r3 = cv?.three ? { v: num(cv.three.value, 2), d: dd(cv.three.date) } : null;
         const openCurve = () => v.run(c === "USD" ? "CURVE US" : c === "EUR" ? "CURVE EU" : c === "BRL" ? "CURVE BR" : "YIELDS");
         if (r3) extra["@3m"] = { ...r3, run: openCurve };
         const t10 = tenY(c);
         if (t10 != null) extra["@10y"] = { v: num(t10, 2), d: cv?.ten ? dd(cv.ten.date) : "—", run: () => v.run(c === "USD" ? "CURVE US" : c === "EUR" ? "CURVE EU" : "YIELDS") };
-        if (p) { sources.add(p.source); extra["@fx"] = { v: num(p.last, pairScale(b, p.last).dp), d: date(p.date), run: () => v.run(`${pairCmd(a, b)} CHART 6M`) }; }
+        if (p) { sources.add(p.source); extra["@fx"] = { v: num(p.last, pairScale(b, p.last).dp), d: p.date ? dd(p.date) : "?", run: () => v.run(`${pairCmd(a, b)} CHART 6M`) }; }
         draw();
         // ---- central bank
         const bank = BANK[c] ?? "CENB";
@@ -827,8 +889,8 @@ register({
         const bk1 = (n: number, k: string, x: string | null, run: () => void, title?: string) => el("tr", { class: "fxip-go", title, onclick: cmd(n, run) }, el("td", { class: "am" }, el("span", { class: "fxip-n" }, `${n})`), ` ${k}`), td(x ?? "—", "n"));
         const open = cmd(50, openBank);
         const drawBank = (next: string | null) => fill(bk, sect(50, t("Banco central", "Central Bank"), { label: bank, run: open }, popMark(open, bank)), el("table", { class: "grid fxip-tbl" }, el("tbody", {},
-          bk1(51, t("Última mudança", "Latest Decision"), chgDate ? date(chgDate) : null, c === "USD" || c === "BRL" ? () => v.run("CENB") : series, t("Data da última mudança do juro básico (BIS)", "Date of the policy rate's last change (BIS)")), bk1(52, t("Juro-alvo", "Target Rate"), cv?.policy != null ? `${num(cv.policy, 3)}%` : null, series, "BIS"),
-          bk1(53, t("Próxima decisão", "Next Decision"), next ? date(next) : null, () => v.run(`CAL ${CAL[c] ?? ""}`.trim()), t("Calendário econômico", "Economic calendar")), bk1(54, t("Depósito 3M", "3M Depo. Rate"), r3 ? `${r3.v}%` : null, openCurve, cv?.three ? `${cv.three.source}${cv.three.kind ? ` · ${cv.three.kind}` : ""} · ${dd(cv.three.date)}` : undefined))));
+          bk1(51, t("Última mudança", "Latest Decision"), chgDate ? shortDate(chgDate) : null, c === "USD" || c === "BRL" ? () => v.run("CENB") : series, t("Data da última mudança do juro básico (BIS)", "Date of the policy rate's last change (BIS)")), bk1(52, t("Juro-alvo", "Target Rate"), cv?.policy != null ? `${num(cv.policy, 3)}%` : null, series, "BIS"),
+          bk1(53, t("Próxima decisão", "Next Decision"), next ? shortDate(next) : null, () => v.run(`CAL ${CAL[c] ?? ""}`.trim()), t("Calendário econômico", "Economic calendar")), bk1(54, t("Depósito 3M", "3M Depo. Rate"), r3 ? `${r3.v}%` : null, openCurve, cv?.three ? `${cv.three.source}${cv.three.kind ? ` · ${cv.three.kind}` : ""} · ${dd(cv.three.date)}` : undefined))));
         drawBank(null);
         const next = await nextDecision;
         if (next && !v.signal.aborted) drawBank(next);
@@ -838,7 +900,8 @@ register({
       const cal = (async () => {
         const cc = CAL[c];
         const open = cmd(60, () => v.run(`CAL ${cc ?? ""}`.trim()));
-        const hdr = sect(60, t("Calendário econômico", "Economic Calendar"), { label: "ECO", run: open }, popMark(open, "CAL"));
+        const hdr = sect(60, t("Calendário econômico", "Economic Calendar"), { label: "ECO", run: open });
+        fill(ca, hdr, el("div", { class: "fxip-none" }, "…"));
         if (!cc) { resolveNext(null); return fill(ca, hdr, el("div", { class: "fxip-none" }, t("Sem calendário para este país nas fontes.", "No calendar for this country in the sources."))); }
         const off = (n: number) => iso(new Date(Date.now() + n * 864e5));
         const us = cc === "US" || cc === "BR";
@@ -857,23 +920,26 @@ register({
         const bellKey = (e: any) => `${e.at}|${e.title[1] ?? e.title[0]}`;
         const armed = (e: any) => bells.find((x) => x.key === bellKey(e));
         const bell = (e: any, cellA: HTMLElement) => { const fut = e.at && Date.parse(e.at) > Date.now(); const b = el("button", { type: "button", class: `fxip-bell${armed(e) ? " on" : ""}`, disabled: !fut, "aria-pressed": String(!!armed(e)), title: fut ? t("Avisar na hora do evento (com o app aberto)", "Warn at the time of the event (while the app is open)") : t("Evento passado ou sem hora marcada", "Past event, or without a set time"), "aria-label": t("Aviso", "Alert"),
-          onclick: (x: Event) => { x.stopPropagation(); if (armed(e)) bells = bells.filter((y) => y.key !== bellKey(e)); else { bells.push({ key: bellKey(e), at: e.at, title: t(e.title[0], e.title[1]) }); try { if (typeof Notification !== "undefined" && Notification.permission === "default") void Notification.requestPermission(); } catch { /* not available */ } } saveBells(); watchBells(); b.classList.toggle("on", !!armed(e)); b.setAttribute("aria-pressed", String(!!armed(e))); cellA.textContent = armed(e) ? "●" : ""; } }) as HTMLButtonElement; b.innerHTML = '<svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M8 2a4 4 0 0 0-4 4v3l-1.5 2.5h11L12 9V6a4 4 0 0 0-4-4zM6.5 13.5h3"/></svg>'; return b; };
+          onclick: (x: Event) => { x.stopPropagation(); if (armed(e)) bells = bells.filter((y) => y.key !== bellKey(e)); else { bells.push({ key: bellKey(e), at: e.at, title: t(e.title[0], e.title[1]) }); try { if (typeof Notification !== "undefined" && Notification.permission === "default") void Notification.requestPermission(); } catch { /* not available */ } } saveBells(); watchBells(); b.classList.toggle("on", !!armed(e)); b.setAttribute("aria-pressed", String(!!armed(e))); cellA.textContent = armed(e) ? "●" : ""; } }) as HTMLButtonElement; b.innerHTML = '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M8 2C2 2 6 9 1.5 11h13C10 9 14 2 8 2ZM6.5 13q1.5 2 3 0"/></svg>'; return b; };
         const go1 = (e: any) => (e.cmd ? v.run(e.cmd) : e.url ? window.open(e.url, "_blank", "noopener") : open());
         shown.forEach((e, i) => { if (i < 29) keys.set(61 + i, () => go1(e)); });
         fill(ca, hdr, shown.length ? el("div", { class: "fxip-cs" }, el("table", { class: "grid fxip-tbl" },
+          el("colgroup", {}, ...[24, 94, 18, 19, 19, 0, 52, 66, 60, 58, 58].map((width) => el("col", { style: { width: width ? width / 6.78 + "%" : "" } }))),
           el("thead", {}, el("tr", {}, th("", "rn"), th(t("Data Hora", "Date Time")), th("A", "c"), th("M", "c"), th("R", "c"), th(t("Evento", "Event"), ""), th(t("Período", "Period")), th("Surv(M)"), th(t("Atual", "Actual")), th(t("Anterior", "Prior")), th(t("Revisado", "Revised")))),
           el("tbody", {}, ...shown.map((e, i) => { const cellA = td(armed(e) ? (armed(e)!.done ? "○" : "●") : "", "c", t("aviso armado", "alert armed")); return el("tr", { class: "fxip-go", title: e.source, onclick: () => go1(e) }, td(`${61 + i})`, "rn"),
-            td(e.at ? new Intl.DateTimeFormat(t("pt-BR", "en-US"), { timeZone: settings.tz, month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(e.at)).replace(",", "") : date(e.date).slice(0, 5), "n am"),
+            td(e.at ? new Intl.DateTimeFormat(t("pt-BR", "en-US"), { timeZone: settings.tz, month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(e.at)).replace(",", "") : shortDate(e.date).slice(0, 5), "n am"),
             cellA, el("td", { class: "c" }, bell(e, cellA)), el("td", { class: "c" }, bars(Math.max(1, Math.min(3, e.importance ?? 1)))), td(t(e.title[0], e.title[1]), "fxip-ev"), td(e.ref ?? "", "n am"),
-            td(val(e.consensus), "n am"), td(val(e.actual), "n"), td(val(e.prior), "n am"), td("--", "n", t("A fonte não informa a revisão", "The source does not give the revision"))); }))))
+            td(val(e.consensus), "n am"), td(val(e.actual), "n"), td(val(e.prior), "n am"), td("--", "n am", t("A fonte não informa a revisão", "The source does not give the revision"))); }))))
           : el("div", { class: "fxip-none" }, t("Nenhum evento no período.", "No events in this period.")));
       })().catch(() => resolveNext(null));
 
       const news = (async () => {
+        const open = cmd(40, () => v.run("NEWS"));
+        const hdr = sect(40, t("Notícias econômicas", "Economic News"), { label: "NEWS", run: open });
+        fill(nw, hdr, el("div", { class: "fxip-none" }, "…"));
         const rows = (await newsAbout(c)).filter((g) => about(c)(g) && macro(g)).slice(0, 8);
         if (v.signal.aborted) return;
-        const open = cmd(40, () => v.run("NEWS"));
-        fill(nw, sect(40, t("Notícias econômicas", "Economic News"), { label: "NEWS", run: open }), el("div", { class: "fxip-news", "data-stories": "" }, ...(rows.length ? rows.map((g, i) => el("button", { type: "button", class: "fxip-hl", title: g.title, onclick: cmd(41 + i, () => openStory(v, rows, i, newsPrefs())) },
+        fill(nw, hdr, el("div", { class: "fxip-news", "data-stories": "" }, ...(rows.length ? rows.map((g, i) => el("button", { type: "button", class: "fxip-hl", title: g.title, onclick: cmd(41 + i, () => openStory(v, rows, i, newsPrefs())) },
           el("span", { class: "fxip-n" }, `${41 + i})`), el("span", { class: "fxip-ht" }, g.title), el("span", { class: "fxip-hs" }, g.publisher ?? ""), el("span", { class: "fxip-hc" }, clock(g.published_at ?? g.latest))))
           : [el("div", { class: "fxip-none" }, t("Nenhuma manchete com esse filtro nas últimas 72 h.", "No headline matches in the last 72 h."))])));
       })().catch(() => fill(nw, el("div", { class: "fxip-none" }, t("Notícias indisponíveis", "News unavailable"))));
