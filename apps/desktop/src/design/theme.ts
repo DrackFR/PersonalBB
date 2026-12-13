@@ -11,7 +11,7 @@ export type Theme = "dark" | "classic" | "light";
 
 const root = () => document.documentElement;
 
-export const theme = (): Theme => { const v = root().dataset.theme; return v === "light" || v === "classic" ? v : "dark"; };
+export const theme = (): Theme => { const v = root().dataset.theme; return v === "light" || v === "dark" ? v : "classic"; };
 export const isClassic = (): boolean => theme() === "classic";
 export const isLight = (): boolean => theme() === "light";
 

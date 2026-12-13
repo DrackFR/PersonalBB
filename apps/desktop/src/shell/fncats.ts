@@ -48,6 +48,7 @@ export const FN_CATS: Readonly<Record<string, readonly [Cat, Pic]>> = {
   FUND: ["market", "big"], FUNDS: ["market", "list"], FFLOW: ["market", "bars"], MEMB: ["market", "donut"], HP: ["market", "table"],
   COT: ["market", "quotes"], CIX: ["market", "line"], HOME: ["market", "grid"],
   // Gráficos
+  GIP: ["charts", "bars"], GIPS: ["charts", "bars"], GIPW: ["charts", "bars"],
   CHART: ["charts", "candles"], G: ["charts", "grid"], GPC: ["charts", "candles"], GPO: ["charts", "bars"], HS: ["charts", "bars"], MAE: ["charts", "bands"], GPTR: ["charts", "candles"],
   SERIES: ["charts", "line"], CGRID: ["charts", "grid"], GD: ["charts", "area"],
   SEAS: ["charts", "bars"], TRA: ["charts", "line"], FQ: ["charts", "big"],
@@ -124,7 +125,7 @@ export const FN_FAMILY: readonly (readonly string[])[] = [
   ["FEDS", "CENB", "WIRP", "CAL", "BECO"], ["BECO", "ECFC", "WMA", "ECTR", "ECST", "FEDS", "CAL", "ECON", "SURP"],
   ["PORT", "ALOC", "PERF", "RISK", "TEV", "ATTR", "ATTD", "EXPO", "FRSK", "SCEN", "POPT", "LEDGER"], ["PERP", "DOM", "TAS", "MT5", "CRYPTO", "DEFI", "PRED", "DVOL"],
   ["OPTUS", "VXC", "OPT", "OPTA", "OSTR", "IVS", "DVOL"], ["XSCR", "GEQS", "SCREEN", "TSCR", "DELPHI"],
-  ["FII", "FIIS", "FIIM", "REITP", "REITBR", "REITUS"], ["RFR", "BTMM", "FWCM", "GC3D", "ICVS", "ILBE"], ["COC", "HZ1", "ASW", "PDH1", "YLDH"], ["SOVM", "WIR", "DLIB"], ["CHART", "G", "GPC", "GPO", "HS", "HSN", "HSP", "SGP", "GPTR", "MAE", "IGOC", "IGPF", "IPTS", "ITAS", "PTPS", "WLPR", "HSE", "SGIP", "ISGP", "VAT", "VBAR", "GEDU", "TDEF", "CGRID", "SEAS", "HP", "GD"], ["EE", "EEG", "EM", "EST", "ANR", "MODL", "ERN"], ["IB", "ALRT", "SALT", "NEWS"],
+  ["FII", "FIIS", "FIIM", "REITP", "REITBR", "REITUS"], ["RFR", "BTMM", "FWCM", "GC3D", "ICVS", "ILBE"], ["COC", "HZ1", "ASW", "PDH1", "YLDH"], ["SOVM", "WIR", "DLIB"], ["CHART", "GIP", "GIPS", "GIPW", "G", "GPC", "GPO", "HS", "HSN", "HSP", "SGP", "GPTR", "MAE", "IGOC", "IGPF", "IPTS", "ITAS", "PTPS", "WLPR", "HSE", "SGIP", "ISGP", "VAT", "VBAR", "GEDU", "TDEF", "CGRID", "SEAS", "HP", "GD"], ["EE", "EEG", "EM", "EST", "ANR", "MODL", "ERN"], ["IB", "ALRT", "SALT", "NEWS"],
   ["IDS", "CNPJ", "RELS", "MGMT", "HDS", "GOVC", "CO2", "SPLC", "MAPS"],
   ["BT", "RBT", "BTST", "HYPO", "PORTOPT", "VTGT"],
   ["YASQ", "BOND", "SWPM", "SWAP", "CDSW", "CRED", "DEB"], ["OVMX", "OVML"], ["DDIS", "RATG", "DOCS", "TBLX"],

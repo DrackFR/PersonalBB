@@ -3,6 +3,9 @@
 // need a browser.
 // Run: node --experimental-strip-types --no-warnings --import ./tests/resolve-ts.mjs tests/chart-advanced.test.ts
 import assert from "node:assert/strict";
+import { DEFAULT_CHART, defaultMas } from "../src/functions/chartdefaults.ts";
+import { comparisonMode, historyBars, intervalBars } from "../src/functions/chartsettings-core.ts";
+import { importGraphs } from "../src/functions/chart-core.ts";
 import { computeDistribution, timeKey } from "../src/functions/chartdist.ts";
 import { EXPR_OPS, evalExprSeries, exprLabel, formatExprTail, nextExprId, parseExprTails } from "../src/functions/chartexpr.ts";
 import {
@@ -179,6 +182,39 @@ ok("CHART_SHORTCUTS use Alt+ chords (never bare A-Z keys) with unique actions", 
   for (const s of CHART_SHORTCUTS) {
     if (s.key !== "?") assert.ok(s.key.startsWith("Alt+"), `shortcut ${s.key} must not collide with command typing`);
   }
+});
+
+ok("GP defaults distinguish intraday averages and explicit comparison axes", () => {
+  assert.equal(defaultMas(DEFAULT_CHART), "50S,100S,200S");
+  assert.equal(defaultMas(DEFAULT_CHART, true), "5S,10S,15S");
+  assert.deepEqual(comparisonMode([], true, DEFAULT_CHART.normalization), { norm: null, separate: true });
+  assert.deepEqual(comparisonMode(["PX"], true, "LAX"), { norm: null, separate: false });
+  assert.deepEqual(comparisonMode([], true, "PCT"), { norm: "PCT", separate: false });
+  assert.deepEqual(comparisonMode(["B100"], true, "LAX"), { norm: "100", separate: false });
+});
+ok("intraday intervals keep OHLC, null volume and exchange sessions distinct", () => {
+  const bar = (time: string, price: number, volume: number | null) => ({
+    time: Date.parse(time + "Z") / 1000, open: price, high: price + 1, low: price - 1, close: price, volume,
+  });
+  const input = [bar("2026-12-10T14:30", 4, null), bar("2026-12-10T14:35", 7, null),
+    bar("2026-12-10T21:00", 10, 9), bar("2026-12-11T14:30", 6, 3), bar("2026-12-11T14:35", 5, 4)];
+  assert.deepEqual(intervalBars(input, 10, "America/New_York", true), [
+    { ...input[0], high: 8, close: 7 }, { ...input[3], low: 4, close: 5, volume: 7 },
+  ]);
+  assert.equal(intervalBars(input, 10, "America/New_York", false).length, 3);
+  assert.equal(input[0].close, 4);
+});
+ok("synthetic weekly bars end on the last included observation", () => {
+  const input = [2, 3, 4, 7, 9, 10].map((day) => ({ date: "2026-12-" + String(day).padStart(2, "0"), close: day, volume: 1 }));
+  const bars = historyBars(input, "WEEKLY", false, { ...DEFAULT_CHART, roll: true, includeToday: false }, "2026-12-10", false);
+  assert.deepEqual(bars.map((b) => [b.date, b._end, b.close, b.volume]), [
+    ["2026-12-02", "2026-12-02", 2, 1], ["2026-12-03", "2026-12-09", 9, 4],
+  ]);
+});
+ok("G imports preserve templates and allocate the next number after existing charts", () => {
+  const graph = { security: "DEMO3", title: "Line Chart", tags: ["Watch"], tails: ["LINE", "1Y"] };
+  const imported = importGraphs({ graphs: [{ ...graph, template: true }, graph] }, [{ ...graph, id: 24 }], "local");
+  assert.deepEqual(imported, [{ ...graph, template: true, pack: "local", id: 25 }, { ...graph, pack: "local", id: 26 }]);
 });
 
 console.log(`${count} tests passed`);

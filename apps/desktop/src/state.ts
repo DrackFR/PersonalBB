@@ -19,8 +19,7 @@ export interface Settings {
   /** Window snapping (like Windows' Snap): windows dragged to a side or corner snap there and the snapped ones
    *  re-arrange together. Off = free windows only. */
   snap: boolean;
-  /** Two themes (2026-12-12): "classic" = Clássico, the terminal look (default; design/classic/*.css), "dark" = Moderno.
-   *  "light" is only what the exports force for a moment (design/theme.ts); a saved "light" becomes "classic". */
+  /** Classic is the default. Light is reserved for exports. */
   theme: "dark" | "classic" | "light";
   /** Panel tab strip: grey (default) or black (:tabs grey|black, Options → Settings). */
   tabStrip?: "grey" | "black";
@@ -39,7 +38,7 @@ export interface Settings {
   tabsLook?: number;
   /** Corners of panels, cards, buttons, fields and menus: "square" (default) has no rounding (appearance.ts). */
   corners?: "rounded" | "square";
-  /** Marks the one-time move to the Moderno look (rounded corners). */
+  /** Identifies which default appearance was applied on first run. */
   look?: string;
   /** Active colour theme id ("default" = the plain dark/light tokens; built-ins and custom copies in appearance.ts). */
   colorTheme?: string;
@@ -72,7 +71,7 @@ export interface Settings {
   fontName?: string;
 }
 
-const DEFAULTS: Partial<Settings> = { lang: "pt", tz: "America/Sao_Paulo", aliases: false, layout: "2x2", snap: false, theme: "classic", corners: "rounded" };
+const DEFAULTS: Partial<Settings> = { lang: "pt", tz: "America/Sao_Paulo", aliases: false, layout: "2x2", snap: false, theme: "classic", corners: "square" };
 
 export const settings: Settings = { ...DEFAULTS, ...load("pbb.settings", {}) } as Settings;
 
@@ -106,13 +105,6 @@ if (settings.tabsLook !== 1) {
   if (settings.tabShape === "cut" || settings.tabShape === "rounded") delete settings.tabShape;
   if (settings.tabColor === "blue") delete settings.tabColor;
   settings.tabsLook = 1;
-  save("pbb.settings", settings);
-}
-// The Moderno look (2026-12-12) rounds the corners by default: once, the old default ("square", saved along with every
-// other setting) gives way to it; a choice made afterwards stays.
-if (settings.look !== "moderno") {
-  settings.corners = "rounded";
-  settings.look = "moderno";
   save("pbb.settings", settings);
 }
 // Development only: ?theme=dark|classic opens in that theme without saving it (headless screenshots of each theme).

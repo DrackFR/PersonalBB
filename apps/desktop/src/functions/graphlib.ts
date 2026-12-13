@@ -14,6 +14,7 @@ import type { View } from "../types";
 import { el, toast } from "../ui";
 import { addTail, dropStarters, graphPeriod, graphSecCount, graphType, importGraphs, nextGraphId, type GraphRec, type GraphType } from "./chart-core";
 import { CHART_APP_TEMPLATES, applyTemplateTails, listUserTemplates } from "./chartpresets";
+import { chartDefaults } from "./chartdefaults";
 import "./graphlib.css";
 
 /** The views of G that are not graphs of this library. */
@@ -65,9 +66,14 @@ function graphs(): Graph[] {
 const write = (list: Graph[]) => save(GRAPH_STORE, list);
 export const findGraph = (id: number) => graphs().find((g) => g.id === id && !g.trashed);
 
-export function saveChartGraph(security: string, tails: string[], title: string, tags: string[] = []): Graph {
+export const graphTags = () => [...new Set([...load<string[]>(TAG_STORE, []), ...graphs().filter((g) => !g.trashed).flatMap((g) => g.tags)])].sort();
+export function shareGraphs(list: Graph[]) {
+  if (list.length) download(list.length === 1 ? `graph-${list[0].id}.json` : "graphs.json", { app: "PersonalBB", kind: "graphs",
+    graphs: list.map(({ title, security, tails, tags, template }) => ({ title, security, tails, tags, template })) });
+}
+export function saveChartGraph(security: string, tails: string[], title: string, tags: string[] = [], template = false): Graph {
   const list = graphs();
-  const graph: Graph = { id: nextGraphId(list), security, title: title.trim(), tails: tails.filter((x) => !x.startsWith("GRAPH:")), tags };
+  const graph: Graph = { id: nextGraphId(list), security, ...(template ? { template } : {}), title: title.trim(), tails: tails.filter((x) => !x.startsWith("GRAPH:")), tags };
   write([...list, graph]);
   return graph;
 }
@@ -178,7 +184,7 @@ register({
     const table = el("table", { class: "gl-grid" }, el("colgroup", {}, ...["n", "id", "ti", "ty", "vi", "se", "pe", "ta", "ic", "ic"].map((c) => el("col", { class: `gl-c-${c}` }))), el("thead", {}, header, filterRow), tableBody);
 
     // ---- edits of one or several graphs
-    const allTags = () => [...new Set([...load<string[]>(TAG_STORE, []), ...graphs().filter((g) => !g.trashed).flatMap((g) => g.tags)])].sort();
+    const allTags = graphTags;
     const patch = (ids: Set<number>, f: (g: Graph) => Graph | null) => {
       write(graphs().flatMap((g) => { if (!ids.has(g.id)) return [g]; const n = f(g); return n ? [n] : []; }));
       paint();
@@ -192,7 +198,7 @@ register({
     };
     const exportGraphs = (ids: Set<number>) => {
       const list = graphs().filter((g) => ids.has(g.id));
-      if (list.length) download(list.length === 1 ? `graph-${list[0].id}.json` : `graphs-${list.length}.json`, { app: "PersonalBB", kind: "graphs", graphs: list.map(({ title, security, tails, tags }) => ({ title, security, tails, tags })) });
+      shareGraphs(list);
     };
     const destroy = (ids: Set<number>, what: string) => {
       if (!ids.size || !confirm(t(`Excluir ${what} para sempre?`, `Delete ${what} for good?`))) return;
@@ -293,7 +299,9 @@ register({
         }
         const w = WIZARD.find((x) => x[0] === kind.value)!;
         if (secs.length < w[3]) { error.textContent = t("Este tipo pede dois ativos ou mais.", "This type takes two securities or more."); return; }
-        openGraph(v, saveChartGraph(secs[0], w[4](secs.slice(1)), title.value, list));
+        const tails = w[4](secs.slice(1));
+        if (["standard", "multi"].includes(w[0])) tails.push(chartDefaults().taStyle);
+        openGraph(v, saveChartGraph(secs[0], tails, title.value, list));
       } }, title, security, ...(graph ? [] : [kind]), tags, el("button", { type: "submit", class: "on" }, graph ? t("Salvar", "Save") : t("Criar e abrir", "Create and open")),
       button(t("Cancelar", "Cancel"), () => { editHost.hidden = true; }), error);
       editHost.replaceChildren(form);
@@ -457,7 +465,7 @@ register({
               small("BT", () => go([], "BT")), small("MAPS", () => go([], "MAPS")))],
           title: fn ? fn : tails.join(" "), run: () => go(tails, fn),
         });
-        const mine = listUserTemplates();
+        const mine = [...listUserTemplates(), ...graphs().filter((g) => g.template && !g.trashed).map((g) => ({ name: g.title, category: [`G ${g.id}`, ...g.tags].join(" · "), tails: g.tails }))];
         const rows = [
           ...TEMPLATE_CATS.flatMap(([cat, pt, en]) => {
             const list = CHART_APP_TEMPLATES.filter((x) => x.category === cat);

@@ -1,0 +1,125 @@
+/* Classic GP menus and terminal windows. */
+:root .gp-chrome .fa-bar, :root .gp-chrome .fa-bar .fa-act { background: #900d21; color: white; border-radius: 0; }
+:root .gp-chrome .fa-bar .fa-act { border: 0; border-inline-end: 1px solid #190106; font: 15px Tahoma, sans-serif; }
+:root .gp-chrome .fa-bar .fa-act:is(:hover,.open) { background: #bb1433; }
+:root .gp-chrome .fa-act .scr-n { color: #d7aab0; font-weight: normal; }
+:root .menu.gp-menu {
+  font: 16px/1.15 Tahoma, sans-serif; background: #900d21; color: white; border: 1px solid black;
+  padding: 12px 0; min-width: 180px; max-width: 98vw; border-radius: 0; box-shadow: none;
+}
+:root .menu.gp-menu [role=menuitem] { padding: 0 15px 0 13px; min-height: 22px; color: white; border-radius: 0; gap: 4px; }
+:root .menu.gp-menu [role=menuitem].sel { background: #bc1535; }
+:root .menu.gp-menu [aria-haspopup=menu]::after {
+  content: ""; margin-left: auto; border: 4px solid transparent; border-right: 0; border-left: 6px solid #ddd;
+}
+:root .menu.gp-menu .mhead, :root .menu.gp-menu .ck { color: #eed3d6; }
+:root .menu.gp-menu hr { border: none; border-top: 1px solid #220107; margin: 8px 0; }
+:root .gp-dialog:has(> :is(.gp-defaults,.gp-save,.gp-confirm)) {
+  --gold: #ffaa2a; --ink: #f3f3f3; --chrome: #d2d2d2;
+  width: min(696px, 98vw); height: min(495px, 96vh); max-height: 96vh; min-width: 0;
+  background: black; color: var(--ink); border: 2px solid var(--chrome); box-shadow: none;
+  border-radius: 0; font: 16px/1.16 Tahoma, sans-serif; letter-spacing: .01em;
+}
+:root .gp-dialog:has(> :is(.gp-defaults,.gp-save,.gp-confirm))::backdrop { background: #0007; }
+:root .gp-dialog:has(> :is(.gp-defaults,.gp-save,.gp-confirm)) .bb-modal-bar {
+  height: 15px; padding: 0 6px; border: none; font: 12px/15px Tahoma, sans-serif;
+  background: var(--chrome); color: #171717;
+}
+.gp-dialog .gp-defaults { grid-template-columns: 23.2% minmax(0, 1fr); gap: 0; padding: 13px 14px 0; }
+.gp-dialog .gp-defaults nav { background: #212121; border-right: 2px solid #494949; }
+.gp-dialog .gp-defaults nav button {
+  font: 14px/20px Tahoma, sans-serif; padding: 0 4px; color: var(--ink); height: 20px;
+  text-overflow: ellipsis; white-space: nowrap; overflow: hidden;
+}
+.gp-dialog .gp-defaults nav button::before { display: inline-block; width: 18px; font: 15px/1 "Arial Narrow", sans-serif; color: #bdbdbd; margin-right: 4px; }
+.gp-dialog .gp-defaults nav button[aria-pressed=true] { background: #104a79; color: white; }
+.gp-dialog .gp-defaults nav button[aria-pressed=true]::before { margin-right: 10px; }
+.gp-dialog .gp-defaults nav button:hover { background: #3a658b; }
+.gp-defaults .gp-properties { min-height: 0; max-height: none; scrollbar-color: #707070 #222; scrollbar-width: thin; }
+.gp-defaults :is(.gp-property,.gp-prop-head) {
+  grid-template-columns: 67.3% minmax(0, 1fr); min-height: 19.6px; padding: 0 10px 0 12px;
+  align-items: center; gap: 0; color: var(--gold);
+}
+.gp-defaults .gp-property > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gp-defaults .gp-prop-head { background: linear-gradient(#2b2b2b,#212121); color: var(--ink); font-size: 15px; margin-top: 19.6px; }
+.gp-defaults .gp-subhead { height: 19.6px; padding-left: 12px; margin-top: 19.6px; }
+.gp-defaults .gp-prop-head:first-child, .gp-defaults .gp-prop-head + .gp-subhead { margin-top: 0; }
+.gp-defaults .gp-extra { margin: 12px 0 0; color: #ccc; }
+.gp-defaults .gp-extra summary { padding: 2px 12px; cursor: pointer; background: #222; font-size: 14px; }
+.gp-defaults .gp-property > div { display: flex; align-items: center; }
+.gp-defaults .gp-property label { margin: 0 10px 0 0; gap: 6px; }
+.gp-defaults .gp-property:has(input:disabled) { color: #808080; }
+.gp-dialog :is(.gp-defaults,.gp-save) input:is([type=radio],[type=checkbox]) {
+  appearance: none; height: 12px; width: 12px; flex: none; background: linear-gradient(#686868,#494949);
+  border: none; margin: 0; box-shadow: none;
+}
+.gp-dialog :is(.gp-defaults,.gp-save) input[type=radio] { border-radius: 50%; }
+.gp-dialog :is(.gp-defaults,.gp-save) input[type=radio]:checked { background: radial-gradient(circle,#000 28%,#40a5ff 40%); }
+.gp-dialog :is(.gp-defaults,.gp-save) input[type=radio]::before { display: none; }
+.gp-dialog :is(.gp-defaults,.gp-save) input[type=checkbox]:checked { background: #40a5ff; }
+.gp-dialog .gp-defaults input:disabled { filter: grayscale(1); opacity: .85; }
+.gp-dialog :is(.gp-defaults,.gp-save) .gp-field {
+  min-width: 0; width: 100%; max-width: none; height: 19px; padding: 0 2px; font: inherit;
+  border: 1px solid #241600; border-radius: 0; background: var(--gold); color: black;
+}
+.gp-dialog .gp-defaults select.gp-field {
+  appearance: none; padding-right: 16px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='15' height='18'%3E%3Cpath fill='%23464646' d='M0 0h15v18H0z'/%3E%3Cpath fill='%23ddd' d='M5 7h6l-3 5z'/%3E%3C/svg%3E") no-repeat right center var(--gold);
+}
+.gp-dialog .gp-defaults .gp-property input:is([type=number],[type=color]) { width: min(60px,100%); height: 19px; text-align: right; }
+.gp-dialog .gp-defaults input::-webkit-inner-spin-button { appearance: none; }
+.gp-dialog .gp-defaults input::-webkit-color-swatch-wrapper { padding: 0; }
+.gp-dialog .gp-defaults input::-webkit-color-swatch { border: 0; }
+.gp-dialog .gp-defaults .gp-checks { flex-wrap: wrap; }
+.gp-dialog .gp-defaults + footer { justify-content: start; padding: 21px 14px 14px; gap: 10px; }
+:root .gp-dialog :is(.gp-defaults + footer, .gp-save + footer, .gp-confirm + footer, .gp-save) button {
+  padding: 0 5px; min-width: 0; height: 19px; font: 14px/1 Tahoma, sans-serif; background: #494949; color: var(--ink);
+  border: 0; border-top: 1px solid #606060; border-radius: 0; cursor: pointer; white-space: nowrap;
+}
+:root .gp-dialog :is(.gp-defaults + footer, .gp-save + footer, .gp-confirm + footer, .gp-save) button:hover { background: #666; }
+.gp-defaults + footer button:first-child { width: 23%; }
+.gp-defaults + footer button:last-child { margin-left: auto; width: 13%; }
+:root .gp-dialog:has(> .gp-save) { width: min(434px, 98vw); height: fit-content; overflow-y: auto; }
+.gp-dialog .gp-save { margin: 13px 14px 0; color: var(--gold); }
+.gp-save p { margin: 0 0 20px; color: var(--ink); }
+.gp-save > label { display: flex; align-items: center; min-height: 20px; gap: 6px; }
+.gp-save > .gp-save-row { display: grid; align-items: center; grid-template-columns: 23% minmax(0,1fr); gap: 0; }
+.gp-save-row > div { display: flex; align-items: center; justify-content: space-between; color: var(--ink); }
+.gp-save-row span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.gp-save-row button { width: 41%; flex: none; }
+.gp-save > .gp-save-row + label, .gp-save > label:last-of-type { margin-top: 19px; }
+.gp-dialog .gp-save + footer { padding: 20px 14px 23px; gap: 10px; }
+.gp-save + footer button { width: 28%; }
+:root .gp-dialog:has(> .gp-form) { height: fit-content; overflow-y: auto; }
+:root .gp-dialog:has(> .gp-confirm) { width: min(438px, 98vw); height: fit-content; overflow-y: auto; }
+:root .gp-dialog:has(> .gp-confirm)::backdrop { background: #0007; }
+:root .gp-dialog:has(> .gp-save):has(+ .gp-dialog > .gp-confirm)::backdrop { background: transparent; }
+.gp-dialog .gp-confirm { margin: 13px 15px 0; color: var(--gold); line-height: 20px; }
+.gp-confirm p { margin: 0 0 19px; }
+.gp-confirm div { color: var(--ink); }
+.gp-dialog .gp-confirm + footer { padding: 20px 14px 18px; gap: 7px; }
+.gp-confirm + footer button:first-child { width: 30%; }
+.gp-confirm + footer button:last-child { width: 21%; }
+.gp-shell .chart-info :is(.chart-legend,.chart-stats,.chart-cursor) { font-size: var(--gp-legend-size,10px); }
+.gp-shell .chart-info.gp-decimals .n { font-variant-numeric: tabular-nums; min-width: 8ch; }
+.gp-shell .gp-plot-tools button.ct-icon, .gp-shell .gp-plot-tools button.ct-icon span {
+  font-size: var(--gp-tool-size,9px); height: calc(var(--gp-tool-size,9px) + 4px);
+}
+.gp-shell .chart-wrap:not(:hover):not(:focus-within) .gp-auto { opacity: 0; }
+.gp-hist-table { position: absolute; z-index: 5; background: var(--chart-bg); color: var(--text-primary); padding: 2px 4px; font-size: 11px; max-height: 45%; overflow: auto; text-align: right; }
+.gp-hist-table summary { cursor: pointer; color: var(--bb-amber-text); }
+.gp-hist-table :is(td,th) { padding-inline: 4px; }
+.gp-shell .gp-auto { transition: opacity .12s; }
+.gp-shell .gp-minor-grid, .gp-shell .gp-sessions { position: absolute; inset: 0; pointer-events: none; z-index: 1; overflow: hidden; }
+.gp-minor-grid { background-image: radial-gradient(#8886 .6px, transparent .8px); background-size: 10px 10px; }
+.gp-sessions i { position: absolute; top: 0; height: 100%; border-left: 1px dashed #90909088; }
+
+@media (max-width: 665px) {
+  .gp-dialog .gp-defaults { padding: 6px; grid-template-columns: 30% 70%; }
+  .gp-dialog .gp-defaults :is(.gp-property,.gp-prop-head) { grid-template-columns: minmax(0,1fr) 44%; padding: 1px 4px; font-size: 13px; }
+  .gp-dialog .gp-defaults .gp-property > span { white-space: normal; }
+  .gp-dialog .gp-defaults .gp-property > div { flex-wrap: wrap; }
+  .gp-dialog .gp-defaults nav button { font-size: 12px; }
+  .gp-dialog .gp-defaults + footer { flex-wrap: wrap; padding: 5px; gap: 4px; }
+  .gp-dialog .gp-defaults + footer button { width: auto; }
+}

@@ -7,7 +7,7 @@ import { ctxToCommand, macroId, withMarket } from "../command";
 import { cssVar } from "../design/theme";
 import { t } from "../format";
 import { openMenu, type MenuItem } from "../menus";
-import { head, menuAct, redBar } from "../screen";
+import { actBtn, head, menuAct, redBar } from "../screen";
 import { terminalChrome } from "../shell/bbterm";
 import { secBox } from "../shell/secbox";
 import { load, save } from "../state";
@@ -28,7 +28,10 @@ import { showChartShortcuts, showTemplatesDialog } from "./chartpresets";
 import { chartTheme, showChartThemes, type ThemePreview } from "./chartthemes";
 import { chartDialog, closePopover, fitRow, icon, panelPrefs, popover, toHex, toolBtn, type BarSlots, type IconName } from "./charttools";
 import type { DrawingLayer } from "./drawings";
-import { findGraph, saveChartGraph, updateChartGraph } from "./graphlib";
+import { loadDraft, saveDraft, saveToG } from "./chartsave";
+import { comparisonMode } from "./chartsettings-core";
+import "./chartedit.css";
+import { findGraph, updateChartGraph } from "./graphlib";
 import { STUDY_DEFS, STUDY_TAILS, isOverlayTail, needsBars, overlayTail, paramsOf, rangeDeviation, studiesPopover, studyLabel } from "./studies";
 import { studyById } from "./studyregistry";
 import "./gpterm.css";
@@ -39,10 +42,12 @@ export const CHART_PERIODS = ALL_PERIODS;
 /** Intraday bar sizes (brapi / Yahoo / exchanges): tail, label, API interval, default range. */
 export const INTERVALS: [tail: string, label: string, api: string, defRange: string][] = [
   ["1MIN", "1m", "1m", "1D"], ["2MIN", "2m", "2m", "1D"], ["5MIN", "5m", "5m", "5D"], ["15MIN", "15m", "15m", "5D"],
-  ["30MIN", "30m", "30m", "1M"], ["1H", "1h", "1h", "1M"], ["90MIN", "90m", "90m", "3M"],
+  ["10MIN", "10m", "5m", "3D"], ["30MIN", "30m", "30m", "1M"], ["1H", "1h", "1h", "1M"], ["90MIN", "90m", "90m", "3M"],
 ];
 export const IRANGES: Record<string, string> = { "1D": "1d", "3D": "5d", "5D": "5d", "1M": "1mo", "3M": "3mo" };
 export const FREQ_TAILS = FREQS.map((f) => f[0] as string);
+export const isChartPeriod = (x: string) => CHART_PERIODS.includes(x) || /^\d+[DMY]$/.test(x);
+export const isChartBar = (x: string) => BAR_TAILS.includes(x) || /^\d+MIN$/.test(x);
 export const BAR_TAILS = [...INTERVALS.map((i) => i[0]), ...FREQ_TAILS];
 /** Custom date range tail from the chart's date pickers: "2023-09-06..2024-09-05". */
 export const RANGE = /^(\d{4}-\d{2}-\d{2})\.\.(\d{4}-\d{2}-\d{2})$/;
@@ -57,8 +62,8 @@ export const KINDS: [kind: Kind, pt: string, en: string, ohlc: boolean][] = [
 ];
 export const STYLES: string[] = KINDS.map((k) => k[0]);
 /** The chart type in the tails; one that needs OHLC falls back to the mountain when the data has none (or is rebased). */
-export function kindOf(tails: string[], ohlcOk: boolean): Kind {
-  const k = KINDS.find(([key]) => tails.includes(key))?.[0] ?? KINDS.find(([key]) => key === chartDefaults().style)?.[0] ?? "MTN";
+export function kindOf(tails: string[], ohlcOk: boolean, style = chartDefaults().style): Kind {
+  const k = KINDS.find(([key]) => tails.includes(key))?.[0] ?? KINDS.find(([key]) => key === style)?.[0] ?? "MTN";
   return !ohlcOk && KINDS.find((x) => x[0] === k)![3] ? "MTN" : k;
 }
 
@@ -81,14 +86,16 @@ export const seriesColor = (tails: string[], key: string, fallback: string) => {
 export const palette = () => [2, 3, 8, 6, 7, 4, 5].map((i) => cssVar(`--series-${i}`));
 export const maPalette = () => [cssVar("--series-8"), cssVar("--series-7"), cssVar("--series-6"), cssVar("--series-4")];
 /** Is this panel's chart showing volume / the ratio pane / averages: its tails, else the defaults. */
-export const showsVolume = (tails: string[]) => tails.includes("SHOWVOL") || (!tails.includes("NOVOL") && chartDefaults().volume);
+export const isIntra = (tails: string[]) => tails.some((x) => INTERVALS.some(([tail]) => tail === x) || /^\d+MIN$/.test(x) || ["1D", "3D", "5D"].includes(x));
+export const showsVolume = (tails: string[], intra = isIntra(tails), fallback = intra ? chartDefaults().intraVolume : chartDefaults().volume) =>
+  tails.includes("SHOWVOL") || (!tails.includes("NOVOL") && fallback);
 export const showsMas = (tails: string[]) => tails.includes("MOVAVGS") || (!tails.includes("NOMAS") && chartDefaults().maOn);
 export const showsRatio = (tails: string[]) => !!comparisonOf(tails) && !tails.includes("NORATIO") && (tails.includes("SHOWRATIO") || chartDefaults().ratio);
 
 /** VS display: rebased to 100 (performance) or each price on the same axis. An explicit tail wins; otherwise the user's last
  *  choice, so picking "Preço" once makes it the default. */
-export const vsDefault = (): "PX" | "B100" => (load<string>("pbb.vsmode", "B100") === "PX" ? "PX" : "B100");
-export const saveVsMode = (m: "PX" | "B100") => save("pbb.vsmode", m);
+export const vsDefault = () => chartDefaults().normalization;
+export const saveVsMode = (m: "PX" | "B100") => saveChartDefaults({ normalization: m });
 
 /** A display toggle written as its tail (`on` / `off`), so a saved graph keeps it. */
 export const toggleTail = (v: View, on: string, off: string, now: boolean) => v.retail([...v.ctx.tails.filter((x) => x !== on && x !== off), now ? off : on]);
@@ -210,6 +217,7 @@ export interface BarUi {
   host: AddHost;
   o: BarOpts;
   /** Filled by the chart once it is drawn; the menu entries that need them are greyed until then. */
+  volumeDefault?: boolean;
   table?: () => void;
   clear?: () => void;
   deviations?: () => void;
@@ -241,19 +249,20 @@ export function chartBar(v: View, o: BarOpts): BarUi {
   const defs = chartDefaults(), prefs = panelPrefs(v);
   const sec = v.ctx.security;
   const setPeriod = (p: string) => {
-    let next = tails.filter((x) => !CHART_PERIODS.includes(x) && !RANGE.test(x));
-    if (["1D", "3D", "5D"].includes(p)) next = [...next.filter((x) => !BAR_TAILS.includes(x) && !x.startsWith("FIELD:")), o.iv ?? (p === "1D" ? defs.period1D : defs.period3D)];
-    else if (o.iv && p in IRANGES) next = [...next.filter((x) => !BAR_TAILS.includes(x)), o.iv];
-    else if (o.iv) next = next.filter((x) => !BAR_TAILS.includes(x));
+    let next = tails.filter((x) => !isChartPeriod(x) && !RANGE.test(x));
+    if (["1D", "3D", "5D"].includes(p)) next = [...next.filter((x) => !isChartBar(x) && !x.startsWith("FIELD:")), o.iv ?? (p === "1D" ? defs.period1D : defs.period3D)];
+    else if (o.iv && p in IRANGES) next = [...next.filter((x) => !isChartBar(x)), o.iv];
+    else if (o.iv) next = next.filter((x) => !isChartBar(x) && x !== "GIPS" && x !== "GIPW");
     v.retail([...next, p]);
   };
   const setKind = (k: Kind) => v.retail([...tails.filter((x) => !STYLES.includes(x)), k]);
   const setBar = (tail: string) => {
     const intra = INTERVALS.some((i) => i[0] === tail);
-    let next = tails.filter((x) => !BAR_TAILS.includes(x));
+    let next = tails.filter((x) => !isChartBar(x));
     // The range stays when it still means something at the new bar size; from / to intraday it goes back to the default.
-    if (intra !== !!o.iv || (!intra && o.period && !fits(o.period, tail))) next = next.filter((x) => !CHART_PERIODS.includes(x) && (!intra || !RANGE.test(x)));
+    if (intra !== !!o.iv || (!intra && o.period && !fits(o.period, tail))) next = next.filter((x) => !isChartPeriod(x) && (!intra || !RANGE.test(x)));
     if (intra) next = next.filter((x) => !x.startsWith("FIELD:"));
+    else next = next.filter((x) => x !== "GIPS" && x !== "GIPW");
     v.retail([...next, tail]);
   };
   const slots: BarSlots = { events: el("span", { class: "ct-slot" }), cmp: el("span", { class: "ct-cmp" }), right: el("span", { class: "ct-right" }), foot: null,
@@ -277,6 +286,7 @@ export function chartBar(v: View, o: BarOpts): BarUi {
   const setEvents = (x: boolean) => {
     prefs.events = x;
     check.checked = x;
+    if (graph && x !== tails.includes("EVENTS")) return v.retail(x ? [...tails, "EVENTS"] : tails.filter((y) => y !== "EVENTS"));
     if (!x && tails.includes("EVENTS")) return v.retail(tails.filter((y) => y !== "EVENTS"));
     ui.onEvents?.(x);
   };
@@ -300,21 +310,18 @@ export function chartBar(v: View, o: BarOpts): BarUi {
   const gId = Number(tails.find((p) => /^GRAPH:\d+$/.test(p))?.slice(6));
   const graph = gId ? findGraph(gId) : undefined;
   /** The tails that redraw exactly this chart: the defaults it took are written down. */
-  const fullTails = () => [...tails, ...(tails.some((x) => STYLES.includes(x)) ? [] : [o.kind]), ...(tails.some((x) => CHART_PERIODS.includes(x) || RANGE.test(x)) || !o.period ? [] : [o.period]),
-    ...(o.iv && !tails.some((x) => BAR_TAILS.includes(x)) ? [o.iv] : []), ...(prefs.events && !tails.includes("EVENTS") ? ["EVENTS"] : [])];
+  const fullTails = () => [...tails,
+    ...(!tails.some((x) => x === "NOVOL" || x === "SHOWVOL") ? [showsVolume(tails, !!o.iv, ui.volumeDefault) ? "SHOWVOL" : "NOVOL"] : []),
+    ...(!tails.some((x) => x === "NOMAS" || x === "MOVAVGS") ? [showsMas(tails) ? "MOVAVGS" : "NOMAS"] : []),
+    ...(showsMas(tails) && !tails.some((x) => x.startsWith("MAS:")) ? ["MAS:" + defaultMas(defs, !!o.iv)] : []), ...(tails.some((x) => STYLES.includes(x)) ? [] : [o.kind]), ...(tails.some((x) => isChartPeriod(x) || RANGE.test(x)) || !o.period ? [] : [o.period]),
+    ...(o.iv && !tails.some(isChartBar) ? [o.iv] : []), ...(prefs.events && !tails.includes("EVENTS") ? ["EVENTS"] : [])];
   const clean = (l: string[]) => l.filter((x) => !x.startsWith("GRAPH:") && x !== o.id);
-  const changed = !!graph && clean(graph.tails).join(" ") !== clean(fullTails()).join(" ");
-  const saveAs = () => {
-    const input = el("input", { class: "gp-field gp-wide", value: graph?.title ?? `${o.id} ${t("Gráfico", "Chart")}`, maxlength: 100, "aria-label": t("Título do gráfico", "Graph title") });
-    const form = el("form", { class: "gp-form", onsubmit: (e: SubmitEvent) => {
-      e.preventDefault();
-      if (!input.value.trim()) return;
-      const g = saveChartGraph(o.id, clean(fullTails()), input.value);
-      close();
-      v.run(`G ${g.id}`);
-    } }, el("label", {}, t("Título", "Graph title"), input), el("button", { type: "submit" }, t("Salvar gráfico", "Save graph")));
-    const close = chartDialog(v, t("Salvar na biblioteca (G)", "Save chart to the library (G)"), form);
-  };
+  const changed = !!graph && clean(graph.tails).join(" ") !== clean(tails).join(" ");
+  const draft = () => ({ security: o.id, tails: clean(fullTails()), title: graph?.title || chartTitleOf(tails) || ({
+    LINE: t("Gráfico de linha", "Line Chart"), MTN: t("Gráfico de área", "Area Chart"), BARS: t("Gráfico de barras", "Bar Chart"),
+    CANDLE: t("Gráfico de candles", "Candle Chart"), HA: "Heikin-Ashi", HIST: t("Histograma", "Histogram"),
+  })[o.kind] });
+  const saveAs = (share = false) => saveToG(v, draft(), graph?.tags ?? [], share);
   const saveGraph = () => {
     if (!graph) return saveAs();
     updateChartGraph(graph.id, { security: o.id, tails: clean(fullTails()) });
@@ -348,51 +355,93 @@ export function chartBar(v: View, o: BarOpts): BarUi {
   const editAct = () => bar.querySelector<HTMLElement>('[data-n="97"]') ?? bar;
   const later = (f: () => void) => () => { setTimeout(f, 0); };
   const preview = () => ui.preview?.() ?? [];
+  const menu = (n: number, label: string, items: () => MenuItem[]) =>
+    actBtn(n, label, (a) => openMenu(a, items(), { cls: "gp-menu", plain: true, gap: 0 }), { arrow: true });
+  const group = (label: string, submenu: MenuItem[], sep = true): MenuItem => ({ label, submenu, sep, run: () => {} });
+  const dates = () => {
+    const pickers = slots.dates!.querySelectorAll("input");
+    const a = el("input", { type: "date", class: "gp-field", value: pickers[0]?.value, required: true });
+    const b = el("input", { type: "date", class: "gp-field", value: pickers[1]?.value, required: true });
+    const form = el("form", { class: "gp-form", onsubmit: (e: Event) => {
+      e.preventDefault();
+      if (b.value < a.value) return toast(t("Intervalo inválido", "Invalid date range"));
+      close();
+      v.retail([...tails.filter((x) => !isChartPeriod(x) && !RANGE.test(x) && (!o.iv || !isChartBar(x))),
+        ...(o.iv ? ["DAILY"] : []), a.value + ".." + b.value]);
+    } }, el("label", {}, t("De", "From"), a), el("label", {}, t("Até", "To"), b), el("button", {}, t("Aplicar", "Apply")),
+      el("div", {}, ...CHART_PERIODS.map((p) => el("button", { type: "button", disabled: o.intraday === false && p.endsWith("D") && p !== "YTD", onclick: () => { close(); setPeriod(p); } }, p))));
+    const close = chartDialog(v, t("Período", "Date Range"), form);
+  };
+  const normalization = () => {
+    const form = el("div", { class: "gp-form" }, ...([["PX", t("Mesmo eixo", "Same Axis")], ["LAX", t("Eixos separados", "Separate Axes")],
+      ["B100", "Base 100"], ["NORM:PCT", "%"], ["NORM:VIS", t("Base 100 na 1ª barra visível", "100 at the first visible bar")]]).map(([key, label]) =>
+      el("button", { type: "button", onclick: () => { close(); v.retail([...tails.filter((x) => !["LAX", "B100", "PX"].includes(x) && !x.startsWith("NORM:")), key]); } }, label)));
+    const close = chartDialog(v, t("Normalização", "Normalization"), form);
+  };
   const bar: HTMLElement = redBar({
     ...(sec ? { sec } : { box: secBox({ label: o.id, placeholder: t("série, ex.: SGS:432", "series, e.g. SGS:432"),
       choices: (typed) => (/^[A-Z]{2,6}:\S+$/i.test(typed.trim()) ? [{ id: typed.trim().toUpperCase(), label: typed.trim().toUpperCase(), name: t("abrir a série", "open the series") }] : []),
       pick: (id) => v.run(`SERIES ${id.toUpperCase()}`) }) }),
     acts: [
       menuAct(94, t("Gráficos sugeridos", "Suggested Charts"), suggestItems),
-      menuAct(96, t("Ações", "Actions"), () => [
+      menu(96, t("Ações", "Actions"), () => [
         ...(graph ? [{ label: t(`Salvar G ${graph.id}`, `Save G ${graph.id}`), run: saveGraph, disabled: !changed }] : []),
-        { label: graph ? t("Salvar como…", "Save as…") : t("Salvar gráfico…", "Save graph…"), run: saveAs },
-        { label: t("Biblioteca de gráficos (G)", "Graph library (G)"), run: () => v.run("G") },
-        { label: t("Copiar imagem", "Copy image"), disabled: !ui.picture, sep: true, run: () => image(false) },
-        { label: t("Salvar PNG", "Save PNG"), disabled: !ui.picture, run: () => image(true) },
-        { label: t("Exportar apresentação (.pptx / PDF / SVG)…", "Export Presentation (.pptx / PDF / SVG)…"), disabled: !ui.slideInput, run: () => (ui.exportPresentation ? ui.exportPresentation() : present(false)) },
-        { label: t("Adicionar slide ao deck", "Add Slide to Deck"), disabled: !ui.slideInput, run: () => present(true) },
+        { label: t("Salvar como...", "Save As..."), run: later(() => saveAs()) },
+        { label: t("Salvar e compartilhar...", "Save and Share..."), run: later(() => saveAs(true)) },
+        { label: t("G - Meus gráficos", "G - My Graphs"), sep: true, run: () => v.run("G") },
+        { label: t("Carregar rascunho salvo...", "Load a Saved Draft..."), run: later(() => loadDraft(v)) },
+        group(t("Exportar", "Export"), [
+          { label: t("Copiar imagem", "Copy image"), disabled: !ui.picture, sep: true, run: () => image(false) },
+          { label: t("Salvar PNG", "Save PNG"), disabled: !ui.picture, run: () => image(true) },
+          { label: t("Exportar apresentação (.pptx / PDF / SVG)…", "Export Presentation (.pptx / PDF / SVG)…"), disabled: !ui.slideInput, run: () => (ui.exportPresentation ? ui.exportPresentation() : present(false)) },
+          { label: t("Adicionar slide ao deck", "Add Slide to Deck"), disabled: !ui.slideInput, run: () => present(true) },
+          { label: t("Exportar dados (Excel / CSV)", "Export data (Excel / CSV)"), disabled: !ui.exportData, run: () => v.exportCsv?.() },
+        ]),
         { label: t("Imprimir", "Print"), run: () => window.print() },
-        { label: t("Exportar dados (Excel / CSV)", "Export data (Excel / CSV)"), disabled: !ui.exportData, run: () => v.exportCsv?.() },
-        { label: t("Mostrar / ocultar tabela", "Show / hide table"), disabled: !ui.table, run: () => ui.table?.() },
-        { label: t("Copiar comando (para enviar)", "Copy command (to send)"), run: () => copy(ctxToCommand(v.ctx), t("Comando copiado", "Command copied")) },
-        { label: t("Snapshot reproduzível (SNAP)", "Reproducible snapshot (SNAP)"), disabled: !ui.snapshot, run: () => ui.snapshot?.() },
-        { label: t("Criar alerta (SALT)…", "Set alert (SALT)…"), disabled: !sec, sep: true, run: () => (ui.addAlert && ui.lastPrice?.() != null ? alertDialog() : v.run(`${sec} SALT`)) },
-        { label: t("Abrir em janela (Launchpad)", "Open in a window (Launchpad)"), run: () => v.run(`LP ${ctxToCommand(v.ctx)}`) },
-        { label: t("Backtest de estratégia (BT)", "Backtest Strategy (BT)"), disabled: !sec, run: () => v.run(`${sec} BT`) },
-        { label: t("Mapa global (MAPS)", "Global Map (MAPS)"), run: () => v.run(sec ? `MAPS ${sec}` : "MAPS") },
-        { label: t("Temas…", "Themes…"), run: later(() => showChartThemes(v, preview)) },
-        { label: "Replay", checked: replay.classList.contains("on"), disabled: replay.disabled, sep: true, head: t("Modos", "Modes"), run: () => replay.click() },
-        { label: t("Múltiplos tempos gráficos", "Multiple timeframes"), checked: !!o.mtf, disabled: !sec, run: mtfRun },
-        { label: "Paper trading", checked: paper.classList.contains("on"), disabled: paper.disabled, run: () => paper.click() }]),
-      menuAct(97, t("Editar", "Edit"), () => [
-        { label: t("Desfazer", "Undo"), disabled: !stackOf(v).past.length, run: () => undoOf.get(v)?.undo() },
-        { label: t("Refazer", "Redo"), disabled: !stackOf(v).future.length, run: () => undoOf.get(v)?.redo() },
-        { label: `${t("Indicadores", "Indicators")}${on.length ? ` (${on.length})` : ""}…`, sep: true, run: later(() => ui.showStudies(editAct())) },
-        { label: t("Linhas de média e desvio…", "Average & deviation lines…"), disabled: !ui.deviations, run: () => ui.deviations?.() },
-        { label: t("Médias móveis…", "Moving averages…"), run: later(() => masDialog(v)) },
-        { label: t("Editar gráfico", "Edit chart"), run: () => edit.click() },
-        { label: t("Título do gráfico…", "Chart Title…"), run: later(() => editChartTitle(v)) },
-        { label: t("Adicionar fórmula / razão…", "Add Formula / Ratio…"), disabled: !!o.iv, run: later(() => addFormula(v, o.id, o.list)) },
-        { label: t("Perfil de distribuição (DIST)", "Distribution Profile (DIST)"), checked: hasDist(tails, defs.distProfile), sep: true, head: t("Exibição", "Display"), run: () => toggleDist(v) },
-        { label: t("Sombrear faixa máx.–mín. (BAND)", "Band Chart Shading (BAND)"), checked: isBandChart(tails, defs.bandChart), disabled: !o.ohlc, run: () => toggleTail(v, "BAND", "NOBAND", isBandChart(tails, defs.bandChart)) },
-        { label: t("Inverter escala de preço (INV)", "Invert Price Scale (INV)"), checked: isInverted(tails, defs.invertScale), run: () => toggleTail(v, "INV", "NOINV", isInverted(tails, defs.invertScale)) },
-        { label: t("Marcadores de evento flutuantes", "Floating Event Markers"), checked: eventStyleOf(tails, defs.eventStyle) === "floating",
-          run: () => toggleTail(v, "EVFLOAT", "EVAXIS", eventStyleOf(tails, defs.eventStyle) === "floating") },
-        { label: t("Padrões do gráfico…", "Chart defaults…"), sep: true, run: () => ui.openDefaults() },
-        { label: t("Atalhos de teclado (?)", "Keyboard Shortcuts (?)"), run: later(() => showChartShortcuts(v)) },
-        { label: t("Apagar desenhos", "Clear drawings"), disabled: !ui.clear, run: () => ui.clear?.() },
-        { label: t("Importar preços", "Import prices"), sep: true, run: () => v.run("IMPORT") }]),
+        { label: t("Tabela", "Table"), sep: true, disabled: !ui.table, run: () => ui.table?.() },
+        group("PersonalBB", [
+          { label: t("Salvar rascunho", "Save Draft"), run: () => saveDraft(draft()) },
+          { label: t("Copiar comando (para enviar)", "Copy command (to send)"), run: () => copy(ctxToCommand(v.ctx), t("Comando copiado", "Command copied")) },
+          { label: t("Snapshot reproduzível (SNAP)", "Reproducible snapshot (SNAP)"), disabled: !ui.snapshot, run: () => ui.snapshot?.() },
+          { label: t("Criar alerta (SALT)…", "Set alert (SALT)…"), disabled: !sec, sep: true, run: () => (ui.addAlert && ui.lastPrice?.() != null ? alertDialog() : v.run(`${sec} SALT`)) },
+          { label: t("Abrir em janela (Launchpad)", "Open in a window (Launchpad)"), run: () => v.run(`LP ${ctxToCommand(v.ctx)}`) },
+          { label: t("Backtest de estratégia (BT)", "Backtest Strategy (BT)"), disabled: !sec, run: () => v.run(`${sec} BT`) },
+          { label: t("Mapa global (MAPS)", "Global Map (MAPS)"), run: () => v.run(sec ? `MAPS ${sec}` : "MAPS") },
+          { label: t("Temas…", "Themes…"), run: later(() => showChartThemes(v, preview)) },
+          { label: "Replay", checked: replay.classList.contains("on"), disabled: replay.disabled, sep: true, head: t("Modos", "Modes"), run: () => replay.click() },
+          { label: t("Múltiplos tempos gráficos", "Multiple timeframes"), checked: !!o.mtf, disabled: !sec, run: mtfRun },
+          { label: "Paper trading", checked: paper.classList.contains("on"), disabled: paper.disabled, run: () => paper.click() }])]),
+      menu(97, t("Editar", "Edit"), () => [
+        { label: t("Ativos e dados...", "Securities & Data..."), run: later(() => void browseDialog(host)) },
+        { label: t("Normalização...", "Normalization..."), run: later(normalization) },
+        { label: t("Cores/Estilos do gráfico...", "Chart Colors/Styles..."), run: later(() => ui.openDefaults(5)) },
+        { label: t("Período...", "Date Range..."), run: later(dates) },
+        { label: t("Opções da legenda...", "Legend Options..."), run: later(() => ui.openDefaults(12)) },
+        { label: t("Copiar dados para a área de transferência", "Copy Data to Clipboard"), sep: true, disabled: !ui.exportData, run: () => {
+          const data = ui.exportData?.();
+          if (data) copy([data.header, ...data.rows].map((r) => r.join("\t")).join("\n"), t("Dados copiados", "Data copied"));
+        } },
+        { label: t("Copiar imagem para a área de transferência", "Copy Image to Clipboard"), disabled: !ui.picture, run: () => image(false) },
+        { label: t("Configurações das funções de gráfico...", "Chart Functions Settings..."), sep: true, run: later(() => ui.openDefaults()) },
+        group(t("Configurações de dados", "Data Settings"), moreItems(v, o), false),
+        group("PersonalBB", [
+          { label: t("Desfazer", "Undo"), disabled: !stackOf(v).past.length, run: () => undoOf.get(v)?.undo() },
+          { label: t("Refazer", "Redo"), disabled: !stackOf(v).future.length, run: () => undoOf.get(v)?.redo() },
+          { label: `${t("Indicadores", "Indicators")}${on.length ? ` (${on.length})` : ""}…`, sep: true, run: later(() => ui.showStudies(editAct())) },
+          { label: t("Linhas de média e desvio…", "Average & deviation lines…"), disabled: !ui.deviations, run: () => ui.deviations?.() },
+          { label: t("Médias móveis…", "Moving averages…"), run: later(() => masDialog(v)) },
+          { label: t("Editar gráfico", "Edit chart"), run: () => edit.click() },
+          { label: t("Título do gráfico…", "Chart Title…"), run: later(() => editChartTitle(v)) },
+          { label: t("Adicionar fórmula / razão…", "Add Formula / Ratio…"), disabled: !!o.iv, run: later(() => addFormula(v, o.id, o.list)) },
+          { label: t("Perfil de distribuição (DIST)", "Distribution Profile (DIST)"), checked: hasDist(tails, defs.distProfile), sep: true, head: t("Exibição", "Display"), run: () => toggleDist(v) },
+          { label: t("Sombrear faixa máx.–mín. (BAND)", "Band Chart Shading (BAND)"), checked: isBandChart(tails, defs.bandChart), disabled: !o.ohlc, run: () => toggleTail(v, "BAND", "NOBAND", isBandChart(tails, defs.bandChart)) },
+          { label: t("Inverter escala de preço (INV)", "Invert Price Scale (INV)"), checked: isInverted(tails, defs.invertScale), run: () => toggleTail(v, "INV", "NOINV", isInverted(tails, defs.invertScale)) },
+          { label: t("Marcadores de evento flutuantes", "Floating Event Markers"), checked: eventStyleOf(tails, defs.eventStyle) === "floating",
+            run: () => toggleTail(v, "EVFLOAT", "EVAXIS", eventStyleOf(tails, defs.eventStyle) === "floating") },
+          { label: t("Padrões do gráfico…", "Chart defaults…"), sep: true, run: () => ui.openDefaults() },
+          { label: t("Atalhos de teclado (?)", "Keyboard Shortcuts (?)"), run: later(() => showChartShortcuts(v)) },
+          { label: t("Apagar desenhos", "Clear drawings"), disabled: !ui.clear, run: () => ui.clear?.() },
+          { label: t("Importar preços", "Import prices"), sep: true, run: () => v.run("IMPORT") }])]),
     ],
     right: [el("span", { class: "gp-title" }, graph ? `${changed ? "* " : ""}G ${graph.id}: ${graph.title}` : { MTN: t("Gráfico de área", "Area Chart"), LINE: t("Gráfico de linha", "Line Chart"),
       CANDLE: t("Gráfico de candles", "Candle Chart"), BARS: t("Gráfico de barras", "Bar Chart"), HA: "Heikin-Ashi", HIST: t("Histograma", "Histogram") }[o.kind])],
@@ -450,9 +499,19 @@ export function chartBar(v: View, o: BarOpts): BarUi {
   const typeMore: HTMLElement = el("button", { type: "button", class: "ct-icon gp-typemore", title: t("Tipo de gráfico", "Chart type"), "aria-label": t("Tipo de gráfico", "Chart type"), "aria-haspopup": "menu",
     onclick: () => openMenu(typeMore, KINDS.map(([k, pt, en, needs]): MenuItem => ({ label: t(pt, en), checked: k === o.kind, disabled: needs && !o.ohlc, run: () => setKind(k) })), { plain: true, cls: "fa-menu" }) },
     el("i", { class: "gp-tri", "aria-hidden": "true" }));
-  const type = el("span", { class: "gp-types" }, typeKey(lineKind), ...(o.ohlc ? [typeKey(barKind)] : []), typeMore);
+  const type = el("span", { class: "gp-types" }, typeKey(lineKind));
+  const quick = (k: Kind) => el("button", { class: "ct-icon ct-type" + (o.kind === k ? " on" : ""), type: "button", title: kindName(k), "aria-label": kindName(k), onclick: () => setKind(k) }, icon(KIND_ICON[k]));
+  if (o.ohlc) {
+    if (!defs.barButton && !defs.candleButton && !defs.haButton) type.append(typeKey(barKind));
+    if (defs.barButton) type.append(quick("BARS"));
+    if (defs.candleButton) type.append(quick("CANDLE"));
+    if (defs.haButton) type.append(quick("HA"));
+    if (defs.bandButton) type.append(el("button", { type: "button", class: "ct-btn" + (isBandChart(tails, defs.bandChart) ? " on" : ""),
+      onclick: () => toggleTail(v, "BAND", "NOBAND", isBandChart(tails, defs.bandChart)) }, "Band"));
+  }
+  type.append(typeMore);
   const names = (tail: string) => FREQS.find((f) => f[0] === tail);
-  const barNow = INTERVALS.find((i) => i[0] === o.bar);
+  const barNow = INTERVALS.find((i) => i[0] === o.bar) ?? (o.iv ? [o.iv, parseInt(o.iv) + "m"] : undefined);
   const barName = barNow ? barNow[1].replace(/m$/, " min").replace(/h$/, " h") : t(...(names(o.bar) ?? FREQS[0])[2]);
   const barKey: HTMLElement = el("button", { type: "button", class: "ct-icon ct-bs", title: `${t("Tamanho da barra", "Bar size")}: ${barName}`, "aria-label": `${t("Tamanho da barra", "Bar size")}: ${barName}`, "aria-haspopup": "menu",
     onclick: () => openMenu(barKey, [
@@ -497,9 +556,13 @@ export function chartBar(v: View, o: BarOpts): BarUi {
     slots, replay, paper, foot, sidebar, field: fieldInput, host, o,
     showStudies: (anchor) => popover(anchor, studiesBody),
     openDefaults: (section) => showChartDefaults(v, () => ({
-      style: o.kind, ...(PERIODS.includes(o.period) && !o.iv ? (o.bar === "WEEKLY" ? { periodW: o.period } : o.bar === "DAILY" ? { period: o.period } : { periodM: o.period }) : {}),
+      ...(o.iv ? { intraStyle: o.kind, intraMinutes: o.iv === "1H" ? 60 : parseInt(o.iv), ...(/^\d+D$/.test(o.period) ? { intraDays: parseInt(o.period) } : {}) } : { style: o.kind }),
+      ...(isChartPeriod(o.period) && !o.iv ? (o.bar === "WEEKLY" ? { periodW: o.period } : o.bar === "DAILY" ? { period: o.period } : { periodM: o.period }) : {}),
       ...(o.iv && o.period === "1D" ? { period1D: o.iv } : {}), ...(o.iv && o.period === "3D" ? { period3D: o.iv } : {}),
-      mas: formatMas(masOf(tails, defaultMas())), maOn: showsMas(tails), volume: showsVolume(tails), ratio: !tails.includes("NORATIO") && (tails.includes("SHOWRATIO") || chartDefaults().ratio),
+      [o.iv ? "intraMas" : "mas"]: formatMas(masOf(tails, defaultMas(defs, !!o.iv))), maOn: showsMas(tails), [o.iv ? "intraVolume" : "volume"]: showsVolume(tails, !!o.iv),
+      bandChart: isBandChart(tails, defs.bandChart), distProfile: hasDist(tails, defs.distProfile), invertScale: isInverted(tails, defs.invertScale),
+      eventStyle: eventStyleOf(tails, defs.eventStyle), normalization: tails.find((x) => ["B100", "LAX", "PX"].includes(x) || x.startsWith("NORM:"))?.replace("NORM:", "").replace(/^100$/, "B100") ?? defs.normalization,
+      ratio: !tails.includes("NORATIO") && (tails.includes("SHOWRATIO") || chartDefaults().ratio),
       events: prefs.events, news: prefs.news, track: prefs.track, drawings: prefs.side, foldLegend: prefs.fold, scale: prefs.scale, vap: tails.includes("VAP") || chartDefaults().vap,
       bands: devFactors(tails, defaultBands()).join(","), lineWidth: serProps(tails, "MAIN").w ?? chartDefaults().lineWidth,
       ...(seriesColor(tails, "MAIN", "") ? { lineColor: seriesColor(tails, "MAIN", "") } : {}),
@@ -549,9 +612,9 @@ function fieldBox(v: View, o: BarOpts): HTMLInputElement {
   const choose = (f: FieldDef) => {
     closePopover();
     const tails = v.ctx.tails;
-    const intraday = tails.some((x) => INTERVALS.some(([tail]) => tail === x) || ["1D", "3D", "5D"].includes(x));
+    const intraday = isIntra(tails);
     const daily = f.code !== "PR005" && intraday;
-    v.retail([...tails.filter((x) => !x.startsWith("FIELD:") && !x.startsWith("HORIZON:") && (!daily || (!BAR_TAILS.includes(x) && !CHART_PERIODS.includes(x)))),
+    v.retail([...tails.filter((x) => !x.startsWith("FIELD:") && !x.startsWith("HORIZON:") && (!daily || (!isChartBar(x) && !isChartPeriod(x)))),
       ...(daily ? ["DAILY", "1Y"] : []), ...(f.code === "PR005" ? [] : [`FIELD:${f.code}`])]);
   };
   let query = "", sel = -1;
@@ -591,6 +654,7 @@ function moreItems(v: View, o: BarOpts): MenuItem[] {
   const tails = v.ctx.tails, vs = comparisonOf(tails), go = (next: string[]) => v.retail(next);
   const adj = tails.includes("ADJ"), tr = tails.includes("RAW"), raw = tails.includes("SEMAJ");
   const noVs = removeComparison(tails);
+  const { separate } = comparisonMode(tails, !!vs, vsDefault());
   const drop = (l: string[]) => l.filter((x) => x !== "ADJ" && x !== "RAW" && x !== "SEMAJ");
   const b3 = /^[A-Z]{4}\d{1,2}[A-Z]?$/.test(o.id);
   const bench = o.list?.benchmarks ?? [];
@@ -614,8 +678,8 @@ function moreItems(v: View, o: BarOpts): MenuItem[] {
     }) },
     ...(vs ? [
       { label: t("Base 100", "Base 100"), head: `VS ${vs}`, sep: true, checked: !!o.norm, run: () => { saveVsMode("B100"); go([...tails.filter((x) => x !== "PX" && x !== "B100" && x !== "LAX" && !x.startsWith("NORM:")), "B100"]); } },
-      { label: t("Preço (mesmo eixo)", "Price (same axis)"), checked: !o.norm && !tails.includes("LAX"), run: () => { saveVsMode("PX"); go([...tails.filter((x) => x !== "PX" && x !== "B100" && x !== "LAX" && !x.startsWith("NORM:")), "PX"]); } },
-      { label: t("Preço (eixo próprio, à esquerda)", "Price (own axis, left)"), checked: !o.norm && tails.includes("LAX"), run: () => go([...tails.filter((x) => x !== "PX" && x !== "B100" && x !== "LAX" && !x.startsWith("NORM:")), "LAX"]) },
+      { label: t("Preço (mesmo eixo)", "Price (same axis)"), checked: !o.norm && !separate, run: () => { saveVsMode("PX"); go([...tails.filter((x) => x !== "PX" && x !== "B100" && x !== "LAX" && !x.startsWith("NORM:")), "PX"]); } },
+      { label: t("Preço (eixo próprio, à esquerda)", "Price (own axis, left)"), checked: !o.norm && separate, run: () => go([...tails.filter((x) => x !== "PX" && x !== "B100" && x !== "LAX" && !x.startsWith("NORM:")), "LAX"]) },
       { label: t("Remover comparação", "Remove comparison"), run: () => go(noVs) }] : []),
   ];
 }
@@ -643,11 +707,11 @@ function mtfFrames(v: View, frames: string[]): HTMLElement[] {
 /** Moving averages of this chart (pencil of Mov Avgs). */
 export function masDialog(v: View) {
   const tails = v.ctx.tails;
-  const m = maRows(masOf(tails, defaultMas()), maPalette());
+  const m = maRows(masOf(tails, defaultMas(chartDefaults(), isIntra(tails))), maPalette());
   const write = (dflt: boolean) => {
     const list = m.read();
     close();
-    if (dflt) saveChartDefaults({ mas: formatMas(list) });
+    if (dflt) saveChartDefaults({ [isIntra(tails) ? "intraMas" : "mas"]: formatMas(list) });
     v.retail([...tails.filter((x) => !x.startsWith("MAS:") && x !== "MOVAVGS" && x !== "NOMAS"), "MOVAVGS", `MAS:${formatMas(list)}`]);
   };
   const close = chartDialog(v, t("Médias móveis", "Moving averages"), el("div", { class: "gp-targets" }, m.body), [
@@ -805,7 +869,7 @@ export function chartEditor(v: View, ui: BarUi, chart: IChartApi, targets: PlotT
   const distOn = hasDist(tails, chartDefaults().distProfile);
   setTargets(ui, () => targets);
   const closed = load<Record<string, boolean>>("pbb.chart.editor.closed", {});
-  const volume = showsVolume(tails);
+  const volume = showsVolume(tails, !!ui.o.iv, ui.volumeDefault);
   const tri = (k: string, group: () => HTMLElement) => {
     const b = el("button", { type: "button", class: "gp-fold", title: t("Recolher / expandir", "Collapse / expand"), "aria-label": t("Recolher / expandir", "Collapse / expand"), "aria-expanded": String(!closed[k]), onclick: () => {
       closed[k] = !closed[k];
@@ -861,13 +925,13 @@ export function chartEditor(v: View, ui: BarUi, chart: IChartApi, targets: PlotT
         el("button", { type: "button", class: "gp-pen", title: t("Editar estudo", "Edit study"), "aria-label": `${t("Editar", "Edit")} ${k}`, onclick: () => studyDialog(v, k, targets) }, icon("pencil"))));
     return group;
   });
-  const normSel = el("select", { class: "gp-field", "aria-label": t("Método", "Method"), disabled: !o.norm, onchange: () => v.retail([...tails.filter((y) => y !== "PX" && y !== "B100" && !y.startsWith("NORM:")), `NORM:${normSel.value}`]) },
+  const normSel = el("select", { class: "gp-field", "aria-label": t("Método", "Method"), disabled: !o.norm, onchange: () => v.retail([...tails.filter((y) => y !== "LAX" && y !== "PX" && y !== "B100" && !y.startsWith("NORM:")), `NORM:${normSel.value}`]) },
     el("option", { value: "100" }, t("Base 100 no início", "100 at the start")), el("option", { value: "PCT" }, t("% desde o início", "% from the start")), el("option", { value: "VIS" }, t("Base 100 na 1ª barra visível", "100 at the first visible bar")));
   normSel.value = o.norm ?? "100";
   ui.sidebar.replaceChildren(el("header", {}, el("button", { type: "button", class: "gp-browse", onclick: () => void browseDialog(ui.host) }, t("Buscar dados, estudos, eventos etc.", "Browse Data, Studies, Events, etc"))),
     el("div", { class: "gp-editor-controls" },
       el("label", {}, el("input", { type: "checkbox", checked: !!o.norm, disabled: !o.canNorm, onchange: (e: Event) =>
-        v.retail([...tails.filter((y) => y !== "PX" && y !== "B100" && !y.startsWith("NORM:")), (e.target as HTMLInputElement).checked ? "B100" : "PX"]) }), el("span", {}, t("Normalizar", "Normalize"))),
+        v.retail([...tails.filter((y) => y !== "LAX" && y !== "PX" && y !== "B100" && !y.startsWith("NORM:")), (e.target as HTMLInputElement).checked ? "B100" : "PX"]) }), el("span", {}, t("Normalizar", "Normalize"))),
       ...(o.norm ? [normSel] : []),
       el("label", { title: t("Histograma e curva normal ao lado de cada painel com média e desvios (DIST)", "Histogram and normal curve beside every pane with average & deviation lines (DIST)") },
         el("input", { type: "checkbox", checked: distOn, onchange: () => toggleDist(v) }), el("span", {}, t("Perfil de distribuição", "Distribution Profile"))),
@@ -897,8 +961,8 @@ export function chartEditor(v: View, ui: BarUi, chart: IChartApi, targets: PlotT
   const devs = withDev.map((q) => rangeDeviation(chart, q.series, q.points, { color: bandColor(tails), factors: devFactors(tails, defaultBands()) }));
   // DIST: the distribution of what is on screen at the right edge of each of those panes (main, ratio, every formula).
   const wrap = o.wrap;
-  const profiles = wrap && distOn ? withDev.map((q) => attachDistributionProfile(chart, q.series, wrap, q.points,
-    { color: bandColor(tails), factors: devFactors(tails, defaultBands()), bins: chartDefaults().distBins })) : [];
+  const profiles = wrap && distOn ? (withDev.length ? withDev : targets.slice(0, 1)).map((q) => attachDistributionProfile(chart, q.series, wrap, q.points,
+    { color: bandColor(tails), factors: devFactors(tails, defaultBands()), bins: chartDefaults().distBins, showStats: chartDefaults().distTable, separate: chartDefaults().distLayout === "side" })) : [];
   v.onDispose(() => { devs.forEach((s) => s.dispose()); profiles.forEach((p) => p.dispose()); });
   return () => { devs.forEach((s) => s.update()); profiles.forEach((p) => p.redraw()); };
 }

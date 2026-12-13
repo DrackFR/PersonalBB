@@ -10,13 +10,13 @@ Quotes, fundamentals, rates, macro, quant tools and an AI analyst, all in one de
 ![Tauri](https://img.shields.io/badge/Tauri-2-24C8DB?logo=tauri&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-UI-3178C6?logo=typescript&logoColor=white)
 ![Python](https://img.shields.io/badge/Python-3.11%2B%20·%20stdlib%20core%20%2B%20optional%20packs-3776AB?logo=python&logoColor=white)
-![Functions](https://img.shields.io/badge/functions-405-ff9800)
+![Functions](https://img.shields.io/badge/functions-408-ff9800)
 ![Tests](https://img.shields.io/badge/tests-3500%2B-2ea44f)
 ![Supabase](https://img.shields.io/badge/accounts-Supabase-3ECF8E?logo=supabase&logoColor=white)
 
 <br>
 
-<img src="docs/screenshots/theme-modern.png" alt="PersonalBB in the Modern theme: watchlist, chart, dashboard and news" width="100%">
+<img src="docs/screenshots/theme-classic.png" alt="PersonalBB in the Classic theme" width="100%">
 
 [Highlights](#-highlights) ·
 [Themes](#-themes) ·
@@ -45,16 +45,11 @@ Quotes, fundamentals, rates, macro, quant tools and an AI analyst, all in one de
   - pairs and cointegration, vol targeting, scenarios, VaR/ES and Brinson attribution
 - 🤖 **ASK, an AI analyst** on your own Anthropic key. It answers from the terminal's own data with source chips, can open panels for you, and summarises filings and news. A daily spending cap applies.
 - 🔐 **Accounts and an encrypted key vault.** Sign in once per computer. Your API keys and workspaces sync between computers, encrypted on your computer before they are stored (what that does and does not protect: `docs/vault-crypto-review.md`).
-- 🎨 **Six themes**, from a NoFiting-style modern look to *Terminal Classic*, a faithful Bloomberg Launchpad look.
+- 🎨 **Classic by default**, with an amber command line, grey bars and square controls.
 
 ## 🎨 Themes
 
-| Modern (default) | Terminal Classic | Modern light |
-|:---:|:---:|:---:|
-| <img src="docs/screenshots/theme-modern.png" width="100%"> | <img src="docs/screenshots/theme-classic.png" width="100%"> | <img src="docs/screenshots/theme-modern-light.png" width="100%"> |
-| Near-black with bluish lines, Inter + JetBrains Mono, status pills | The original Bloomberg look: amber command line, grey bars, `≡ Options`, square buttons | Same layout, light surfaces |
-
-Also: **Terminal** (amber on black, modern shapes), **Marinho** (navy) and **Escuro** (black with light blues). Switch with the moon button in the top bar or `:theme modern|modern-light|terminal|classic|navy|dark`. `FONTS` sets a font per kind of text: an installed font, or a font file you have rights to.
+PersonalBB opens in Classic. Use **Options** to change the appearance. `FONTS` sets a font per kind of text using an installed font or a font file you have rights to.
 
 <details>
 <summary><b>📸 More screenshots</b></summary>
@@ -68,7 +63,7 @@ Also: **Terminal** (amber on black, modern shapes), **Marinho** (navy) and **Esc
 
 ## 🧭 Functions
 
-405 functions, each opened by a mnemonic. Every one has `HELP <FN>`. Click a group to expand it.
+408 functions, each opened by a mnemonic. Every one has `HELP <FN>`. Click a group to expand it.
 
 <details open>
 <summary><b>📈 Markets and monitors</b></summary>
@@ -83,6 +78,7 @@ Also: **Terminal** (amber on black, modern shapes), **Marinho** (navy) and **Esc
 | `CHART` · `GPC` · `GPO` · `HS` · `GPTR` | Candles/line/OHLC/high-low/range distribution, intraday (1–90 min), comparisons (`VS CDI`, Base 100, total return), ratio/formula panes (`EXPR:`), indicators, drawings, replay, multi-timeframe, paper trading, `.pptx`/PDF slide export |
 | `HSN` · `HSP` · `SGP` · `MAE` · `LTEC` | Chart patterns found automatically on one security or across an index (head and shoulders, double/triple tops, triangles, wedges, flags, cup and handle) with target, invalidation and in-sample hit rate; normalised (base 100) and percentage spreads of two securities; statistical spread with OLS/TLS hedge ratio, z-score bands, half-life and ADF; moving-average envelope |
 | `IGOC` · `IGPF` · `IPTS` · `ITAS` · `PTPS` · `WLPR` · `KAOS` | Intraday Ichimoku, Fibonacci, parabolic SAR and stochastics; daily SAR and Williams %R; Hurst exponent |
+| `GIP` · `GIPS` · `GIPW` | Intraday charts with configurable interval, compact view and sliding window. Use Edit → Chart Functions Settings to change defaults. |
 | `HSE` · `SGIP` · `ISGP` · `VAT` · `VBAR` · `GEDU` · `TDEF` | Intraday spreads (price, statistical, 30 days); volume at time and volume bars; study explanations, definitions and your default parameters |
 | `GFLD` · `MGR` · `GR` · `GRET` | Fields over time with ±1/2σ bands and percentile (`PETR4 GE`), several fields with bands, two fields or securities with ratio and spread, compared changes |
 | `IRR` · `SKEW` · `VCMP` · `MCCL` | Return rankings by sector, option skew term structure and smiles, implied vs realised volatility, McClellan oscillator |

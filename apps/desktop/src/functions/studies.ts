@@ -9,9 +9,10 @@
 // crosshair's time + price boxes on the right price axis.
 import { HistogramSeries, LineSeries, type BarPrice, type IChartApi, type ISeriesApi, type MouseEventParams, type SeriesType, type Time } from "lightweight-charts";
 import { cssVar } from "../design/theme";
-import { t } from "../format";
+import { num, t } from "../format";
 import { el } from "../ui";
 import { adx, atr, bollinger, ema, futureTimes, ichimoku, macd, obv, rsi, sma, stochastic, volumeProfile, vwap, type Series } from "./indicators";
+import { chartDefaults } from "./chartdefaults";
 import { matchKeys, serProps, studyGiven } from "./chart-core";
 import { savedDefaults } from "./studydefaults";
 import { REGISTRY_STUDY_DEFS, STUDIES, legSegments, pivotPeriods, studyById, studyParams, type PivotUnit, type StudyColor, type StudyEntry, type StudyOutput } from "./studyregistry";
@@ -352,7 +353,7 @@ export function addStudies(chart: IChartApi, tails: string[], opts: StudiesOpts)
       ctx.fillStyle = withAlpha(C.violet(), 0.9);
       ctx.font = `10px ${cssVar("--stack-num") || "monospace"}`;
       ctx.textAlign = "right";
-      ctx.fillText(`VAP ${P("VAP").bins}`, right - 4, g.height - 6);  // bottom corner: the paper ticket sits at the top
+      ctx.fillText(chartDefaults().vapScale ? `VAP 0 – ${num(max, 0)}` : `VAP ${P("VAP").bins}`, right - 4, g.height - 6);  // bottom corner: the paper ticket sits at the top
     }
   };
   overlay?.setDraw(draw);

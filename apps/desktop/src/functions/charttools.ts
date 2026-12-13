@@ -10,7 +10,7 @@ import { PriceScaleMode, type IChartApi, type ISeriesApi, type Time } from "ligh
 import { cssVar } from "../design/theme";
 import { date, num, t } from "../format";
 import { openMenu, type MenuItem } from "../menus";
-import { settings } from "../state";
+import { load, save, settings } from "../state";
 import type { View } from "../types";
 import { downloadCsv, el, toast } from "../ui";
 import { returnBins } from "./chart-core";
@@ -83,6 +83,8 @@ export interface ToolOpts {
   /** Linked charts (chartlink.ts): the Link toggle goes in the right-hand icons, after Zoom. */
   link?: { button: HTMLElement };
   defaults: ChartDefaults;
+  intraday?: "single" | "multi";
+  annotationsAt?: (time: Time) => string[];
   onDefaults?: () => void;
   /** Events on a bar (the tracking readout lists them). */
   eventsAt?: (time: Time) => ChartEvent[];
@@ -166,7 +168,7 @@ export function toolBtn(o: { icon?: IconName; label: string; title: string; on?:
 
 /** A window of CHART (grey frame, title bar, content, buttons). Digits typed outside a field and Enter press the button or
  *  section with that number ("2) Restore Defaults"), as "<n> <GO>" does on a screen. */
-export function chartDialog(v: View, title: string, content: HTMLElement, actions: HTMLElement[] = [], onClose?: () => void) {
+export function chartDialog(v: View, title: string, content: HTMLElement, actions: HTMLElement[] = [], onClose?: () => void, closeLabel = t("Fechar", "Close")) {
   closePopover();
   let typed = "";
   const dialog: HTMLDialogElement = el("dialog", { class: "gp-dialog bb-modal", "aria-label": title, onkeydown: (e: KeyboardEvent) => {
@@ -182,7 +184,7 @@ export function chartDialog(v: View, title: string, content: HTMLElement, action
   } });
   const close = () => { if (dialog.open) dialog.close(); dialog.remove(); };
   dialog.append(el("header", { class: "bb-modal-bar" }, el("span", {}, title)), content,
-    el("footer", { class: "bb-modal-foot" }, ...actions, el("button", { type: "button", onclick: close }, t("Fechar", "Close"))));
+    el("footer", { class: "bb-modal-foot" }, ...actions, el("button", { type: "button", onclick: close }, closeLabel)));
   document.body.append(dialog);
   dialog.addEventListener("close", () => { v.signal.removeEventListener("abort", close); dialog.remove(); onClose?.(); }, { once: true });
   v.signal.addEventListener("abort", close, { once: true });
@@ -241,7 +243,14 @@ export function chartTools(o: ToolOpts) {
   //     ┴ Low on <date>       value
   //     cursor readout (Track)
   wrap.classList.add("has-sub");
-  const info = el("div", { class: `chart-info ${prefs.fold ? "fold" : ""}`, "data-pos": defaults.legendPos });
+  const graph = v.ctx.tails.find((x) => x.startsWith("GRAPH:"));
+  const lp = document.body.classList.contains("lpwin");
+  const pos = !o.intraday ? defaults.legendPos : o.intraday === "multi" ? defaults.multiPos : defaults.intraPos;
+  const info = el("div", { class: `chart-info ${prefs.fold ? "fold" : ""}`, "data-pos": pos || "TL" });
+  info.style.setProperty("--gp-legend-size", defaults.legendFont === "S" ? "9px" : defaults.legendFont === "L" ? "14px" : "10px");
+  if (defaults.hideLegend) info.style.display = "none";
+  info.classList.toggle("gp-auto", defaults.autoLegend && (!!graph || lp));
+  info.classList.toggle("gp-decimals", defaults.alignDecimals);
   legend.replaceWith(info);
   const stats = el("div", { class: "chart-stats" });
   const cursor = el("div", { class: "chart-cursor" });
@@ -347,7 +356,9 @@ export function chartTools(o: ToolOpts) {
   if (slots.params && !defaults.plotTools) right.push(cog);
   else if (slots.params) {
     const float = el("div", { class: "gp-plot-tools", role: "toolbar", "aria-label": t("Ferramentas do gráfico", "Plot tools") },
-      trackBtn, sideBtn, newsBtn, zoomBtn);
+      defaults.showTrack ? trackBtn : null, sideBtn, defaults.showNews ? newsBtn : null, defaults.showZoom ? zoomBtn : null);
+    float.style.setProperty("--gp-tool-size", defaults.toolbarFont === "S" ? "8px" : defaults.toolbarFont === "L" ? "12px" : "9px");
+    float.classList.toggle("gp-auto", lp ? defaults.autoToolbarLP : defaults.autoToolbar);
     for (const [control, label] of [[trackBtn, "Track"], [sideBtn, "Annotate"], [newsBtn, "News"], [zoomBtn, "Zoom"]] as const) {
       control?.append(el("span", {}, label));
     }
@@ -379,7 +390,7 @@ export function chartTools(o: ToolOpts) {
       // The legend line carries the last price; the last visible value gets its own row when the chart is not in price.
       o.valueLabel ? row("·", o.valueLabel, num(vis[vis.length - 1].value)) : null,
       ...(defaults.showStats ? [row("┬", `${t("Máx.", "High")}${when(hi.time)}`, num(hi.value)),
-        row("┄", t("Média", "Average"), num(sum / vis.length, 3)),
+        row("┄", t("Média", "Average"), num(sum / vis.length, defaults.alignDecimals ? 2 : 3)),
         row("┴", `${t("Mín.", "Low")}${when(lo.time)}`, num(lo.value))] : []),
       defaults.showChange && chg !== null ? row("Δ", t("Variação", "Change"), `${chg > 0 ? "+" : ""}${num(chg, 2)}%`) : null,
     ].filter((x): x is HTMLDivElement => !!x));
@@ -407,9 +418,11 @@ export function chartTools(o: ToolOpts) {
   const onMove = (p: any) => {
     if (!prefs.track || !defaults.tooltips || p.time === undefined) return cursor.replaceChildren();
     const pt = o.points().find((x) => timeKey(x.time) === timeKey(p.time));
-    const evs = o.eventsAt?.(p.time) ?? [];
+    const evs = defaults.trackEvents ? o.eventsAt?.(p.time) ?? [] : [];
+    const annotations = defaults.annotationValues ? o.annotationsAt?.(p.time) ?? [] : [];
     cursor.replaceChildren(
       el("div", {}, el("span", { class: "k" }, o.fmtTime(typeof p.time === "object" ? timeKey(p.time) as Time : p.time)), el("span", { class: "n" }, pt ? num(pt.value) : "—")),
+      ...annotations.slice(0, 5).map((text) => el("div", {}, text)),
       ...evs.slice(0, 3).map((e) => el("div", { class: "doc" }, `▤ ${o.eventText?.(e) ?? ""}`)));
   };
   chart.subscribeCrosshairMove(onMove);
@@ -480,6 +493,7 @@ export function chartTools(o: ToolOpts) {
     const foot = slots.foot;
     // Table view: the bars shown as rows (newest first) over the plot, until toggled off.
     let tableOn = false;
+    const tableKey = graph && defaults.persistTable ? "pbb.chart.table." + graph : "";
     let sortCol = 0, asc = false;
     const tbl = el("div", { class: "ct-table", hidden: true });
     (wrap.parentElement ?? wrap).append(tbl);
@@ -507,10 +521,25 @@ export function chartTools(o: ToolOpts) {
     toggleTable = () => {
       if (!o.table) return;
       tableOn = !tableOn;
+      if (tableKey) save(tableKey, tableOn);
       tableBtn.classList.toggle("on", tableOn);
       tbl.hidden = !tableOn;
       paintTable();
     };
+    if (tableKey && load(tableKey, false)) queueMicrotask(() => { if (!v.signal.aborted && !tableOn) toggleTable(); });
+    if (defaults.pageTable) {
+      const page = (e: KeyboardEvent) => {
+        if (!v.body.closest(".panel.active") || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey ||
+            (e.target as HTMLElement)?.closest("input,textarea,select,dialog,[contenteditable=true]")) return;
+        if (e.key === "PageDown" && !tableOn || e.key === "PageUp" && tableOn) {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          toggleTable();
+        }
+      };
+      document.addEventListener("keydown", page, true);
+      v.onDispose(() => document.removeEventListener("keydown", page, true));
+    }
     tableBtn.addEventListener("click", toggleTable);
     slots.table?.replaceChildren(tableBtn);
     if (!slots.table) {

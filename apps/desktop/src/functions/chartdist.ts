@@ -86,7 +86,7 @@ export function attachDistributionProfile(
   series: ISeriesApi<SeriesType>,
   wrap: HTMLElement,
   points: () => { time: Time; value: number }[],
-  opts: { color: string; factors: number[]; bins?: number; showStats?: boolean },
+  opts: { color: string; factors: number[]; bins?: number; showStats?: boolean; separate?: boolean },
 ): { redraw(): void; dispose(): void } {
   const canvas = document.createElement("canvas");
   canvas.className = "dist-profile";
@@ -94,6 +94,13 @@ export function attachDistributionProfile(
   canvas.style.cssText = "position:absolute;pointer-events:none;z-index:3;display:none";
   if (getComputedStyle(wrap).position === "static") wrap.style.position = "relative";
   wrap.append(canvas);
+  const table = document.createElement("details");
+  table.className = "gp-hist-table";
+  const summary = document.createElement("summary");
+  summary.textContent = t("Faixas", "Bins");
+  const rows = document.createElement("table");
+  table.append(summary, rows);
+  if (opts.showStats) wrap.append(table);
   let alive = true;
 
   /** Where the series' pane sits inside `wrap`: the pane's own element when there is one (it stacks every pane and
@@ -115,6 +122,7 @@ export function attachDistributionProfile(
 
   function draw() {
     if (!alive) return;
+    table.hidden = true;
     const box = paneBox();
     const plot = chart.paneSize(series.getPane().paneIndex());
     if (!box || box.height < 40 || plot.width < 160) { canvas.style.display = "none"; return; }
@@ -129,6 +137,7 @@ export function attachDistributionProfile(
     const leftAxis = chart.priceScale("left").options().visible ? chart.priceScale("left").width() : 0;
     const w = Math.min(STRIP_W, Math.floor(plot.width * 0.35)), h = Math.floor(box.height);
     const left = chartLeft + leftAxis + plot.width - w;
+    if (opts.separate && chart.timeScale().options().rightOffsetPixels !== w) chart.timeScale().applyOptions({ rightOffsetPixels: w });
     const dpr = window.devicePixelRatio || 1;
     canvas.style.display = "block";
     canvas.style.left = `${left}px`;
@@ -150,7 +159,7 @@ export function attachDistributionProfile(
     const yOf = (price: number) => series.priceToCoordinate(price);
 
     // A faint backing so the bars read over the grid and the lines of the pane.
-    g.fillStyle = withAlpha(bg, 0.45);
+    g.fillStyle = withAlpha(bg, opts.separate ? 1 : 0.45);
     g.fillRect(0, 0, w, h);
 
     for (const b of d.bins) {
@@ -201,6 +210,20 @@ export function attachDistributionProfile(
     }
 
     // Stats badge.
+    if (opts.showStats) {
+      table.hidden = false;
+      table.style.top = box.top + 18 + "px";
+      table.style.right = Math.max(0, origin.width - left - w) + "px";
+      rows.replaceChildren(...[ [t("De", "From"), t("Até", "To"), "N"], ...d.bins.map((b) => [num(b.lo), num(b.hi), String(b.count)]) ].map((values, i) => {
+        const tr = document.createElement("tr");
+        for (const value of values) {
+          const cell = document.createElement(i ? "td" : "th");
+          cell.textContent = value;
+          tr.append(cell);
+        }
+        return tr;
+      }));
+    }
     if (opts.showStats !== false) {
       const label = `μ ${num(d.mean)}${d.zScore !== null ? ` · Z ${signed(d.zScore)}` : ""}`;
       g.font = `10px ${mono}`;
@@ -227,6 +250,7 @@ export function attachDistributionProfile(
       try { chart.timeScale().unsubscribeVisibleLogicalRangeChange(redraw); chart.timeScale().unsubscribeSizeChange(redraw); } catch { /* chart removed */ }
       ro.disconnect();
       stopTheme();
+      table.remove();
       canvas.remove();
     },
   };

@@ -165,6 +165,7 @@ export interface DrawingLayer {
   restore(items: string): void;
   /** The drawings as undo keeps them (alerts are SALT's, not the chart's). */
   snapshot(): string;
+  valuesAt(seconds: number): string[];
   /** A horizontal line / a SALT alert at a price (the plot's right-click menu, a click on the axis). */
   addLine(price: number): void;
   addAlert(price: number): void;
@@ -194,6 +195,7 @@ export function attachDrawings(opts: {
   const ticker = opts.id ?? v.ctx.security!;
   const url = `/api/drawings/${encodeURIComponent(ticker)}`;
   const TK = ticker.toUpperCase();
+  const defaults = chartDefaults();
   const alertsOn = opts.alerts !== false;
   let enabled = opts.enabled;
   let items: Drawing[] = [];
@@ -404,7 +406,7 @@ export function attachDrawings(opts: {
              axisLabelColor: color, axisLabelTextColor: inkOn(color) };
   };
   function syncTags() {
-    const want = enabled && !hideAll ? items.filter((d) => HORIZ.has(d.type)) : [];
+    const want = enabled && !hideAll ? items.filter((d) => HORIZ.has(d.type) && (d.type === "alert" || defaults.annotationTag)) : [];
     const keep = new Set(want.map((d) => d.id));
     for (const [id, tg] of tags) {
       if (keep.has(id)) continue;
@@ -448,7 +450,9 @@ export function attachDrawings(opts: {
     const hit = (e: SVGElement) => { e.setAttribute("pointer-events", preview ? "none" : "stroke"); return e; };
     const label = (x: number, y: number, s: string, anchor = "end", size = 11) =>
       mk("text", { x, y, fill: col, "font-size": size, "text-anchor": anchor, "pointer-events": "none" }, s);
-    const defs = chartDefaults();
+    const defs = defaults;
+    if (defs.drawTips && !preview) g.append(mk("title", {}, [d.text || d.type, ...d.p.map((p) => px(p.v))].join(" · ")));
+    if (defs.ghost && d.type.startsWith("fib") && !sel) g.setAttribute("opacity", "0.38");
     const segment = (xa: number, ya: number, xb: number, yb: number, o: Record<string, string | number> = {}) =>
       hit(mk("line", { x1: xa, y1: ya, x2: xb, y2: yb, stroke: col, "stroke-width": w, "stroke-dasharray": dash, ...o }));
     const [x2, y2] = [xs[2] ?? x1, ys[2] ?? y1];
@@ -566,10 +570,10 @@ export function attachDrawings(opts: {
         g.append(hit(mk("path", { d: `M${x1 - rr},${y1} A${rr},${rr} 0 0 ${below ? 0 : 1} ${x1 + rr},${y1}`, fill: "none", stroke: col, "stroke-width": w, "stroke-dasharray": dash })));
         if (defs.fibValues) g.append(label(x1, y1 + (below ? rr - 3 : 12 - rr), `${(L * 100).toFixed(1)}%`, "middle", FIB_FONT[defs.fibFont]));
       }
-      g.append(segment(x0, y0, x1, y1, { "stroke-dasharray": "2 3" }));
+      if (defs.arcBase) g.append(segment(x0, y0, x1, y1, { "stroke-dasharray": "2 3" }));
     } else if (d.type === "fibtime") {
       const unit = x1 - x0;
-      for (const k of FIB_TIME) {
+      for (const k of (defs.fibAll ? [...FIB_TIME, 34, 55, 89, 144, 233, 377, 610] : FIB_TIME)) {
         const x = x0 + unit * k;
         if (x < 0 || x > W) continue;
         g.append(segment(x, 0, x, H, { "stroke-width": k <= 1 ? w : 1, "stroke-opacity": 0.8 }));
@@ -733,6 +737,12 @@ export function attachDrawings(opts: {
 
   svg.addEventListener("mousemove", (e) => {
     if (tool === "select" || !pending) return;
+    if (defaults.drawPan) {
+      const x = e.clientX - svg.getBoundingClientRect().left;
+      const delta = x < 12 ? -1 : x > plotW() - 12 ? 1 : 0;
+      const ts = chart.timeScale();
+      if (delta) ts.scrollToPosition(ts.scrollPosition() + delta, false);
+    }
     hover = pointFrom(e, true);
     render();
   });
@@ -979,7 +989,9 @@ export function attachDrawings(opts: {
   let dragBefore: string | null = null;
   function fresh(d: Omit<Drawing, "id" | "color">): Drawing {
     const defs = chartDefaults();
-    return { ...d, id: Math.random().toString(36).slice(2, 10), color: draw.color, ...(defs.drawWidth !== 1 ? { w: defs.drawWidth } : {}),
+    const colors = [draw.color, "#ffac26", "#44aaff", "#7bdf71", "#da67ff"];
+    const color = defs.rotateTrend && d.type === "trend" ? colors[items.filter((x) => x.type === "trend").length % colors.length] : draw.color;
+    return { ...d, id: Math.random().toString(36).slice(2, 10), color, ...(defs.drawWidth !== 1 ? { w: defs.drawWidth } : {}),
       ...(defs.drawDash ? { dash: defs.drawDash } : {}), ...(d.type === "regress" ? { sd: defs.regN } : {}), ...(d.type === "hline" && !defs.extHline ? { ext: false } : {}) };
   }
   function clearAll() {
@@ -1101,6 +1113,24 @@ export function attachDrawings(opts: {
     },
     reset() { if (tool !== "select" || pending) setTool("select"); },
     snapshot,
+    valuesAt(seconds) {
+      if (!enabled || hideAll) return [];
+      return items.flatMap((d) => {
+        const [a, b] = d.p;
+        if (!a) return [];
+        let value = a.v;
+        if (!HORIZ.has(d.type)) {
+          if (!b || b.t === a.t || !["trend", "ray", "arrow", "measure"].includes(d.type)) {
+            if (a.t !== seconds) return [];
+          } else {
+            const fraction = (seconds - a.t) / (b.t - a.t);
+            if (fraction < 0 || fraction > 1 && d.type !== "ray") return [];
+            value += fraction * (b.v - a.v);
+          }
+        }
+        return [(d.text || d.type) + "  " + px(value)];
+      });
+    },
     restore(text: string) {
       items = [...(JSON.parse(text) as Drawing[]), ...items.filter((x) => x.type === "alert")];
       selected = null;

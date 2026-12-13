@@ -317,7 +317,7 @@ export function graphSecCount(tails: string[]): number {
 }
 
 export interface GraphRec {
-  id: number; title: string; security: string; tails: string[]; viewed?: string; tags: string[]; favorite?: boolean; trashed?: boolean; pack?: string;
+  id: number; title: string; security: string; tails: string[]; viewed?: string; tags: string[]; template?: boolean; favorite?: boolean; trashed?: boolean; pack?: string;
 }
 /** The graphs older builds put in the library by themselves; the ones the user never opened or edited are dropped. */
 const OLD_STARTERS: Record<number, [title: string, tails: string]> = {
@@ -335,7 +335,7 @@ export function importGraphs(raw: unknown, list: GraphRec[], pack: string): Grap
   let id = nextGraphId(list);
   return rows.flatMap((g: any): GraphRec[] => (typeof g?.title === "string" && typeof g?.security === "string" && Array.isArray(g?.tails)
     ? [{ id: id++, title: g.title.slice(0, 100), security: g.security.toUpperCase().slice(0, 40), tails: g.tails.filter((x: unknown) => typeof x === "string" && !/\s/.test(x as string)).slice(0, 60),
-         tags: Array.isArray(g.tags) ? g.tags.filter((x: unknown) => typeof x === "string").slice(0, 20) : [], pack }] : []));
+         ...(g.template === true ? { template: true } : {}), tags: Array.isArray(g.tags) ? g.tags.filter((x: unknown) => typeof x === "string").slice(0, 20) : [], pack }] : []));
 }
 
 // ------------------------------------------------------------------ suggested charts

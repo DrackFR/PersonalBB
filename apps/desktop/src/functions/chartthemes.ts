@@ -51,6 +51,8 @@ const nameOf = (tails: string[]): string => {
   const own = local ? Object.keys(all()).find((k) => slug(k) === local) : undefined;
   return own ?? load<string>("pbb.chart.theme", "");
 };
+/** Save As keeps the current chart palette unless the user requests the default. */
+export const chartThemeTail = (tails: string[]) => "THEME:" + (slug(nameOf(tails)) || "BASE");
 export const chartTheme = (tails: string[]): ChartTheme | undefined => {
   const name = nameOf(tails);
   return name === WORKSPACE ? undefined : all()[name] ?? terminal();

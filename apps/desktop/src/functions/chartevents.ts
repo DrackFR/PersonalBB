@@ -10,7 +10,7 @@ import { bilingual, date, num, t } from "../format";
 import { openMenu, type MenuItem } from "../menus";
 import type { View } from "../types";
 import { el } from "../ui";
-import type { EventPrefs } from "./chartdefaults";
+import { chartDefaults, type EventPrefs } from "./chartdefaults";
 import { EVENT_TYPES } from "./chartdlg";
 import { canView, openDoc } from "./docview";
 
@@ -75,6 +75,8 @@ export function eventText(e: ChartEvent): string {
 
 export function attachEvents(o: EventsOpts): EventsLayer {
   const { v, chart, wrap, box } = o;
+  const defs = chartDefaults();
+  const size = defs.eventSize === "S" ? 10 : defs.eventSize === "M" ? 12 : 14;
   const layer = el("div", { class: "ce-layer", "aria-label": t("Eventos", "Events") });
   const note = el("div", { class: "ce-note", hidden: true });
   wrap.append(layer, note);
@@ -183,13 +185,14 @@ export function attachEvents(o: EventsOpts): EventsLayer {
           const from = top + 14, to = paneTop + highY - 1;
           if (row === 0 && to - from >= 2) nodes.push(el("div", { class: "ce-stem", "data-t": type, "aria-hidden": "true", style: { left: `${Math.round(x0 + x)}px`, top: `${from}px`, height: `${to - from}px` } }));
         } else {
-          const col = Math.round(x / 14), row = used.get(col) ?? 0;
+          const col = Math.round(x / size), row = used.get(col) ?? 0;
           if (row > 5) continue;
           used.set(col, row + 1);
-          top = base - row * 14;
+          top = base - row * size;
         }
         const n: HTMLElement = el("button", { type: "button", class: `ce-b${highY !== null ? " fl" : ""}${mine.some((e) => e.alert) ? " al" : ""}${mine.some((e) => e.upcoming) ? " up" : ""}`, "data-t": type,
-          style: { left: `${x0 + x - (highY !== null ? 7 : 6)}px`, top: `${top}px` },
+          style: { left: `${x0 + x - size / 2}px`, top: `${top}px`, width: size + "px", height: size + "px", fontSize: size - 4 + "px",
+            ...(on.length > 1 ? { backgroundColor: defs.collision } : {}) },
           title: [date(b.day), ...mine.slice(0, 8).map(eventText), mine.length > 8 ? `… +${mine.length - 8}` : ""].filter(Boolean).join("\n"),
           onclick: () => openMenu(n, items(mine), { plain: true, cls: "fa-menu" }) }, type === "news" && mine.length > 1 ? String(Math.min(99, mine.length)) : LETTER[type] ?? "·");
         nodes.push(n);
@@ -203,6 +206,7 @@ export function attachEvents(o: EventsOpts): EventsLayer {
   const items = (on: ChartEvent[]): MenuItem[] => on.slice(0, 40).map((e, i): MenuItem => ({
     label: eventText(e).slice(0, 130), ...(i ? {} : { head: date(e.date) }),
     run: () => {
+      if (!e.link && e.type === "news" && defs.newsLP && !document.body.classList.contains("lpwin")) return v.run(`LP ${o.id} CN`);
       if (canView(e.link)) return void openDoc(v, { link: e.link!, delivered: e.date, category: e.category, subject: textOf(e.title) }, back);
       if (e.link) return void window.open(e.link, "_blank", "noopener");
       const cmd: Record<string, string> = { earnings: `${o.id} ERN`, dividends: `${o.id} DIV`, splits: `${o.id} DIV`, ratings: `${o.id} ANR`, insiders: `${o.id} INS`, macro: "CAL", filings: `${o.id} DOCS`, news: `${o.id} CN` };
