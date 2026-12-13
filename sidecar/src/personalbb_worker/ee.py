@@ -43,6 +43,7 @@ FILED = (("SALES", "revenue"), ("NI", "net_income"), ("EBIT", "operating_profit"
          ("EPS", "eps_gaap"))
 MATCH_DAYS = 10
 PRICE_DAYS = 400
+FILED_YEARS = {"US": 7, "B3": 5}  # fiscal years of filings (SEC: one download; CVM: one per year)
 
 _raw = eeg._raw
 _ts_date = eeg._ts_date
@@ -140,7 +141,7 @@ def filed(panel_id: str, market: str, errors: list[str]) -> tuple[dict, str | No
         return out, None
     for code, key in FILED:
         try:
-            m = earnmatrix.matrix(panel_id, code, 3)
+            m = earnmatrix.matrix(panel_id, code, FILED_YEARS[market])
         except (LookupError, SourceError, ValueError) as e:
             if code == "SALES":  # one message for the whole set: the same cause stops every figure
                 errors.append(f"demonstrações: {e}")
@@ -210,15 +211,16 @@ def enrich_actuals(view: dict, snaps: dict, filed_by: dict, yfin: list[dict]) ->
 
 
 def annual(view: dict, snaps: dict, filed_by: dict) -> list[dict]:
-    """Fiscal years: filed EPS / revenue (SEC/CVM), the provider-basis EPS of the last year (0y's year-ago figure) and
+    """Fiscal years: filed EPS / revenue / net income / operating profit / EBITDA (SEC/CVM), the provider-basis EPS of the last year (0y's year-ago figure) and
     the 0y / +1y estimates."""
     fye = view.get("fye_month")
     rows: dict[int, dict] = {}
     def row(fy):
         return rows.setdefault(fy, {"fy": fy, "label": f"FY{fy % 100:02d}", "end": None, "actual": None, "estimate": None,
-                                    "eps_gaap": None, "revenue": None, "revenue_estimate": None, "analysts": None})
-    for key, vals in (("eps_gaap", filed_by.get("eps_gaap_annual") or {}), ("revenue", filed_by.get("revenue_annual") or {})):
-        for end, v in vals.items():
+                                    "eps_gaap": None, "revenue": None, "revenue_estimate": None, "analysts": None,
+                                    "net_income": None, "operating_profit": None, "ebitda": None})
+    for _, key in FILED:
+        for end, v in (filed_by.get(f"{key}_annual") or {}).items():
             r = row(eeg.fiscal_label(end, "y", fye)["fy"])
             r[key], r["end"] = v, r["end"] or end
     for p in view["periods"]:
@@ -229,7 +231,7 @@ def annual(view: dict, snaps: dict, filed_by: dict) -> list[dict]:
                  analysts=p["eps"]["analysts"], rel=p["rel"])
         if p["rel"] == "0y" and p["eps"].get("year_ago") is not None:
             row(p["fy"] - 1)["actual"] = p["eps"]["year_ago"]
-    return [rows[k] for k in sorted(rows)][-6:]
+    return [rows[k] for k in sorted(rows)][-9:]
 
 
 # ------------------------------------------------------------------ view
@@ -303,6 +305,11 @@ def view(ticker: str, q: dict | None = None) -> dict:
     }
 
 
+def growth(view: dict) -> dict:
+    """{"0q" / "0y": {eps, revenue}}: the consensus growth year on year of the periods still to report."""
+    return {p["rel"]: {m: p[m].get("growth") for m in eeg.METRICS} for p in view.get("periods") or [] if p["rel"] in ("0q", "0y")}
+
+
 def comps(ticker: str, q: dict | None = None) -> dict:
     """The company's last EPS surprise against the same-sector peers' last surprises."""
     q = q or {}
@@ -329,7 +336,7 @@ def comps(ticker: str, q: dict | None = None) -> dict:
         last = [a for a in pv["actuals"] if a.get("surprise") is not None]
         if last:
             rows.append({"symbol": sym, "name": pv.get("name"), "surprise": last[-1]["surprise"], "end": last[-1]["end"],
-                         "label": last[-1]["label"]})
+                         "label": last[-1]["label"], "growth": growth(pv)})
     out = {"group": sel.get("group"), "method": sel.get("method"), "company": company, "peers": rows, "errors": errors,
            "error": None if rows else "nenhum par com surpresa de LPA no Yahoo / no peer with EPS surprise on Yahoo"}
     if company and rows:

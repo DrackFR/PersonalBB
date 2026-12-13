@@ -109,6 +109,12 @@ class ActualsTest(unittest.TestCase):
         self.assertEqual(by["FY27"]["estimate"], 9.45)
         self.assertEqual(by["FY25"]["eps_gaap"], 6.08)
 
+    def test_annual_filed_figures(self):
+        rows = ee.annual(self.v, {"v": 1, "days": {}}, {"net_income_annual": {"2025-09-27": 112e9}, "operating_profit_annual": {"2025-09-27": 133e9},
+                                                        "ebitda_annual": {"2025-09-27": 145e9}})
+        row = next(r for r in rows if r["label"] == "FY25")
+        self.assertEqual((row["net_income"], row["operating_profit"], row["ebitda"]), (112e9, 133e9, 145e9))
+
 
 class CompsTest(unittest.TestCase):
     def test_rank_against_peers(self):
@@ -126,6 +132,7 @@ class CompsTest(unittest.TestCase):
         self.assertEqual(c["rank"], 2)       # MSFT +10% beat AAPL's +5.7%
         self.assertEqual(c["beat"], 2)
         self.assertAlmostEqual(c["median"], 0.0)
+        self.assertEqual(sorted(c["peers"][0]), ["end", "growth", "label", "name", "surprise", "symbol"])
 
 
 class RouteTest(unittest.TestCase):

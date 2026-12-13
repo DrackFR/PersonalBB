@@ -1,27 +1,24 @@
-// EE — Earnings & Estimates (worker: ee.py, GET /api/ee/<ticker>, /api/ee/<ticker>/comps): the last report, the next
-// one, and what the analysts expect in between.
-//   Overview: earnings history (next / prior announcement, average and implied 1-day move from ERNM), trailing and
-//   forward 12M P/E and long-term growth, analyst coverage (buy / hold / sell, price, mean target); the consensus
-//   overview — Current Period (the next period to report: the estimates) / Prior Period (the last reported one: actual vs
-//   estimate, surprise, comps scorecard against same-sector peers, past surprises); earnings trends (estimate vs actual
-//   by period, Q4s only), a written review, and the earnings estimates graph (consensus vs price, 90 days).
-//   Estimates & Reported: the full tables.
-// Consensus: Yahoo Finance (unofficial, personal use). Actuals on their stated basis: adjusted EPS from Yahoo; revenue,
-// net income, operating profit, EBITDA and GAAP EPS from the filings (SEC / CVM, through EM).
-// Tails: <TICKER> EE [Y]   (Y = fiscal years instead of quarters)
+// EE — Earnings & Estimates (worker: ee.py, GET /api/ee/<ticker>, /api/ee/<ticker>/comps), laid out as the terminal
+// draws it (reference: the user's "VOLKSWAGEN AG EE" capture, 2026-12-13): the title line and quote rows (bbterm.ts,
+// sechead.ts), the crimson bar, the company / Periodicity / Source / Cur line, three summaries (1 earnings history,
+// 2 consensus, 3 analysts), 4 company financials (21 current period: estimate, 4-week change, growth against peers;
+// 22 prior period: actual against estimate), and 5 earnings trends, 6 the written outlook, 7 the estimates graph.
+// A row of the table (11 to 16) picks the measure the two charts show. "2) … | EEO" opens the full tables.
+// Consensus: Yahoo Finance (unofficial, personal use); it covers EPS and revenue only. Actuals on their stated basis:
+// adjusted EPS from Yahoo; revenue, net income, operating profit, EBITDA and GAAP EPS from the filings (SEC / CVM).
+// Tails: <TICKER> EE [Q] [FULL]   (fiscal years by default; Q = quarters)
 import "./ee.css";
-import { LineSeries, type IChartApi, type Time } from "lightweight-charts";
 import { api } from "../api";
-import { register } from "../command";
-import { big, date, num, pct, t } from "../format";
-import { boxHead, box, kvRow, pageTabs } from "../screen";
+import { register, secLabel } from "../command";
+import { big, num, pct, t } from "../format";
+import { openMenu, type MenuItem } from "../menus";
+import { actBtn, head, menuAct, numberKeys, pickField, redBar } from "../screen";
+import { terminalChrome } from "../shell/bbterm";
+import { securityHeader } from "../shell/sechead";
 import type { View } from "../types";
 import { el, fill, loading, showError, sourceBadge, tableExport, type Col } from "../ui";
-import { makeChart } from "./charts";
-import { cssVar, onThemeChange } from "../design/theme";
-import { withBar } from "./actbar";
+import { estimateChart, shortDate, trendChart, type Bar, type N } from "./eeterm";
 
-type N = number | null;
 interface Pt { date: string; value: number; kind?: string }
 interface MetricBlock { current: N; low: N; high: N; analysts: N; year_ago: N; growth: N; up_30d?: N; down_30d?: N; points: Pt[] }
 interface Period { key: string; rel: string; kind: "q" | "y"; end: string; fy: number; q: number | null; label: string; eps: MetricBlock; revenue: MetricBlock }
@@ -30,7 +27,10 @@ interface Actual {
   end: string; reported: string | null; actual: N; estimate: N; estimate_source: string | null; surprise: N; label: string; q: number | null;
   revenue_estimate: N; revenue_estimate_as_of: string | null; filed: Record<FiledKey, N>; filed_source: Record<FiledKey, string | null>;
 }
-interface Annual { fy: number; label: string; end: string | null; actual: N; estimate: N; eps_gaap: N; revenue: N; revenue_estimate: N; analysts: N; rel?: string }
+interface Annual {
+  fy: number; label: string; end: string | null; actual: N; estimate: N; eps_gaap: N; revenue: N; revenue_estimate: N; analysts: N; rel?: string;
+  net_income?: N; operating_profit?: N; ebitda?: N;
+}
 interface Data {
   ticker: string; symbol: string; market: string; name: string | null; currency: string | null; today: string;
   next: { date: string; end_window: string | null; estimated: boolean | null } | null; prior: string | null;
@@ -41,7 +41,8 @@ interface Data {
   sources: { consensus: string; actuals: string; prices: string | null }; source: string; ingested_at: string; stale: boolean;
   fixture: boolean; errors: string[]; filed: "done" | "pending" | "none";
 }
-interface Comps { group?: string | null; method?: string | null; n?: number; rank?: number; beat?: number; median?: number; error: string | null }
+type Growth = { eps: N; revenue: N };
+interface Comps { group?: string | null; n?: number; rank?: number; beat?: number; median?: number; error: string | null; peers?: { symbol: string; growth?: Record<string, Growth> }[] }
 
 // Two passes: the consensus first (Yahoo, fast), then the same answer with the filings (?filed=1: the first CVM
 // download of a company takes a minute or more); the panel re-renders when the second one lands.
@@ -58,302 +59,386 @@ function load(ticker: string, refresh: boolean, filed = false): Promise<Data> {
   return p;
 }
 
-const eps = (x: N) => (x == null ? "—" : num(x, 3));
-const money = (x: N) => (x == null ? "—" : big(x, 3));
-const signedPct = (x: N, d = 2) => (x == null ? "—" : `${x > 0 ? "+" : ""}${pct(x, d)}`);
-const cls = (x: N) => (x == null ? "" : x > 0 ? "up" : x < 0 ? "down" : "");
+const NA = "--";
+const eps = (x: N) => (x == null ? NA : num(x, 3));
+const money = (x: N) => (x == null ? NA : big(x, 3));
+const signedPct = (x: N, d = 2) => (x == null ? NA : `${x > 0 ? "+" : ""}${pct(x, d)}`);
+const chgPct = (x: N, d = 2) => (x == null ? NA : pct(x, d));
+const cls = (x: N) => (x == null || x === 0 ? "" : x > 0 ? "up" : "down");
 const surprise = (a: N, e: N): N => (a == null || e == null || e <= 0 ? null : a / e - 1);
-const MOVES = /^(Y|YEARS|ANUAL|FY)$/;
+const QUARTERS = /^(Q|QUARTERS|TRI)$/;
+const FULL = /^(FULL|EEO)$/;
+
+/** The change of an estimate over four weeks: today's value against the last point at least 28 days old. */
+function fourWeek(b: MetricBlock | undefined, today: string): N {
+  if (!b || b.current == null) return null;
+  const limit = new Date(Date.parse(`${today}T00:00:00Z`) - 28 * 864e5).toISOString().slice(0, 10);
+  const old = [...(b.points ?? [])].reverse().find((p) => p.date <= limit);
+  return old && old.value ? (b.current - old.value) / Math.abs(old.value) : null;
+}
+
+/** The peers' range of growth with their median (grey) and the company (amber). */
+function peerBar(me: N, peers: number[]): HTMLElement | string {
+  if (me == null || peers.length < 2) return NA;
+  const xs = [...peers].sort((a, b) => a - b), mid = Math.floor(xs.length / 2);
+  const median = xs.length % 2 ? xs[mid] : (xs[mid - 1] + xs[mid]) / 2;
+  const lo = Math.min(xs[0], me), hi = Math.max(xs[xs.length - 1], me), span = hi - lo || 1;
+  const at = (v: number) => `${(((v - lo) / span) * 100).toFixed(1)}%`;
+  const rank = 1 + xs.filter((x) => x > me).length;
+  return el("span", { class: "ee-peer", title: t(`${signedPct(me, 1)} · mediana dos pares ${signedPct(median, 1)} · ${rank}º de ${xs.length + 1}`,
+    `${signedPct(me, 1)} · peer median ${signedPct(median, 1)} · #${rank} of ${xs.length + 1}`) },
+    el("i", { class: "ee-pm", style: { left: at(median) } }), el("i", { class: "ee-pc", style: { left: at(me) } }));
+}
 
 register({
   name: "EE",
   title: ["Resultados e estimativas", "Earnings & Estimates"],
   needsSecurity: true,
-  tails: ["Y", "YEARS", "Q", "QUARTERS"],
+  tails: ["Y", "YEARS", "Q", "QUARTERS", "FULL"],
   aliases: ["EEO"],
-  usage: "<TICKER> EE [Y]",
-  examples: ["AAPL.US EE", "PETR4 EE", "MSFT.US EE Y"],
+  usage: "<TICKER> EE [Q] [FULL]",
+  examples: ["AAPL.US EE", "PETR4 EE", "MSFT.US EE Q"],
   help: [
-    "O último resultado, o próximo e o que os analistas esperam entre um e outro. As datas do próximo e do último anúncio, o "
-    + "movimento médio e o implícito no dia (ERNM), o P/L dos últimos e dos próximos 12 meses. O consenso contra o realizado em LPA, "
-    + "receita, lucro operacional e EBITDA, com a surpresa e como a empresa se saiu contra os pares do setor. A tendência dos "
-    + "resultados (estimado × realizado por trimestre) e um resumo escrito do último resultado e do consenso atual. Alterne entre "
-    + "trimestres e anos (Y), e vá a Estimativas e realizados para a tabela completa. Consenso: Yahoo Finance (não oficial, uso "
-    + "pessoal); realizados na base declarada: LPA ajustado do Yahoo, o resto das demonstrações (SEC / CVM, via EM).",
-    "The last report, the next one, and what the analysts expect in between. The next and prior announcement dates, the average "
-    + "and implied move on the day (ERNM), and trailing and forward 12M P/E. The consensus overview sets actuals against estimates "
-    + "for EPS, revenue, operating profit and EBITDA, with the surprise and how the company scored against its peers. Earnings "
-    + "trends chart estimate against actual quarter by quarter, and a short written review says what the last report and the "
-    + "current consensus amount to. Switch between quarters and years (Y), and to Estimates & Reported for the full table. "
-    + "Consensus: Yahoo Finance (unofficial, personal use); actuals on their stated basis: adjusted EPS from Yahoo, the rest from "
-    + "the filings (SEC / CVM, through EM).",
+    "O último resultado, o próximo e o que os analistas esperam entre um e outro, no leiaute do terminal: (1) histórico de "
+    + "resultados (próximo e último anúncio, movimento médio e implícito no dia), (2) P/L dos últimos e dos próximos 12 meses e "
+    + "crescimento de longo prazo, (3) cobertura de analistas; (4) as contas da empresa no período a divulgar (21: estimativa, "
+    + "variação em 4 semanas, crescimento anual e contra os pares) e no último divulgado (22: realizado, estimativa, surpresa e "
+    + "placar contra os pares). Um clique numa linha (ou 11 a 16) mostra a medida nos gráficos (5) de tendência e (7) de "
+    + "estimativas; (6) é um resumo escrito sem IA. Anos fiscais por padrão; Q troca para trimestres, FULL (número 2) abre as "
+    + "tabelas completas. O consenso é do Yahoo Finance (não oficial, uso pessoal) e só cobre LPA e receita; o resto aparece "
+    + "como --. Realizados: LPA ajustado do Yahoo, o resto das demonstrações (SEC / CVM).",
+    "The last report, the next one, and what the analysts expect in between, in the terminal's layout: (1) earnings history "
+    + "(next and prior announcement, average and implied move on the day), (2) trailing and forward 12M P/E and long-term "
+    + "growth, (3) analyst coverage; (4) company financials for the period still to report (21: estimate, 4-week change, growth "
+    + "year on year and against peers) and the last reported one (22: actual, estimate, surprise and peer scorecard). Click a "
+    + "row (or type 11 to 16) to show that measure in (5) the trends and (7) the estimates graph; (6) is a written outlook made "
+    + "without AI. Fiscal years by default; Q switches to quarters, FULL (number 2) opens the full tables. Consensus is Yahoo "
+    + "Finance (unofficial, personal use) and covers EPS and revenue only; the rest reads --. Actuals: adjusted EPS from Yahoo, "
+    + "the rest from the filings (SEC / CVM).",
   ],
   async render(v: View) {
     const sec = v.ctx.security!;
-    const years = v.ctx.tails.some((x) => MOVES.test(x.toUpperCase()));
+    const tails = v.ctx.tails.map((x) => x.toUpperCase());
+    const years = !tails.some((x) => QUARTERS.test(x));
+    const full = tails.some((x) => FULL.test(x));
+    const go = (y: boolean, f: boolean) => v.retail([...(y ? [] : ["Q"]), ...(f ? ["FULL"] : [])]);
+    const run = (fn: string) => () => v.run(`${sec} ${fn}`);
+    // The frame is DESC's (shell/bbterm.css styles "des-term" panels); "ee-term" marks what ee.css draws over it.
+    const chrome = terminalChrome(v, { cls: "des-term", key: /(Equity|Index|Comdty|Curncy|Crypto)$/.exec(secLabel(sec))?.[1] });
+    const panel = v.header?.closest(".panel");
+    panel?.classList.add("ee-term");
+    v.onDispose(() => panel?.classList.remove("ee-term"));
+
+    // ---- the crimson bar
+    let site: string | null = null;
+    const ir = (): MenuItem[] => [
+      { label: t("Site da empresa", "Company website"), disabled: !site, run: () => site && window.open(site.startsWith("http") ? site : `https://${site}`, "_blank") },
+      { label: t("Documentos arquivados (DOCS)", "Filed documents (DOCS)"), run: run("DOCS") },
+      { label: t("Administração (MGMT)", "Management (MGMT)"), run: run("MGMT"), sep: true },
+      { label: t("Eventos da empresa (CACS)", "Company events (CACS)"), run: run("CACS") },
+      { label: t("Datas de resultado (ERN)", "Earnings dates (ERN)"), run: run("ERN") },
+    ];
+    const bar = () => redBar({ sec, acts: [actBtn(null, t("Alerta", "Alert"), () => v.run(`ALRT ${sec.replace(/\.(US|YF)$/, "")}`)),
+      menuAct(98, t("Contato RI", "Contact IR"), ir, false)], right: [t("Resultados e Estimativas", "Earnings & Estimates")] });
+    v.tool.replaceChildren(head(bar()));
+    securityHeader(v, { sec, terminal: true });
+
     loading(v, "Yahoo Finance");
     let d: Data;
     const done = withFiled.get(sec);
     try { d = done && Date.now() - done.at < 5 * 60_000 ? done.d : await load(sec, false); } catch (e) { showError(v, e); return; }
     if (d.filed === "pending") {
-      const tails = v.ctx.tails;
+      const now = v.ctx.tails;
       load(sec, false, true).then((x) => {
         withFiled.set(sec, { at: Date.now(), d: x });
-        if (!v.signal.aborted && v.body.isConnected) v.retail(tails);
+        if (!v.signal.aborted && v.body.isConnected) v.retail(now);
       }).catch(() => { /* the consensus stays; the filed cells keep their dashes */ });
     }
+    void api<{ company?: { weburl?: string; name?: string } }>(`/api/security/${sec}`, { signal: v.signal })
+      .then((s) => { site = s.company?.weburl ?? null; }).catch(() => { /* the menu's site entry stays off */ });
     const short = d.ticker.replace(/\.(US|YF)$/, "");
+    const name = d.name ?? short;
     const cur = d.currency ?? "";
+    if (d.name) chrome.name(d.name);
 
-    // ---- periods of the two consensus tabs
+    // ---- company · Periodicity · Source · Cur
+    const periodicity = pickField(years ? t("Anuais", "Annuals") : t("Trimestrais", "Quarterly"), () => [
+      { label: t("Anuais", "Annuals"), checked: years, run: () => go(true, full) },
+      { label: t("Trimestrais", "Quarterly"), checked: !years, run: () => go(false, full) },
+    ], "ee-per");
+    const source = el("button", { type: "button", class: "ee-src", title: t(`Consenso: ${d.sources.consensus} · realizados: ${d.sources.actuals}`, `Consensus: ${d.sources.consensus} · actuals: ${d.sources.actuals}`),
+      onclick: () => openMenu(source, [
+        { label: t("Buscar de novo no Yahoo (ignora o cache)", "Fetch again from Yahoo (skips the cache)"),
+          run: async () => { withFiled.delete(sec); try { await load(sec, true); go(years, full); } catch (e) { showError(v, e); } } },
+        { label: full ? t("Visão geral", "Overview") : t("Estimativas e realizados (tabelas completas)", "Estimates & Reported (full tables)"), run: () => go(years, !full) },
+      ], { plain: true, cls: "fa-menu" }) }, t("Consenso médio do Yahoo (não oficial)", "Yahoo Mean Consensus (unofficial)"));
+    v.tool.replaceChildren(head(bar(), el("div", { class: "ee-line" },
+      el("span", { class: "ee-co" }, name),
+      el("span", { class: "ee-k" }, t("Periodicidade", "Periodicity")), periodicity,
+      el("span", { class: "ee-k" }, t("Fonte", "Source")), source,
+      el("span", { class: "ee-k" }, "Cur"), el("span", {}, cur || NA))));
+
+    // ---- the period still to report and the last one reported
     const curPeriod = d.periods.find((p) => p.rel === (years ? "0y" : "0q")) ?? null;
     const lastAct = d.actuals.length ? d.actuals[d.actuals.length - 1] : null;
     const lastYear = [...d.annual].reverse().find((r) => r.actual != null || r.eps_gaap != null) ?? null;
-    const priorLabel = years ? lastYear?.label ?? "—" : lastAct?.label ?? "—";
+    const yy = (n: number) => String(n % 100).padStart(2, "0");
+    const perName = (q: number | null | undefined, fy: number | null | undefined) => (fy == null ? NA : years || !q ? `Yr/${yy(fy)}` : `Q${q}/${yy(fy)}`);
+    const curName = perName(curPeriod?.q, curPeriod?.fy);
+    const lastFy = lastAct ? /FY(\d\d)/.exec(lastAct.label)?.[1] : null;
+    const priorName = years ? perName(null, lastYear?.fy) : lastAct && lastFy ? `Q${lastAct.q}/${lastFy}` : lastAct?.label ?? NA;
 
-    // ---- header
-    const perSel = el("select", { class: "field sm ee-per", title: t("Periodicidade", "Periodicity"),
-      onchange: (e: Event) => v.retail((e.target as HTMLSelectElement).value === "y" ? ["Y"] : []) },
-      el("option", { value: "q", selected: !years }, t("Trimestres", "Quarters")),
-      el("option", { value: "y", selected: years }, t("Anos", "Years")));
-    const refBtn = el("button", { class: "ibtn sm", title: t("Buscar de novo no Yahoo (ignora o cache)", "Fetch again from Yahoo (skips the cache)"),
-      onclick: async () => { withFiled.delete(sec); try { await load(sec, true); v.retail(v.ctx.tails); } catch (e) { showError(v, e); } } }, "↻");
-    fill(v.tool, withBar(v, { sec, title: t("Resultados e estimativas", "Earnings & Estimates"), refresh: () => refBtn.click(), fns: [["EEG", t("Gráfico de estimativas", "Estimates graph")], ["EM", t("Matriz de resultados", "Earnings matrix")], ["ANR", t("Recomendações de analistas", "Analyst recommendations")], ["ERN", t("Calendário de resultados", "Earnings calendar")], ["EST", t("Suas estimativas", "Your estimates")], ["COMP", t("Empresas comparáveis", "Comparable companies")]] }, el("div", { class: "toolbar ee-tool" },
-      el("span", { class: "ee-name" }, d.name ?? short),
-      el("span", { class: "cap" }, t("Periodicidade", "Periodicity")), perSel,
-      el("span", { class: "cap" }, t("Fonte", "Source")),
-      el("span", { class: "ee-src" }, `${t("consenso Yahoo", "Yahoo consensus")} / ${d.market === "B3" ? "CVM" : d.market === "US" ? "SEC" : ""}${d.market === "B3" || d.market === "US" ? " + " : ""}${t("realizados Yahoo", "Yahoo actuals")}`),
-      el("span", { class: "tb-spacer" }), el("span", { class: "cap" }, "Cur"), el("span", { class: "ee-cur" }, cur), refBtn)));
-
-    // ---- lazy extras: ERNM moves, comps scorecard
+    // ---- section header: "1) Earnings History | ERN »"
+    const nMark = (n: number) => el("span", { class: "ee-n" }, `${n})`);
+    const hdr = (n: number, title: string, mnemonic: string, open: () => void) =>
+      el("button", { type: "button", class: "ee-h", onclick: open }, nMark(n), el("span", { class: "ee-ht" }, title), el("i", {}, "|"), mnemonic, el("i", {}, "»"));
+    const row = (k: string, val: string | HTMLElement | null, tip?: string) => el("div", { class: "ee-r", title: tip },
+      el("span", { class: "ee-k" }, k), el("span", { class: `ee-v${val == null ? " missing" : ""}` }, val ?? NA));
     const avgMove = el("span", {}, "…");
-    const compsCell = el("span", { class: "ee-muted" }, "…");
     api<any>(`/api/ernm/${encodeURIComponent(d.ticker)}`, { timeoutMs: 60_000 }).then((m) => {
       const a = m?.stats?.close?.mean_abs as N, i = m?.compare?.implied as N;
-      avgMove.textContent = `${a == null ? "—" : pct(a, 2)} / ${i == null ? "—" : pct(i, 2)}`;
+      avgMove.textContent = `${a == null ? NA : pct(a, 2)} / ${i == null ? NA : pct(i, 2)}`;
       avgMove.title = t(`${m?.stats?.close?.n ?? 0} resultados; implícito = straddle ATM ÷ spot (ERNM)`, `${m?.stats?.close?.n ?? 0} reports; implied = ATM straddle ÷ spot (ERNM)`);
-    }).catch(() => { avgMove.textContent = "— / —"; });
-    if (!years) {
-      api<Comps>(`/api/ee/${encodeURIComponent(d.ticker)}/comps`, { timeoutMs: 120_000 }).then((c) => {
-        if (c.rank == null || c.n == null) { compsCell.textContent = "—"; compsCell.title = c.error ?? ""; return; }
-        compsCell.textContent = t(`${c.rank}º de ${c.n} · mediana ${signedPct(c.median ?? null, 1)}`, `#${c.rank} of ${c.n} · median ${signedPct(c.median ?? null, 1)}`);
-        compsCell.title = t(`Surpresa de LPA contra os pares (${c.group ?? ""}); superou ${c.beat} deles`, `EPS surprise vs peers (${c.group ?? ""}); beat ${c.beat} of them`);
-        compsCell.classList.remove("ee-muted");
-      }).catch((e) => { compsCell.textContent = "—"; compsCell.title = e instanceof Error ? e.message : String(e); });
-    } else compsCell.textContent = "—";
+    }).catch(() => { avgMove.textContent = `${NA} / ${NA}`; });
 
-    const run = (fn: string) => () => v.run(`${sec} ${fn}`);
-
-    // ---- top row
-    const nextTxt = d.next ? el("span", {}, date(d.next.date), d.next.estimated ? el("span", { class: "ee-e", title: t("estimada, não confirmada pela empresa", "estimated, not confirmed by the company") }, " (E)") : null) : null;
-    const hist = box(boxHead(null, t("Histórico de resultados", "Earnings History")),
-      kvRow(t("Próximo anúncio", "Next Announcement"), nextTxt),
-      kvRow(t("Anúncio anterior", "Prior Announcement"), d.prior ? date(d.prior) : null),
-      kvRow(t("Mov. médio / implícito no dia", "Avg / Implied 1 Day Move"), avgMove));
+    const nextMark = d.next?.estimated == null ? "" : d.next.estimated ? "(E)" : "(C)";
     const val = d.valuation;
-    const pe = (x: N, prov: N) => (x != null ? `${num(x, 2)}x` : prov != null ? `${num(prov, 2)}x*` : null);
-    const cons = box(boxHead(null, t("Visão do consenso", "Consensus Overview")),
-      kvRow(t("P/L 12M passados", "Trailing 12M P/E"), pe(val.trailing_pe, val.provider.trailing_pe), undefined,
-        val.trailing_eps != null ? t(`preço ÷ LPA ajustado dos 4 últimos trimestres (${eps(val.trailing_eps)})`, `price ÷ last four quarters' adjusted EPS (${eps(val.trailing_eps)})`) : t("* do Yahoo", "* Yahoo's figure")),
-      kvRow(t("P/L 12M à frente", "Forward 12M P/E"), pe(val.forward_pe, val.provider.forward_pe), undefined,
-        val.forward_eps != null ? t(`preço ÷ LPA dos próximos 12 meses (${eps(val.forward_eps)}: ano corrente e próximo, pesados pelo tempo)`, `price ÷ next twelve months' EPS (${eps(val.forward_eps)}: this and next fiscal year, time-weighted)`) : t("* do Yahoo", "* Yahoo's figure")),
-      kvRow(t("Cresc. LP est. (LPA)", "Est. LTG (EPS)"), val.ltg == null ? null : pct(val.ltg, 1)));
+    const pe = (x: N, prov: N) => (x != null ? num(x, 2) : prov != null ? `${num(prov, 2)}*` : null);
     const c = d.coverage;
-    const covTitle = boxHead(null, t("Cobertura de analistas", "Analyst Coverage"), { label: "ANR", run: run("ANR") });
-    const coverage = box(covTitle,
-      kvRow(t("Compra / Neutro / Venda", "Buy / Hold / Sell"), c.buy == null ? null : `${c.buy}/${c.hold}/${c.sell}`),
-      kvRow(t("Preço atual", "Current Price"), c.price == null ? null : num(c.price, 2)),
-      kvRow(t("Preço-alvo", "Target Price"), c.target_mean == null ? null : num(c.target_mean, 2), undefined,
-        c.target_low != null ? `${t("mín.", "low")} ${num(c.target_low, 2)} · ${t("máx.", "high")} ${num(c.target_high, 2)} · ${c.analysts ?? "?"} ${t("analistas", "analysts")}` : undefined));
+    const top = el("div", { class: "ee-top" },
+      el("section", {}, hdr(1, t("Histórico de Resultados", "Earnings History"), "ERN", run("ERN")),
+        row(t("Próximo Anúncio", "Next Announcement"), d.next ? el("span", {}, el("span", { class: "ee-conf", title: d.next.estimated ? t("data estimada", "estimated date") : t("data confirmada", "confirmed date") }, nextMark), shortDate(d.next.date) ?? NA) : null),
+        row(t("Anúncio Anterior", "Prior Announcement"), shortDate(d.prior)),
+        row(t("Mov. Médio/Implícito 1 Dia", "Avg/Implied 1 Day Move"), avgMove)),
+      el("section", {}, hdr(2, t("Visão do Consenso", "Consensus Overview"), "EEO", () => go(years, true)),
+        row(t("P/L 12M Passados", "Trailing 12M P/E"), pe(val.trailing_pe, val.provider.trailing_pe),
+          val.trailing_eps != null ? t(`preço ÷ LPA ajustado dos 4 últimos trimestres (${eps(val.trailing_eps)})`, `price ÷ last four quarters' adjusted EPS (${eps(val.trailing_eps)})`) : t("* do Yahoo", "* Yahoo's figure")),
+        row(t("P/L 12M à Frente", "Forward 12M P/E"), pe(val.forward_pe, val.provider.forward_pe),
+          val.forward_eps != null ? t(`preço ÷ LPA dos próximos 12 meses (${eps(val.forward_eps)}: ano corrente e próximo, pesados pelo tempo)`, `price ÷ next twelve months' EPS (${eps(val.forward_eps)}: this and next fiscal year, time-weighted)`) : t("* do Yahoo", "* Yahoo's figure")),
+        row(t("Cresc. LP Est. (LPA)", "Est. LTG (EPS)"), val.ltg == null ? null : pct(val.ltg, 2))),
+      el("section", {}, hdr(3, t("Cobertura de Analistas", "Analyst Coverage"), "ANR", run("ANR")),
+        row(t("Compra/Neutro/Venda", "Buy/Hold/Sell"), c.buy == null ? null : `${c.buy}/${c.hold}/${c.sell}`),
+        row(t("Preço Atual", "Current Price"), c.price == null ? null : num(c.price, 2)),
+        row(t("Preço-Alvo", "Target Price"), c.target_mean == null ? null : num(c.target_mean, 2),
+          c.target_low != null ? `${t("mín.", "low")} ${num(c.target_low, 2)} · ${t("máx.", "high")} ${num(c.target_high, 2)} · ${c.analysts ?? "?"} ${t("analistas", "analysts")}` : undefined)));
 
-    // ---- consensus overview (current / prior)
-    const curLabel = curPeriod?.label ?? "—";
-    let tab: "cur" | "prior" = "prior";
-    const tblHost = el("div", { class: "ee-tbl" });
-    const tabBtn = (k: "cur" | "prior", label: string) => el("button", { type: "button", class: `ee-ptab${tab === k ? " on" : ""}`, onclick: () => { tab = k; paintCons(); } }, label);
-    const tabs = el("span", { class: "ee-ptabs" });
-    const th = (s: string, n = false) => el("th", { class: n ? "n" : "" }, s);
-    const td = (s: string | HTMLElement, c2 = "") => el("td", { class: `n ${c2}`.trim() }, s);
-    const priorRows = (): HTMLElement[] => {
+    // ---- 4) company financials
+    type Key = "eps" | FiledKey;
+    const measures: { key: Key; label: string; em: string; fmt: (x: N) => string; block?: "eps" | "revenue" }[] = [
+      { key: "eps", label: t("LPA, Aj+", "EPS, Adj+"), em: "EPS", fmt: eps, block: "eps" },
+      { key: "eps_gaap", label: t("LPA, Contábil", "EPS, GAAP"), em: "EPS", fmt: eps },
+      { key: "revenue", label: t("Receita", "Revenue"), em: "SALES", fmt: money, block: "revenue" },
+      { key: "net_income", label: t("Lucro Líquido, Contábil", "Net Income, GAAP"), em: "NI", fmt: money },
+      { key: "operating_profit", label: t("Lucro Operacional", "Operating Profit"), em: "EBIT", fmt: money },
+      { key: "ebitda", label: "EBITDA", em: "EBITDA", fmt: money },
+    ];
+    let sel = 0;
+    let tab: "cur" | "prior" = "cur";
+    let comps: Comps | null = null;
+    const relKey = years ? "0y" : "0q";
+    const revPast = d.actuals.filter((x) => x.revenue_estimate != null && x.filed.revenue != null);
+    const past = (k: Key): string => {
+      if (k === "eps") return d.past_surprise.n ? t(`Superou ${d.past_surprise.beat} de ${d.past_surprise.n}`, `Beat ${d.past_surprise.beat} of ${d.past_surprise.n}`) : NA;
+      if (k !== "revenue" || !revPast.length) return NA;
+      const beat = revPast.filter((x) => (x.filed.revenue as number) > (x.revenue_estimate as number)).length;
+      return t(`Superou ${beat} de ${revPast.length}`, `Beat ${beat} of ${revPast.length}`);
+    };
+    const cell = (s: string | HTMLElement, c2 = "", tip?: string) => el("td", { class: s === NA ? `${c2} ee-na`.trim() : c2, title: tip }, s);
+    const curCells = (m: (typeof measures)[number]): HTMLElement[] => {
+      const b = m.block ? curPeriod?.[m.block] : undefined;
+      const chg = fourWeek(b, d.today);
+      const growth = b?.growth ?? (b?.current != null && b.year_ago ? b.current / b.year_ago - 1 : null);
+      const peers = m.block ? (comps?.peers ?? []).map((p) => p.growth?.[relKey]?.[m.block!]).filter((x): x is number => x != null) : [];
+      const tip = b && b.current != null ? [b.low != null ? `${t("mín.", "low")} ${m.fmt(b.low)} · ${t("máx.", "high")} ${m.fmt(b.high)}` : "",
+        b.analysts != null ? `${b.analysts} ${t("analistas", "analysts")}` : "", b.year_ago != null ? `${t("ano anterior", "year ago")} ${m.fmt(b.year_ago)}` : "",
+        b.up_30d != null || b.down_30d != null ? `${t("revisões 30d", "revisions 30D")} ${b.up_30d ?? 0}↑ ${b.down_30d ?? 0}↓` : ""].filter(Boolean).join(" · ")
+        : m.block ? undefined : t("sem consenso nas fontes gratuitas", "no consensus in the free sources");
+      return [cell(m.fmt(b?.current ?? null), "n", tip), cell(chgPct(chg), `n ${cls(chg)}`), cell(chgPct(growth), `n ${cls(growth)}`),
+        cell(peerBar(growth, peers), "ee-gvp"), cell(past(m.key), "ee-past")];
+    };
+    const priorCells = (m: (typeof measures)[number]): HTMLElement[] => {
+      let act: N = null, est: N = null, tip: string | undefined, yahoo = false;
       if (years) {
         const r = lastYear;
-        const rows: [string, N, N, (x: N) => string][] = [
-          [t("LPA ajustado", "EPS, Adj."), r?.actual ?? null, null, eps], [t("LPA contábil", "EPS, GAAP"), r?.eps_gaap ?? null, null, eps],
-          [t("Receita", "Revenue"), r?.revenue ?? null, null, money]];
-        return rows.map(([m, a, e, f]) => el("tr", {}, el("td", {}, m), td(f(a), a != null ? "ee-act" : ""), td(f(e)), td(signedPct(surprise(a, e)), cls(surprise(a, e))), td("—"), td("—")));
+        act = m.key === "eps" ? r?.actual ?? null : r?.[m.key] ?? null;
+        est = m.key === "eps" ? r?.estimate ?? null : m.key === "revenue" ? r?.revenue_estimate ?? null : null;
+      } else {
+        const a = lastAct;
+        act = m.key === "eps" ? a?.actual ?? null : a?.filed[m.key] ?? null;
+        est = m.key === "eps" ? a?.estimate ?? null : m.key === "revenue" ? a?.revenue_estimate ?? null : null;
+        yahoo = m.key !== "eps" && a?.filed_source[m.key] === "yahoo";
+        if (m.key === "eps" && a?.estimate_source === "snapshot") tip = t("estimativa do instantâneo local anterior ao anúncio", "estimate from the local snapshot before the report");
+        if (m.key === "revenue" && a?.revenue_estimate_as_of) tip = t(`estimativa de ${shortDate(a.revenue_estimate_as_of)} (instantâneo local)`, `estimate as of ${shortDate(a.revenue_estimate_as_of)} (local snapshot)`);
       }
-      const a = lastAct;
-      const f = a?.filed;
-      const revPast = d.actuals.filter((x) => x.revenue_estimate != null && x.filed.revenue != null);
-      const revBeat = revPast.filter((x) => (x.filed.revenue as number) > (x.revenue_estimate as number)).length;
-      const rows: [string, N, N, (x: N) => string, string | HTMLElement, string, string?][] = [
-        [t("LPA ajustado", "EPS, Adj."), a?.actual ?? null, a?.estimate ?? null, eps, compsCell,
-          d.past_surprise.n ? t(`Superou ${d.past_surprise.beat} de ${d.past_surprise.n}`, `Beat ${d.past_surprise.beat} of ${d.past_surprise.n}`) : "—",
-          a?.estimate_source === "snapshot" ? t("estimativa do instantâneo local anterior ao anúncio", "estimate from the local snapshot before the report") : undefined],
-        [t("LPA contábil", "EPS, GAAP"), f?.eps_gaap ?? null, null, eps, "—", "—"],
-        [t("Receita", "Revenue"), f?.revenue ?? null, a?.revenue_estimate ?? null, money, "—",
-          revPast.length ? t(`Superou ${revBeat} de ${revPast.length}`, `Beat ${revBeat} of ${revPast.length}`) : "—",
-          a?.revenue_estimate_as_of ? t(`estimativa de ${date(a.revenue_estimate_as_of)} (instantâneo local)`, `estimate as of ${date(a.revenue_estimate_as_of)} (local snapshot)`) : undefined],
-        [t("Lucro líquido", "Net Income, Reported"), f?.net_income ?? null, null, money, "—", "—"],
-        [t("Lucro operacional", "Operating Profit"), f?.operating_profit ?? null, null, money, "—", "—"],
-        ["EBITDA", f?.ebitda ?? null, null, money, "—", "—"]];
-      const yf: (FiledKey | null)[] = [null, "eps_gaap", "revenue", "net_income", "operating_profit", "ebitda"];
-      return rows.map(([m, av, ev, fm, comp, past, tip], i) => {
-        const s = surprise(av, ev);
-        const k = yf[i];
-        const fromYahoo = !!(k && a?.filed_source[k] === "yahoo");
-        return el("tr", {}, el("td", {}, m), el("td", { class: `n${av != null ? " ee-act" : ""}${fromYahoo ? " ee-yf" : ""}`,
-          title: fromYahoo ? t("número do Yahoo (sem demonstração para o período)", "Yahoo's figure (no filing for the period)") : undefined }, fm(av)), el("td", { class: "n", title: tip }, fm(ev)),
-          td(signedPct(s), cls(s)), el("td", { class: "ee-sc" }, comp), el("td", { class: "ee-past" }, past));
-      });
+      const s = surprise(act, est);
+      let score: string | HTMLElement = NA, scoreTip: string | undefined;
+      if (m.key === "eps" && !years) {
+        if (comps?.rank != null && comps.n != null) {
+          score = t(`${comps.rank}º de ${comps.n} · mediana ${signedPct(comps.median ?? null, 1)}`, `#${comps.rank} of ${comps.n} · median ${signedPct(comps.median ?? null, 1)}`);
+          scoreTip = t(`Surpresa de LPA contra os pares (${comps.group ?? ""}); superou ${comps.beat} deles`, `EPS surprise vs peers (${comps.group ?? ""}); beat ${comps.beat} of them`);
+        } else { score = comps ? NA : "…"; scoreTip = comps?.error ?? undefined; }
+      }
+      return [cell(m.fmt(act), `n${yahoo ? " ee-yf" : ""}`, yahoo ? t("número do Yahoo (sem demonstração para o período)", "Yahoo's figure (no filing for the period)") : undefined),
+        cell(m.fmt(est), "n", tip), cell(signedPct(s), `n ${cls(s)}`), cell(score, "ee-gvp", scoreTip), cell(past(m.key), "ee-past")];
     };
-    const priorTable = () => el("table", { class: "grid ee-grid" },
-      el("thead", {}, el("tr", {}, th(t("Medida", "Measure")), th(t("Realizado", "Actual"), true), th(t("Estimativa", "Estimate"), true),
-        th(t("Surpresa", "Surprise"), true), th(t("Placar vs pares", "Comps Scorecard")), th(t("Surpresas passadas", "Past Surprise")))),
-      el("tbody", {}, ...priorRows()));
-    const curTable = () => {
-      const p = curPeriod;
-      const row = (m: string, b: MetricBlock | undefined, f: (x: N) => string) => el("tr", {}, el("td", {}, m), td(f(b?.current ?? null)),
-        td(f(b?.low ?? null)), td(f(b?.high ?? null)), td(b?.analysts == null ? "—" : String(b.analysts)), td(f(b?.year_ago ?? null)),
-        td(signedPct(b?.growth ?? null, 1), cls(b?.growth ?? null)),
-        td(b?.up_30d == null && b?.down_30d == null ? "—" : `${b?.up_30d ?? 0} ↑ / ${b?.down_30d ?? 0} ↓`));
-      return el("table", { class: "grid ee-grid" },
-        el("thead", {}, el("tr", {}, th(t("Medida", "Measure")), th(t("Média", "Mean"), true), th(t("Mín.", "Low"), true), th(t("Máx.", "High"), true),
-          th(t("Analistas", "# Analysts"), true), th(t("Ano anterior", "Year Ago"), true), th(t("Crescimento", "Growth"), true), th(t("Revisões 30d", "Revisions 30D"), true))),
-        el("tbody", {}, row(t("LPA ajustado", "EPS, Adj."), p?.eps, eps), row(t("Receita", "Revenue"), p?.revenue, money)));
+    const thead = el("thead");
+    const tbody = el("tbody");
+    const tabsHost = el("span", { class: "ee-tabs", role: "tablist" });
+    const paintTable = () => {
+      const tabBtn = (k: "cur" | "prior", n: number, label: string) => el("button", { type: "button", class: `ee-tab${tab === k ? " on" : ""}`, role: "tab",
+        "aria-selected": String(tab === k), onclick: () => { tab = k; paintTable(); } }, nMark(n), label);
+      fill(tabsHost, tabBtn("cur", 21, t(`Período Atual (${curName})`, `Current Period Overview (${curName})`)),
+        tabBtn("prior", 22, t(`Período Anterior (${priorName})`, `Prior Period Analysis (${priorName})`)));
+      const heads: [string, string][] = tab === "cur"
+        ? [[`${curName} Est`, "n"], [t("Var. 4 Sem", "4Wk Chg"), "n"], [t("Cresc. Anual", "YoY Gr"), "n"], [t("Cresc. vs Pares", "Growth vs Peers"), ""], [t("Surpresas Passadas", "Past Surprise"), ""]]
+        : [[`${priorName} ${t("Real.", "Act")}`, "n"], [t("Estimativa", "Estimate"), "n"], [t("Surpresa", "Surprise"), "n"], [t("Placar vs Pares", "Comps Scorecard"), ""], [t("Surpresas Passadas", "Past Surprise"), ""]];
+      fill(thead, el("tr", {}, el("th", {}), el("th", {}, t("Medida", "Measure")), ...heads.map(([s, k]) => el("th", { class: k }, s))));
+      fill(tbody, ...measures.map((m, i) => el("tr", { class: i === sel ? "on" : "", tabindex: "0", "aria-selected": String(i === sel),
+        onclick: () => pick(i), onkeydown: (e: KeyboardEvent) => { if (e.key === "Enter") { e.preventDefault(); pick(i); } } },
+        el("td", { class: "ee-num" }, `${11 + i})`), el("td", { class: "ee-m" }, m.label), ...(tab === "cur" ? curCells(m) : priorCells(m)))));
     };
-    const paintCons = () => {
-      fill(tabs, tabBtn("cur", t(`Período atual (${curLabel})`, `Current Period Overview (${curLabel})`)),
-        tabBtn("prior", t(`Período anterior (${priorLabel})`, `Prior Period Analysis (${priorLabel})`)));
-      fill(tblHost, tab === "cur" ? curTable() : priorTable());
-    };
-    paintCons();
-    const consHead = el("div", { class: "sect scr-bh ee-chead" }, el("span", { class: "scr-bt" }, t("Visão do consenso", "Consensus Overview")), tabs);
-    const consBig = box(consHead, tblHost, d.filed === "pending" ? el("div", { class: "ee-foot ee-wait" }, t(
-      "Carregando as demonstrações (SEC / CVM)… a primeira vez de uma empresa pode levar um minuto.",
-      "Loading the filings (SEC / CVM)… the first time for a company can take a minute.")) : null, el("div", { class: "ee-foot" }, t(
-      "Realizados na base declarada. Consenso ausente e placares sem pares aparecem como —. Estimativas de receita só existem a partir dos instantâneos diários (EEG) tirados antes do anúncio.",
-      "Actuals on their stated basis. Missing consensus and firm-level scorecards are shown as —. Revenue estimates exist only from the daily snapshots (EEG) taken before the report.")));
+    const pick = (i: number) => { sel = i; paintTable(); paintTrend(); paintGraph(); };
+    api<Comps>(`/api/ee/${encodeURIComponent(d.ticker)}/comps`, { timeoutMs: 120_000 }).then((x) => { comps = x; paintTable(); })
+      .catch((e) => { comps = { error: e instanceof Error ? e.message : String(e) }; paintTable(); });
+    const note = d.filed === "pending" ? t("Carregando as demonstrações (SEC / CVM)… a primeira vez de uma empresa pode levar um minuto.",
+      "Loading the filings (SEC / CVM)… the first time for a company can take a minute.") : d.errors.join(" · ");
+    const financials = el("section", { class: "ee-fin" },
+      el("div", { class: "ee-finh" }, hdr(4, t("Contas da Empresa", "Company Financials"), "MODL", run("MODL")), tabsHost),
+      el("div", { class: "ee-tblw" }, el("table", { class: "ee-tbl" },
+        el("colgroup", {}, ...["num", "meas", "est", "chg", "yoy", "gvp", "past"].map((k) => el("col", { class: `ee-c-${k}` }))), thead, tbody)),
+      note ? el("div", { class: "ee-note" }, note) : null);
 
-    // ---- earnings trends (bars)
+    // ---- 5) earnings trends
+    const trendHost = el("div", { class: "ee-plot" });
+    const trendLegend = el("div", { class: "ee-lg" });
     let q4only = false;
-    const trendHost = el("div", { class: "ee-bars" });
-    const trendBars = (): { label: string; est: N; act: N; q: number | null }[] => years
-      ? d.annual.map((r) => ({ label: r.label, est: r.estimate, act: r.actual ?? r.eps_gaap, q: null }))
-      : [...d.actuals.map((a) => ({ label: a.label, est: a.estimate, act: a.actual, q: a.q })),
-         ...d.periods.filter((p) => p.kind === "q").map((p) => ({ label: p.label, est: p.eps.current, act: null, q: p.q }))];
-    const paintTrend = () => {
-      const bars = trendBars().filter((b) => !q4only || b.q === 4);
-      fill(trendHost, barChart(bars, trendHost.clientWidth || 420, Math.max(180, trendHost.clientHeight || 200)));
+    const trendBars = (): Bar[] => {
+      const k = measures[sel].key;
+      if (years) return d.annual.map((r) => ({
+        label: String(r.fy),
+        est: k === "eps" ? r.estimate : k === "revenue" ? r.revenue_estimate : null,
+        act: k === "eps" ? r.actual ?? r.eps_gaap : r[k] ?? null,
+        gaap: k === "eps" && r.actual == null && r.eps_gaap != null,
+      }));
+      const lab = (s: string) => s.replace(/^Q(\d) FY(\d\d)$/, "Q$1/$2");
+      return [...d.actuals.map((a) => ({ label: lab(a.label), q: a.q, est: k === "eps" ? a.estimate : k === "revenue" ? a.revenue_estimate : null,
+        act: k === "eps" ? a.actual : a.filed[k] })),
+        ...d.periods.filter((p) => p.kind === "q").map((p) => ({ label: lab(p.label), q: p.q, est: k === "eps" ? p.eps.current : k === "revenue" ? p.revenue.current : null, act: null as N }))]
+        .filter((b) => !q4only || b.q === 4);
     };
-    let lastW = 0, lastH = 0;
-    const ro = new ResizeObserver(() => {
-      const w = trendHost.clientWidth, h = trendHost.clientHeight;
-      if (w && (Math.abs(w - lastW) > 2 || Math.abs(h - lastH) > 2)) { lastW = w; lastH = h; paintTrend(); }
-    });
-    ro.observe(trendHost);
-    v.onDispose(() => ro.disconnect());
-    const q4 = years ? null : el("label", { class: "ee-chk" }, el("input", { type: "checkbox", onchange: (e: Event) => { q4only = (e.target as HTMLInputElement).checked; paintTrend(); } }), t("Só Q4", "Q4s Only"));
-    paintTrend();
-    const trends = box(boxHead(null, t("Tendência dos resultados", "Earnings Trends"), { label: "EM", run: run("EM") }),
-      el("div", { class: "ee-tctl" }, q4,
-        el("span", { class: "ee-lg" }, el("i", { class: "ee-sw est" }), t("LPA ajustado estimado", "Estimate EPS, Adj."), el("i", { class: "ee-sw act" }), t("Realizado", "Actual"))),
-      trendHost,
-      el("div", { class: "ee-foot" }, years ? t("LPA na base do provedor (ou contábil quando falta) · anos fiscais", "EPS on provider basis (GAAP where missing) · fiscal years")
-        : t("LPA na base do provedor · trimestres divulgados e consenso à frente", "EPS on provider basis · Published quarters and forward consensus")));
+    const fontPx = (n: HTMLElement) => parseFloat(getComputedStyle(n).fontSize) || 10;
+    const paintTrend = () => {
+      const bars = trendBars();
+      const label = measures[sel].label.replace("+", "");
+      const gaap = bars.some((b) => b.gaap);
+      fill(trendLegend, el("span", {}, el("i", { class: "ee-sw est" }), `${t("Estimado", "Estimate")} ${label}`),
+        el("span", {}, el("i", { class: "ee-sw act" }), `${t("Realizado", "Actual")} ${label}`),
+        gaap ? el("span", {}, el("i", { class: "ee-sw gaap" }), t("Realizado contábil", "Actual, GAAP")) : null,
+        years ? null : el("label", {}, el("input", { type: "checkbox", checked: q4only, onchange: (e: Event) => { q4only = (e.target as HTMLInputElement).checked; paintTrend(); } }), t("Só Q4", "Q4s Only")));
+      if (trendHost.clientWidth) trendHost.replaceChildren(trendChart(bars, trendHost.clientWidth, trendHost.clientHeight, fontPx(trendHost)));
+    };
+    const trends = el("section", { class: "ee-sec" }, hdr(5, t("Tendência dos Resultados", "Earnings Trends"), "EM", () => v.run(`${sec} EM ${measures[sel].em}`)),
+      el("div", { class: "ee-chart" }, trendHost, trendLegend));
 
-    // ---- written review
+    // ---- 6) the written outlook (from the numbers on this screen; no AI)
+    const review: string[] = [];
+    const lastS = lastAct?.surprise ?? null;
     const y0 = d.periods.find((p) => p.rel === "0y");
-    const strong = (s: string) => el("b", {}, s);
-    const para = (...k: (string | HTMLElement)[]) => el("p", {}, ...k);
-    const review: HTMLElement[] = [];
     if (lastAct && lastAct.actual != null) {
-      const s = lastAct.surprise;
       review.push(lastAct.estimate != null
-        ? para(t(`O último LPA divulgado (${lastAct.label}) foi `, `Latest reported EPS (${lastAct.label}) of `), strong(eps(lastAct.actual)),
-          t(" contra consenso de ", " versus consensus of "), strong(eps(lastAct.estimate)),
-          ` (${s == null ? "—" : `${pct(Math.abs(s), 2)} ${s >= 0 ? t("acima", "surprise") : t("abaixo", "shortfall")}`}).`)
-        : para(t(`O último LPA divulgado (${lastAct.label}) foi `, `Latest reported EPS (${lastAct.label}) of `), strong(eps(lastAct.actual)), t(", sem consenso registrado.", ", with no consensus on record.")));
+        ? t(`O LPA de ${lastAct.label} foi ${eps(lastAct.actual)} contra consenso de ${eps(lastAct.estimate)}, ${lastS == null ? NA : `${pct(Math.abs(lastS), 1)} ${lastS >= 0 ? "acima" : "abaixo"}`}.`,
+            `${lastAct.label} EPS was ${eps(lastAct.actual)} against a consensus of ${eps(lastAct.estimate)}, ${lastS == null ? NA : `${pct(Math.abs(lastS), 1)} ${lastS >= 0 ? "above" : "below"}`}.`)
+        : t(`O LPA de ${lastAct.label} foi ${eps(lastAct.actual)}, sem consenso registrado.`, `${lastAct.label} EPS was ${eps(lastAct.actual)}, with no consensus on record.`));
     }
+    if (d.past_surprise.n) review.push(t(`A empresa superou o consenso de LPA em ${d.past_surprise.beat} dos últimos ${d.past_surprise.n} resultados.`,
+      `The company beat EPS consensus in ${d.past_surprise.beat} of the last ${d.past_surprise.n} reports.`));
     if (y0 && y0.eps.current != null) {
       const g = y0.eps.year_ago ? y0.eps.current / y0.eps.year_ago - 1 : null;
-      review.push(para(t(`O consenso de LPA do ano fiscal corrente (${y0.label}) é `, `Current fiscal-year (${y0.label}) EPS consensus is `), strong(eps(y0.eps.current)),
-        g == null ? "." : t(`, ${signedPct(g, 1)} sobre a base do ano anterior do provedor.`, `, ${signedPct(g, 1)} versus the provider's prior-year basis.`),
-        y0.eps.analysts ? (y0.eps.analysts === 1 ? t(" Um analista contribui para a estimativa.", " One analyst contributes to this estimate.")
-          : t(` ${y0.eps.analysts} analistas contribuem para a estimativa.`, ` ${y0.eps.analysts} analysts contribute to this estimate.`)) : ""));
+      review.push(t(`O consenso de LPA para ${y0.label} é ${eps(y0.eps.current)}${g == null ? "" : `, ${signedPct(g, 1)} sobre o ano anterior`}${y0.eps.analysts ? `, com ${y0.eps.analysts} analistas` : ""}.`,
+        `Consensus puts ${y0.label} EPS at ${eps(y0.eps.current)}${g == null ? "" : `, ${signedPct(g, 1)} on the year before`}${y0.eps.analysts ? `, from ${y0.eps.analysts} analysts` : ""}.`));
+      if (y0.eps.up_30d != null || y0.eps.down_30d != null) review.push(t(`Em 30 dias, ${y0.eps.up_30d ?? 0} revisões para cima e ${y0.eps.down_30d ?? 0} para baixo.`,
+        `Over 30 days there were ${y0.eps.up_30d ?? 0} upward revisions and ${y0.eps.down_30d ?? 0} downward.`));
     }
-    if (c.target_mean != null && c.price) {
-      const up = c.target_mean / c.price - 1;
-      review.push(para(t("Preço-alvo médio dos analistas: ", "Mean analyst target: "), strong(num(c.target_mean, 2)),
-        t(` (${signedPct(up, 1)} sobre o preço atual).`, ` (${signedPct(up, 1)} versus the current price).`)));
-    }
-    if (d.next) review.push(para(t("Próximo resultado: ", "Next report: "), strong(date(d.next.date)), d.next.estimated ? t(" (data estimada).", " (estimated date).") : "."));
-    const reviewBox = box(boxHead(null, t("Revisão dos resultados", "Earnings Review")),
-      el("div", { class: "ee-review" }, el("div", { class: "ee-rh" }, `${d.name ?? short} · ${t("Perspectiva de resultados", "Earnings Outlook")}`),
-        ...(review.length ? review : [para(t("Sem dados publicados suficientes para um resumo.", "Not enough published data for a summary."))]),
-        el("div", { class: "ee-foot" }, t("Resumo dos resultados publicados e dos dados de analistas (gerado sem IA).", "Summary of published earnings and analyst data (no AI)."))));
+    if (y0 && y0.revenue.current != null) review.push(t(`A receita esperada é ${money(y0.revenue.current)} ${cur}${y0.revenue.growth == null ? "" : ` (${signedPct(y0.revenue.growth, 1)})`}.`,
+      `Revenue is expected at ${cur} ${money(y0.revenue.current)}${y0.revenue.growth == null ? "" : ` (${signedPct(y0.revenue.growth, 1)})`}.`));
+    if (c.target_mean != null && c.price) review.push(t(`O preço-alvo médio, ${num(c.target_mean, 2)}, está ${signedPct(c.target_mean / c.price - 1, 1)} em relação ao preço atual.`,
+      `The mean target price, ${num(c.target_mean, 2)}, is ${signedPct(c.target_mean / c.price - 1, 1)} from the current price.`));
+    if (d.next) review.push(t(`Próximo resultado em ${shortDate(d.next.date)}${d.next.estimated ? " (data estimada)" : ""}.`, `The next report is due ${shortDate(d.next.date)}${d.next.estimated ? " (estimated date)" : ""}.`));
+    const headline = [
+      lastAct && lastS != null ? t(`${name}: ${lastAct.label} ${lastS >= 0 ? "supera" : "fica abaixo do"} consenso`, `${name}'s ${lastAct.label} ${lastS >= 0 ? "Beat" : "Miss"}`) : name,
+      y0?.eps.current != null ? t(`LPA de ${y0.label} esperado em ${eps(y0.eps.current)}`, `${y0.label} EPS Seen at ${eps(y0.eps.current)}`) : null,
+    ].filter(Boolean).join(", ");
+    const bi = el("section", { class: "ee-sec" }, hdr(6, t("Inteligência de Resultados", "Earnings Intelligence"), "BI", run("BI")),
+      el("div", { class: "ee-bi", title: t("Resumo dos dados publicados desta tela, gerado sem IA", "Summary of the published data on this screen, written without AI") },
+        el("p", { class: "ee-bih" }, `${headline}: ${t("Perspectiva de Resultados", "Earnings Outlook")}`),
+        el("p", { class: "ee-bit" }, review.length
+          ? `${lastAct ? t(`Perspectiva após ${lastAct.label}: `, `Post-${lastAct.label} Earnings Outlook: `) : ""}${review.join(" ")}`
+          : t("Sem dados publicados suficientes para um resumo.", "Not enough published data for a summary."))));
 
-    // ---- earnings estimates graph (mini EEG)
-    const gPeriods = d.periods.filter((p) => (years ? p.kind === "y" : true));
-    let gKey = (gPeriods.find((p) => p.rel === (years ? "0y" : "0q")) ?? gPeriods[0])?.key ?? "";
-    const gSel = el("select", { class: "field sm ee-gsel", onchange: (e: Event) => { gKey = (e.target as HTMLSelectElement).value; paintGraph(); } },
-      ...gPeriods.map((p) => el("option", { value: p.key, selected: p.key === gKey }, p.label)));
-    const gLegend = el("div", { class: "ee-glg" });
-    const gBox = el("div", { class: "ee-gchart" });
-    const graph = box(boxHead(null, t("Gráfico de estimativas", "Earnings Estimates Graph"), { label: "EEG", run: run("EEG") }),
-      el("div", { class: "ee-gctl" }, el("span", { class: "cap" }, t("LPA / Preço · 90 dias", "EPS / Price · 90 days")), gSel), gLegend,
-      el("div", { class: "ee-gplot" }, gBox),
-      el("div", { class: "ee-foot" }, t("Instantâneos publicados do LPA · preço à esquerda / LPA à direita", "Published EPS snapshots · Price left / EPS right")));
-    let chart: IChartApi | null = null;
+    // ---- 7) earnings estimates graph
+    const gPeriods = d.periods.filter((p) => (years ? p.kind === "y" : p.kind === "q"));
+    let gKey = (gPeriods.find((p) => p.rel === relKey) ?? gPeriods[0])?.key ?? "";
+    const gHost = el("div", { class: "ee-plot" });
+    const gLegend = el("div", { class: "ee-lg" });
     const paintGraph = () => {
-      chart?.remove();
-      chart = null;
+      const metric = measures[sel].block ?? "eps";
+      const what = metric === "eps" ? t("LPA, Aj", "EPS, Adj") : t("Receita", "Revenue");
+      const fmt = metric === "eps" ? (x: N) => (x == null ? NA : num(x, 2)) : money;
       const p = gPeriods.find((x) => x.key === gKey);
-      const start = new Date(Date.parse(`${d.today}T00:00:00Z`) - 90 * 864e5).toISOString().slice(0, 10);
-      const ePts = (p?.eps.points ?? []).filter((x) => x.date >= start);
-      const pPts = d.prices.filter((x) => x.date >= start);
+      const start = new Date(Date.parse(`${d.today}T00:00:00Z`) - 400 * 864e5).toISOString().slice(0, 10);
+      const est = (p?.[metric].points ?? []).filter((x) => x.date >= start);
+      const price = d.prices.filter((x) => x.date >= start).map((x) => ({ date: x.date, value: x.close }));
+      const which = el("button", { type: "button", class: "ee-which", "aria-haspopup": "menu", title: t("Escolher o período", "Pick the period"),
+        onclick: () => openMenu(which, gPeriods.map((x): MenuItem => ({ label: perName(x.q, x.fy), checked: x.key === gKey, run: () => { gKey = x.key; paintGraph(); } })), { plain: true, cls: "fa-menu" }) },
+        `${perName(p?.q, p?.fy).replace("/", " ")} ${what} ${t("Estimado", "Estimate")}`);
       fill(gLegend,
-        el("span", { class: "ee-li" }, el("i", { class: "ee-sw", style: { background: "var(--series-1)" } }), `${p?.label ?? ""} ${t("est.", "Est.")}`,
-          el("b", {}, eps(ePts.length ? ePts[ePts.length - 1].value : null))),
-        el("span", { class: "ee-li" }, el("i", { class: "ee-sw", style: { background: "var(--chart-line)" } }), t("Último preço", "Last Price"),
-          el("b", {}, pPts.length ? num(pPts[pPts.length - 1].close, 2) : "—")));
-      if (!ePts.length && !pPts.length) { fill(gBox, el("div", { class: "ee-empty" }, t("Sem pontos no período.", "No points in the period."))); return; }
-      gBox.replaceChildren();
-      const ch = chart = makeChart(v, gBox);
-      ch.applyOptions({ leftPriceScale: { visible: pPts.length > 0 }, rightPriceScale: { visible: true, minimumWidth: 52 },
-        timeScale: { fixLeftEdge: true, fixRightEdge: true } });
-      const px = pPts.length ? ch.addSeries(LineSeries, { priceScaleId: "left", lineWidth: 1, priceLineVisible: false, crosshairMarkerVisible: false,
-        priceFormat: { type: "custom", formatter: (x: number) => num(x, 2), minMove: 0.01 } }) : null;
-      px?.setData(pPts.map((b) => ({ time: b.date as Time, value: b.close })));
-      const es = ePts.length ? ch.addSeries(LineSeries, { priceScaleId: "right", lineWidth: 2, pointMarkersVisible: true, pointMarkersRadius: 3,
-        priceLineVisible: false, priceFormat: { type: "custom", formatter: (x: number) => num(x, 2), minMove: 0.001 } }) : null;
-      es?.setData(ePts.map((x) => ({ time: x.date as Time, value: x.value })));
-      const paint = () => { px?.applyOptions({ color: cssVar("--chart-line") }); es?.applyOptions({ color: cssVar("--series-1") }); };
-      paint();
-      v.onDispose(onThemeChange(paint));
-      ch.timeScale().fitContent();
+        el("span", {}, el("i", { class: "ee-sw red" }), which, el("b", {}, fmt(est.length ? est[est.length - 1].value : p?.[metric].current ?? null))),
+        el("span", {}, el("i", { class: "ee-sw white" }), t("Preço", "Price"), el("b", {}, price.length ? num(price[price.length - 1].value, 2) : NA)));
+      if (!gHost.clientWidth) return;
+      const flags = d.actuals.filter((a) => a.reported).map((a) => ({ date: a.reported!, good: a.surprise == null ? null : a.surprise >= 0,
+        tip: `${shortDate(a.reported)} · ${a.label} · ${t("LPA", "EPS")} ${eps(a.actual)} · ${t("surpresa", "surprise")} ${signedPct(a.surprise)}` }));
+      gHost.replaceChildren(estimateChart(price, est, flags, gHost.clientWidth, gHost.clientHeight, fontPx(gHost)));
     };
-    v.onDispose(() => chart?.remove());
+    const graph = el("section", { class: "ee-sec" }, hdr(7, t("Gráfico de Estimativas", "Earnings Estimates Graph"), "EEG", run("EEG")),
+      el("div", { class: "ee-chart" }, gHost, gLegend));
 
-    // ---- pages
-    const overview = () => {
-      const page = el("div", { class: "ee" },
-        el("div", { class: "ee-row3" }, hist, cons, coverage),
-        consBig,
-        el("div", { class: "ee-row3 ee-bottom" }, trends, reviewBox, graph),
-        d.errors.length ? el("div", { class: "note info ee-notes" }, d.errors.join(" · ")) : null);
-      requestAnimationFrame(() => paintGraph());
-      return page;
+    // ---- the page: the overview, or the full tables (2 / EEO / FULL)
+    paintTable();
+    const overview = () => el("div", { class: "ee-page" }, top, financials, el("div", { class: "ee-bottom" }, trends, bi, graph));
+    const fullPage = () => el("div", { class: "ee-page ee-full" },
+      el("button", { type: "button", class: "ee-h ee-back", onclick: () => go(years, false) }, el("i", {}, "«"), t("Visão geral", "Overview")),
+      reportedTable(d, years), estimatesTable(d, years),
+      note ? el("div", { class: "ee-note" }, note) : null);
+    fill(v.body, el("div", { class: "ee" }, full ? fullPage() : overview()));
+    if (!full) {
+      let size = "";
+      const ro = new ResizeObserver(() => requestAnimationFrame(() => {
+        const next = `${trendHost.clientWidth}x${trendHost.clientHeight}|${gHost.clientWidth}x${gHost.clientHeight}`;
+        if (next !== size && trendHost.clientWidth) { size = next; paintTrend(); paintGraph(); }
+      }));
+      ro.observe(trendHost);
+      ro.observe(gHost);
+      v.onDispose(() => ro.disconnect());
+      paintTrend();
+      paintGraph();
+    }
+
+    // ---- "<n> <GO>"
+    const keys: Record<number, () => void> = {
+      1: run("ERN"), 2: () => go(years, true), 3: run("ANR"), 4: run("MODL"), 5: () => v.run(`${sec} EM ${measures[sel].em}`), 6: run("BI"), 7: run("EEG"),
+      ...Object.fromEntries(measures.map((_, i) => [11 + i, () => pick(i)])),
+      21: () => { tab = "cur"; paintTable(); }, 22: () => { tab = "prior"; paintTable(); },
     };
-    const full = () => el("div", { class: "ee ee-full" }, reportedTable(d, years), estimatesTable(d, years));
-    const pages = pageTabs(v, [
-      { label: t("Visão geral", "Overview"), build: overview },
-      { label: t("Estimativas e realizados", "Estimates & Reported"), build: full },
-    ], { key: "ee" });
-    fill(v.body, pages.el);
+    numberKeys(v, (n) => {
+      // 98 opens a menu: after numberKeys has closed the menus of the number just typed.
+      if (n === 98) { setTimeout(() => (v.tool.querySelector('[data-n="98"]') as HTMLElement | null)?.click()); return true; }
+      if (full || !keys[n]) return false;
+      keys[n]();
+      return true;
+    });
 
     // ---- status / export
-    v.subtitle(`${d.name ?? d.ticker} · ${d.symbol}`);
+    v.subtitle(`${name} · ${d.symbol}`);
     const exp = d.periods.map((p) => ({ period: p.label, end: p.end, eps: p.eps.current, eps_low: p.eps.low, eps_high: p.eps.high,
       eps_n: p.eps.analysts, revenue: p.revenue.current, actual: null as N, surprise: null as N, reported: null as string | null }));
     const rows = [...d.actuals.map((a) => ({ period: a.label, end: a.end, eps: a.estimate, eps_low: null, eps_high: null, eps_n: null,
@@ -370,92 +455,51 @@ register({
   },
 });
 
-// ------------------------------------------------------------------ pieces
+// ------------------------------------------------------------------ the full tables (EEO)
 
-const SVG = "http://www.w3.org/2000/svg";
-function svg<K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, string | number>, text?: string): SVGElementTagNameMap[K] {
-  const n = document.createElementNS(SVG, tag);
-  for (const [k, x] of Object.entries(attrs)) n.setAttribute(k, String(x));
-  if (text != null) n.textContent = text;
-  return n;
+/** A full table under its title strip, with the dashboard's ink. */
+function wide(title: string, heads: string[], texts: number, rows: HTMLElement[], note?: string): HTMLElement {
+  return el("section", {}, el("div", { class: "ee-band" }, title),
+    el("div", { class: "ee-tblw" }, el("table", { class: "ee-tbl ee-wide" },
+      el("thead", {}, el("tr", {}, ...heads.map((s, i) => el("th", { class: i < texts ? "" : "n" }, s)))), el("tbody", {}, ...rows))),
+    note ? el("div", { class: "ee-note" }, note) : null);
 }
-
-/** Estimate (muted) and actual (primary) bars per period, zero line, three value ticks. */
-function barChart(bars: { label: string; est: N; act: N }[], W: number, H: number): HTMLElement | SVGElement {
-  if (!bars.length) return el("div", { class: "ee-empty" }, t("Sem períodos.", "No periods."));
-  const x0 = 44, x1 = W - 8, y0 = 10, y1 = H - 26;
-  const vals = bars.flatMap((b) => [b.est, b.act]).filter((x): x is number => x != null);
-  let lo = Math.min(0, ...vals), hi = Math.max(0, ...vals);
-  if (hi === lo) hi = lo + 1;
-  const pad = (hi - lo) * 0.08;
-  lo = lo < 0 ? lo - pad : lo; hi += pad;
-  const y = (x: number) => y1 - ((x - lo) / (hi - lo)) * (y1 - y0);
-  const root = svg("svg", { viewBox: `0 0 ${W} ${H}`, width: W, height: H, class: "ee-svg" });
-  for (const v of [hi, (hi + lo) / 2, lo]) {
-    root.append(svg("line", { x1: x0, x2: x1, y1: y(v), y2: y(v), class: "ee-grid" }));
-    root.append(svg("text", { x: x0 - 6, y: y(v) + 4, "text-anchor": "end", class: "ee-axis" }, num(v, 2)));
-  }
-  root.append(svg("line", { x1: x0, x2: x1, y1: y(0), y2: y(0), class: "ee-zero" }));
-  const slot = (x1 - x0) / bars.length;
-  const bw = Math.min(16, slot * 0.32);
-  bars.forEach((b, i) => {
-    const cx = x0 + slot * (i + 0.5);
-    const bar = (v: N, dx: number, c: string, what: string) => {
-      if (v == null) return;
-      const top = Math.min(y(v), y(0)), h = Math.max(1, Math.abs(y(v) - y(0)));
-      const r = svg("rect", { x: cx + dx, y: top, width: bw, height: h, class: c });
-      r.append(svg("title", {}, `${b.label} · ${what}: ${num(v, 3)}`));
-      root.append(r);
-    };
-    bar(b.est, -bw - 1, "ee-bar est", t("estimado", "estimate"));
-    bar(b.act, 1, "ee-bar act", t("realizado", "actual"));
-    root.append(svg("text", { x: cx, y: H - 8, "text-anchor": "middle", class: "ee-axis" }, b.label.replace(/^Q(\d) FY(\d\d)$/, "Q$1 '$2")));
-  });
-  return root;
-}
+const tdText = (s: string) => el("td", { class: "ee-m" }, s);
+const tdNum = (s: string, c = "") => el("td", { class: `n ${c}`.trim() }, s);
 
 function reportedTable(d: Data, years: boolean): HTMLElement {
-  const th = (s: string, n = true) => el("th", { class: n ? "n" : "" }, s);
-  const td = (s: string, c = "") => el("td", { class: `n ${c}`.trim() }, s);
   if (years) {
-    return el("div", {}, el("div", { class: "sect" }, t("Realizados (anos fiscais)", "Reported (fiscal years)")),
-      el("table", { class: "grid ee-grid" },
-        el("thead", {}, el("tr", {}, th(t("Ano", "Year"), false), th(t("Fim", "End"), false), th(t("LPA aj. realizado", "EPS Adj. actual")),
-          th(t("LPA aj. estimado", "EPS Adj. estimate")), th(t("LPA contábil", "EPS GAAP")), th(t("Receita", "Revenue")), th(t("Receita estimada", "Revenue est.")))),
-        el("tbody", {}, ...[...d.annual].reverse().map((r) => el("tr", {}, el("td", {}, r.label), el("td", {}, date(r.end)),
-          td(eps(r.actual)), td(eps(r.estimate)), td(eps(r.eps_gaap)), td(money(r.revenue)), td(money(r.revenue_estimate)))))));
+    return wide(t("Realizados (anos fiscais)", "Reported (fiscal years)"), [t("Ano", "Year"), t("Fim", "End"), t("LPA aj. realizado", "EPS Adj. actual"),
+      t("LPA aj. estimado", "EPS Adj. estimate"), t("LPA contábil", "EPS GAAP"), t("Receita", "Revenue"), t("Receita estimada", "Revenue est."),
+      t("Lucro líquido", "Net income"), t("Lucro oper.", "Op. profit"), "EBITDA"], 2,
+      [...d.annual].reverse().map((r) => el("tr", {}, tdText(r.label), tdText(shortDate(r.end) ?? NA), tdNum(eps(r.actual)), tdNum(eps(r.estimate)),
+        tdNum(eps(r.eps_gaap)), tdNum(money(r.revenue)), tdNum(money(r.revenue_estimate)), tdNum(money(r.net_income ?? null)),
+        tdNum(money(r.operating_profit ?? null)), tdNum(money(r.ebitda ?? null)))));
   }
-  return el("div", {}, el("div", { class: "sect" }, t("Realizados (trimestres)", "Reported (quarters)")),
-    el("table", { class: "grid ee-grid" },
-      el("thead", {}, el("tr", {}, th(t("Período", "Period"), false), th(t("Fim", "End"), false), th(t("Divulgação", "Reported"), false),
-        th(t("LPA aj. est.", "EPS Adj. est.")), th(t("LPA aj.", "EPS Adj.")), th(t("Surpresa", "Surprise")), th(t("LPA contábil", "EPS GAAP")),
-        th(t("Receita est.", "Revenue est.")), th(t("Receita", "Revenue")), th(t("Surpresa", "Surprise")), th(t("Lucro líquido", "Net income")),
-        th(t("Lucro oper.", "Op. profit")), th("EBITDA"))),
-      el("tbody", {}, ...[...d.actuals].reverse().map((a) => {
-        const rs = surprise(a.filed.revenue, a.revenue_estimate);
-        const src = (k: FiledKey) => (a.filed_source[k] === "yahoo" ? "ee-yf" : "");
-        return el("tr", {}, el("td", {}, a.label), el("td", {}, date(a.end)), el("td", {}, date(a.reported)),
-          td(eps(a.estimate)), td(eps(a.actual), "ee-act"), td(signedPct(a.surprise), cls(a.surprise)), td(eps(a.filed.eps_gaap)),
-          td(money(a.revenue_estimate)), td(money(a.filed.revenue), src("revenue")), td(signedPct(rs), cls(rs)),
-          td(money(a.filed.net_income), src("net_income")), td(money(a.filed.operating_profit)), td(money(a.filed.ebitda)));
-      }))),
-    el("div", { class: "ee-foot" }, t("Itálico = número do Yahoo (sem demonstração para o período). Surpresa de receita só com instantâneo anterior ao anúncio.",
-      "Italic = Yahoo's figure (no filing for the period). Revenue surprise only with a snapshot taken before the report.")));
+  return wide(t("Realizados (trimestres)", "Reported (quarters)"), [t("Período", "Period"), t("Fim", "End"), t("Divulgação", "Reported"),
+    t("LPA aj. est.", "EPS Adj. est."), t("LPA aj.", "EPS Adj."), t("Surpresa", "Surprise"), t("LPA contábil", "EPS GAAP"), t("Receita est.", "Revenue est."),
+    t("Receita", "Revenue"), t("Surpresa", "Surprise"), t("Lucro líquido", "Net income"), t("Lucro oper.", "Op. profit"), "EBITDA"], 3,
+    [...d.actuals].reverse().map((a) => {
+      const rs = surprise(a.filed.revenue, a.revenue_estimate);
+      const src = (k: FiledKey) => (a.filed_source[k] === "yahoo" ? "ee-yf" : "");
+      return el("tr", {}, tdText(a.label), tdText(shortDate(a.end) ?? NA), tdText(shortDate(a.reported) ?? NA),
+        tdNum(eps(a.estimate)), tdNum(eps(a.actual)), tdNum(signedPct(a.surprise), cls(a.surprise)), tdNum(eps(a.filed.eps_gaap)),
+        tdNum(money(a.revenue_estimate)), tdNum(money(a.filed.revenue), src("revenue")), tdNum(signedPct(rs), cls(rs)),
+        tdNum(money(a.filed.net_income), src("net_income")), tdNum(money(a.filed.operating_profit)), tdNum(money(a.filed.ebitda)));
+    }),
+    t("Itálico = número do Yahoo (sem demonstração para o período). Surpresa de receita só com instantâneo anterior ao anúncio.",
+      "Italic = Yahoo's figure (no filing for the period). Revenue surprise only with a snapshot taken before the report."));
 }
 
 function estimatesTable(d: Data, years: boolean): HTMLElement {
-  const th = (s: string, n = true) => el("th", { class: n ? "n" : "" }, s);
-  const td = (s: string, c = "") => el("td", { class: `n ${c}`.trim() }, s);
   const ps = d.periods.filter((p) => (years ? p.kind === "y" : true));
-  return el("div", {}, el("div", { class: "sect" }, t("Estimativas (consenso Yahoo)", "Estimates (Yahoo consensus)")),
-    el("table", { class: "grid ee-grid" },
-      el("thead", {}, el("tr", {}, th(t("Período", "Period"), false), th(t("Fim", "End"), false), th(t("LPA médio", "EPS mean")), th(t("Mín.", "Low")),
-        th(t("Máx.", "High")), th("#"), th(t("Ano ant.", "Year ago")), th(t("Cresc.", "Growth")), th("↑ 30d"), th("↓ 30d"),
-        th(t("Receita média", "Revenue mean")), th(t("Mín.", "Low")), th(t("Máx.", "High")), th("#"), th(t("Cresc.", "Growth")))),
-      el("tbody", {}, ...ps.map((p) => el("tr", {}, el("td", {}, p.label), el("td", {}, date(p.end)),
-        td(eps(p.eps.current)), td(eps(p.eps.low)), td(eps(p.eps.high)), td(p.eps.analysts == null ? "—" : String(p.eps.analysts)),
-        td(eps(p.eps.year_ago)), td(signedPct(p.eps.growth, 1), cls(p.eps.growth)),
-        td(p.eps.up_30d == null ? "—" : String(p.eps.up_30d)), td(p.eps.down_30d == null ? "—" : String(p.eps.down_30d)),
-        td(money(p.revenue.current)), td(money(p.revenue.low)), td(money(p.revenue.high)),
-        td(p.revenue.analysts == null ? "—" : String(p.revenue.analysts)), td(signedPct(p.revenue.growth, 1), cls(p.revenue.growth)))))));
+  return wide(t("Estimativas (consenso Yahoo)", "Estimates (Yahoo consensus)"), [t("Período", "Period"), t("Fim", "End"), t("LPA médio", "EPS mean"),
+    t("Mín.", "Low"), t("Máx.", "High"), "#", t("Ano ant.", "Year ago"), t("Cresc.", "Growth"), "↑ 30d", "↓ 30d", t("Receita média", "Revenue mean"),
+    t("Mín.", "Low"), t("Máx.", "High"), "#", t("Cresc.", "Growth")], 2,
+    ps.map((p) => el("tr", {}, tdText(p.label), tdText(shortDate(p.end) ?? NA),
+      tdNum(eps(p.eps.current)), tdNum(eps(p.eps.low)), tdNum(eps(p.eps.high)), tdNum(p.eps.analysts == null ? NA : String(p.eps.analysts)),
+      tdNum(eps(p.eps.year_ago)), tdNum(signedPct(p.eps.growth, 1), cls(p.eps.growth)),
+      tdNum(p.eps.up_30d == null ? NA : String(p.eps.up_30d)), tdNum(p.eps.down_30d == null ? NA : String(p.eps.down_30d)),
+      tdNum(money(p.revenue.current)), tdNum(money(p.revenue.low)), tdNum(money(p.revenue.high)),
+      tdNum(p.revenue.analysts == null ? NA : String(p.revenue.analysts)), tdNum(signedPct(p.revenue.growth, 1), cls(p.revenue.growth)))));
 }

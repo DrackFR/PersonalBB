@@ -1,65 +1,146 @@
-/* EE (earnings & estimates): three summary boxes, the full-width consensus table with its period tabs in the header,
-   then trends / review / estimates graph side by side (the user's capture, 2026-11-16). Reflows to one column in a
-   narrow panel. Tokens only (design/tokens.css), both themes. */
-.ee-tool { gap: 8px; }
-.ee-name { font-size: var(--fs-lg); color: var(--text-primary); margin-right: 8px; white-space: nowrap; }
-.ee-per { min-width: 110px; }
-.ee-src, .ee-cur { color: var(--text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* EE (earnings & estimates, ee.ts) — as the terminal prints it, in both themes: the colours and the typeface are the
+   reference picture's own, not the theme's (the user's "VOLKSWAGEN AG EE" capture, 2026-12-13). The frame around it
+   (title line, quote rows, crimson bar) is shell/bbterm.css; every measure is in its --du. */
+/* The full reference is 1219 px wide with rows of 21: its scale, and its block of content (935 px) in the middle. */
+.panel.panel.bbterm.ee-term { --du: max(.34px, min(calc(.6px * var(--fs-scale, 1)), calc(100cqw / 1560))); }
+/* no footer of its own: the freshness lives in the signal bars */
+.panel.panel.ee-term > .pstatus { display: none; }
 
-.ee { container-type: inline-size; display: flex; flex-direction: column; gap: 10px; padding: 8px var(--pad) 12px; min-width: 0; min-height: 100%; box-sizing: border-box; }
-.ee .scr-box { border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--bg-panel); min-width: 0; }
-.ee-row3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
-.ee-bottom { align-items: stretch; flex: 1 1 auto; }
-.ee-bottom .scr-box { min-height: 330px; }
-.ee-full { min-height: 0; }
-@container (max-width: 900px) { .ee-row3 { grid-template-columns: minmax(0, 1fr); } }
+/* the bar's two keys are as wide as their words */
+.panel.panel.bbterm.ee-term .fa-bar .fa-act { min-width: 0; padding: 0 calc(16 * var(--du)); }
 
-.ee-e { color: var(--text-muted); font-size: var(--fs-xs); }
-.ee-muted { color: var(--text-muted); }
-.ee-chead { display: flex; align-items: center; gap: 8px; }
-.ee-chead .scr-bt { flex: 1 1 auto; }
-.ee-ptabs { display: flex; gap: 2px; flex-wrap: wrap; justify-content: flex-end; text-transform: none; letter-spacing: 0; }
-.ee-ptab { border: 0; background: transparent; color: var(--text-muted); font: inherit; font-size: var(--fs-sm); padding: 3px 10px;
-  border-radius: var(--r-sm); cursor: pointer; }
-.ee-ptab:hover { color: var(--text-primary); }
-.ee-ptab.on { background: var(--bg-active); color: var(--text-primary); }
+/* ---- company · Periodicity · Source · Cur ------------------------------------------------------------------------ */
+.panel.ee-term .ee-line { display: flex; align-items: center; gap: calc(11 * var(--du)); box-sizing: border-box; width: calc(1555 * var(--du)); max-width: 100%; min-height: calc(48 * var(--du));
+  margin: 0 auto; padding: calc(7 * var(--du)) calc(4 * var(--du)) 0; overflow: hidden; background: #000; color: var(--dt-white); font: 400 calc(26 * var(--du))/1.2 var(--dt-font); white-space: nowrap; }
+.panel.ee-term .ee-co { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--dt-cyan); }
+.panel.ee-term .ee-k { flex: none; color: var(--dt-amber); }
+.panel.ee-term .ee-line .fa-pick.ee-per { display: inline-flex; flex: none; align-items: center; justify-content: space-between; gap: 0; width: auto; min-width: calc(196 * var(--du));
+  height: calc(31 * var(--du)); min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 0; background: var(--dt-box); box-shadow: none; color: #1c1100; font: inherit; cursor: pointer; }
+.panel.ee-term .ee-per .fa-fld { padding: 0 calc(5 * var(--du)); }
+.panel.ee-term .ee-per .fa-arrow { display: inline-flex; align-items: center; justify-content: center; align-self: stretch; width: calc(32 * var(--du)); margin: 0; border: 0; background: #3c3c3c; color: #d8d8d8; }
+.panel.ee-term .ee-src { min-width: 0; padding: 0; overflow: hidden; border: 0; background: none; color: var(--dt-white); font: inherit; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.panel.ee-term .ee-src:hover { text-decoration: underline; text-underline-offset: 2px; }
 
-.ee-tbl { overflow-x: auto; }
-.ee-grid td.ee-act { color: var(--accent); }
-.ee-grid td.ee-yf { font-style: italic; }
-.ee-grid td.ee-sc, .ee-grid td.ee-past { color: var(--text-secondary); white-space: nowrap; border-left: 1px solid var(--border); }
-.ee-foot { color: var(--text-muted); font-size: var(--fs-xs); padding: 6px 8px; }
-.ee-notes { margin: 0; }
-.ee-wait { color: var(--warn); }
+/* ---- the page ---------------------------------------------------------------------------------------------------- */
+.panel.ee-term .ee { position: absolute; inset: 0; overflow: auto; container-type: inline-size; background: #000; color: var(--dt-white);
+  font: 400 calc(26 * var(--du))/1.2 var(--dt-font); font-variant-numeric: tabular-nums; }
+.panel.ee-term .ee-page { display: flex; flex-direction: column; gap: calc(36 * var(--du)); box-sizing: border-box; width: calc(1555 * var(--du)); max-width: 100%; min-height: 100%; margin: 0 auto; padding: calc(30 * var(--du)) 0 calc(6 * var(--du)); }
+.panel.ee-term .ee section { min-width: 0; }
+.panel.ee-term .ee :is(button, input, p) { font: inherit; letter-spacing: 0; text-transform: none; }
+.panel.ee-term .ee i { font-style: normal; }
+.panel.ee-term .ee :is(.ee-h, .ee-tab, .ee-tbl tr, .ee-which):focus-visible { outline: 1px solid #fff; outline-offset: -1px; }
 
-.ee-tctl { display: flex; flex-direction: column; gap: 4px; padding: 6px 8px 0; font-size: var(--fs-sm); color: var(--text-secondary); }
-.ee-chk { display: flex; align-items: center; gap: 6px; cursor: pointer; }
-.ee-chk input { accent-color: var(--accent); margin: 0; }
-.ee-lg { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.ee-sw { display: inline-block; width: 10px; height: 10px; border-radius: calc(2px * var(--r-on, 1)); flex: none; }
-.ee-sw.est { background: var(--text-muted); }
-.ee-sw.act { background: var(--text-primary); margin-left: 10px; }
-.ee-bars { position: relative; flex: 1 1 auto; min-height: 180px; margin: 4px 4px 0; overflow: hidden; }
+/* "1) Earnings History | ERN »" */
+.panel.ee-term .ee-h { display: flex; align-items: center; max-width: 100%; height: calc(36 * var(--du)); margin: 0; padding: 0; overflow: hidden; border: 0; border-radius: 0; background: none;
+  box-shadow: none; color: var(--dt-white); font-size: calc(26.5 * var(--du)); line-height: 1; white-space: nowrap; cursor: pointer; }
+.panel.ee-term .ee-h:hover .ee-ht { text-decoration: underline; text-underline-offset: 2px; }
+.panel.ee-term .ee-h i { margin: 0 calc(10 * var(--du)); }
+.panel.ee-term .ee-h .ee-ht { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.panel.ee-term .ee-n { margin-right: calc(7 * var(--du)); color: #c4c4c4; font-size: calc(21 * var(--du)); }
+
+/* the three summaries */
+.panel.ee-term .ee-top { display: grid; grid-template-columns: 330fr 238fr 230fr; column-gap: calc(86 * var(--du)); padding: 0 calc(34 * var(--du)) 0 calc(10 * var(--du)); }
+.panel.ee-term .ee-top .ee-h { max-width: none; overflow: visible; }
+.panel.ee-term .ee-r { display: flex; align-items: center; justify-content: space-between; gap: calc(14 * var(--du)); height: calc(32 * var(--du)); white-space: nowrap; }
+.panel.ee-term .ee-r .ee-k { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.panel.ee-term .ee-v { flex: none; text-align: right; }
+.panel.ee-term .ee-v.missing { color: var(--dt-amber); }
+.panel.ee-term .ee-conf { margin-right: calc(26 * var(--du)); }
+
+/* 4) company financials */
+.panel.ee-term .ee-finh { display: flex; align-items: center; height: calc(34 * var(--du)); min-width: 0; }
+.panel.ee-term .ee-finh .ee-h { flex: 0 0 28%; max-width: none; overflow: visible; padding-left: calc(3 * var(--du)); }
+.panel.ee-term .ee-tabs { display: flex; flex: none; gap: calc(3 * var(--du)); }
+.panel.ee-term .ee-tab:not(#_) { height: calc(33 * var(--du)); min-width: 0; margin: 0; padding: 0 calc(9 * var(--du)); border: 0; border-radius: 0; clip-path: none; background: #464646;
+  box-shadow: none; color: #e0e0e0; font: 400 calc(25.5 * var(--du))/1 var(--dt-font); white-space: nowrap; cursor: pointer; }
+.panel.ee-term .ee-tab.on:not(#_) { background: #0b57c2; color: #fff; }
+.panel.ee-term .ee-tab::before, .panel.ee-term .ee-tab::after { content: none; }
+.panel.ee-term .ee-tab.on .ee-n { color: #cfe0ff; }
+.panel.ee-term .ee-tblw { max-width: 100%; overflow-x: auto; }
+.panel.ee-term .ee-tbl { width: 100%; min-width: calc(1180 * var(--du)); margin: 0; border: 0; border-bottom: 1px solid var(--dt-line); border-left: 1px solid var(--dt-line);
+  border-collapse: collapse; table-layout: fixed; font: inherit; }
+.ee-c-num { width: calc(36 * var(--du)); }
+.ee-c-meas { width: 23.8%; }
+.ee-c-est { width: 13.8%; }
+.ee-c-chg { width: 14.2%; }
+.ee-c-yoy { width: 10.5%; }
+.ee-c-gvp { width: 18.5%; }
+.panel.ee-term .ee-tbl :is(th, td) { height: calc(33 * var(--du)); padding: 0 calc(7 * var(--du)); overflow: hidden; border: 0; color: var(--dt-white); font-weight: 400;
+  letter-spacing: 0; line-height: 1.2; text-align: left; text-overflow: ellipsis; text-transform: none; white-space: nowrap; }
+.panel.ee-term .ee-tbl th { height: calc(35 * var(--du)); border-left: 1px solid var(--dt-line); background: var(--dt-hdr); color: #d8d8d8; }
+.panel.ee-term .ee-tbl th:nth-child(-n+2) { border-left: 0; }
+.panel.ee-term .ee-tbl th:nth-child(2) { border-left: 1px solid var(--dt-line); }
+.panel.ee-term .ee-tbl:not(.ee-wide) td:nth-child(n+4) { border-left: 1px solid var(--dt-line); }
+.panel.ee-term .ee-tbl :is(th, td).n { text-align: right; }
+.panel.ee-term .ee-tbl tbody tr { background: #000; cursor: pointer; }
+.panel.ee-term .ee-tbl:not(.ee-wide) tr.on td:not(.ee-num) { background: #0d3157; }
+.panel.ee-term .ee-tbl:not(.ee-wide) tbody tr:not(.on):hover td:not(.ee-num) { background: #171717; }
+.panel.ee-term .ee-tbl td.ee-num { padding: 0 calc(2 * var(--du)) 0 0; color: #c4c4c4; font-size: calc(22 * var(--du)); text-align: right; text-overflow: clip; }
+.panel.ee-term .ee-tbl td:is(.ee-m, .ee-past, .ee-na) { color: var(--dt-amber); }
+.panel.ee-term .ee-tbl td.up { color: var(--dt-green); }
+.panel.ee-term .ee-tbl td.down { color: var(--dt-red); }
+.panel.ee-term .ee-tbl td.ee-yf { font-style: italic; }
+.panel.ee-term .ee-peer { position: relative; display: inline-block; width: calc(100% - 12 * var(--du)); height: calc(6 * var(--du)); margin: 0 calc(5 * var(--du)); background: #3a3a3a; vertical-align: middle; }
+.ee-peer i { position: absolute; top: calc(-6 * var(--du)); height: calc(18 * var(--du)); }
+.ee-peer .ee-pm { width: calc(3 * var(--du)); margin-left: calc(-1.5 * var(--du)); background: #a8a8a8; }
+.ee-peer .ee-pc { width: calc(10 * var(--du)); margin-left: calc(-5 * var(--du)); background: var(--dt-amber); }
+.panel.ee-term .ee-note { padding: calc(6 * var(--du)) 0 0; color: var(--dt-grey); font-size: calc(21 * var(--du)); }
+
+/* 5) trends · 6) outlook · 7) estimates graph */
+.panel.ee-term .ee-bottom { display: grid; flex: 1 1 auto; grid-template-columns: minmax(0, 300fr) minmax(0, 318fr) minmax(0, 300fr); column-gap: calc(12 * var(--du)); }
+.panel.ee-term .ee-sec { display: flex; flex-direction: column; min-height: calc(290 * var(--du)); }
+.panel.ee-term .ee-chart { position: relative; flex: 1 1 0; min-height: 0; }
+.panel.ee-term .ee-plot { position: absolute; inset: 0; overflow: hidden; font-size: calc(19 * var(--du)); line-height: 1; }
+.panel.ee-term .ee-lg { position: absolute; top: calc(6 * var(--du)); left: calc(8 * var(--du)); display: flex; flex-direction: column; gap: calc(3 * var(--du)); max-width: calc(100% - 90 * var(--du));
+  padding: calc(5 * var(--du)) calc(10 * var(--du)); background: rgba(16, 16, 16, .9); font-size: calc(19 * var(--du)); line-height: 1.15; white-space: nowrap; }
+.panel.ee-term .ee-sec:last-child .ee-lg { left: calc(64 * var(--du)); }
+.ee-lg :is(span, label) { display: flex; align-items: center; gap: calc(7 * var(--du)); min-width: 0; }
+.ee-lg label { cursor: pointer; }
+.ee-lg input { margin: 0; }
+.ee-lg b { margin-left: auto; padding-left: calc(18 * var(--du)); font-weight: 400; }
+.panel.ee-term .ee-which { min-width: 0; margin: 0; padding: 0; overflow: hidden; border: 0; background: none; color: inherit; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.panel.ee-term .ee-which:hover { text-decoration: underline; text-underline-offset: 2px; }
+.ee-sw { flex: none; width: calc(15 * var(--du)); height: calc(15 * var(--du)); }
+.ee-sw.est { background: #1a8cff; }
+.ee-sw.act { background: #ff6a00; }
+.ee-sw.gaap { box-sizing: border-box; border: 1px solid #ff6a00; background: #5a2a08; }
+.ee-sw.red { background: #e3141c; }
+.ee-sw.white { background: #fff; }
 .ee-svg { position: absolute; inset: 0; display: block; }
-.ee-svg .ee-grid { stroke: var(--border); stroke-dasharray: 2 3; }
-.ee-svg .ee-zero { stroke: var(--border-strong); }
-.ee-svg .ee-axis { fill: var(--text-muted); font: 10px var(--stack-num); }
-.ee-svg .ee-bar.est { fill: var(--text-muted); }
-.ee-svg .ee-bar.act { fill: var(--text-primary); }
+.ee-svg .ee-gl { stroke: #242424; stroke-dasharray: 1 3; shape-rendering: crispEdges; }
+.ee-svg .ee-axl { stroke: #6e6e6e; shape-rendering: crispEdges; }
+.ee-svg .ee-tick { fill: #9a9a9a; }
+.ee-svg .ee-axl.ee-red { stroke: #e3141c; }
+.ee-svg .ee-tick.ee-red { fill: #e3141c; }
+.ee-svg :is(.ee-ax, .ee-none) { fill: #c0c0c0; }
+.ee-svg .ee-est { fill: #1a8cff; }
+.ee-svg .ee-act { fill: #ff6a00; }
+.ee-svg .ee-act.ee-gaap { fill: #5a2a08; stroke: #ff6a00; }
+.ee-svg .ee-px { fill: none; stroke: #e4e4e4; stroke-width: 1; stroke-linejoin: round; }
+.ee-svg .ee-eline { fill: none; stroke: #e3141c; stroke-width: 1.6; }
+.ee-svg .ee-dot { fill: #ff9a1f; }
+.ee-svg .ee-flag { --flag: #8a8a8a; }
+.ee-svg .ee-flag.good { --flag: #19c319; }
+.ee-svg .ee-flag.bad { --flag: #e3141c; }
+.ee-svg .ee-flag rect { fill: var(--flag); }
+.ee-svg .ee-flag line { stroke: var(--flag); stroke-width: 1; opacity: .55; }
+.ee-svg .ee-flag text { fill: #000; font-weight: 700; }
 
-.ee-review { padding: 6px 10px; display: flex; flex-direction: column; gap: 8px; color: var(--text-secondary); line-height: 1.55; flex: 1 1 auto; }
-.ee-review p { margin: 0; }
-.ee-review b { color: var(--text-primary); font-weight: 500; }
-.ee-rh { color: var(--text-primary); font-size: var(--fs-lg); }
-.ee-review .ee-foot { padding: 0; margin-top: auto; }
+.panel.ee-term .ee-bi { flex: 1 1 0; min-height: 0; overflow: auto; scrollbar-width: thin; font-size: calc(29 * var(--du)); line-height: 1.24; }
+.panel.ee-term .ee-bi p { margin: 0 0 calc(8 * var(--du)); }
+.ee-bih { color: var(--dt-white); }
+.ee-bit { color: var(--dt-amber); }
 
-.ee-gctl { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 8px 0; }
-.ee-gsel { min-width: 110px; }
-.ee-glg { display: flex; gap: 14px; flex-wrap: wrap; padding: 4px 8px; font-size: var(--fs-sm); color: var(--text-secondary); }
-.ee-li { display: inline-flex; align-items: center; gap: 6px; }
-.ee-li b { color: var(--text-primary); font-weight: 500; font-variant-numeric: tabular-nums; }
-.ee-gplot { position: relative; flex: 1 1 auto; min-height: 200px; margin: 0 4px; }
-.ee-gchart { position: absolute; inset: 0; }
-.ee-empty { color: var(--text-muted); padding: 24px 8px; text-align: center; font-size: var(--fs-sm); }
+/* ---- the full tables (EEO) --------------------------------------------------------------------------------------- */
+.panel.ee-term .ee-full { gap: calc(16 * var(--du)); }
+.panel.ee-term .ee-back { align-self: flex-start; }
+.panel.ee-term .ee-band { height: calc(34 * var(--du)); padding: 0 calc(7 * var(--du)); background: var(--dt-hdr); line-height: calc(34 * var(--du)); }
+.panel.ee-term .ee-tbl.ee-wide { table-layout: auto; }
+.panel.ee-term .ee-tbl.ee-wide th { border-left: 0; }
 
-.ee-full .grid { margin-bottom: 4px; }
+/* a narrow panel: one column */
+@container (max-width: 640px) {
+  .panel.ee-term .ee-top, .panel.ee-term .ee-bottom { grid-template-columns: minmax(0, 1fr); row-gap: calc(24 * var(--du)); }
+  .panel.ee-term .ee-finh { flex-wrap: wrap; height: auto; row-gap: calc(4 * var(--du)); }
+  .panel.ee-term .ee-sec { min-height: calc(440 * var(--du)); }
+}
