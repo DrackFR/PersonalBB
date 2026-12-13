@@ -20,7 +20,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
 
 from . import commcatalog as cat
-from . import config, energyprices, store
+from . import commquotes, config, energyprices, store
 from .kvcache import cached
 from .net import SourceError, now_iso
 from .sources import brapi_futures, icefut, yahoo, yahoofut
@@ -736,12 +736,18 @@ def _fresh(d: str | None, today: date) -> bool:
 def product_quotes(today: date) -> tuple[dict, dict, str | None]:
     """({symbol: quote}, {ice root: [rows]}, errors…) for the catalogue, one Yahoo call per 100 symbols."""
     syms, _ = spread_symbols(today)
-    fronts = [s["front"] for s in cat.ROOTS.values() if s["front"]] + [i[0] for i in cat.INDICES]
+    extra_fronts, extra_months = commquotes.yahoo_symbols(today)
+    fronts = [s["front"] for s in cat.ROOTS.values() if s["front"]] + [i[0] for i in cat.INDICES] + extra_fronts
     errors: dict[str, str] = {}
     try:
         q, ing, _ = cached("commcurve:products:q", QUOTE_TTL, lambda: yahoofut.quotes(fronts + syms))
     except SourceError as e:
         q, ing = {}, None
+        errors["Yahoo"] = str(e)
+    try:  # month contracts of the thin CFTC-only products: their daily settlement, also without a trade
+        spark, _, _ = cached("commcurve:products:spark", HIST_TTL, lambda: yahoofut.spark(extra_months, "1mo", "1d"))
+    except SourceError as e:
+        spark = {}
         errors["Yahoo"] = str(e)
     ice = {}
     for r, s in cat.ROOTS.items():
@@ -750,7 +756,7 @@ def product_quotes(today: date) -> tuple[dict, dict, str | None]:
                 ice[r] = _ice_rows(s)[0]
             except SourceError as e:
                 errors["ICE"] = str(e)
-    return q, ice, {"errors": errors, "ingested_at": ing}
+    return q, ice, {"errors": errors, "ingested_at": ing, "spark": spark}
 
 
 def _b3_quote(root: str):
@@ -779,7 +785,8 @@ def _apply(p: dict, last, prev, day, contract, source) -> dict:
     return p
 
 
-def build_products(today: date, q: dict, ice: dict, b3: dict, cot_rows: list[dict], labels: dict) -> list[dict]:
+def build_products(today: date, q: dict, ice: dict, b3: dict, cot_rows: list[dict], labels: dict, extra: dict | None = None) -> list[dict]:
+    """extra: {CFTC code: commquotes.extra row} prices (or the reason there is none) of the CFTC-only contracts."""
     out = []
     oi = {str(r.get("cftc_contract_market_code") or "").upper(): r for r in cot_rows}
     for spec in cat.ROOTS.values():
@@ -838,9 +845,18 @@ def build_products(today: date, q: dict, ice: dict, b3: dict, cot_rows: list[dic
         if code in mapped:
             continue
         p = cat.cftc_product(r, labels.get(code))
-        if p:
-            out.append({**p, "tick": None, "settle": None, "curve": None, "sec": None, "words": code, "last": None, "chg": None, "pct": None,
-                        "date": None, "contract": None, "source": None})
+        if not p:
+            continue
+        item = {**p, "tick": None, "settle": None, "curve": None, "sec": None, "words": code, "last": None, "chg": None, "pct": None,
+                "date": None, "contract": None, "source": None}
+        x = (extra or {}).get(code) or {}
+        if x.get("value") is not None:
+            _apply(item, x["value"], x.get("prev"), x["date"], x.get("contract"), x["source"])
+            item.update(unit=x.get("unit") or item["unit"], size=x.get("size") or item["size"], kind=x.get("kind"),
+                        stale=not _fresh(x["date"], today))
+        else:
+            item["note"] = x.get("note") or list(commquotes.no_free(code, p["src"]))
+        out.append(item)
     return out
 
 
@@ -864,8 +880,15 @@ def h_products(q):
         cot_rows, cot_date = data.get("rows") or [], data.get("last")
     except SourceError as e:
         errors["CFTC"] = str(e)
-    items = build_products(today, quotes, ice, b3, cot_rows, cotscreen.COT_LABELS)
+    got, due = commquotes.stored()
+    commquotes.kick(due)
+    st = commquotes.status()
+    if st["error"]:
+        errors["ICE"] = st["error"]
+    extra = commquotes.extra(today, quotes, info["spark"], got, loading=bool(due))
+    items = build_products(today, quotes, ice, b3, cot_rows, cotscreen.COT_LABELS, extra)
     return {"items": items, "facets": cat.facet_labels(), "cot_date": cot_date, "b3": bool(config.BRAPI_TOKEN), "errors": errors,
+            "loading": {"ice": st["loading"] or (len(due) if due and not st["error"] else 0)},
             "source": f"{yahoofut.LABEL} · {icefut.LABEL} · CFTC" + (f" · {brapi_futures.SOURCE}" if b3 else ""),
             "ingested_at": info["ingested_at"] or now_iso(), "asOf": max((i["date"] for i in items if i.get("date")), default=None)}
 

@@ -2707,17 +2707,17 @@ Fields marked *unverified* were written from provider documentation or memory, n
 - **Kind**: market_data; read by the worker, no SOURCES panel row
 - **Endpoints**: `https://www.ice.com/marketdata/api/productguide/charting`
 - **Auth**: none — unofficial JSON of ICE's product pages, browser-like headers, no key
-- **Coverage**: Month contracts with activity (last, change, volume) and two years of daily settlements: Brent, WTI, gasoil, TTF, EUA; no open interest, no expired contracts
+- **Coverage**: Month contracts with activity (last, change, volume) and two years of daily settlements: Brent, WTI, gasoil, TTF, EUA, plus the ~130 ICE Futures Energy Division / ICE US products of COMM's CFTC list (power, gas basis and index, NGLs, RECs, carbon, RINs, fuel oil, crude diffs, canola; commquotes.ICE_PRODUCTS); no open interest, no expired contracts
 - **Delay**: delayed — delayed prices as ICE labels them; lag not measured (basis: unverified)
 - **Revisions**: none: each refresh overwrites
 - **Automatic fallback**: none — none automatic; Yahoo has NYMEX Brent and WTI
 - **Manual alternatives**: `yahoo`
-- **Cache**: 5min `commcurve.py:ICE_TTL` (ttl); 12h `commcurve.py:ICE_HIST_TTL` (ttl)
+- **Cache**: 5min `commcurve.py:ICE_TTL` (ttl); 12h `commcurve.py:ICE_HIST_TTL` (ttl); 30min `commquotes.py:TTL` (ttl)
 - **Rate limits**: undocumented; about 70 requests in a minute answered HTTP 429 with Retry-After ~45 min; code gaps `ICE` 0.6s
 - **Storage / export / ASK**: sqlite_cache / personal_use / public — páginas públicas não oficiais; só uso pessoal
 - **Declared exceptions**: none
 - **Declared gaps**: none
-- **Routes checked against ai_exposure**: `^/api/comm/curve/([A-Za-z0-9.=_\-]+)$`, `^/api/ratefut$`
+- **Routes checked against ai_exposure**: `^/api/comm/curve/([A-Za-z0-9.=_\-]+)$`, `^/api/ratefut$`, `^/api/comm/products$`
 - **Fixtures**: none; older tests: test_commcurve.py; gap: parsing covered by small real cuts in test_commcurve.py
 - **Canary**: `ice_futures`
 - **Unverified**: delay

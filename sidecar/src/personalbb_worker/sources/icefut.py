@@ -26,6 +26,7 @@ net.MIN_INTERVAL.setdefault(SOURCE, 0.6)  # ~70 requests in a minute answered HT
 _MON = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 _MONTHS = {m: i + 1 for i, m in enumerate(_MON)}
 _STRIP = re.compile(r"^(" + "|".join(_MON) + r")(\d{2})$")
+_VINTAGE = re.compile(r"^(" + "|".join(_MON) + r")(\d{2})(?: V\d{2})?$")  # environmental: "Jul28 V28"
 _DAY = re.compile(r"^\w{3} (\w{3}) (\d{1,2}) [\d:]+ (\d{4})$")
 _TIME = re.compile(r"^(\d{1,2})/(\d{1,2})/(\d{4}) (\d{1,2}):(\d{2}) (AM|PM) GMT$")
 
@@ -67,8 +68,29 @@ def parse_history(payload) -> list[tuple[str, float]]:
     return sorted(bars.items())
 
 
+def parse_contracts(payload) -> list[dict]:
+    """Every contract the page lists, in its order: months ("Jan27", vintages "Jul28 V28" -> month "2027-01" / "2028-07") and
+    the other strips ("Next Day", "Q1 27", "Cal 28": month None), untraded ones too (last None). end: the contract's end date
+    (UTC day). Some products list only the contracts that traded, so the first one is not always the front month."""
+    out = []
+    for r in payload or []:
+        label = str(r.get("marketStrip") or "").strip()
+        m = _VINTAGE.match(label)
+        last, at, chg, end = r.get("lastPrice"), parse_time(r.get("lastTime")), r.get("change"), r.get("endDate")
+        last = float(last) if isinstance(last, (int, float)) else None
+        prev = last / (1 + chg / 100) if last is not None and isinstance(chg, (int, float)) and chg > -100 else None
+        out.append({"market_id": r.get("marketId"), "strip": label, "month": f"20{m.group(2)}-{_MONTHS[m.group(1)]:02d}" if m else None,
+                    "end": datetime.fromtimestamp(end / 1000, timezone.utc).date().isoformat() if isinstance(end, (int, float)) else None,
+                    "last": last, "prev": prev, "volume": r.get("volume"), "date": at.date().isoformat() if at else None})
+    return out
+
+
 def strip(product: int, hub: int) -> list[dict]:
     return parse_strip(_get("contract-data", {"productId": product, "hubId": hub}))
+
+
+def contracts(product: int, hub: int) -> list[dict]:
+    return parse_contracts(_get("contract-data", {"productId": product, "hubId": hub}))
 
 
 def history(market_id: int) -> list[tuple[str, float]]:

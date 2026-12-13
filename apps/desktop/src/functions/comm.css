@@ -47,6 +47,8 @@ table.grid.comm-tbl td.comm-product { max-width: 0; width: 60%; overflow: hidden
 .comm-product { color: var(--bb-amber-text); }
 table.grid.comm-tbl tbody tr { cursor: pointer; }
 .comm-tbl .comm-px { color: var(--bb-amber-text); }
+.comm-tbl .comm-px.stale { opacity: .55; }
+.comm-load { margin-left: 12px; color: var(--text-muted); }
 .comm-tbl .comm-picked td { background: var(--accent-soft); }
 .comm-count { display: flex; flex-wrap: wrap; gap: 0 3px; flex: none; padding: 2px 6px; border-top: 1px solid var(--border); color: var(--text-secondary); }
 .comm-count button { padding: 0; border: 0; background: none; color: var(--text-muted); font: inherit; cursor: pointer; }

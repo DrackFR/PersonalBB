@@ -8,6 +8,10 @@ export interface Product {
   loc: string; unit: string | null; size: string | null; tick?: number | null; settle?: string | null; curve: string | null; sec: string | null;
   cot: string | null; words: string; oi: number | null; active: boolean; last: number | null; chg: number | null; pct: number | null;
   date: string | null; contract: string | null; source: string | null; cyc?: string | null;
+  /** why there is no price (CFTC-only products without a free source), as [pt, en] */
+  note?: [string, string] | null;
+  /** the price is older than the freshness window (shown with its date) */
+  stale?: boolean;
   legs?: { root: string; weight: number; month: string; sec: string | null }[];
 }
 export interface FacetLabel { pt: string; en: string; parent: string | null }

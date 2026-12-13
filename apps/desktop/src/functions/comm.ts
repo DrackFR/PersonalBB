@@ -12,7 +12,7 @@ import { FACETS, counts, emptyQuery, findProduct, fromTails, parseQuestion, rela
 import { keyed, rootCommands, unitText } from "./commcmds";
 import "./comm.css";
 
-interface Catalog { items: Product[]; facets: Facets; cot_date: string | null; b3: boolean; errors: Record<string, string>; source: string; ingested_at: string | null; asOf: string | null }
+interface Catalog { items: Product[]; facets: Facets; cot_date: string | null; b3: boolean; errors: Record<string, string>; source: string; ingested_at: string | null; asOf: string | null; loading?: { ice?: number } }
 const FACET_NAMES: Record<FacetKey, [string, string]> = { cls: ["Classe do produto", "Product Class"], type: ["Tipo de contrato", "Contract Type"], src: ["Fonte", "Source"], loc: ["Local", "Location"], spread: ["Spread", "Spread"] };
 const ORDER: FacetKey[] = ["cls", "type", "src", "loc", "spread"];
 const COLS = ["last", "chg", "unit", "exchange", "oi"] as const;
@@ -169,6 +169,8 @@ function renderCatalog(v: View, first: Catalog) {
   }
   const star = (id: string) => { if (stars.has(id)) stars.delete(id); else stars.add(id); stars = new Set(stars); save("pbb.comm.stars", [...stars]); draw(); };
   const px = (x: number | null) => (x == null ? "—" : num(x, Math.abs(x) < 10 ? 4 : 2));
+  const why = (r: Product) => (r.note ? t(r.note[0], r.note[1]) : t("Sem cotação gratuita", "No free quote"));
+  const where = (r: Product) => [r.contract, r.date && date(r.date), r.stale ? t("preço antigo", "old price") : null, r.source].filter(Boolean).join(" · ");
 
   function draw() {
     if (v.signal.aborted) return;
@@ -191,7 +193,7 @@ function renderCatalog(v: View, first: Catalog) {
         el("td", { class: "comm-n" }, `${i + 1})`),
         el("td", { class: "comm-st" }, el("button", { type: "button", class: stars.has(r.id) ? "on" : "", title: t("Favorito", "Favorite"), "aria-pressed": String(stars.has(r.id)), onclick: (e: Event) => { e.stopPropagation(); star(r.id); } }, stars.has(r.id) ? "★" : "☆")),
         el("td", { class: "comm-product", title: t(r.pt, r.en) }, t(r.pt, r.en)),
-        ...p.cols.map((c) => c === "last" ? el("td", { class: "n comm-px", title: r.last == null ? t("Sem cotação gratuita", "No free quote") : [r.contract, r.date && date(r.date), r.source].filter(Boolean).join(" · ") }, px(r.last))
+        ...p.cols.map((c) => c === "last" ? el("td", { class: `n comm-px${r.stale ? " stale" : ""}`, title: r.last == null ? why(r) : where(r) }, px(r.last))
           : c === "chg" ? el("td", { class: `n ${signClass(r.pct)}` }, r.pct == null ? "—" : `${r.pct > 0 ? "+" : ""}${pct(r.pct, 2)}`)
           : c === "unit" ? el("td", {}, r.unit ? unitText(r.unit) : "—") : c === "exchange" ? el("td", { title: r.source ?? undefined }, r.exchange || "—") : el("td", { class: "n" }, r.oi ? big(r.oi, 0) : "—"))))))
       : el("div", { class: "empty" }, q.fav && !stars.size ? t("Nenhum favorito: marque a estrela de um produto.", "No favorites: star a product.") : t("Nenhum produto para esta busca.", "No product for this search."),
@@ -202,7 +204,8 @@ function renderCatalog(v: View, first: Catalog) {
       word(q.inactive, t("Inativo", "Inactive"), () => { q = { ...q, inactive: !q.inactive }; draw(); }), ")",
       visible.length > limit ? el("button", { type: "button", class: "comm-next", onclick: () => { limit += p.rows; draw(); } }, t(`mostrar mais ${Math.min(p.rows, visible.length - limit)}`, `show ${Math.min(p.rows, visible.length - limit)} more`)) : null,
       errs.length ? el("span", { class: "comm-err", role: "alert" }, errs.map(([k, e]) => `${k}: ${e}`).join(" · "), " ", el("button", { type: "button", onclick: () => void refresh(true) }, t("Tentar de novo", "Retry"))) : null,
-      d.b3 ? null : el("span", { class: "comm-err" }, t("B3: sem token brapi (SOURCES)", "B3: no brapi token (SOURCES)")));
+      d.b3 ? null : el("span", { class: "comm-err" }, t("B3: sem token brapi (SOURCES)", "B3: no brapi token (SOURCES)")),
+      d.loading?.ice ? el("span", { class: "comm-load", role: "status" }, t(`ICE: lendo ${num(d.loading.ice, 0)} cotações em segundo plano`, `ICE: reading ${num(d.loading.ice, 0)} quotes in the background`)) : null);
     const sel = d.items.find((x) => x.id === picked);
     detail.hidden = !sel;
     if (sel) paintDetail(sel);
@@ -211,7 +214,7 @@ function renderCatalog(v: View, first: Catalog) {
   function paintDetail(r: Product) {
     const rows: [string, string | null][] = [[t("Classe", "Class"), [r.cls, d.facets.cls[r.cls]?.parent].filter(Boolean).reverse().map((k) => label("cls", k!)).join(" › ")],
       [t("Tipo", "Type"), `${label("type", r.type)}${r.spread ? ` · ${label("spread", r.spread)}` : ""}`], [t("Fonte", "Source"), r.exchange], [t("Local", "Location"), label("loc", r.loc)],
-      [t("Último", "Last"), r.last == null ? t("sem cotação gratuita", "no free quote") : `${px(r.last)}${r.pct == null ? "" : ` (${r.pct > 0 ? "+" : ""}${pct(r.pct, 2)})`}`],
+      [t("Último", "Last"), r.last == null ? why(r) : `${px(r.last)}${r.pct == null ? "" : ` (${r.pct > 0 ? "+" : ""}${pct(r.pct, 2)})`}${r.stale ? ` — ${t("preço antigo", "old price")}` : ""}`],
       [t("Data / contrato", "Date / contract"), [r.date && date(r.date), r.contract].filter(Boolean).join(" · ") || null], [t("Unidade", "Quote unit"), r.unit && unitText(r.unit)], [t("Tamanho", "Contract size"), r.size],
       [t("Variação mínima", "Tick"), r.tick == null ? null : String(r.tick)], [t("Liquidação", "Settlement"), r.settle === "physical" ? t("física", "physical") : r.settle === "cash" ? t("financeira", "cash") : null],
       [t("Meses listados", "Listed months"), r.cyc ?? null], [t("Contratos em aberto", "Open interest"), r.oi ? `${num(r.oi, 0)} (CFTC ${date(d.cot_date)})` : null], [t("Preço de", "Price from"), r.source]];
@@ -240,8 +243,17 @@ function renderCatalog(v: View, first: Catalog) {
     }
     draw();
     status();
+    soon();
+  }
+  /** While ICE quotes are still being read in the background, look again in 20 s instead of waiting for the minute. */
+  let pending: ReturnType<typeof setTimeout> | null = null;
+  function soon() {
+    if (pending || !d.loading?.ice || v.signal.aborted) return;
+    pending = setTimeout(() => { pending = null; if (!v.signal.aborted) void refresh(false); }, 20_000);
+    v.signal.addEventListener("abort", () => { if (pending) clearTimeout(pending); }, { once: true });
   }
   draw();
   status();
+  soon();
   v.every(60_000, () => refresh(false), { when: () => document.activeElement !== input });
 }

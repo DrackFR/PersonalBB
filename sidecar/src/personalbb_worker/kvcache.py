@@ -60,6 +60,15 @@ def _load(key: str) -> tuple[str | None, dict | None]:
     return (hit, rec) if isinstance(rec, dict) and "epoch" in rec else (None, None)
 
 
+def peek(key: str) -> tuple[object, str, float] | None:
+    """(data, ingested_at, age in seconds) of a stored entry, without fetching; None when nothing is stored."""
+    _, rec = _load(key)
+    if not rec:
+        return None
+    touch(key)
+    return rec["data"], rec["ingested_at"], time.time() - rec["epoch"]
+
+
 def cached(key: str, ttl: float, fetch):
     _, old = _load(key)
     if old and time.time() - old["epoch"] < ttl:
