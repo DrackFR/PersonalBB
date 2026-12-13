@@ -8,15 +8,15 @@
   --dt-cyan: #66cde6; --dt-link: #569af7; --dt-yellow: #ffe704; --dt-bar: #910c22; --dt-box: #feaa2b; --dt-hdr: #212121; --dt-line: #3c3c3c;
 }
 /* the other screens have more on the line: it shrinks less */
-.panel.bbterm:not(.des-term, .gp-term) { --du: max(.42px, min(calc(.5px * var(--fs-scale, 1)), calc(100cqw / 1320))); }
-.panel.bbterm:is(.des-term, .gp-term) {
+.panel.bbterm:not(.des-term, .gp-term, .anr-term) { --du: max(.42px, min(calc(.5px * var(--fs-scale, 1)), calc(100cqw / 1320))); }
+.panel.bbterm:is(.des-term, .gp-term, .anr-term) {
   /* the rest of the screen (boxes below the fold, menus of the bar) takes the same ground and inks */
   --bg-panel: #000; --text-primary: #e8e8e8; --text-muted: #8e8e8e; --text-faint: #6a6a6a; --bb-amber-text: #faa63a;
   --mnemonic: #faa63a; --border-faint: #202020; --border-strong: #3c3c3c; --up: #5fe87c; --down: #ff5a52;
   background: #000;
 }
 /* the terminal's screen has no suggested-functions strip */
-.panel.panel.panel.bbterm:is(.des-term, .gp-term) > .psug.psug { display: none; }
+.panel.panel.panel.bbterm:is(.des-term, .gp-term, .anr-term) > .psug.psug { display: none; }
 /* the panel's command line comes and goes: there while a command is typed (or the panel is empty), then the screen takes its place */
 .panel.bbterm:not(.cmd-on, .pnoctx) > .pw-cmd { display: none; }
 .panel.bbterm > .pw-cmd { flex: 0 0 auto; height: calc(40 * var(--du)); margin: calc(3 * var(--du)) 0; padding: 0; border: 1px solid #2b5590; border-left: 0; border-radius: 0;
@@ -30,7 +30,7 @@
   border: 0; border-radius: 0; background: #1b1b1b; color: #d8d8d8; font: 400 calc(25 * var(--du))/1 var(--dt-font); letter-spacing: 0; text-transform: none; overflow: hidden; }
 .panel.bbterm > .ptitle :is(.pleft, .pmid, .phov) { display: contents; }
 .panel.bbterm > .ptitle :is(.fnm, .ptq, .pn, .pcmdbtn) { display: none; }
-.panel.bbterm:is(.des-term, .gp-term) > .ptitle :is(.sub, .spill, .pgear) { display: none; }
+.panel.bbterm:is(.des-term, .gp-term, .anr-term) > .ptitle :is(.sub, .spill, .pgear) { display: none; }
 /* elsewhere: what the screen says about itself, its data's freshness and its own settings stay on the line */
 .panel.bbterm > .ptitle .sub { order: 6; flex: 0 100 auto; min-width: 0; margin-left: calc(16 * var(--du)); overflow: hidden; color: #9a9a9a; font-size: calc(22 * var(--du)); text-overflow: ellipsis; white-space: nowrap; }
 .panel.bbterm > .ptitle .spill { order: 6; margin-left: calc(10 * var(--du)); }
@@ -134,22 +134,22 @@ body.lpwin .panel.bbterm > .ptitle .tools .pib:not(.opts) { display: inline-flex
 }
 
 /* ---- the crimson bar: [security on amber] 98) Report | 99) Contact IR …… Page 1/5  Security Description: Equity ----- */
-.panel.bbterm:is(.des-term, .gp-term) .ptool:has(.fa-head) { display: block; padding: 0; border: 0; background: #000; }
-.panel.bbterm:is(.des-term, .gp-term) .fa-bar.scr-bar { gap: 0; min-height: calc(33 * var(--du)); height: calc(33 * var(--du)); padding: 0; border: 0; background: var(--dt-bar);
+.panel.bbterm:is(.des-term, .gp-term, .anr-term) .ptool:has(.fa-head) { display: block; padding: 0; border: 0; background: #000; }
+.panel.bbterm:is(.des-term, .gp-term, .anr-term) .fa-bar.scr-bar { gap: 0; min-height: calc(33 * var(--du)); height: calc(33 * var(--du)); padding: 0; border: 0; background: var(--dt-bar);
   color: #fff; font: 400 calc(28 * var(--du))/1 var(--dt-font); }
-.panel.bbterm:is(.des-term, .gp-term) .fa-bar .fa-sec { width: calc(278 * var(--du)); min-width: 0; max-width: none; height: calc(33 * var(--du)); margin: 0; border: 0; border-radius: 0; background: var(--dt-box);
+.panel.bbterm:is(.des-term, .gp-term, .anr-term) .fa-bar .fa-sec { width: calc(278 * var(--du)); min-width: 0; max-width: none; height: calc(33 * var(--du)); margin: 0; border: 0; border-radius: 0; background: var(--dt-box);
   color: #2a1800; font: inherit; }
-.panel.bbterm:is(.des-term, .gp-term) .fa-bar .fa-sec::after { padding: 0; }
-.panel.bbterm:is(.des-term, .gp-term) .fa-bar .fa-sec > input.fa-sec-in { padding: 0 0 0 calc(3 * var(--du)); }
-.panel.bbterm:is(.des-term, .gp-term) .fa-bar .fa-sec > .fa-sec-dd { opacity: 0; }
-.panel.bbterm:is(.des-term, .gp-term) .fa-bar .fa-sec:hover > .fa-sec-dd { opacity: 1; }
-.panel.bbterm:is(.des-term, .gp-term) .fa-bar .fa-act { justify-content: center; gap: 0; min-width: calc(208 * var(--du)); height: calc(33 * var(--du)); padding: 0 calc(12 * var(--du)); border: 0;
+.panel.bbterm:is(.des-term, .gp-term, .anr-term) .fa-bar .fa-sec::after { padding: 0; }
+.panel.bbterm:is(.des-term, .gp-term, .anr-term) .fa-bar .fa-sec > input.fa-sec-in { padding: 0 0 0 calc(3 * var(--du)); }
+.panel.bbterm:is(.des-term, .gp-term, .anr-term) .fa-bar .fa-sec > .fa-sec-dd { opacity: 0; }
+.panel.bbterm:is(.des-term, .gp-term, .anr-term) .fa-bar .fa-sec:hover > .fa-sec-dd { opacity: 1; }
+.panel.bbterm:is(.des-term, .gp-term, .anr-term) .fa-bar .fa-act { justify-content: center; gap: 0; min-width: calc(208 * var(--du)); height: calc(33 * var(--du)); padding: 0 calc(12 * var(--du)); border: 0;
   border-right: calc(3 * var(--du)) solid #5a1219; border-radius: 0; background: transparent; color: #fff; font: inherit; }
-.panel.bbterm:is(.des-term, .gp-term) .fa-bar .fa-act:hover { background: #a3252f; }
-.panel.bbterm:is(.des-term, .gp-term) .fa-bar .scr-n { margin-right: calc(10 * var(--du)); color: #f0d0d2; font: 400 calc(22 * var(--du))/1 var(--dt-font); opacity: 1; }
-.panel.bbterm:is(.des-term, .gp-term) .fa-bar .fa-title { gap: calc(22 * var(--du)); padding: 0 calc(21 * var(--du)) 0 0; color: #fff; font: inherit; letter-spacing: 0; text-transform: none; }
-.panel.bbterm:is(.des-term, .gp-term) .fa-bar .des-pg { font-size: calc(23 * var(--du)); }
-.panel.bbterm:is(.des-term, .gp-term) .fa-bar .scr-popout { display: none; }
+.panel.bbterm:is(.des-term, .gp-term, .anr-term) .fa-bar .fa-act:hover { background: #a3252f; }
+.panel.bbterm:is(.des-term, .gp-term, .anr-term) .fa-bar .scr-n { margin-right: calc(10 * var(--du)); color: #f0d0d2; font: 400 calc(22 * var(--du))/1 var(--dt-font); opacity: 1; }
+.panel.bbterm:is(.des-term, .gp-term, .anr-term) .fa-bar .fa-title { gap: calc(22 * var(--du)); padding: 0 calc(21 * var(--du)) 0 0; color: #fff; font: inherit; letter-spacing: 0; text-transform: none; }
+.panel.bbterm:is(.des-term, .gp-term, .anr-term) .fa-bar .des-pg { font-size: calc(23 * var(--du)); }
+.panel.bbterm:is(.des-term, .gp-term, .anr-term) .fa-bar .scr-popout { display: none; }
 
 /* ---- the terminal's pencil and cog in place of the text characters, in both themes ------------------------------ */
 :is(.tg-pen, .tg-gear) { font-size: 0; font-style: normal; }

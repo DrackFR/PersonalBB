@@ -26,7 +26,7 @@ function glyph(box: string, d: string, cls: string): SVGSVGElement {
 export const titleName = (name: string, key = "Equity") => `${name.toUpperCase().replace(/-CL /, "-").replace(/\.$/, "")} ${key}`;
 
 /** Screens that take the terminal's look in both themes. */
-const OWN = ["des-term", "gp-term", "fxip-term"];
+const OWN = ["des-term", "gp-term", "fxip-term", "anr-term"];
 /** The mnemonic the title line shows where the terminal's differs from the function's. */
 export const MNEMONIC: Record<string, string> = { DESC: "DES", CHART: "GP", SERIES: "GP" };
 
