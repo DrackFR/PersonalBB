@@ -242,17 +242,17 @@ html:root[data-theme="light"][data-palette="cb"] { --up: #1458b8; --down: #b3540
   --ls-caps: .06em;    /* letter-spacing of uppercase captions */
   /* Fonts per text role (FONTS screen): fonts.ts sets each --font-<role> to `"Family",` or leaves it blank. */
   --font-body: ; --font-head: ; --font-num: ; --font-cmd: ; --font-fixed: ; --font-mono: ; --font-prose-user: ;
-  --sans: var(--font-body) "Inter PBB", "Segoe UI", Arial, Helvetica, sans-serif;
+  --sans: var(--font-body) "PBB Terminal", "Inter PBB", "Segoe UI", Arial, Helvetica, sans-serif;
   --mono: var(--sans);
-  --fixed: var(--font-fixed) "JetBrains Mono PBB", "JetBrains Mono", "Cascadia Mono", Consolas, ui-monospace, monospace;
+  --fixed: var(--font-fixed) "PBB Terminal Fixed", "JetBrains Mono PBB", "JetBrains Mono", "Cascadia Mono", Consolas, ui-monospace, monospace;
   --stack-head: var(--font-head) var(--sans);
-  --stack-num: var(--font-num) var(--fixed);   /* figures are set in the fixed face */
-  --stack-title: var(--font-head) var(--fixed); /* panel titles and uppercase captions */
+  --stack-num: var(--font-num) "PBB Terminal", var(--fixed);   /* figures: the terminal's face, else the fixed one */
+  --stack-title: var(--font-head) "PBB Terminal", var(--fixed); /* panel titles and uppercase captions */
   --stack-cmd: var(--font-cmd) var(--sans);
   /* Prose: the reading surfaces (news headlines, DESC business summary, ASK answers; utility class .prose, rules in
      appearance.css): the user's prose font, then the bundled Inter, then the system UI stack. Settings → Appearance →
      Reading font can put them in the fixed face (html[data-prose="mono"]). */
-  --font-prose: var(--font-prose-user) "Inter PBB", "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  --font-prose: var(--font-prose-user) "PBB Terminal", "Inter PBB", "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
   /* Cell flash when a price ticks (ui.ts flashTick; the kit's td.flash-up/down): up/down tokens mixed into transparent. */
   --tick-ms: 900ms;
   --tick-mix: 42%;
@@ -263,6 +263,8 @@ html:root[data-theme="light"][data-palette="cb"] { --up: #1458b8; --down: #b3540
 :root[data-density="comfortable"] { --row-h: 28px; }
 /* Reading font off (Settings → Appearance): the prose surfaces are set in the fixed (monospaced) face. */
 :root[data-prose="mono"] { --font-prose: var(--fixed); }
+/* A chosen default or fixed face reaches figures and titles too: it leads --fixed. */
+:root:is([data-font-fixed], [data-font-body]) { --stack-num: var(--font-num) var(--fixed); --stack-title: var(--font-head) var(--fixed); }
 
 /* Sheets (W, PERP): chrome, header and group bands, grid lines, filled cells and in-cell bars. */
 :root { --w-chrome: #0d0d0d; --w-tab: #161616; --w-hdr: #0f0f0f; --w-hdr-text: #9a9a9a; --w-grp: #161616; --w-line: #171717; --w-btn: linear-gradient(#1a1a1a, #1a1a1a); --w-btn-text: #e4e4e4;

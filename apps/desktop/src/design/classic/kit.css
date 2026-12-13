@@ -118,14 +118,13 @@ select.dark-select.on { border-color: var(--bb-blue); box-shadow: inset 0 0 0 1p
 /* check boxes and radio buttons: a dark box, filled cobalt with a mark when on. Inside panels, dialogs, menus and forms
    every plain one; anywhere else with .bb-check / .bb-radio. Zero specificity, so a function's own rule wins. */
 :where(.panel, .bb-modal, .menu, .form, .colpick, .sd-body) :where(input[type="checkbox"]:not(.switch), input[type="radio"]), :where(.bb-check, .bb-radio) {
-  appearance: none; position: relative; display: inline-block; flex: none; width: 13px; height: 13px; min-width: 0; margin: 0; padding: 0;
-  border: 1px solid var(--check-border); border-radius: 0; background: var(--check-bg); vertical-align: -2px; cursor: pointer; }
+  appearance: none; position: relative; display: inline-block; flex: none; width: 12px; height: 12px; min-width: 0; margin: 0; padding: 0;
+  border: 0; border-radius: 0; background: #5c5c5c; vertical-align: -2px; cursor: pointer; }
 :where(.panel, .bb-modal, .menu, .form, .colpick, .sd-body) :where(input[type="radio"]), :where(.bb-radio) { border-radius: 50%; }
 :where(:where(.panel, .bb-modal, .menu, .form, .colpick, .sd-body) :where(input[type="checkbox"]:not(.switch), input[type="radio"]):checked, :is(.bb-check, .bb-radio):is(:checked, .on)) {
-  border-color: var(--bb-blue); background: var(--bb-blue); }
+  background: #3a9efd; }
 :where(.panel, .bb-modal, .menu, .form, .colpick, .sd-body) :where(input[type="checkbox"]:not(.switch):checked)::before, .bb-check:is(:checked, .on)::before {
-  content: ""; position: absolute; inset: 1px; background: var(--bb-on-blue);
-  clip-path: polygon(8% 52%, 22% 38%, 40% 56%, 78% 12%, 93% 26%, 41% 86%); }
+  content: ""; position: absolute; inset: 0; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3 8.2l3.4 3.4L13 4.6' fill='none' stroke='%23fff' stroke-width='2.8'/%3E%3C/svg%3E") center / 100% no-repeat; }
 :where(.panel, .bb-modal, .menu, .form, .colpick, .sd-body) :where(input[type="radio"]:checked)::before, .bb-radio:is(:checked, .on)::before {
   content: ""; position: absolute; inset: 3px; border-radius: 50%; background: var(--bb-on-blue); clip-path: none; }
 :where(.panel, .bb-modal, .menu, .form, .colpick, .sd-body) :where(input[type="checkbox"]:not(.switch), input[type="radio"]):where(:disabled), :where(.bb-check, .bb-radio):where(:disabled) {
@@ -560,3 +559,9 @@ select.bb-amber-input:not([multiple]) { appearance: none; padding-right: 18px; c
 .bb-suggested-bar > button:hover > b { color: var(--bb-amber-text); }
 .bb-suggested-bar > button:focus-visible { outline: 1px solid var(--focus); outline-offset: -2px; }
 }
+
+/* ==== the terminal's small icons (2026-12-12, from the captures) =================================================== */
+/* date fields: the white calendar on its grey key */
+html[data-theme="classic"] input[type="date"]::-webkit-calendar-picker-indicator { box-sizing: border-box; width: 15px; height: 100%; min-height: 14px; margin: 0 0 0 4px;
+  padding: 0; filter: none; opacity: 1; cursor: pointer;
+  background: #494949 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 18'%3E%3Cpath d='M1.8 0h2.2v5H1.8zM12 0h2.2v5H12zM0 4h16v3.4H0zM0 4h1.9v14H0zM14.1 4H16v14h-1.9zM0 16.1h16V18H0z' fill='%23dddddd'/%3E%3C/svg%3E") center / 10px 11px no-repeat; }

@@ -19,8 +19,8 @@ export interface Settings {
   /** Window snapping (like Windows' Snap): windows dragged to a side or corner snap there and the snapped ones
    *  re-arrange together. Off = free windows only. */
   snap: boolean;
-  /** Two themes (2026-12-12): "dark" = Moderno (default), "classic" = Clássico (design/classic/*.css). "light" is only
-   *  what the exports force for a moment (design/theme.ts); a saved "light" becomes "dark". */
+  /** Two themes (2026-12-12): "classic" = Clássico, the terminal look (default; design/classic/*.css), "dark" = Moderno.
+   *  "light" is only what the exports force for a moment (design/theme.ts); a saved "light" becomes "classic". */
   theme: "dark" | "classic" | "light";
   /** Panel tab strip: grey (default) or black (:tabs grey|black, Options → Settings). */
   tabStrip?: "grey" | "black";
@@ -72,7 +72,7 @@ export interface Settings {
   fontName?: string;
 }
 
-const DEFAULTS: Partial<Settings> = { lang: "pt", tz: "America/Sao_Paulo", aliases: false, layout: "2x2", snap: false, theme: "dark", corners: "rounded" };
+const DEFAULTS: Partial<Settings> = { lang: "pt", tz: "America/Sao_Paulo", aliases: false, layout: "2x2", snap: false, theme: "classic", corners: "rounded" };
 
 export const settings: Settings = { ...DEFAULTS, ...load("pbb.settings", {}) } as Settings;
 
@@ -86,10 +86,10 @@ if (!settings.fonts || typeof settings.fonts !== "object") {
   delete settings.fontName;
 }
 
-// Themes: "dark" (Moderno) and "classic" (Clássico) since 2026-12-12; anything else, the retired "light" included,
-// becomes "dark". (The pre-2026-11-11 names — classic, terminal, navy… — were turned into "dark" back then.)
-if (settings.theme !== "dark" && settings.theme !== "classic") {
-  settings.theme = "dark";
+// One theme since 2026-12-12 (user request): Clássico, the terminal's look. The Moderno theme was removed; a saved "dark"
+// (Moderno) or "light" becomes Clássico.
+if (settings.theme !== "classic") {
+  settings.theme = "classic";
   save("pbb.settings", settings);
 }
 // Workspaces saved before the modern shell (2026-10-31) are marked legacy once (pbb.wsLegacy): views were saved only

@@ -28,7 +28,7 @@ html&:root:not(#_) .ptool:has(.fa-head) > .secfield { display: none; }
 .fa-sec:hover { background: color-mix(in srgb, var(--bb-amber) 88%, #fff); }
 .fa-sec:focus-within { background: #fea027; color: #000; box-shadow: inset 0 0 0 1px #672600; }
 .fa-sec:focus-within > input.fa-sec-in { text-overflow: clip; pointer-events: auto; }
-.fa-sec > input.fa-sec-in::selection { background: #0b57b5; color: #fff; }
+.fa-sec > input.fa-sec-in::selection { background: #005bc1; color: #fff; }
 /* … and the SECURITIES it finds: a charcoal box under the bar in both themes */
 .secdd { position: fixed; z-index: 1100; box-sizing: border-box; overflow: auto; overscroll-behavior: contain; padding: 14px 0 12px;
   border: 1px solid #9b9b9b; border-radius: 0; background: #1e1e1e; color: #dcdcdb; color-scheme: dark; font: var(--fs-md)/1.25 var(--sans); user-select: none; cursor: default; }
@@ -37,7 +37,7 @@ html&:root:not(#_) .ptool:has(.fa-head) > .secfield { display: none; }
 .secdd-row { display: grid; grid-template-columns: 118px minmax(0, 1fr); column-gap: 12px; padding: 1px 12px 1px 26px; white-space: nowrap; cursor: pointer; }
 .secdd-row[aria-selected="true"] { background: #3a3a3a; }
 .secdd-s { overflow: hidden; text-overflow: ellipsis; }
-.secdd-n { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: #f59c24; }
+.secdd-n { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: #faa63a; }
 .secdd-row b { font-weight: 700; }
 .secdd-s b { color: #fff; }
 .secdd-no { padding: 1px 12px 1px 26px; color: #9a9a9a; }

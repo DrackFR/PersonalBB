@@ -438,7 +438,7 @@ register({
 
         const editBtn = el("button", {
           type: "button",
-          class: "wlib-ed",
+          class: "wlib-ed tg-pen",
           title: t("Ações da planilha", "Worksheet actions"),
           onclick: (e: Event) => { e.stopPropagation(); openMenu(e.currentTarget as HTMLElement, rowItems(r), { plain: true }); },
         }, "✎");

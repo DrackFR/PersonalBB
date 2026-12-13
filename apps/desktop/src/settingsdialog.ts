@@ -15,7 +15,7 @@ import "./settingsdialog.css";
 import { isTauri } from "./api";
 import { registry } from "./command";
 import { appearanceRows, workspaceRows } from "./appearance";
-import { setTheme, type Theme } from "./design/theme";
+import { type Theme } from "./design/theme";
 import { t } from "./format";
 import { session } from "./login";
 import { notifyToggle } from "./notify";
@@ -253,9 +253,6 @@ function appearanceSection(apply: (cmd: string) => void, repaint: () => void): H
   const cb = load<string>("pbb.palette", "default") === "cb";
   return [
     el("h3", { class: "sd-sec" }, t("Tema e cores", "Theme and colours")),
-    row(t("Tema", "Theme"), t("Moderno (o visual PersonalBB) ou Clássico (o visual de terminal de antes), em todas as janelas. Opções › Tema também alterna.",
-                              "Modern (the Moderno look) or Classic (the terminal look from before), in every window. Options › Theme switches it too."),
-        seg<Theme>(settings.theme === "classic" ? "classic" : "dark", [["dark", t("Moderno", "Modern")], ["classic", t("Clássico", "Classic")]], (th) => { setTheme(th); repaint(); })),
     row(t("Paleta para daltonismo", "Colour-blind palette"), t("Alta e baixa em azul e laranja em vez de verde e vermelho.",
                                                                "Up and down in blue and orange instead of green and red."),
         seg(cb ? "cb" : "default", [["default", t("Padrão", "Default")], ["cb", t("Azul/laranja", "Blue/orange")]], (v) => apply(`:palette ${v}`))),
@@ -329,8 +326,7 @@ function tzPicker(pick: (zone: string) => void): HTMLElement {
 function applyLocalSetting(line: string) {
   const [key = "", value = ""] = line.slice(1).trim().split(/\s+/);
   if (key.toLowerCase() === "theme" && value) {
-    // Two themes: dark and light ("claro"); any other name is dark.
-    const th: Theme = /^(light|claro|modern-light)/i.test(value) ? "light" : "dark";
+    const th: Theme = /^(class|cl[aá]ss|terminal|the-terminal|bloomberg|alt)/i.test(value) ? "classic" : "dark";
     settings.theme = th;
     document.documentElement.dataset.theme = th;
   } else if (key.toLowerCase() === "lang" && (value === "pt" || value === "en")) settings.lang = value;

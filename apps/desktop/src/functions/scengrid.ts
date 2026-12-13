@@ -124,7 +124,7 @@ export async function renderScenGrid(v: View) {
     } }, ...SETS.map(([id, pt, en]) => el("option", { value: id, selected: id === saved.set }, t(pt, en)))) as HTMLSelectElement;
   const wOn = load<boolean>(WCOLS, false);
   sh.bar.lead(el("span", { class: "px-cset-l" }, t("Conjunto de colunas", "Column Set")), setBar,
-    el("button", { type: "button", class: "ibtn sm px-pen", title: t("Editar os cenários (navegador)", "Edit the scenarios (navigator)"),
+    el("button", { type: "button", class: "ibtn sm px-pen tg-pen", title: t("Editar os cenários (navegador)", "Edit the scenarios (navigator)"),
       onclick: (e: Event) => { (e.currentTarget as HTMLElement).closest(".pf-rep")?.classList.remove("navoff"); save("pbb.pfnav.off2", false); } }, "✎"),
     el("button", { type: "button", class: `btn sm px-tgl${wOn ? " on" : ""}`, "aria-pressed": String(wOn), title: t("Mostrar as colunas de peso (% Peso)", "Show the weight columns (% Wgt)"),
       onclick: () => { save(WCOLS, !wOn); v.retail(v.ctx.tails); } }, t("% Peso", "% Wgt")));

@@ -1,7 +1,7 @@
 // CHART (price history) and SERIES (macro time series), both on the terminal's GP screen, and MACRO (monitor tiles). The
 // head, the menus and the Edit Chart column are chartbar.ts; the data chartdata.ts; the pure logic chart-core.ts.
 import {
-  AreaSeries, BarSeries, CandlestickSeries, HistogramSeries, LineSeries, createChart, createSeriesMarkers, createTextWatermark,
+  AreaSeries, BarSeries, CandlestickSeries, ColorType, HistogramSeries, LineSeries, createChart, createSeriesMarkers, createTextWatermark,
   type IChartApi, type IPriceLine, type ISeriesApi, type SeriesType, type Time,
 } from "lightweight-charts";
 import { api, qs } from "../api";
@@ -110,8 +110,9 @@ function plotSettings(v: View, chart: IChartApi, wrap: HTMLElement, name: string
   const left = d.axisSide === "left";
   chart.applyOptions({
     rightPriceScale: { tickMarkDensity: 3.5, visible: !left, ...margins }, leftPriceScale: { visible: left, ...(left ? margins : {}) },
-    grid: { horzLines: { color: grid, visible: d.grid && d.gridH }, vertLines: { color: grid, visible: d.grid && d.gridV } },
-    layout: { fontSize: 10, ...(theme ? { background: { color: theme.background }, textColor: theme.axis } : {}), panes: { separatorColor: grid, separatorHoverColor: cssVar("--bb-blue") } },
+    grid: { horzLines: { color: grid, visible: d.grid && d.gridH, ...(theme?.gridStyle != null ? { style: theme.gridStyle } : {}) },
+      vertLines: { color: grid, visible: d.grid && d.gridV, ...(theme?.gridStyle != null ? { style: theme.gridStyle } : {}) } },
+    layout: { fontSize: 10, ...(theme ? { background: theme.background2 ? { type: ColorType.VerticalGradient, topColor: theme.background, bottomColor: theme.background2 } : { color: theme.background }, textColor: theme.axis } : {}), panes: { separatorColor: theme?.separator ?? grid, separatorHoverColor: cssVar("--bb-blue") } },
     handleScroll: { mouseWheel: d.wheelZoom, pressedMouseMove: d.dragPan }, handleScale: { mouseWheel: d.wheelZoom },
   });
   if (theme) wrap.style.setProperty("--chart-bg", theme.background);
@@ -785,7 +786,7 @@ register({
     barKeys(v);
     if (tails.includes("MTF")) {
       rebuildOnTheme(v);
-      securityHeader(v, { sec: id, own: true });
+      securityHeader(v, { sec: id, own: true, terminal: true });
       const own = tails.find((x) => x.startsWith("MTF:"))?.slice(4).split(",").filter(Boolean);
       const frames = own?.length ? own : defaultMtfFrames(iv ? [iv[0]] : []);
       chartBar(v, { id, period: "", iv: iv?.[0], bar: iv?.[0] ?? freqTail ?? "DAILY", mtf: frames, kind: kindOf(tails, true), ohlc: true });
@@ -837,7 +838,7 @@ async function renderDaily(v: View, id: string) {
   let freq: Freq = freqTail ?? "DAILY";
   let period = periodFor(freq);
   const adj = tails.includes("ADJ"), vs = comparisonOf(tails), code = fieldCode(tails), tenor = tenorOf(tails);
-  const hd = series ? null : securityHeader(v, { sec: id, own: false });
+  const hd = series ? null : securityHeader(v, { sec: id, own: false, terminal: true });
   // The bar is drawn at once (its menus work while the data loads) and again below with what the data allows.
   const opts: BarOpts = { id, period, bar: freq, kind: kindOf(tails, !series), ohlc: !series, list: null, tenor, intraday: !series };
   let ui = chartBar(v, opts);
@@ -1122,7 +1123,7 @@ async function renderDaily(v: View, id: string) {
       const more = [...extras.map((x) => x.legend()), ...exprs.map((x) => x.legend()), ...averages.legend()];
       fill(legend,
         el("i", { class: "ct-sw" }), hasCmp || extras.length ? `${chartLabel(id, sec)}${isPrice ? "" : ` ${t(field.short[0], field.short[1])}`}` : t(field.name[0], field.name[1]), trTag(trMain),
-        `  ${value.unit === "money" ? big(lb.close) : num(lb.close)} `, hasCmp && Number.isFinite(chg) ? signedPct(chg) : null,
+        el("span", { class: hasCmp || extras.length ? "" : "lg-v" }, `  ${value.unit === "money" ? big(lb.close) : num(lb.close)}${hasCmp || extras.length ? " " : ""}`), hasCmp && Number.isFinite(chg) ? signedPct(chg) : null,
         lc && lcVal != null ? el("span", {}, "   ", el("i", { class: "ct-sw cmp" }), chartLabel(vs!, cmpSec), trTag(trCmp), `  ${num(lc.close)} `, signedPct(cmpChg),
           "   ", el("span", { title: t(`${chartLabel(id, sec)} − ${chartLabel(vs!, cmpSec)} no período`, `${chartLabel(id, sec)} − ${chartLabel(vs!, cmpSec)} over the period`) },
             `${t("Excesso", "Excess")} `, el("span", { class: signClass(excess) }, `${excess > 0 ? "+" : ""}${num(excess, 2)} p.p.`))) : null,
@@ -1270,7 +1271,7 @@ async function renderIntraday(v: View, iv: (typeof INTERVALS)[number]) {
   const asked = normOf(tails, !!vs, vsDefault());
   const norm: Norm = asked;
   const kind = kindOf(tails, norm !== "100" && norm !== "PCT");
-  securityHeader(v, { sec: id, own: true });
+  securityHeader(v, { sec: id, own: true, terminal: true });
   const opts: BarOpts = { id, period: rangeTail, iv: tail, bar: tail, kind, ohlc: norm !== "100" && norm !== "PCT", list: null, norm: !!norm, intraday: true };
   let ui = chartBar(v, opts);
   loading(v, "brapi / Yahoo / exchange");

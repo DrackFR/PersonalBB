@@ -4,7 +4,6 @@
 // Depositary Receipts. Every measure in des.css is in --du, one pixel of the reference picture.
 import { num, t } from "../format";
 import { settings } from "../state";
-import type { View } from "../types";
 import { el } from "../ui";
 
 export interface Bar { date: string; close: number | null; adj_close?: number | null; high?: number | null; low?: number | null; volume?: number | null; split_adj?: number; close_raw?: number | null }
@@ -69,12 +68,6 @@ export const svgEl = <K extends keyof SVGElementTagNameMap>(tag: K, attrs: Recor
   for (const [k, x] of Object.entries(attrs)) n.setAttribute(k, String(x));
   return n;
 };
-const glyph = (box: string, d: string, cls: string) => {
-  const svg = svgEl("svg", { viewBox: box, class: cls, "aria-hidden": "true" });
-  svg.append(svgEl("path", { d }));
-  return svg;
-};
-
 /** One year of closes as the terminal's small chart: a navy area under a pale line, round figures on the right-hand
  *  scale, quarter months and years below. Drawn at the host's size. */
 export function drawChart(host: HTMLElement, bars: Bar[]) {
@@ -155,9 +148,6 @@ export function abbrev(x: number | null | undefined, millions = false): string |
 /** The terminal prints no leading zero before the decimals of a change ("+.46%"). */
 export const bare = (s: string) => s.replace(/^([+\-−]?)0([.,])/, "$1$2");
 
-/** "ALPHABET INC-CL A" reads "ALPHABET INC-A Equity" on the title line. */
-export const titleName = (name: string, key = "Equity") => `${name.toUpperCase().replace(/-CL /, "-")} ${key}`;
-
 /** Section header: "8) Price Chart | GP »". The whole strip opens the function. */
 export function sect(n: number, title: string, link?: { label: string; run: () => void }) {
   const kids = [el("span", { class: "dt-n" }, `${n})`), el("span", { class: "dt-t" }, title),
@@ -200,32 +190,6 @@ export function summary(text: string, more: () => void): { el: HTMLElement; fit:
     body.textContent = stop > cut.length * 0.66 ? cut.slice(0, stop + 1) : cut;
   };
   return { el: p, fit };
-}
-
-/** The panel's title line as the terminal's: the panel's own back / forward, security field, function picker, options
- *  and help, restyled by des.css, plus "Related Functions Menu" and "Message". Undone when the panel moves on. */
-export function terminalChrome(v: View, key?: string): { name: (n: string) => void } {
-  const panel = v.header?.closest<HTMLElement>(".panel") ?? null;
-  const title = panel?.querySelector<HTMLElement>(":scope > .ptitle") ?? null;
-  if (!panel || !title) return { name: () => {} };
-  const rel = el("button", { type: "button", class: "dt-rel", "data-tauri-drag-region": "false",
-    onclick: (e: Event) => { e.stopPropagation(); (e.currentTarget as HTMLElement).dispatchEvent(new CustomEvent("pbb:related", { bubbles: true })); } },
-    t("Menu de funções relacionadas", "Related Functions Menu"), glyph("0 0 10 12", "M1 1l4 4 4-4M1 6l4 4 4-4", "dt-chev"));
-  const msg = el("button", { type: "button", class: "dt-msg", "data-tauri-drag-region": "false", onclick: (e: Event) => { e.stopPropagation(); v.run("IB"); } },
-    glyph("0 0 18 13", "M0 0h18v13H0zM1 1.6V12h16V1.6L9 8z", "dt-env"), t("Mensagem", "Message"));
-  panel.classList.add("des-term");
-  title.append(rel, msg);
-  let box: HTMLElement | null = null;
-  v.onDispose(() => {
-    panel.classList.remove("des-term");
-    rel.remove();
-    msg.remove();
-    if (box) delete box.dataset.name;
-  });
-  return { name: (n) => {
-    box = title.querySelector<HTMLElement>(".psec .fa-sec");
-    if (box) box.dataset.name = titleName(n, key);
-  } };
 }
 
 /** "Mr. …" is already stripped by the worker; a title too long for the column ends in an ellipsis (des.css). */

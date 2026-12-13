@@ -18,6 +18,7 @@ import { openMenu, type MenuItem } from "../menus";
 import { THEME_SET } from "../design/theme";
 import { settings } from "../state";
 import { el } from "../ui";
+import { MNEMONIC } from "./bbterm";
 import { brandLockup } from "./brand";
 import { svgIcon, workspaceItems, type TopbarHost, type WorkspaceInfo } from "./topbar";
 
@@ -69,11 +70,9 @@ export function createWsTabs(host: WsTabsHost, tail?: HTMLElement, mid?: HTMLEle
 
   function tab(w: WorkspaceInfo, count: number): HTMLElement {
     const on = w.name === host.current();
-    // The screen's name on the active built-in workspace; a workspace of the user keeps its own.
-    const nav = on && w.builtin ? host.nav?.() ?? null : null;
-    const screen = nav?.fn ? SCREENS[nav.fn] : undefined;
-    const name = screen ? t(...screen) : nav?.fn && nav.title ? nav.title : w.label;
-    const fn = nav?.fn ?? w.fn;
+    // The terminal's tab: the screen's mnemonic in small bold, then what it shows (main.ts screenLabel).
+    const name = w.fn && SCREENS[w.fn] ? t(...SCREENS[w.fn]!) : w.label;
+    const fn = w.fn ? MNEMONIC[w.fn] ?? w.fn : null;
     const label = el("span", { class: "wst-name" }, name);
     const node = el("div", {
       class: `wst-tab${on ? " on" : ""}`, role: "tab", tabindex: on ? "0" : "-1", "aria-selected": String(on), "data-ws": w.name,
@@ -105,7 +104,7 @@ export function createWsTabs(host: WsTabsHost, tail?: HTMLElement, mid?: HTMLEle
       },
     },
       w.builtin && w.edited ? el("i", { class: "wst-mod", "aria-hidden": "true" }) : null,
-      fn && fn.toUpperCase() !== name.toUpperCase() ? el("b", { class: "wst-fn" }, fn) : null,
+      fn ? el("b", { class: "wst-fn" }, fn) : null,
       label,
       count > 1 ? el("button", { type: "button", class: "wst-x", tabindex: "-1", "data-tauri-drag-region": "false",
                                  title: t("Fechar a aba (o workspace continua salvo)", "Close the tab (the workspace stays saved)"),

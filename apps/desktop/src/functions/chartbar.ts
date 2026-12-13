@@ -8,6 +8,7 @@ import { cssVar } from "../design/theme";
 import { t } from "../format";
 import { openMenu, type MenuItem } from "../menus";
 import { head, menuAct, redBar } from "../screen";
+import { terminalChrome } from "../shell/bbterm";
 import { secBox } from "../shell/secbox";
 import { load, save } from "../state";
 import type { View } from "../types";
@@ -30,6 +31,7 @@ import type { DrawingLayer } from "./drawings";
 import { findGraph, saveChartGraph, updateChartGraph } from "./graphlib";
 import { STUDY_DEFS, STUDY_TAILS, isOverlayTail, needsBars, overlayTail, paramsOf, rangeDeviation, studiesPopover, studyLabel } from "./studies";
 import { studyById } from "./studyregistry";
+import "./gpterm.css";
 
 export const PERIODS = ["1M", "3M", "6M", "YTD", "1Y", "2Y", "5Y", "MAX"];
 /** CHART's ranges: 1D / 3D / 5D are intraday windows, the rest daily ranges. */
@@ -481,6 +483,7 @@ export function chartBar(v: View, o: BarOpts): BarUi {
   fitRow(v, slots.params!, ["p1", "p2", "p6", "p3", "p4", "p5"]);
   fitRow(v, keys, ["k1", "k2", "k3", "k4", "k5", "k6"]);
   v.tool.replaceChildren(frame);
+  terminalChrome(v, { cls: "gp-term" });
 
   const alertDialog = () => {
     const last = ui.lastPrice?.() ?? 0;

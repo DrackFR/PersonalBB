@@ -18,6 +18,7 @@ import { big, curSym, date, dateTime, t } from "../format";
 import { settings } from "../state";
 import type { StatusInfo, View } from "../types";
 import { el, flashTick, sparkline } from "../ui";
+import { terminalFrames } from "./bbterm";
 import { watchBidAsk, type BidAsk } from "./bidask";
 import { marketOf, marketState, marketTitle, subscribeMarkets } from "./markets";
 import { invalidateQuote, quoteFor } from "./quotecache";
@@ -121,7 +122,7 @@ export function securityHeader(v: View, o: SecHeadOpts): SecHead {
   const fVol = field("vol", "Vol", t("Volume", "Volume")), fO = field("o", "O", t("Abertura", "Open")), fH = field("h", "H", t("Máxima", "High")),
         fL = field("l", "L", t("Mínima", "Low")), fVal = field("val", "Val", t("Valor negociado ≈ volume × último preço", "Traded value ≈ volume × last price"));
   const dotIcon = el("i", { class: "sh-dot unknown", "aria-hidden": "true" });
-  const term = !!o.terminal;
+  const term = o.terminal ?? terminalFrames();
   const dotBtn = el("button", { type: "button", class: "sh-fresh", "aria-haspopup": "dialog", "aria-expanded": "false" }, term ? barsIcon() : dotIcon);
   const root = el("div", { class: `sechead${term ? " sh-term" : ""}`, role: "group", "aria-label": t("Resumo do ativo", "Security summary") },
     el("div", { class: "sh-rows" },

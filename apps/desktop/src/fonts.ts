@@ -111,6 +111,8 @@ export async function applyFonts() {
   set("--font-mono", fam.fixed);
   if (fam.fixed) root.dataset.fontFixed = "";
   else delete root.dataset.fontFixed;
+  if (fam.body) root.dataset.fontBody = "";
+  else delete root.dataset.fontBody;
   if (fam.num) root.dataset.fontNum = "";
   else delete root.dataset.fontNum;
   // Uploaded faces no longer chosen leave document.fonts (now that no variable names them).
@@ -127,17 +129,18 @@ export async function applyFonts() {
 // CSS text swaps to it by itself when it arrives (font-display: swap), but canvas charts take their font when they are
 // drawn, so once the faces have loaded the chart panels already on screen are redrawn (FONTS_CHANGED, as for a FONTS
 // change). Loaded at most once per window.
-const THEME_FACES = ['400 12px "JetBrains Mono PBB"', '500 12px "JetBrains Mono PBB"', '600 12px "JetBrains Mono PBB"'];
+const THEME_FACES = ['400 12px "PBB Terminal"', '600 12px "PBB Terminal"', '400 12px "JetBrains Mono PBB"', '500 12px "JetBrains Mono PBB"', '600 12px "JetBrains Mono PBB"'];
 let themeFaces: "idle" | "loading" | "ready" = "idle";
 
 function primeThemeFonts() {
   if (themeFaces !== "idle" || !document.fonts?.load) return;
   if (THEME_FACES.every((f) => document.fonts.check(f))) { themeFaces = "ready"; return; }
   themeFaces = "loading";
-  Promise.all(THEME_FACES.map((f) => document.fonts.load(f))).then(
-    () => { themeFaces = "ready"; if (document.querySelector(".panel canvas")) announce(); },
-    () => { themeFaces = "ready"; }, // missing files: the stacks fall back to the system monospace fonts
-  );
+  // settled, not all: a computer without the terminal's fonts falls back and still redraws for the bundled ones
+  void Promise.allSettled(THEME_FACES.map((f) => document.fonts.load(f))).then(() => {
+    themeFaces = "ready";
+    if (document.querySelector(".panel canvas")) announce();
+  });
 }
 
 function setRole(role: FontRole, choice: RoleFont | null) {

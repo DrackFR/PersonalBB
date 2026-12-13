@@ -1,0 +1,142 @@
+/* CHART (GP) on the terminal: the field and range rows under the frame (shell/bbterm.css), the legend, the pane labels and
+   the Edit Chart column. Same in both themes; measures in --du (one pixel of a 2x capture, see bbterm.css). */
+.panel.bbterm.gp-term {
+  --field-bg: #feaa2b; --field-text: #000; --field-border: transparent; --bb-blue: #005bc1; --bb-on-blue: #fff; --chart-bg: #000;
+  --bg-raised: #212121; --bg-hover: #333; --border: #3c3c3c; --focus: #66cde6;
+  --gp-check: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3 8.2l3.4 3.4L13 4.6' fill='none' stroke='%23fff' stroke-width='2.8'/%3E%3C/svg%3E");
+}
+.panel.bbterm.gp-term .gp-chrome { --gp-strip: #24231d; --gp-key: #222222; --gp-rule: #000; }
+
+/* ---- the crimson bar: the three menus are narrower than the report keys of DESC ---------------------------------- */
+.panel.bbterm.gp-term .fa-bar .fa-sec { width: calc(243 * var(--du)); }
+.panel.bbterm.gp-term .fa-bar .fa-act { min-width: 0; padding: 0 calc(8 * var(--du)); }
+.panel.bbterm.gp-term .fa-bar .fa-act:nth-of-type(1) { min-width: calc(266 * var(--du)); }
+.panel.bbterm.gp-term .fa-bar .fa-act:nth-of-type(2) { min-width: calc(156 * var(--du)); }
+.panel.bbterm.gp-term .fa-bar .fa-act:nth-of-type(3) { min-width: calc(112 * var(--du)); }
+.panel.bbterm.gp-term .fa-bar .fa-act .fa-dd { margin-left: calc(10 * var(--du)); }
+
+/* ---- fields: [from 📅] - [to 📅] [field] [currency ▾] □ Mov Avgs ✎ □ Key Events ✎ -------------------------------- */
+.panel.bbterm.gp-term .gp-row.gp-params { box-sizing: border-box; height: calc(34 * var(--du)); gap: calc(8 * var(--du)); padding: 0; background: #000;
+  font: 400 calc(23 * var(--du))/1 var(--dt-font); }
+.panel.bbterm.gp-term .gp-params .gp-date { gap: calc(8 * var(--du)); color: #faa63a; }
+.panel.bbterm.gp-term .gp-params :is(.date-in, .gp-field) { height: calc(25 * var(--du)); border: 0; border-radius: 0; box-shadow: none; font: 400 calc(23 * var(--du))/1 var(--dt-font); }
+.panel.bbterm.gp-term .gp-params :is(.date-in, .gp-field):focus { outline: 1px solid var(--focus); outline-offset: 0; }
+.panel.bbterm.gp-term .gp-params .date-in { padding: calc(3 * var(--du)) 0 0 calc(3 * var(--du)); }
+.panel.bbterm.gp-term .gp-params .date-in::-webkit-calendar-picker-indicator { position: relative; top: calc(-2 * var(--du)); }
+.panel.bbterm.gp-term .gp-params .date-in::-webkit-calendar-picker-indicator { box-sizing: border-box; width: calc(22 * var(--du)); height: calc(25 * var(--du)); margin: 0 0 0 calc(8 * var(--du)); padding: 0;
+  filter: none; opacity: 1; background: #494949 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 18'%3E%3Cpath d='M1.8 0h2.2v5H1.8zM12 0h2.2v5H12zM0 4h16v3.4H0zM0 4h1.9v14H0zM14.1 4H16v14h-1.9zM0 16.1h16V18H0z' fill='%23dddddd'/%3E%3C/svg%3E") center / calc(15 * var(--du)) calc(17 * var(--du)) no-repeat; }
+.panel.bbterm.gp-term .gp-params > input.gp-field { width: calc(138 * var(--du)); padding: calc(3 * var(--du)) calc(3 * var(--du)) 0; }
+/* a list: the amber box, then its own grey key with the arrow */
+.panel.bbterm.gp-term .gp-params > select.gp-field { appearance: none; width: calc(160 * var(--du)); padding: calc(3 * var(--du)) calc(30 * var(--du)) 0 calc(3 * var(--du)); cursor: pointer;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M0 0h10L5 6z' fill='%23fff'/%3E%3C/svg%3E") right calc(7 * var(--du)) center / calc(10 * var(--du)) no-repeat,
+    linear-gradient(to left, #494949 calc(24 * var(--du)), #000 calc(24 * var(--du)), #000 calc(27 * var(--du)), var(--field-bg) calc(27 * var(--du))); }
+.panel.bbterm.gp-term .gp-params > select.gp-field option { background: #212121; color: #e8e8e8; }
+.panel.bbterm.gp-term .gp-params label { gap: calc(9 * var(--du)); color: #faa63a; font-size: calc(23 * var(--du)); }
+.panel.bbterm.gp-term .gp-params .gp-pen { margin-left: calc(-4 * var(--du)); }
+.panel.bbterm.gp-term .gp-params .gp-undos { padding-right: calc(4 * var(--du)); }
+.panel.bbterm.gp-term .gp-params .gp-undo { width: calc(34 * var(--du)); height: calc(25 * var(--du)); border: 0; border-radius: 0; background: #212121; color: #d0d0d0; }
+.panel.bbterm.gp-term .gp-params .gp-undo svg { width: calc(20 * var(--du)); height: calc(20 * var(--du)); }
+
+/* solid grey squares, blue with a white tick when on; the terminal's pencil is filled */
+.panel.panel.bbterm.gp-term :is(.gp-params, .gp-editor) input[type="checkbox"] { appearance: none; flex: none; width: calc(16 * var(--du)); height: calc(16 * var(--du)); margin: 0; padding: 0;
+  border: 0; border-radius: 0; box-shadow: none; background: #5c5c5c; cursor: pointer; }
+.panel.panel.bbterm.gp-term :is(.gp-params, .gp-editor) input[type="checkbox"]:checked { background: #3a9efd var(--gp-check) center / 100% no-repeat; }
+.panel.panel.bbterm.gp-term :is(.gp-params, .gp-editor) input[type="checkbox"]::before { content: none; }
+.panel.panel.bbterm.gp-term :is(.gp-params, .gp-editor) input[type="checkbox"]:disabled { opacity: .45; cursor: default; }
+.panel.panel.bbterm.gp-term .gp-pen { color: #868686; }
+.panel.panel.bbterm.gp-term .gp-editor .gp-pen { color: #e0e0e0; }
+.panel.panel.bbterm.gp-term .gp-pen svg { width: calc(23 * var(--du)); height: calc(23 * var(--du)); fill: currentColor; stroke: none; }
+.panel.panel.bbterm.gp-term .gp-pen:hover { color: #fff; }
+
+/* ---- range keys: 1D … Max | Daily ▼ | chart types | Table ……  + Related Data ▾ [Add Data] ✎ Edit Chart ⚙ --------- */
+.panel.bbterm.gp-term .gp-chrome .gp-row.gp-toolbar { box-sizing: border-box; height: calc(28 * var(--du)); gap: 0; padding: 0; border: 0; background: var(--gp-strip); }
+.panel.bbterm.gp-term .gp-chrome .gp-toolbar :is(.gp-ranges, .gp-types) { gap: 0; }
+.panel.bbterm.gp-term .gp-chrome .gp-toolbar :is(.ct-per, .ct-btn, .ct-bs, .ct-type, .gp-typemore, .ct-fbtn, .ct-content, .ct-icon) { box-sizing: border-box; gap: calc(9 * var(--du)); min-width: calc(48 * var(--du)); margin: 0;
+  padding: 0 calc(8 * var(--du)); border: 0; border-right: calc(2 * var(--du)) solid #000; border-radius: 0; background: var(--gp-key); color: #e8e8e8;
+  font: 400 calc(22 * var(--du))/1 var(--dt-font); letter-spacing: 0; }
+.panel.bbterm.gp-term .gp-chrome .gp-toolbar .ct-per[data-p="YTD"] { min-width: calc(57 * var(--du)); }
+.panel.bbterm.gp-term .gp-chrome .gp-toolbar .ct-per[data-p="Max"] { min-width: calc(62 * var(--du)); }
+.panel.bbterm.gp-term .gp-chrome .gp-toolbar .ct-bs { min-width: calc(86 * var(--du)); }
+.panel.bbterm.gp-term .gp-chrome .gp-toolbar :is(.ct-type, .gp-typemore, .ct-cc, .gp-cog) { min-width: calc(36 * var(--du)); padding: 0 calc(3 * var(--du)); }
+.panel.bbterm.gp-term .gp-chrome .gp-toolbar .gp-table-slot { margin-left: calc(4 * var(--du)); }
+.panel.bbterm.gp-term .gp-chrome .gp-toolbar .ct-fbtn { min-width: calc(85 * var(--du)); }
+.panel.bbterm.gp-term .gp-chrome .gp-toolbar :is(.ct-per, .ct-btn, .ct-bs, .ct-type, .gp-typemore, .ct-fbtn, .ct-content, .ct-icon):hover:not(:disabled),
+.panel.bbterm.gp-term .gp-chrome .gp-toolbar :is(.ct-btn, .ct-icon, .ct-cc).open { background: #3a3a3a; color: #fff; }
+.panel.bbterm.gp-term .gp-chrome .gp-toolbar :is(.ct-per, .ct-fbtn, .ct-type, .gp-edit):is(.on, [aria-pressed="true"]),
+.panel.bbterm.gp-term .gp-chrome .gp-toolbar :is(.ct-per, .ct-fbtn, .ct-type, .gp-edit):is(.on, [aria-pressed="true"]):hover:not(:disabled) { background: #005bc1; color: #fff; }
+.panel.bbterm.gp-term .gp-chrome .gp-toolbar .ct-type svg { width: calc(23 * var(--du)); height: calc(23 * var(--du)); }
+.panel.bbterm.gp-term .gp-chrome .gp-toolbar .ct-type svg path { stroke-linecap: butt; stroke-width: 1.5; }
+.panel.bbterm.gp-term .gp-chrome .gp-toolbar .gp-typemore { margin-left: calc(8 * var(--du)); }
+.panel.bbterm.gp-term .gp-chrome .gp-tri { border-width: calc(8 * var(--du)) calc(6 * var(--du)) 0; }
+.panel.bbterm.gp-term .gp-chrome .gp-toolbar .ct-cmp { align-self: stretch; gap: calc(4 * var(--du)); }
+.panel.bbterm.gp-term .gp-chrome .gp-toolbar .gp-related { padding: 0 calc(12 * var(--du)); border-left: calc(2 * var(--du)) solid #000; }
+.panel.bbterm.gp-term .gp-chrome .gp-toolbar .gp-related b { font-size: calc(32 * var(--du)); font-weight: 600; }
+.panel.bbterm.gp-term .gp-chrome .gp-toolbar .ct-cmp > input { align-self: center; width: calc(176 * var(--du)); height: calc(23 * var(--du)); padding: 0 calc(8 * var(--du)); border: 0; border-radius: 0;
+  background: var(--field-bg); color: #000; font: 400 calc(22 * var(--du))/1 var(--dt-font); }
+.panel.bbterm.gp-term .gp-chrome .gp-toolbar .ct-cmp > input::placeholder { color: #5a3a10; opacity: 1; }
+.panel.bbterm.gp-term .gp-chrome .gp-toolbar .gp-edit { min-width: calc(124 * var(--du)); margin-left: calc(2 * var(--du)); }
+.panel.bbterm.gp-term .gp-chrome .gp-toolbar .gp-edit svg { width: calc(21 * var(--du)); height: calc(21 * var(--du)); fill: currentColor; stroke: none; }
+.panel.bbterm.gp-term .gp-chrome .gp-toolbar .gp-cog { min-width: calc(34 * var(--du)); border: 0; background: transparent; }
+.panel.bbterm.gp-term .gp-chrome .gp-toolbar .gp-cog svg { width: calc(21 * var(--du)); height: calc(21 * var(--du)); }
+
+/* ---- legend: ⊟ ■ Last Price  value, then High / Average / Low on a tree ------------------------------------------ */
+.panel.bbterm.gp-term .gp-shell .chart-info { left: calc(6 * var(--du)); top: calc(6 * var(--du)); max-width: min(60%, calc(520 * var(--du))); padding: calc(3 * var(--du)) calc(10 * var(--du)) calc(4 * var(--du)) calc(3 * var(--du));
+  border: 0; border-radius: 0; background: rgba(22, 22, 22, .86); color: #e8e8e8; font-family: var(--dt-font); line-height: 1.2; }
+.panel.bbterm.gp-term .gp-shell .chart-info[data-pos="TR"] { left: auto; right: 72px; }
+.panel.bbterm.gp-term .gp-shell .chart-info[data-pos="BL"] { top: auto; bottom: 40px; }
+.panel.bbterm.gp-term .gp-shell .chart-info[data-pos="BR"] { top: auto; bottom: 40px; left: auto; right: 72px; }
+.panel.bbterm.gp-term .gp-shell .chart-info :is(.chart-legend, .chart-stats, .chart-cursor) { font-family: var(--dt-font); font-size: max(9px, calc(17 * var(--du))); }
+.panel.bbterm.gp-term .gp-shell .chart-info .chart-head { align-self: stretch; align-items: flex-start; gap: calc(3 * var(--du)); }
+.panel.bbterm.gp-term .gp-shell .chart-info .chart-legend { flex: 1; }
+.panel.bbterm.gp-term .gp-shell .chart-info .lg-v { float: right; margin-left: calc(20 * var(--du)); white-space: pre; }
+.panel.bbterm.gp-term .gp-shell .chart-info .ct-fold { box-sizing: border-box; width: calc(13 * var(--du)); height: calc(13 * var(--du)); margin-top: calc(5 * var(--du)); padding: 0; border: 1px solid #8e8e8e; border-radius: 0; color: #c8c8c8; opacity: 1; }
+.panel.bbterm.gp-term .gp-shell .chart-info .ct-fold svg { width: 100%; height: 100%; }
+.panel.bbterm.gp-term .gp-shell .chart-info .ct-sw:not(.cmp) { width: calc(15 * var(--du)); height: calc(15 * var(--du)); margin-right: calc(5 * var(--du)); border-radius: 0; vertical-align: calc(-1 * var(--du)); }
+.panel.bbterm.gp-term .gp-shell .chart-info .chart-stats { padding: 0 0 0 calc(16 * var(--du)); }
+.panel.bbterm.gp-term .gp-shell .chart-info .chart-stats .g { flex: none; width: calc(15 * var(--du)); margin-right: calc(5 * var(--du)); color: #c8c8c8; text-align: center; }
+.panel.bbterm.gp-term .gp-shell .chart-info .chart-stats > div { position: relative; gap: 0; }
+.panel.bbterm.gp-term .gp-shell .chart-info .chart-stats > div[data-g="┄"] > .g { align-self: stretch; font-size: 0; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M0 3.4h12v1.2H0zM6 .8L8.6 4 6 7.2 3.4 4z' fill='%23c8c8c8'/%3E%3C/svg%3E") center / calc(14 * var(--du)) no-repeat; }
+.panel.bbterm.gp-term .gp-shell .chart-info .chart-stats > div::before { content: ""; position: absolute; top: 0; bottom: 0; left: calc(-10 * var(--du)); border-left: 1px solid #7a7a7a; }
+.panel.bbterm.gp-term .gp-shell .chart-info .chart-stats > div:last-child::before { bottom: 50%; }
+.panel.bbterm.gp-term .gp-shell .chart-info .chart-stats > div::after { content: ""; position: absolute; top: 50%; left: calc(-10 * var(--du)); width: calc(7 * var(--du)); border-top: 1px solid #7a7a7a; }
+.panel.bbterm.gp-term .gp-shell .chart-info .chart-stats :is(.k, .n) { color: #e8e8e8; }
+
+/* the pane labels and the plot's own tools */
+.panel.bbterm.gp-term .gp-pane-label { gap: calc(6 * var(--du)); padding: calc(3 * var(--du)) calc(8 * var(--du)); background: rgba(22, 22, 22, .86); color: #e8e8e8; font: 400 max(9px, calc(17 * var(--du)))/1.2 var(--dt-font); }
+.panel.bbterm.gp-term .gp-pane-label i { width: calc(15 * var(--du)); height: calc(15 * var(--du)); }
+.panel.bbterm.gp-term .gp-plot-tools { gap: calc(4 * var(--du)); }
+.panel.bbterm.gp-term .gp-plot-tools > button { gap: calc(8 * var(--du)); height: calc(24 * var(--du)); padding: 0 calc(12 * var(--du)); border: 0; border-radius: 0; background: #222; color: #c8c8c8;
+  font: 400 max(8px, calc(16 * var(--du)))/1 var(--dt-font); }
+.panel.bbterm.gp-term .gp-plot-tools > button span { font: inherit; }
+.panel.bbterm.gp-term .gp-plot-tools > button svg { width: calc(17 * var(--du)); height: calc(17 * var(--du)); color: #8e8e8e; }
+.panel.bbterm.gp-term .gp-plot-tools > button:hover { color: #fff; }
+.panel.bbterm.gp-term .gp-plot-tools > button.on, .panel.bbterm.gp-term .gp-plot-tools > button.on svg { background: #005bc1; color: #fff; }
+
+/* ---- Edit Chart column -------------------------------------------------------------------------------------------- */
+.panel.bbterm.gp-term .gp-editor { flex: 0 0 min(40%, calc(411 * var(--du))); border-left: 1px solid #3d444a; background: #000; color: #faa63a; font: 400 calc(24 * var(--du))/1.15 var(--dt-font); }
+.panel.bbterm.gp-term .gp-editor[hidden] { display: none; }
+.panel.bbterm.gp-term .gp-editor button { font: inherit; }
+.panel.bbterm.gp-term .gp-editor header { padding: calc(28 * var(--du)) calc(4 * var(--du)) calc(32 * var(--du)) calc(18 * var(--du)); }
+.panel.bbterm.gp-term .gp-editor .gp-browse { color: #fff; font-size: calc(23 * var(--du)); }
+.panel.bbterm.gp-term .gp-editor .gp-browse:hover { color: #66cde6; }
+.panel.bbterm.gp-term .gp-editor label { gap: calc(8 * var(--du)); }
+.panel.bbterm.gp-term .gp-editor-controls { gap: calc(8 * var(--du)); padding: 0 calc(10 * var(--du)) calc(14 * var(--du)) calc(18 * var(--du)); }
+.panel.bbterm.gp-term .gp-series-list { gap: calc(28 * var(--du)); padding: 0 calc(10 * var(--du)) calc(10 * var(--du)) 0; }
+.panel.bbterm.gp-term .gp-group { gap: 0; }
+.panel.bbterm.gp-term .gp-series { gap: calc(8 * var(--du)); min-height: calc(28 * var(--du)); }
+.panel.bbterm.gp-term .gp-g > .gp-fold { width: calc(10 * var(--du)); margin-right: calc(-2 * var(--du)); opacity: 0; }
+.panel.bbterm.gp-term .gp-g:hover > .gp-fold, .panel.bbterm.gp-term .gp-g > .gp-fold:focus-visible, .panel.bbterm.gp-term .gp-group.closed .gp-fold { opacity: 1; }
+.panel.bbterm.gp-term .gp-g > .gp-tri { width: calc(10 * var(--du)); border: 0; opacity: 0; }
+.panel.bbterm.gp-term .gp-c { padding-left: calc(39 * var(--du)); }
+.panel.bbterm.gp-term .gp-g > .gp-remove { visibility: hidden; }
+.panel.bbterm.gp-term .gp-g:hover > .gp-remove, .panel.bbterm.gp-term .gp-g > .gp-remove:focus-visible { visibility: visible; }
+.panel.bbterm.gp-term .gp-series input[type="color"] { width: calc(26 * var(--du)); height: calc(28 * var(--du)); }
+.panel.bbterm.gp-term .gp-editor .gp-field { height: calc(25 * var(--du)); border: 0; border-radius: 0; font: 400 calc(23 * var(--du))/1 var(--dt-font); }
+.panel.bbterm.gp-term .ds-selbar:empty { display: none; }
+
+/* the quote rows' feed mark, as CHART shows it; no undo keys until there is something to undo */
+.panel.bbterm.gp-term .sh-bars { align-self: flex-end; width: calc(36 * var(--du)); height: calc(11 * var(--du)); margin-bottom: calc(6 * var(--du)); background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 39 12'%3E%3Cpath d='M0 6h6v6H0zM8 0h6v12H8z' fill='%23e59a14'/%3E%3Cpath d='M16.5 6h6v6h-6zM25 6h6v6h-6zM33.5 6H39v6h-5.5z' fill='%23505050'/%3E%3C/svg%3E") center / contain no-repeat; }
+.panel.bbterm.gp-term .sh-fresh:is([data-state="stale"], [data-state="unknown"]) .sh-bars { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 39 12'%3E%3Cpath d='M0 6h6v6H0zM8 0h6v12H8z' fill='%238e8e8e'/%3E%3Cpath d='M16.5 6h6v6h-6zM25 6h6v6h-6zM33.5 6H39v6h-5.5z' fill='%23505050'/%3E%3C/svg%3E"); }
+.panel.bbterm.gp-term .sh-fresh[data-state="error"] .sh-bars { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 39 12'%3E%3Cpath d='M0 6h6v6H0zM8 0h6v12H8z' fill='%23ff5a52'/%3E%3Cpath d='M16.5 6h6v6h-6zM25 6h6v6h-6zM33.5 6H39v6h-5.5z' fill='%23505050'/%3E%3C/svg%3E"); }
+.panel.bbterm.gp-term .sh-bars > path { display: none; }
+.panel.bbterm.gp-term .gp-params .gp-undos:not(:has(.gp-undo:not(:disabled))) { display: none; }

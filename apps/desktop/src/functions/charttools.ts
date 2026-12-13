@@ -100,25 +100,25 @@ export interface ToolOpts {
 export type IconName = "track" | "annotate" | "news" | "zoom" | "cog" | "content" | "calendar" | "studies" | "replay" | "mtf" | "paper"
   | "line" | "mountain" | "candle" | "bars" | "ha" | "hist" | "table" | "pencil" | "events" | "chev" | "fold" | "unfold" | "more" | "undo" | "redo";
 const PATHS: Record<IconName, string> = {
-  track: "M8 1v4M8 11v4M1 8h4M11 8h4M8 6.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3",
-  annotate: "M13.5 2.5c-3 0-6.5 2.5-8.5 6.5l-1.5 4.5 4.5-1.5c4-2 6.5-5.5 6.5-8.5zM3.5 13.5l4-4M9 4.5l2.5 2.5",
-  news: "M2.5 3.5h9v9h-9zM11.5 6.5h2v5.5a.5.5 0 0 1-.5.5h-1.5M4.5 6h5M4.5 8.5h5M4.5 11h3",
+  track: "M7 1.5h2V7h5.5v2H9v5.5H7V9H1.5V7H7z",
+  annotate: "M3 13L13 3M3 13h4",
+  news: "M2 2h12v12H2zM4 4.5V6h8V4.5zM4 7.5V9h8V7.5zM4 10.5V12h5v-1.5z",
   zoom: "M7 2.5a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9zM10.3 10.3l3.7 3.7M5 7h4M7 5v4",
-  cog: "M6.9 1.8h2.2l.4 1.7 1.2.5 1.5-.9 1.6 1.6-.9 1.5.5 1.2 1.7.4v2.2l-1.7.4-.5 1.2.9 1.5-1.6 1.6-1.5-.9-1.2.5-.4 1.7H6.9l-.4-1.7-1.2-.5-1.5.9-1.6-1.6.9-1.5-.5-1.2-1.7-.4V6.9l1.7-.4.5-1.2-.9-1.5 1.6-1.6 1.5.9 1.2-.5zM8 6a2 2 0 1 0 0 4 2 2 0 0 0 0-4z",
+  cog: "M6.8 0h2.4l.35 2.1 1.5.6 1.75-1.25 1.7 1.7-1.25 1.75.6 1.5 2.1.35v2.4l-2.1.35-.6 1.5 1.25 1.75-1.7 1.7-1.75-1.25-1.5.6L9.2 16H6.8l-.35-2.1-1.5-.6-1.75 1.25-1.7-1.7 1.25-1.75-.6-1.5L0 9.25v-2.4l2.1-.35.6-1.5L1.45 3.15l1.7-1.7L4.9 2.7l1.55-.6zM8 5.2a2.8 2.8 0 1 0 0 5.6 2.8 2.8 0 1 0 0-5.6z",
   content: "M3.5 4l4 4-4 4M8.5 4l4 4-4 4",
   calendar: "M2.5 3.5h11v10h-11zM2.5 6.5h11M5.5 2v3M10.5 2v3M5 9h1.5M9.5 9H11M5 11.5h1.5",
   studies: "M5.5 13.5c1.5 0 1.8-1.2 2-3l.6-5.5c.2-1.6.6-2.5 2.1-2.5M5 6.5h5M10 10.5l3.5 3.5M13.5 10.5L10 14",
   replay: "M3 3v10M6 3.5l7 4.5-7 4.5z",
   mtf: "M1.5 3.5h3.5v9h-3.5zM6.25 3.5h3.5v9h-3.5zM11 3.5h3.5v9h-3.5z",
   paper: "M8 1.5v13M11 4H6.5a2 2 0 0 0 0 4h3a2 2 0 0 1 0 4H5",
-  line: "M1.5 12.5l4-5 3 3 6-7",
+  line: "M1.2 2v12h14.4M3.4 10.2l4.5-4.5 3.4 3.4 4.3-4.3",
   mountain: "M1.5 13.5V11l4-5 3 3 6-6v10.5zM1.5 13.5h13",
   candle: "M4.5 1.5v3M4.5 11.5v3M3 4.5h3v7H3zM11.5 2.5v2.5M11.5 10v3.5M10 5h3v5h-3z",
-  bars: "M4.5 2v12M2.5 5h2M4.5 11h2M11.5 2v12M9.5 4h2M11.5 9h2",
+  bars: "M4 .5v15M12 .5v15M.6 4H4M4 11.4h3.4M12 5h3.4M8.6 12.8H12",
   hist: "M1 8h14M3 8V3M6 8V5M9 8v4M12 8v6",
   ha: "M4.5 2.5v11M3 5h3v6H3zM11.5 2.5v11M10 4h3v5h-3zM7 8h2",
   table: "M2 2.5h12v11H2zM2 6h12M2 9.5h12M6 6v7.5",
-  pencil: "M10.5 2.5l3 3-8 8H2.5v-3zM9 4l3 3",
+  pencil: "M12.2.3l3 3-8.4 8.6-3.2-2.9zM2.7 10.2l3.2 2.9L.4 15.6z",
   events: "M8 2.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11z",
   chev: "M4.5 6.5L8 10l3.5-3.5",
   fold: "M3.5 8h9",
@@ -134,7 +134,10 @@ const shortDay = (x: Time, fmt: (x: Time) => string) => {
   return y && m && d ? t(`${d}/${m}/${y.slice(2)}`, `${m}/${d}/${y.slice(2)}`) : fmt(x);
 };
 
-/** 15-px stroke icon in the text colour. */
+/** The marks the terminal draws filled. */
+const SOLID = new Set<IconName>(["track", "news", "cog", "pencil"]);
+
+/** 15-px icon in the text colour. */
 export function icon(name: IconName): SVGSVGElement {
   const ns = "http://www.w3.org/2000/svg";
   const svg = document.createElementNS(ns, "svg");
@@ -144,8 +147,10 @@ export function icon(name: IconName): SVGSVGElement {
   svg.setAttribute("aria-hidden", "true");
   const path = document.createElementNS(ns, "path");
   path.setAttribute("d", PATHS[name]);
-  path.setAttribute("fill", "none");
-  path.setAttribute("stroke", "currentColor");
+  const solid = SOLID.has(name);
+  path.setAttribute("fill", solid ? "currentColor" : "none");
+  path.setAttribute("fill-rule", "evenodd");
+  path.setAttribute("stroke", solid ? "none" : "currentColor");
   path.setAttribute("stroke-width", "1.4");
   path.setAttribute("stroke-linecap", "round");
   path.setAttribute("stroke-linejoin", "round");
@@ -369,7 +374,7 @@ export function chartTools(o: ToolOpts) {
     }
     const when = (x: Time) => (defaults.showDate ? ` ${t("em", "on")} ${shortDay(x, o.fmtTime)}` : "");
     const first = vis[0].value, last = vis[vis.length - 1].value, chg = first ? (last / first - 1) * 100 : null;
-    const row = (g: string, k: string, val: string) => el("div", {}, el("span", { class: "g" }, g), el("span", { class: "k" }, k), el("span", { class: "n" }, val));
+    const row = (g: string, k: string, val: string) => el("div", { "data-g": g }, el("span", { class: "g" }, g), el("span", { class: "k" }, k), el("span", { class: "n" }, val));
     stats.replaceChildren(...[
       // The legend line carries the last price; the last visible value gets its own row when the chart is not in price.
       o.valueLabel ? row("·", o.valueLabel, num(vis[vis.length - 1].value)) : null,

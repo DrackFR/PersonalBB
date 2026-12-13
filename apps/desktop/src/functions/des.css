@@ -1,121 +1,7 @@
-/* DESC (des.ts, desterm.ts) — the security description exactly as the terminal prints it, in both themes: the colours
-   and the typeface are the reference picture's own, not the theme's. Every measure is in --du, one pixel of that
-   picture (a 2× capture, 1846 wide): half a CSS pixel on a wide panel, less on a narrow one. The installed Bloomberg
-   face is used when the machine has it (never bundled). */
-@font-face { font-family: "pbb-term"; src: local("Bloomberg Prop Unicode N"), local("BloombergPropUnicodeN"), local("Blpunt-Font"), local("Blpunt"); }
-
-.panel.des-term {
-  --du: max(.34px, min(calc(.5px * var(--fs-scale, 1)), calc(100cqw / 1320)));
-  --dt-font: "pbb-term", var(--sans);
-  --dt-amber: #f89c30; --dt-white: #e8e8e8; --dt-grey: #8e8e8e; --dt-green: #52d67c; --dt-red: #ff5a52;
-  --dt-cyan: #66cde6; --dt-link: #569af7; --dt-yellow: #fbe94e; --dt-bar: #871e26; --dt-hdr: #212121; --dt-line: #3c3c3c;
-  /* the rest of the screen (boxes below the fold, menus of the bar) takes the same ground and inks */
-  --bg-panel: #000; --text-primary: #e8e8e8; --text-muted: #8e8e8e; --text-faint: #6a6a6a; --bb-amber-text: #f89c30;
-  --mnemonic: #f89c30; --border-faint: #202020; --border-strong: #3c3c3c; --up: #52d67c; --down: #ff5a52;
-  background: #000;
-}
-/* the terminal's screen has no footer of its own: the freshness lives in the signal bars */
-.panel.panel.des-term > :is(.pstatus, .psug) { display: none; }
-.panel.des-term:not(.cmd-on) > .pw-cmd { display: none; }
-
-/* ---- title line: < > | NAME Equity ▾ | DES ▾ | Related Functions Menu …… Message · export · ? ---------------------- */
-.panel.des-term > .ptitle { display: flex; align-items: center; gap: 0; flex: 0 0 calc(36 * var(--du)); height: calc(36 * var(--du)); min-height: 0; padding: 0;
-  border: 0; border-radius: 0; background: #1b1b1b; color: #d8d8d8; font: 400 calc(25 * var(--du))/1 var(--dt-font); letter-spacing: 0; text-transform: none; overflow: hidden; }
-.panel.des-term > .ptitle :is(.pleft, .pmid, .phov) { display: contents; }
-.panel.des-term > .ptitle :is(.fnm, .sub, .spill, .ptq, .pn, .pgear, .pcmdbtn) { display: none; }
-.panel.des-term > .ptitle .pnav { order: 1; display: inline-flex; width: calc(34 * var(--du)); height: 100%; margin: 0; padding: 0; background: none; color: #d8d8d8; }
-.panel.des-term > .ptitle .pnav svg { display: none; }
-.panel.des-term > .ptitle .pback::before { content: "<"; font: calc(34 * var(--du))/1 var(--dt-font); }
-.panel.des-term > .ptitle .pfwd::before { content: ">"; font: calc(34 * var(--du))/1 var(--dt-font); }
-.panel.des-term > .ptitle .pnav:disabled { opacity: .5; }
-.panel.des-term > .ptitle :is(.secsel, .fn, .dt-rel) { order: 3; display: inline-flex; align-items: center; flex: 0 1 auto; min-width: 0; height: calc(24 * var(--du));
-  margin: 0 0 0 calc(6 * var(--du)); padding: 0 calc(8 * var(--du)) 0 calc(12 * var(--du)); border: 0; border-left: 1px solid #5a5a5a; border-radius: 0; background: none;
-  color: #d8d8d8; font: inherit; letter-spacing: 0; text-transform: none; white-space: nowrap; cursor: pointer; }
-.panel.des-term > .ptitle .secsel.psec[hidden] { display: none; }
-.panel.des-term > .ptitle .psec .fa-sec { min-width: 0; max-width: calc(560 * var(--du)); height: calc(28 * var(--du)); margin: 0; background: none; border: 0; box-shadow: none;
-  color: inherit; font: inherit; }
-.panel.des-term > .ptitle .psec .fa-sec::after { padding: 0 calc(4 * var(--du)) 0 0; line-height: calc(28 * var(--du)); }
-.panel.des-term > .ptitle .psec .fa-sec > input.fa-sec-in { padding: 0; }
-.panel.des-term > .ptitle .psec .fa-sec[data-name]:not(:focus-within)::after { content: attr(data-name); visibility: visible; }
-.panel.des-term > .ptitle .psec .fa-sec[data-name]:not(:focus-within) > input.fa-sec-in { color: transparent; }
-.panel.des-term > .ptitle .psec .fa-sec:focus-within { background: var(--dt-amber); color: #000; }
-.panel.des-term > .ptitle .psec-dd { width: calc(28 * var(--du)); height: calc(28 * var(--du)); color: #d8d8d8; }
-.panel.des-term > .ptitle .psec-dd::before { border-width: calc(9 * var(--du)) calc(7 * var(--du)) 0; }
-.panel.des-term > .ptitle .fn { order: 4; font-size: 0; }
-.panel.des-term > .ptitle .fn::after { content: "DES ▾"; font-size: calc(25 * var(--du)); }
-.panel.des-term > .ptitle .dt-rel { order: 5; gap: calc(12 * var(--du)); }
-.panel.des-term > .ptitle :is(.fn, .dt-rel, .dt-msg):hover { color: #fff; text-decoration: none; }
-.dt-chev { width: calc(16 * var(--du)); height: calc(20 * var(--du)); fill: none; stroke: currentColor; stroke-width: 1.6; }
-.panel.des-term > .ptitle .gchip { order: 6; height: calc(28 * var(--du)); margin-left: calc(10 * var(--du)); }
-.panel.des-term > .ptitle:not(:hover) .gchip:not(.open) { visibility: hidden; }
-.panel.des-term > .ptitle .pgrip { display: none; }
-.panel.des-term > .ptitle .dt-msg { order: 8; display: inline-flex; align-items: center; gap: calc(8 * var(--du)); flex: none; height: 100%; margin-left: auto; padding: 0 calc(14 * var(--du));
-  border: 0; background: none; color: #d8d8d8; font: inherit; cursor: pointer; }
-.dt-env { width: calc(26 * var(--du)); height: calc(19 * var(--du)); fill: currentColor; fill-rule: evenodd; }
-.panel.des-term > .ptitle .pright { order: 9; flex: none; min-width: 0; gap: 0; height: 100%; }
-.panel.des-term > .ptitle .tools .pib { width: calc(34 * var(--du)); height: 100%; }
-.panel.des-term > .ptitle .tools .pib svg { width: calc(24 * var(--du)); height: calc(24 * var(--du)); }
-/* list, pop out, maximise, close: only while the pointer or the focus is on the title line */
-.panel.des-term > .ptitle:not(:hover, :focus-within) .tools .pib:not(.opts) { display: none; }
-.panel.des-term > .ptitle .tools .pib.opts { order: 9; display: inline-flex; gap: calc(6 * var(--du)); width: auto; padding: 0 calc(10 * var(--du)); background: none; color: #d8d8d8; }
-.panel.des-term > .ptitle .pib.opts :is(svg, .opts-t) { display: none; }
-.panel.des-term > .ptitle .pib.opts::before { content: ""; width: calc(26 * var(--du)); height: calc(24 * var(--du)); background: currentColor;
-  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 14'%3E%3Cpath d='M0 0h13v4h-2V2H2v9h4v2H0zM8 8h4V5.5L16 9.5 12 13.5V11H8z'/%3E%3C/svg%3E") center / contain no-repeat;
-  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 14'%3E%3Cpath d='M0 0h13v4h-2V2H2v9h4v2H0zM8 8h4V5.5L16 9.5 12 13.5V11H8z'/%3E%3C/svg%3E") center / contain no-repeat; }
-.panel.des-term > .ptitle .pib.opts::after { content: "▾"; font-size: calc(22 * var(--du)); }
-.panel.des-term > .ptitle .phelp { order: 10; display: inline-flex; flex: none; align-items: center; justify-content: center; width: calc(46 * var(--du)); height: 100%; margin: 0;
-  padding: 0; border: 0; border-radius: 0; background: var(--dt-yellow); color: #000; cursor: pointer; }
-.panel.des-term > .ptitle .phelp svg { display: none; }
-.panel.des-term > .ptitle .phelp::before { content: "?▾"; font: 700 calc(25 * var(--du))/1 var(--dt-font); }
-
-/* ---- the two quote rows ------------------------------------------------------------------------------------------ */
-.panel.des-term .sechead.sh-term { padding: 0; border: 0; background: #000; color: var(--dt-white); font: 400 calc(31 * var(--du))/1 var(--dt-font); }
-.sh-term :is(.sh-1, .sh-2) { gap: 0; }
-.sh-term .sh-1 { height: calc(38 * var(--du)); }
-.sh-term .sh-2 { height: calc(34 * var(--du)); font-size: calc(30 * var(--du)); }
-.sh-term .sh-id { gap: 0; }
-.sh-term .sh-id > :not(.sh-tag, .sh-tk) { display: none; }
-.sh-term .sh-tag { width: calc(14 * var(--du)); height: calc(29 * var(--du)); margin: 0 calc(3 * var(--du)) 0 calc(4 * var(--du)); background: #4a90f7; }
-.sh-term .sh-tk { font-size: inherit; font-weight: 400; letter-spacing: 0; }
-.sh-term :is(.sh-cur, .sh-px, .sh-chg) { font-size: inherit; }
-.sh-term .sh-cur { margin-left: calc(25 * var(--du)); color: var(--dt-grey); }
-.sh-term .sh-px { margin-left: calc(56 * var(--du)); }
-.sh-term .sh-ar { margin-right: calc(8 * var(--du)); }
-.sh-term .sh-chg { margin-left: calc(40 * var(--du)); }
-.sh-term .sh-spark { margin-left: calc(24 * var(--du)); }
-.sh-term .sh-spark svg { width: calc(106 * var(--du)); height: calc(28 * var(--du)); }
-.sh-term .sh-ba { margin-left: calc(62 * var(--du)); }
-.sh-term .sh-sz { margin-left: calc(98 * var(--du)); color: #c8c8c8; }
-.sh-term .sh-fresh { align-self: center; width: calc(30 * var(--du)); height: calc(28 * var(--du)); margin-left: calc(20 * var(--du)); }
-.sh-bars { width: calc(28 * var(--du)); height: calc(22 * var(--du)); fill: var(--dt-amber); }
-.sh-fresh[data-state="stale"] .sh-bars, .sh-fresh[data-state="unknown"] .sh-bars { fill: var(--dt-grey); }
-.sh-fresh[data-state="error"] .sh-bars { fill: var(--dt-red); }
-.sh-term .sh-mkt, .sh-term .sh-mkt.closed, .sh-term .sh-mkt.unknown { justify-content: center; width: calc(34 * var(--du)); height: calc(32 * var(--du)); margin-left: calc(14 * var(--du));
-  padding: 0; background: #8a8a8a; color: #000; }
-.sh-term .sh-mkt.open, .sh-term .sh-mkt.live { background: var(--dt-yellow); }
-.sh-gauge { width: calc(28 * var(--du)); height: calc(28 * var(--du)); fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
-.sh-term :is(.sh-at, .sh-f) { gap: calc(14 * var(--du)); margin-left: calc(28 * var(--du)); }
-.sh-term .sh-at { margin-left: calc(15 * var(--du)); color: #b4b4b4; }
-.sh-term .sh-l { color: var(--dt-amber); }
-.sh-term .sh-d { color: #b4b4b4; }
-
-/* ---- the crimson bar: [security on amber] 98) Report | 99) Contact IR …… Page 1/5  Security Description: Equity ----- */
-.panel.des-term .ptool:has(.fa-head) { display: block; padding: 0; border: 0; background: #000; }
-.panel.des-term .fa-bar.scr-bar { gap: 0; min-height: calc(33 * var(--du)); height: calc(33 * var(--du)); padding: 0 0 0 calc(5 * var(--du)); border: 0; background: var(--dt-bar);
-  color: #fff; font: 400 calc(28 * var(--du))/1 var(--dt-font); }
-.panel.des-term .fa-bar .fa-sec { width: calc(278 * var(--du)); min-width: 0; max-width: none; height: calc(33 * var(--du)); margin: 0; border: 0; border-radius: 0; background: #f3ad4b;
-  color: #2a1800; font: inherit; }
-.panel.des-term .fa-bar .fa-sec::after { padding: 0; }
-.panel.des-term .fa-bar .fa-sec > input.fa-sec-in { padding: 0 0 0 calc(3 * var(--du)); }
-.panel.des-term .fa-bar .fa-sec > .fa-sec-dd { opacity: 0; }
-.panel.des-term .fa-bar .fa-sec:hover > .fa-sec-dd { opacity: 1; }
-.panel.des-term .fa-bar .fa-act { justify-content: center; gap: 0; min-width: calc(208 * var(--du)); height: calc(33 * var(--du)); padding: 0 calc(12 * var(--du)); border: 0;
-  border-right: calc(3 * var(--du)) solid #5a1219; border-radius: 0; background: transparent; color: #fff; font: inherit; }
-.panel.des-term .fa-bar .fa-act:hover { background: #a3252f; }
-.panel.des-term .fa-bar .scr-n { margin-right: calc(10 * var(--du)); color: #f0d0d2; font: 400 calc(22 * var(--du))/1 var(--dt-font); opacity: 1; }
-.panel.des-term .fa-bar .fa-title { gap: calc(22 * var(--du)); padding: 0 calc(21 * var(--du)) 0 0; color: #fff; font: inherit; letter-spacing: 0; text-transform: none; }
-.panel.des-term .fa-bar .des-pg { font-size: calc(23 * var(--du)); }
-.panel.des-term .fa-bar .scr-popout { display: none; }
+/* DESC (des.ts, desterm.ts) — the security description as the terminal prints it, in both themes: the colours and the
+   typeface are the reference picture's own, not the theme's. The frame around it is shell/bbterm.css. */
+/* no footer of its own: the freshness lives in the signal bars */
+.panel.panel.des-term > .pstatus { display: none; }
 
 /* ---- folder tabs over the content column ------------------------------------------------------------------------- */
 .panel.des-term .dt-tabs { display: flex; align-items: flex-end; gap: calc(6 * var(--du)); width: calc(1301 * var(--du)); max-width: 100%; margin: calc(11 * var(--du)) auto 0;
@@ -186,7 +72,7 @@ button.dt-h:hover { background: #2e2e2e; }
 .dt-chart:focus-visible { outline: 1px solid #fff; outline-offset: -1px; }
 .dt-none { display: flex; align-items: center; justify-content: center; color: var(--dt-grey); cursor: default; }
 svg.des-chart { display: block; }
-.des-ca { fill: #06183a; }
+.des-ca { fill: #032041; }
 .des-cl { fill: none; stroke: #c6d2e8; stroke-width: 1; stroke-linejoin: round; }
 .des-cax { stroke: #7c7c7c; stroke-width: 1; shape-rendering: crispEdges; }
 .des-ct { fill: #b8b8b8; font: max(7px, calc(14 * var(--du))) var(--dt-font); }

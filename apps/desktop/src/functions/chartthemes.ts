@@ -1,4 +1,4 @@
-// Chart themes (96) Actions → Themes): the six presets of the terminal, the user's own (custom: created here) and the ones
+// Chart themes (96) Actions → Themes): the seven presets (the terminal's six and Gradient), the user's own (custom: created here) and the ones
 // received as a file (a theme exported from another computer). A theme colours the plot, the main line or the candles, the
 // volume and the deviation lines; the rest of the screen keeps the workspace theme. Stored in pbb.chart.themes; the default
 // one in pbb.chart.theme; a chart's own in its THEME: tail. The preview draws the chart that is open, not a sample.
@@ -14,8 +14,12 @@ import { lcAlpha } from "./studies";
 
 export interface ChartTheme {
   background: string; grid: string; ink: string; areaTop: string; areaBottom: string; axis: string;
+  /** The plot's bottom colour: a vertical gradient from `background` (flat when absent). */
+  background2?: string;
   /** Candles, volume and deviation lines: the workspace's when absent (the presets). */
   up?: string; down?: string; volume?: string; band?: string;
+  /** The terminal look only: fine dots and a grey rule between panes. */
+  gridStyle?: number; separator?: string;
 }
 const PRESETS: Record<string, ChartTheme> = {
   Charcoal: { background: "#10161d", grid: "#263442", ink: "#eef6ff", areaTop: "rgba(44, 108, 161, 0.54)", areaBottom: "rgba(12, 37, 59, 0.23)", axis: "#b0bdcb" },
@@ -24,21 +28,35 @@ const PRESETS: Record<string, ChartTheme> = {
   Grey: { background: "#282a2d", grid: "#3f444a", ink: "#e8e9eb", areaTop: "rgba(143, 152, 164, 0.48)", areaBottom: "rgba(90, 101, 117, 0.13)", axis: "#c3c6cb" },
   White: { background: "#fafbfd", grid: "#e1e5ea", ink: "#1d3c5c", areaTop: "rgba(76, 132, 193, 0.42)", areaBottom: "rgba(125, 170, 219, 0.12)", axis: "#485b6d" },
   "Black and White": { background: "#000000", grid: "#252525", ink: "#ffffff", areaTop: "rgba(200, 200, 200, 0.24)", areaBottom: "rgba(200, 200, 200, 0.04)", axis: "#cccccc" },
+  Gradient: { background: "#2b3640", background2: "#000000", grid: "#5f6873", ink: "#ffffff", areaTop: "rgba(255, 255, 255, 0.20)", areaBottom: "rgba(255, 255, 255, 0.02)", axis: "#d8dde3" },
 };
 interface Stored { custom: Record<string, ChartTheme>; received: Record<string, ChartTheme> }
 const stored = (): Stored => ({ custom: {}, received: {}, ...load<Partial<Stored>>("pbb.chart.themes", {}) });
 const all = (): Record<string, ChartTheme> => ({ ...stored().received, ...stored().custom, ...PRESETS });
 const slug = (name: string) => name.toUpperCase().replace(/\s+/g, "_");
 
+/** The theme of a chart with none chosen: the terminal's own screen, in both workspace themes. A line or area colour set in
+ *  the chart defaults still wins. WORKSPACE (a choice in the dialog) is the workspace theme's own colours. */
+const WORKSPACE = "WORKSPACE";
+function terminal(): ChartTheme {
+  const d = chartDefaults();
+  return { background: "#000000", grid: "#4a505a", gridStyle: 4, separator: "#3d444a", axis: "#b8bcc4", ink: d.lineColor || "#c9d2e2",
+    areaTop: d.areaColor ? lcAlpha(d.areaColor, 0.5) : "#032041", areaBottom: d.areaColor ? lcAlpha(d.areaColor, 0.12) : "#032041", volume: "#8196b2" };
+}
+
 const nameOf = (tails: string[]): string => {
   const local = tails.find((x) => x.startsWith("THEME:"))?.slice(6);
   if (local === "BASE") return "";
+  if (local === WORKSPACE) return WORKSPACE;
   const own = local ? Object.keys(all()).find((k) => slug(k) === local) : undefined;
   return own ?? load<string>("pbb.chart.theme", "");
 };
-export const chartTheme = (tails: string[]): ChartTheme | undefined => all()[nameOf(tails)];
+export const chartTheme = (tails: string[]): ChartTheme | undefined => {
+  const name = nameOf(tails);
+  return name === WORKSPACE ? undefined : all()[name] ?? terminal();
+};
 
-const FIELDS: [key: keyof ChartTheme, pt: string, en: string][] = [["background", "Fundo", "Background"], ["grid", "Grade", "Grid"], ["axis", "Texto dos eixos", "Axis text"],
+const FIELDS: [key: keyof ChartTheme, pt: string, en: string][] = [["background", "Fundo", "Background"], ["background2", "Fundo (embaixo)", "Background (bottom)"], ["grid", "Grade", "Grid"], ["axis", "Texto dos eixos", "Axis text"],
   ["ink", "Linha principal", "Main line"], ["up", "Candle de alta", "Up candle"], ["down", "Candle de baixa", "Down candle"], ["volume", "Volume", "Volume"], ["band", "Linhas de desvio", "Deviation lines"]];
 const HEX = /^#[0-9a-f]{6}$/i;
 /** A theme read from a file: what is not a colour is refused. */
@@ -46,14 +64,14 @@ function readTheme(x: any): ChartTheme | null {
   if (!x || !["background", "grid", "ink", "axis"].every((k) => HEX.test(x[k]))) return null;
   const opt = (k: string) => (HEX.test(x[k] ?? "") ? { [k]: x[k] } : {});
   return { background: x.background, grid: x.grid, ink: x.ink, axis: x.axis, areaTop: lcAlpha(x.ink, 0.4), areaBottom: lcAlpha(x.ink, 0.08),
-    ...opt("up"), ...opt("down"), ...opt("volume"), ...opt("band") };
+    ...(x.background2 !== x.background ? opt("background2") : {}), ...opt("up"), ...opt("down"), ...opt("volume"), ...opt("band") };
 }
 
 export interface ThemePreview { label: string; points: number[]; color?: string; pane?: number }
 
 export function showChartThemes(v: View, series: () => ThemePreview[]) {
   let chosen = nameOf(v.ctx.tails);
-  if (chosen && !all()[chosen]) chosen = "";
+  if (chosen && chosen !== WORKSPACE && !all()[chosen]) chosen = "";
   const list = el("nav", { "aria-label": t("Temas do gráfico", "Chart themes") });
   const preview = el("canvas", { width: 480, height: 280, "aria-label": t("Prévia do tema", "Theme preview"), role: "img" });
   const editor = el("div", { class: "gp-theme-edit", hidden: true });
@@ -63,7 +81,10 @@ export function showChartThemes(v: View, series: () => ThemePreview[]) {
     const ctx = preview.getContext("2d");
     if (!ctx) return;
     const W = preview.width, H = preview.height, axisW = 44;
-    ctx.fillStyle = c.background;
+    const bg = ctx.createLinearGradient(0, 0, 0, H);
+    bg.addColorStop(0, c.background);
+    bg.addColorStop(1, c.background2 ?? c.background);
+    ctx.fillStyle = bg;
     ctx.fillRect(0, 0, W, H);
     const items = series().filter((s) => s.points.length > 1);
     const panes = [...new Set(items.map((s) => s.pane ?? 0))].sort();
@@ -131,7 +152,7 @@ export function showChartThemes(v: View, series: () => ThemePreview[]) {
       top += h;
     });
   };
-  const themeNow = () => (chosen ? all()[chosen] ?? base() : base());
+  const themeNow = () => (chosen === WORKSPACE ? base() : all()[chosen] ?? terminal());
   const pick = (name: string) => { chosen = name; editor.hidden = true; render(); };
   const item = (name: string, label = name) => el("button", { type: "button", "aria-pressed": String(chosen === name), onclick: () => pick(name) }, label);
   const group = (title: string, open: boolean, kids: (HTMLElement | null)[]) => el("details", { open }, el("summary", {}, title), ...kids);
@@ -139,7 +160,7 @@ export function showChartThemes(v: View, series: () => ThemePreview[]) {
     const s = stored();
     const custom = Object.keys(s.custom), got = Object.keys(s.received);
     list.replaceChildren(
-      group(t("Predefinidos", "Preset"), true, [item("", t("Tema da área de trabalho", "Workspace theme")), ...Object.keys(PRESETS).map((x) => item(x))]),
+      group(t("Predefinidos", "Preset"), true, [item("", t("Terminal (padrão)", "Terminal (default)")), item(WORKSPACE, t("Tema da área de trabalho", "Workspace theme")), ...Object.keys(PRESETS).map((x) => item(x))]),
       group(t("Personalizados", "Custom"), custom.length > 0, custom.length ? custom.map((x) => item(x)) : [el("p", {}, t("Nenhum: use Novo tema.", "None: use New theme."))]),
       group(t("Recebidos", "Received"), got.length > 0, got.length ? got.map((x) => item(x)) : [el("p", {}, t("Nenhum: use Importar.", "None: use Import."))]));
     draw(themeNow());
@@ -151,7 +172,7 @@ export function showChartThemes(v: View, series: () => ThemePreview[]) {
   const edit = (name?: string) => {
     const from = name ? stored().custom[name] : themeNow();
     const hex = (c: string | undefined, dflt: string) => toHex(c || dflt);
-    const start: Record<string, string> = { background: hex(from.background, cssVar("--chart-bg")), grid: hex(from.grid, cssVar("--chart-dots")), axis: hex(from.axis, cssVar("--chart-axis")),
+    const start: Record<string, string> = { background: hex(from.background, cssVar("--chart-bg")), background2: hex(from.background2 ?? from.background, cssVar("--chart-bg")), grid: hex(from.grid, cssVar("--chart-dots")), axis: hex(from.axis, cssVar("--chart-axis")),
       ink: hex(from.ink, cssVar("--chart-line")), up: hex(from.up, cssVar("--chart-candle-up")), down: hex(from.down, cssVar("--chart-candle-down")),
       volume: hex(from.volume, cssVar("--chart-volume")), band: hex(from.band, chartDefaults().bandColor) };
     const title = el("input", { class: "gp-field", maxlength: 24, value: name ?? "", placeholder: t("Nome do tema", "Theme name"), "aria-label": t("Nome do tema", "Theme name") });
@@ -160,6 +181,15 @@ export function showChartThemes(v: View, series: () => ThemePreview[]) {
       return { k, i, row: el("label", {}, i, el("span", {}, t(pt, en))) };
     });
     const value = () => Object.fromEntries(inputs.map((x) => [x.k, x.i.value]));
+    // A flat background stays flat while its colour is picked: the bottom follows the top until it is set apart.
+    const [topIn, bottomIn] = ["background", "background2"].map((k) => inputs.find((x) => x.k === k)!.i);
+    let last = topIn.value;
+    topIn.addEventListener("input", () => {
+      if (bottomIn.value === last) bottomIn.value = topIn.value;
+      last = topIn.value;
+      const x = readTheme(value());
+      if (x) draw(x);
+    });
     const note = el("span", { role: "status" });
     editor.replaceChildren(title, ...inputs.map((x) => x.row), el("button", { type: "button", onclick: () => {
       const n = title.value.trim(), th = readTheme(value());

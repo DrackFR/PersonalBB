@@ -304,11 +304,8 @@ export function createTopbar(host: TopbarHost): Topbar {
   /** The ▾ beside the pop-out mark. */
   function popItems(): MenuItem[] {
     return [
-      { label: t("Destacar o painel em uma nova janela", "Pop the panel out into a new window"), run: () => host.navAct?.("popout", navPopDd) },
       { label: t("Abrir no Launchpad (BLP)", "Open in Launchpad (BLP)"), run: () => host.launchpad?.("BLP") },
       { label: t("Abrir o Launcher (LP)", "Open the Launcher (LP)"), run: () => host.launchpad?.("LP") },
-      { label: t("Janelas independentes (estilo Bloomberg)", "Independent windows (Bloomberg style)"), checked: host.winMode(), sep: true,
-        run: () => host.setWinMode(!host.winMode()) },
     ];
   }
 
@@ -332,7 +329,6 @@ export function createTopbar(host: TopbarHost): Topbar {
         ...(host.collapse && isTauri ? [{ label: t("Recolher para o Launcher", "Collapse to the Launcher"), run: () => host.collapse?.() }] : []),
         { label: t("Abrir esta função no Launchpad (BLP)", "Open this function in Launchpad (BLP)"), disabled: !host.activeCommand(), run: () => host.launchpad?.("BLP") },
         group("Workspaces", () => workspaceItems(host), { head: t("TELA", "SCREEN"), sep: true }),
-        group(t("Janelas e painéis", "Windows and panels"), () => windowItems(host)),
       ]),
       ...(own.length > INLINE ? [group(panel, () => own)] : []),
       { label: t("Menu de Funções", "Function Menu"), run: () => host.openGallery(), head: t("FUNÇÕES", "FUNCTIONS"), sep: !host.solo },
@@ -343,7 +339,6 @@ export function createTopbar(host: TopbarHost): Topbar {
       ...(markets.length ? [group(t("Horários de mercado", "Market hours"), marketItems)] : []),
       ...(host.ai ? [{ label: t("Assistente de IA (ASK)", "AI assistant (ASK)"), run: () => host.ai?.("") }] : []),
       { label: t("Configurações…", "Settings…"), run: () => host.openSettings(), head: t("PREFERÊNCIAS", "PREFERENCES"), sep: true },
-      ...THEMES.map(([th, pt, en]) => ({ label: `${t("Tema", "Theme")}: ${t(pt, en)}`, checked: settings.theme === th, run: () => { setTheme(th); paint(); } })),
       { label: settings.lang === "en" ? "Português (pt-BR)" : "English (en-US)", run: () => host.run(`:lang ${settings.lang === "en" ? "pt" : "en"}`) },
       { label: t("Atalhos de teclado (?)", "Keyboard shortcuts (?)"), run: () => setTimeout(() => openShortcuts(host.nav?.()?.fn ?? undefined), 0) },
       group(`${t("Conta", "Account")}${name ? ` · ${name}` : ""}${alert ? ` · ${alert}` : ""}`, () => host.userItems(), { sep: true }),

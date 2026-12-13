@@ -1,5 +1,6 @@
 /* GENERATED (2026-12-12) from main@e54af68: the tokens of design/tokens.css as they were before the Moderno look,
-   for the Classico theme. The palette blocks beat the modern :root by specificity; the theme-independent blocks
+   for the Classico theme. 2026-12-12: the orange, amber, crimson, blue, up / down and select-arrow inks
+   are those of the terminal captures (colour managed). The palette blocks beat the modern :root by specificity; the theme-independent blocks
    (sizes, radii, fonts, the W monitor's greys) keep the specificity of :root and win by order, so density,
    prose and the colour-blind palette still apply on top. Imported right after tokens.css (main.ts). */
 
@@ -16,16 +17,16 @@
   --bg-active: #2e2e2e;      /* pressed, open menu button, selected nav item */
   --hdr: #2b2b2b;            /* table header row, section strip, panel title bar */
   --hdr-text: #d0d0d0;
-  --tabstrip: #3d3d3d;       /* charcoal tab strip of the window (row 1) … */
-  --tabstrip-text: #e0e0e0;
-  --tabstrip-tab: #2c2c2c;   /* … an inactive tab on it, and its hover blocks … */
-  --tabstrip-on: #141414;    /* … and the active tab, flush with the navigation row below (= --bg-topbar) */
+  --tabstrip: #d5d4d6;       /* 2026-12-12: the terminal's light grey strip, the active tab black like the line under it */       /* charcoal tab strip of the window (row 1) … */
+  --tabstrip-text: #1b1b1b;
+  --tabstrip-tab: #bebdc0;   /* … an inactive tab on it, and its hover blocks … */
+  --tabstrip-on: #1b1b1b;    /* … and the active tab, flush with the navigation row below (= --bg-topbar) */
   --tabstrip-on-text: #f5f5f5;
   --overlay: rgba(0, 0, 0, .6);
   /* the terminal's own colours */
-  --bb-amber: #f29100; --bb-on-amber: #000000; --bb-amber-text: #f59c24;
-  --bb-redbar: #870e1e; --bb-redbar-hi: #9a1722; --bb-redbar-border: #532026; --bb-on-redbar: #ffffff;
-  --bb-blue: #0b57b5; --bb-blue-hi: #2b78e4; --bb-on-blue: #ffffff;
+  --bb-amber: #feaa2b; --bb-on-amber: #000000; --bb-amber-text: #faa63a;
+  --bb-redbar: #910c22; --bb-redbar-hi: #a3152b; --bb-redbar-border: #532026; --bb-on-redbar: #ffffff;
+  --bb-blue: #005bc1; --bb-blue-hi: #2b78e4; --bb-on-blue: #ffffff;
   --bb-cyan: #5cc8ff; --bb-yellow: #f5cc00; --bb-on-yellow: #000000; --bb-lime: #e0e868;
   --bb-chrome: #c4c4c4; --bb-modal-bar: #c8c8c8; --bb-modal-text: #111111;
   --bb-cmd-bg: #000000; --bb-cmd-border: #1e3a5f; --bb-cmd-focus: #3b78e7; --bb-cmd-cursor: #2b64d8;
@@ -39,22 +40,22 @@
   --text-muted: #8f8f8f;
   --text-faint: #5c5c5c;     /* placeholders, disabled, zero values */
   /* meaning */
-  --up: #29c75a;
-  --down: #f03e3e;
-  --up-soft: rgba(41, 199, 90, 0.16);
-  --down-soft: rgba(240, 62, 62, 0.16);
+  --up: #5fe87c;
+  --down: #ff5a52;
+  --up-soft: rgba(95, 232, 124, 0.16);
+  --down-soft: rgba(255, 90, 82, 0.16);
   --heat-up: #23883a;        /* filled cells (white text) */
   --heat-down: #b8222a;
   --on-heat: #ffffff;
   --warn: #f59c24;
   --warn-soft: rgba(245, 156, 36, 0.16);
   --info: #5cc8ff;
-  --mnemonic: #f59c24;       /* function codes (DES, FA, GIP) in search, menus, links */
+  --mnemonic: #faa63a;       /* function codes (DES, FA, GIP) in search, menus, links */
   --fixture: #a78bfa;        /* demo-data badge */
   --logo-plate: #f4f4f4;     /* light tile behind a company logo */
   /* accent (cobalt): selection, links, focus, primary action */
   --accent: #3b82f6;
-  --accent-fill: #0b57b5;
+  --accent-fill: #005bc1;
   --accent-fill-hover: #2b78e4;
   --on-accent: #ffffff;
   --accent-soft: rgba(59, 130, 246, 0.16);
@@ -66,11 +67,11 @@
   --seg: #404040;
   --seg-text: #e2e2e2;
   --switch-off: #444444;
-  --field-bg: #f29100;       /* editable fields are solid amber with black text */
+  --field-bg: #feaa2b;       /* editable fields are solid amber with black text */
   --field-text: #000000;
   --field-border: #7a4900;
   --field-ph: #4a2a00;
-  --field-cap: #2b2b2b;      /* the dark arrow box at the right end of a select */
+  --field-cap: #494949;      /* the dark arrow box at the right end of a select */
   --field-cap-text: #d0d0d0;
   --btn-hi: rgba(255, 255, 255, .14);  /* bevel of the grey buttons: light top-left, dark bottom-right */
   --btn-lo: rgba(0, 0, 0, .55);
@@ -134,16 +135,16 @@
   --ls-caps: .04em;    /* letter-spacing of uppercase captions */
   /* Fonts per text role (FONTS screen): fonts.ts sets each --font-<role> to `"Family",` or leaves it blank. */
   --font-body: ; --font-head: ; --font-num: ; --font-cmd: ; --font-fixed: ; --font-mono: ; --font-prose-user: ;
-  --sans: var(--font-body) "Inter PBB", "Segoe UI", Arial, Helvetica, sans-serif;
+  --sans: var(--font-body) "PBB Terminal", "Inter PBB", "Segoe UI", Arial, Helvetica, sans-serif;
   --mono: var(--sans);
-  --fixed: var(--font-fixed) "JetBrains Mono PBB", "JetBrains Mono", "Cascadia Mono", Consolas, ui-monospace, monospace;
+  --fixed: var(--font-fixed) "PBB Terminal Fixed", "JetBrains Mono PBB", "JetBrains Mono", "Cascadia Mono", Consolas, ui-monospace, monospace;
   --stack-head: var(--font-head) var(--sans);
   --stack-num: var(--font-num) var(--sans);
   --stack-cmd: var(--font-cmd) var(--sans);
   /* Prose: the reading surfaces (news headlines, DESC business summary, ASK answers; utility class .prose, rules in
      appearance.css): the user's prose font, then the bundled Inter, then the system UI stack. Settings → Appearance →
      Reading font can put them in the fixed face (html[data-prose="mono"]). */
-  --font-prose: var(--font-prose-user) "Inter PBB", "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  --font-prose: var(--font-prose-user) "PBB Terminal", "Inter PBB", "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
   /* Cell flash when a price ticks (ui.ts flashTick; the kit's td.flash-up/down): up/down tokens mixed into transparent. */
   --tick-ms: 900ms;
   --tick-mix: 42%;

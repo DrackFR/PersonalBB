@@ -10,7 +10,9 @@ export type Dir = "n" | "s" | "e" | "w" | "ne" | "nw" | "se" | "sw";
 
 /** Desktop margin and gap between arranged panels, in px (the CSS in panels.ts place() uses the same numbers). 8 px
  *  since 2026-11-11 (the grey desk shows between the panels, user reference 21); 3 px before (OLD_GAP). */
-export const GAP = 8;
+export let GAP = 8;
+/** Clássico puts the panels nearly edge to edge, as the terminal's windows (shell/bbterm.ts). */
+export function setDeskGap(px: number) { GAP = px; }
 /** The gap of earlier versions: panels.ts re-spaces a desk still arranged with it (PanelManager.respace). */
 export const OLD_GAP = 3;
 

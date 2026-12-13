@@ -208,7 +208,7 @@ register({
     const back0 = el("input", { class: "seas-field seas-n", type: "number", min: 1, max: 5, value: n, "aria-label": t("Anos anteriores", "Lookback years"),
       onchange: () => { if (back0.checkValidity() && back0.value) go({ n: +back0.value }); } }) as HTMLInputElement;
     const endNow = p.ending ?? new Date().getFullYear();
-    const optBtn = el("button", { type: "button", onclick: () => { actions.hidden = !actions.hidden; optBtn.classList.toggle("on", !actions.hidden); } }, t("⚙ Opções", "⚙ Chart Options"));
+    const optBtn = el("button", { type: "button", onclick: () => { actions.hidden = !actions.hidden; optBtn.classList.toggle("on", !actions.hidden); } }, el("i", { class: "tg-gear" }, "⚙ "), t("Opções", "Chart Options"));
     v.tool.replaceChildren(head(
       redBar({
         sec,

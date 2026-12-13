@@ -194,7 +194,7 @@ register({
     function paintTabs() {
       fill(tabBar, ...DESKS.filter(([id]) => P.desks.includes(id)).map(([id, tab, , what]) => el("button", { type: "button", role: "tab", class: `firs-tab${desk === id && !flagged ? " on" : ""}`, title: t(...what),
         "aria-selected": String(desk === id && !flagged), onclick: () => { if (flagged) { keepPrefs({ desk: id }); retail({ sec }); return; } if (desk === id) return; desk = id; keepPrefs({ desk: id }); data = null; paintTabs(); paintBar(); paint(); void refresh(true); } }, t(...tab))),
-        el("button", { type: "button", class: "firs-gear", title: t("Mesas, intervalo, texto e fontes", "Desks, interval, text and sources"), onclick: settingsDialog }, "⚙"));
+        el("button", { type: "button", class: "firs-gear tg-gear", title: t("Mesas, intervalo, texto e fontes", "Desks, interval, text and sources"), onclick: settingsDialog }, "⚙"));
     }
 
     // ---- filter box

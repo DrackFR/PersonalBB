@@ -183,7 +183,7 @@ register({
     };
     const settingsLabel = t("Configurar instrumentos", "Choose instruments");
     if (v.tabGear) v.tabGear(() => editor(), settingsLabel);
-    else v.tool.replaceChildren(el("button", { type: "button", class: "chip", onclick: editor }, `⚙ ${t("Instrumentos", "Instruments")}`));
+    else v.tool.replaceChildren(el("button", { type: "button", class: "chip", onclick: editor }, el("i", { class: "tg-gear" }, "⚙ "), t("Instrumentos", "Instruments")));
     v.tabMenu?.(() => [{ label: `${settingsLabel}…`, run: () => setTimeout(editor) }]);
 
     // ---------------------------------------------------------------- data

@@ -747,7 +747,7 @@ export function openRegsReader(v: View, items: RegItem[], index: number, ctx: Ct
       b(["+"], t("Ampliar", "Zoom in"), () => setZoom(zoomStep(P.zoom, 1)), "sq"),
       b([`${P.zoom}%`, chevron()], t("Zoom", "Zoom"), (a) => openMenu(a, ZOOMS.map((z) => ({ label: `${z}%`, checked: P.zoom === z, run: () => setZoom(z) })), { plain: true }), "regsr-zoom"),
       sep(),
-      b(["⚙"], t("Ajustes do leitor", "Reader settings"), (a) => openMenu(a, gearItems(), { plain: true, cls: "fa-menu" }), "sq"));
+      b(["⚙"], t("Ajustes do leitor", "Reader settings"), (a) => openMenu(a, gearItems(), { plain: true, cls: "fa-menu" }), "sq tg-gear"));
   }
 
   const secHead = (label: string, ...right: (HTMLElement | string | null)[]) => el("div", { class: "regsr-sec" }, el("span", { class: "regsr-sect" }, label), el("span", { class: "regsr-gap" }), ...right);

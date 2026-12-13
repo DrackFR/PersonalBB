@@ -22,6 +22,7 @@ import { big, curSym, date, dateTime, num, srcText, t } from "./format";
 import { closeMenu, menuOpen, openMenu, pickMenu, type MenuItem } from "./menus";
 import { svgIcon } from "./shell/topbar";
 import { setTheme, type Theme } from "./design/theme";
+import { terminalFrame, terminalFrames } from "./shell/bbterm";
 import { secPill, subscribeMarkets } from "./shell/markets";
 import { history, load, pushHistory, save, settings, saveSettings, type Settings } from "./state";
 import type { Ctx, ExportData, StatusInfo, View } from "./types";
@@ -260,6 +261,8 @@ class Panel {
   secSel: HTMLElement;
   private secCaret: HTMLElement;
   private secGrip: HTMLElement;
+  /** The terminal's title line (shell/bbterm.ts). */
+  private frame!: ReturnType<typeof terminalFrame>;
   /** The security the field shows (undefined: not drawn yet). */
   private secDrawn: string | null | undefined = undefined;
   /** Stop following the running quote of the strip. */
@@ -392,10 +395,12 @@ class Panel {
     this.root = el("section", { class: "panel", "data-id": s.id, role: "region", "aria-label": t(`Painel ${s.id}`, `Panel ${s.id}`),
                                 onmousedown: () => this.mgr.activate(this) },
       this.titleEl, this.cmdEl, this.quoteEl, this.menuEl, this.tabsEl, this.headEl, this.toolEl, this.bodyEl, this.sugEl, this.statusEl, ...grips);
+    this.frame = terminalFrame(this.root, this.titleEl, () => this.mgr.run("IB", this));
     // a short panel keeps its room for the screen: the suggested functions stay in the footer
     new ResizeObserver(() => this.root.classList.toggle("pshort", this.root.clientHeight < 360)).observe(this.root);
     this.showSearch = installSearch(this.cmdIn, {
-      run: (cmd) => { placeCaret(); this.mgr.run(cmd, this); },
+      // the terminal's line steps aside once the command runs (shell/bbterm.css)
+      run: (cmd) => { placeCaret(); this.mgr.run(cmd, this); if (this.root.classList.contains("bbterm")) this.closeCmd(); },
       ask: () => { placeCaret(); this.mgr.run("ASK", this); },
       openGallery: () => {
         this.mgr.activate(this);
@@ -608,6 +613,8 @@ class Panel {
     this.cmdToggle.title = t("Busca do painel (/ ou Ctrl+G)", "Panel search (/ or Ctrl+G)");
     this.cmdToggle.setAttribute("aria-label", this.cmdToggle.title);
     this.gearBtn.hidden = !this.gear;
+    this.root.classList.toggle("pnoctx", !this.s.ctx);
+    this.frame.paint(this.s.ctx?.fn ?? null, sec && !this.secSel.hidden ? sec : null);
     this.paintTips();
     this.paintPill();
     this.paintMaxIcon();
@@ -938,6 +945,11 @@ class Panel {
       { label: t("Abrir uma cópia em outra janela", "Open a copy in another window"), disabled: !this.s.ctx, run: () => void this.mgr.popOut(this) },
       { label: t("Fechar janela", "Close window"), run: () => void this.mgr.closeWindow() },
     ];
+    // One screen per tab (2026-12-12): the tab closes; another screen opens in a Launchpad window.
+    if (this.mgr.onePanel) return [
+      { label: t("Abrir no Launchpad (BLP)", "Open in Launchpad (BLP)"), disabled: !this.s.ctx, run: () => void this.mgr.detach(this) },
+      { label: t("Fechar a aba", "Close the tab"), run: () => this.mgr.closePanel(this) },
+    ];
     return [
       { label: t("Maximizar / restaurar", "Maximise / restore"), run: () => this.mgr.toggleMax(this) },
       ...(settings.snap ? [{
@@ -972,8 +984,6 @@ class Panel {
   settingsItems(): MenuItem[] {
     return [
       { label: t("Fontes e tema…", "Fonts and theme…"), run: () => this.mgr.run("FONTS", this) },
-      { label: t("Escuro", "Dark"), checked: settings.theme !== "light", run: () => this.mgr.run(":theme dark") },
-      { label: t("Claro", "Light"), checked: settings.theme === "light", run: () => this.mgr.run(":theme light") },
       { label: settings.lang === "en" ? "Português" : "English", sep: true, run: () => this.mgr.run(`:lang ${settings.lang === "en" ? "pt" : "en"}`) },
       { label: settings.aliases ? t("Desligar aliases", "Aliases off") : t("Ligar aliases (DES, GP, FA…)", "Aliases on (DES, GP, FA…)"), run: () => this.mgr.run(`:alias ${settings.aliases ? "off" : "on"}`) },
       { label: palette() === "cb" ? t("Paleta para daltonismo (azul/laranja): ligada (desligar)", "Colour-blind palette (blue/orange): on (turn off)")
@@ -981,15 +991,6 @@ class Panel {
         run: () => this.mgr.run(`:palette ${palette() === "cb" ? "default" : "cb"}`) },
       { label: ribbonOn() ? t("Faixa de cotações e manchetes: ligada (desligar)", "Ticker ribbon: on (turn off)") : t("Faixa de cotações e manchetes: desligada (ligar)", "Ticker ribbon: off (turn on)"),
         run: () => this.mgr.run(`:ribbon ${ribbonOn() ? "off" : "on"}`) },
-      { label: settings.snap ? t("Encaixe de janelas: ligado (desligar)", "Window snapping: on (turn off)") : t("Encaixe de janelas: desligado (ligar)", "Window snapping: off (turn on)"),
-        run: () => this.mgr.setSnap(!settings.snap), sep: true },
-      { label: t("Organizar 2×2", "Arrange 2×2"), run: () => this.mgr.setLayout("2x2") },
-      { label: t("Organizar 1+2", "Arrange 1+2"), run: () => this.mgr.setLayout("1p2") },
-      { label: t("Organizar 3 lado a lado", "Arrange 3 side by side"), run: () => this.mgr.setLayout("3x1") },
-      { label: t("Organizar automático", "Arrange automatically"), run: () => this.mgr.setLayout("auto") },
-      { label: t("Cascata", "Cascade"), run: () => this.mgr.cascade() },
-      { label: t("Redefinir layout", "Reset layout"), run: () => this.mgr.resetLayout() },
-      { label: t("Só o painel ativo (layout 1)", "Active panel only (layout 1)"), run: () => this.mgr.setLayout("1") },
     ];
   }
 
@@ -1607,6 +1608,7 @@ export class PanelManager {
   }
 
   async detach(p: Panel) {
+    if (this.onePanel) { if (p.s.ctx) this.host.launchpad?.(p.s.ctx); return; }
     if (this.solo || p.s.detached) return;
     const token = `${Date.now().toString(36)}${p.s.id}`;
     save(`pbb.solo.${token}`, [{ ...p.s, back: [], detached: undefined }]);
@@ -1756,8 +1758,14 @@ export class PanelManager {
   // ---------------------------------------------------------------- independent windows (Bloomberg panels)
   /** Every panel a window of its own and this window a thin command bar (main window only). */
   get winMode(): boolean {
-    return !this.solo && winModeOn();
+    return !this.solo && !this.onePanel && winModeOn();
   }
+
+  /** What the main window does where it used to add a panel (2026-12-12, user request: the terminal's tabs). Each workspace
+   *  tab holds one screen: a new screen is a new tab (newScreen), a screen of its own window a Launchpad component
+   *  (launchpad), closing the screen closes its tab (closeScreen). Set by main.ts. */
+  host: { newScreen?(ctx: Ctx | null): void; launchpad?(ctx: Ctx): void; closeScreen?(): void } = {};
+  get onePanel(): boolean { return !this.solo && !!this.host.newScreen; }
 
   /** Window the user worked in last: the bar's command line runs there. */
   private focusWin: string | null = null;
@@ -2039,6 +2047,7 @@ export class PanelManager {
   /** New panel: a free window in the emptiest spot (with snapping on and panels snapped, it joins the layout), or
    *  straight into its own window. */
   async addPanel(where: "grid" | "window", from?: PanelState) {
+    if (this.onePanel) return this.host.newScreen!(from?.ctx ?? null);
     if (this.solo) return;
     if (this.winMode) where = "window";
     const s: PanelState = from ?? this.blank();
@@ -2100,6 +2109,7 @@ export class PanelManager {
   runInNewPanel(cmd: string) {
     const ctx = this.newCtx(cmd);
     if (!ctx || parseLp(cmd)) return this.run(cmd);
+    if (this.onePanel) return this.host.newScreen!(ctx);
     if (this.solo || this.winMode) {
       void this.runInNewWindow(cmd).then((ok) => { if (!ok) toast(t("Não foi possível abrir a janela (pop-ups bloqueados?)", "Could not open the window (pop-ups blocked?)")); });
       return;
@@ -2112,6 +2122,7 @@ export class PanelManager {
     const ctx = this.newCtx(cmd);
     if (!ctx || parseLp(cmd)) { this.run(cmd); return true; }
     pushHistory(ctxToCommand(ctx));
+    if (this.onePanel && this.host.launchpad) { this.host.launchpad(ctx); return true; }
     if (this.solo) return this.openCopy(ctx);
     const token = `${Date.now().toString(36)}w${Math.random().toString(36).slice(2, 5)}`;
     save(`pbb.solo.${token}`, [{ ...this.blank(), id: 1, ctx }]);
@@ -2128,7 +2139,7 @@ export class PanelManager {
     if (fn === "HELP" || !p || !p.s.ctx) return this.run("HELP", p);
     const open = this.panels.find((x) => x !== p && x.s.ctx?.fn === "HELP" && !x.s.detached);
     if (open && !this.maxed) return this.run(cmd, open);
-    if (this.solo || this.winMode) return this.runInNewPanel(cmd);
+    if (this.solo || this.winMode || this.onePanel) return this.runInNewPanel(cmd);
     if (this.maxed) this.toggleMax(this.maxed);
     const alone = this.panels.length === 1;
     const tree = this.tree;
@@ -2245,6 +2256,12 @@ export class PanelManager {
    *  window. A panel's only tab: the panel itself pops out (window) or stays (desktop: drag its header instead). */
   tearOffTab(from: Panel, i: number, where: "free" | "window", at?: { x: number; y: number }) {
     if (this.solo) return;
+    if (this.onePanel) {
+      if (where === "window") return void this.detach(from);
+      if (from.tabsNow().length < 2) return;
+      const tab = from.removeTab(i);
+      return this.host.newScreen!(tab.ctx);
+    }
     if (from.tabsNow().length < 2) {
       if (where === "window") void this.detach(from);
       return;
@@ -2305,6 +2322,7 @@ export class PanelManager {
   /** Close a panel (a snapped one's neighbours take its zone); panels renumber 1…n and the front-most window becomes
    *  active. Closing the last panel leaves the empty workspace. */
   closePanel(p: Panel, remember = true) {
+    if (this.onePanel && this.panels.length === 1) return this.host.closeScreen!();
     if (remember) this.rememberClosed(p);
     if (p.s.detached) {
       post({ type: "close", token: p.s.detached });
@@ -2370,6 +2388,7 @@ export class PanelManager {
    *  or maximised window being dragged takes its free size (its neighbours fill the zone when it is dropped free).
    *  Esc cancels. */
   beginDrag(p: Panel, e: PointerEvent) {
+    if (this.onePanel) return; // the screen fills its tab
     if (this.solo || (settings.layout === "1" && !this.maxed)) return;
     const g = this.gridEl.getBoundingClientRect();
     const W = g.width, H = g.height;
@@ -2521,6 +2540,7 @@ export class PanelManager {
 
   /** Resize a free window from an edge or corner (with snapping on, the sides being dragged stick to nearby edges). */
   resizeWindow(p: Panel, dir: Dir, e: PointerEvent) {
+    if (this.onePanel) return;
     if (e.button !== 0 || this.solo || this.single() || this.isSnapped(p)) return;
     e.preventDefault();
     e.stopPropagation();
@@ -2649,6 +2669,7 @@ export class PanelManager {
 
   /** The panel shown alone (pop-out window, maximised panel, layout "1"), or null when the desktop shows all. */
   private single(): Panel | null {
+    if (this.onePanel) return this.active ?? this.panels[0] ?? null;
     if (this.solo) return this.panels[0] ?? null;
     return this.maxed ?? this.terminalPanel() ?? (settings.layout === "1" ? this.active ?? this.panels[0] ?? null : null);
   }
@@ -2993,7 +3014,8 @@ export class PanelManager {
     const terminal = this.terminalPanel();
     this.gridEl.classList.toggle("terminal-single", !!terminal);
     this.panels.forEach((p) => {
-      const hidden = p === terminal;
+      // Clássico: the lone panel keeps its own title line, right under the tab strip (shell/bbterm.ts).
+      const hidden = p === terminal && !terminalFrames();
       if (hidden || (single && p !== single)) p.cmdIn.blur();
       if (p.titleEl.hidden !== hidden) {
         p.titleEl.hidden = hidden;
@@ -3309,7 +3331,7 @@ export class PanelManager {
                           ":lang pt|en · :tz <IANA> · :alias on|off · :snap on|off · :windows on|off · :ribbon on|off · :theme modern|classic · :palette default|cb · :keys app|bloomberg · :favbar on|off"));
     saveSettings();
     toast(`:${key} ${key === "theme" ? settings.theme : key === "palette" ? palette() : value}`);
-    this.redraw();
+    if (key !== "theme") this.redraw(); // a theme change draws again by itself (main.ts, THEME_SET)
   }
 
   /** Draw every panel again (a setting changed here or in another window). */

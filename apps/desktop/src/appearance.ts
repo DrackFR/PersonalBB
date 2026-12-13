@@ -290,11 +290,11 @@ const FONT_CANDIDATES = ["Cascadia Mono", "Cascadia Code", "Consolas", "Fira Cod
 function fontRow(row: Row): HTMLElement {
   const cur = roleFont("body");
   const DEFAULT = "", INTER = "Inter PBB", JETBRAINS = "JetBrains Mono PBB";
-  const opts: [string, string][] = [[DEFAULT, t("Inter (padrão)", "Inter (Default)")], [JETBRAINS, "JetBrains Mono"]];
+  const opts: [string, string][] = [[DEFAULT, t("Terminal (padrão)", "Terminal (Default)")], [INTER, "Inter"], [JETBRAINS, "JetBrains Mono"]];
   for (const f of FONT_CANDIDATES) if (fontAvailable(f)) opts.push([f, f]);
   let value = DEFAULT;
   if (cur.source === "system") {
-    value = cur.name === INTER ? DEFAULT : cur.name;   // Inter was a choice of its own; it is the default face now
+    value = cur.name;
     if (!opts.some(([v]) => v === value)) opts.push([value, value]);
   } else if (cur.source === "file") {
     value = "\u0000file";
@@ -305,7 +305,7 @@ function fontRow(row: Row): HTMLElement {
     void (v === DEFAULT ? resetFont("body") : useSystemFont("body", v));
   }, t("Fonte", "Font"));
   // FONTS in another window changed it: show the new choice.
-  const sync = () => { if (!s.isConnected) return removeEventListener(FONTS_CHANGED, sync); const c = roleFont("body"); s.value = c.source === "system" ? (c.name === INTER ? DEFAULT : c.name) : c.source === "file" ? "\u0000file" : DEFAULT; };
+  const sync = () => { if (!s.isConnected) return removeEventListener(FONTS_CHANGED, sync); const c = roleFont("body"); s.value = c.source === "system" ? c.name : c.source === "file" ? "\u0000file" : DEFAULT; };
   addEventListener(FONTS_CHANGED, sync);
   return row(t("Fonte", "Font"), t("A fonte de todos os widgets, tabelas e menus. Fonte por tipo de texto e arquivos de fonte: Aparência.",
                                    "The face every widget, table and menu is set in. Per kind of text and font files: Appearance."), s);

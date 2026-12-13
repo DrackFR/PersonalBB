@@ -23,6 +23,12 @@
 .tb-root button:focus-visible, .tb-right button:focus-visible { outline: 1px solid var(--focus); outline-offset: -1px; }
 .tb-nav { display: flex; align-items: stretch; gap: 10px; flex: none; height: calc(var(--h-topbar) * var(--fs-scale)); min-width: 0; padding: 0 0 0 4px;
   background: var(--bg-topbar); color: var(--text-secondary); }
+/* 2026-12-12: in the main window each panel has this line itself (shell/bbterm.css); popped-out and independent windows
+   keep it. */
+body:not(.solo, .winbar) .tb-nav { display: none; }
+/* … and its own command line, which shows while it is in use: the first panel sits right under the tab strip. With no panel
+   open the command line of the bar stays. */
+body:not(.solo, .winbar):has(#grid > .panel) :is(.tb-cmd-row, .tb-blp-row) { display: none; }
 .tb-solo { flex: none; align-self: center; color: var(--text-muted); font-size: var(--fs-xs); white-space: nowrap; }
 .tbn-panel { display: flex; align-items: stretch; flex: 0 1 auto; min-width: 0; overflow: hidden; }
 .tbn-panel[hidden], .tbn-popwrap[hidden] { display: none; }

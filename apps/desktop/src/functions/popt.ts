@@ -270,7 +270,7 @@ class Popt {
   }
   /** ✎ at the start of a row: edits its first field. */
   pen() {
-    return el("button", { class: "po-pen", tabindex: "-1", title: t("Editar a linha", "Edit the row"), "aria-hidden": "true",
+    return el("button", { class: "po-pen tg-pen", tabindex: "-1", title: t("Editar a linha", "Edit the row"), "aria-hidden": "true",
       onclick: (e: Event) => (e.currentTarget as HTMLElement).closest("tr")?.querySelector<HTMLElement>("select:not(:disabled), input:not(:disabled)")?.focus() }, "✎");
   }
   /** A numbered section of the reference ("≫ 1. Goals  Add …"): collapsible, Add after the title, `extra` at the right. */

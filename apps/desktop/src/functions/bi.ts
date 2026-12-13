@@ -291,7 +291,7 @@ register({
       const m = myNow();
       const edit = () => go({ page: "my" });
       fill(myBox, el("div", { class: "bi-side-hd" }, el("span", {}, "My BI"), el("span", { class: "bi-sp" }),
-        el("button", { type: "button", class: "bi-pencil", title: t("Editar My BI", "Edit My BI"), "aria-label": t("Editar My BI", "Edit My BI"), onclick: edit }, "✎")),
+        el("button", { type: "button", class: "bi-pencil tg-pen", title: t("Editar My BI", "Edit My BI"), "aria-label": t("Editar My BI", "Edit My BI"), onclick: edit }, "✎")),
         el("div", { class: "bi-mylist" }, el("button", { type: "button", class: "bi-cyanbtn", onclick: edit }, t("Selecionar painéis e dados", "Select Dashboards and Data")),
           ...(m ? m.pins.map((p) => pinRow(s, p)) : myErr ? [errLine(myErr, () => { myErr = null; paintMy(); void loadMy(v.signal).catch((e) => { myErr = e; paintMy(); }); })] : []),
           m?.saved.length ? el("button", { type: "button", class: "bi-cyanbtn", onclick: () => go({ page: "research", view: "saved" }) }, t(`Relatórios salvos (${m.saved.length})`, `Saved reports (${m.saved.length})`)) : null));

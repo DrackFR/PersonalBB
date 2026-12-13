@@ -546,7 +546,7 @@ export function studiesPopover(tails: string[], apply: (tails: string[]) => void
         el("span", { class: "st-desc" }, t(d.pt, d.en))),
       ov ? el("label", { class: `st-ov ${ov.disabled ? "dis" : ""}`, title: ov.title },
         ov, t("sobre o preço", "over price")) : null,
-      edit ? el("button", { type: "button", class: "st-pen", title: t("Parâmetros e série de destino", "Parameters and target series"), "aria-label": `${t("Editar", "Edit")} ${studyLabel(d)}`, onclick: () => edit(d.tail) }, "✎") : null);
+      edit ? el("button", { type: "button", class: "st-pen tg-pen", title: t("Parâmetros e série de destino", "Parameters and target series"), "aria-label": `${t("Editar", "Edit")} ${studyLabel(d)}`, onclick: () => edit(d.tail) }, "✎") : null);
   };
   const group = (g: StudyDef["group"], pt: string, en: string) =>
     el("div", { class: "st-group" },

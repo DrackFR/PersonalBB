@@ -1,0 +1,182 @@
+/* The terminal's frame around a panel: the title line and the two quote rows on every panel under Classico, and on DESC and
+   CHART in both themes, which also take its crimson function bar, inks and black ground. Every measure is in --du, one pixel of a 2x capture 1846 wide: half a CSS pixel on a wide panel,
+   less on a narrow one. The faces are the computer's own (shell/shell.css "PBB Terminal"). */
+.panel.bbterm {
+  --du: max(.34px, min(calc(.5px * var(--fs-scale, 1)), calc(100cqw / 1320)));
+  --dt-font: "PBB Terminal", var(--sans);
+  --dt-amber: #faa63a; --dt-white: #e8e8e8; --dt-grey: #8e8e8e; --dt-green: #5fe87c; --dt-red: #ff5a52;
+  --dt-cyan: #66cde6; --dt-link: #569af7; --dt-yellow: #ffe704; --dt-bar: #910c22; --dt-box: #feaa2b; --dt-hdr: #212121; --dt-line: #3c3c3c;
+}
+/* the other screens have more on the line: it shrinks less */
+.panel.bbterm:not(.des-term, .gp-term) { --du: max(.42px, min(calc(.5px * var(--fs-scale, 1)), calc(100cqw / 1320))); }
+.panel.bbterm:is(.des-term, .gp-term) {
+  /* the rest of the screen (boxes below the fold, menus of the bar) takes the same ground and inks */
+  --bg-panel: #000; --text-primary: #e8e8e8; --text-muted: #8e8e8e; --text-faint: #6a6a6a; --bb-amber-text: #faa63a;
+  --mnemonic: #faa63a; --border-faint: #202020; --border-strong: #3c3c3c; --up: #5fe87c; --down: #ff5a52;
+  background: #000;
+}
+/* the terminal's screen has no suggested-functions strip */
+.panel.panel.panel.bbterm:is(.des-term, .gp-term) > .psug.psug { display: none; }
+/* the panel's command line comes and goes: there while a command is typed (or the panel is empty), then the screen takes its place */
+.panel.bbterm:not(.cmd-on, .pnoctx) > .pw-cmd { display: none; }
+.panel.bbterm > .pw-cmd { flex: 0 0 auto; height: calc(40 * var(--du)); margin: calc(3 * var(--du)) 0; padding: 0; border: 1px solid #2b5590; border-left: 0; border-radius: 0;
+  background: #000; max-width: calc(980 * var(--du)); }
+.panel.bbterm > .pw-cmd .pcmd-in { height: 100%; color: #fff; font: 400 calc(30 * var(--du))/1 var(--dt-font); }
+/* a panel without the terminal's line has none of its two keys */
+.panel:not(.bbterm) > .ptitle > :is(.dt-rel, .dt-msg) { display: none; }
+
+/* ---- title line: < > | NAME Equity ▾ | DES ▾ | Related Functions Menu …… Message · export · ? ---------------------- */
+.panel.bbterm > .ptitle { display: flex; align-items: center; gap: 0; flex: 0 0 calc(36 * var(--du)); height: calc(36 * var(--du)); min-height: 0; padding: 0;
+  border: 0; border-radius: 0; background: #1b1b1b; color: #d8d8d8; font: 400 calc(25 * var(--du))/1 var(--dt-font); letter-spacing: 0; text-transform: none; overflow: hidden; }
+.panel.bbterm > .ptitle :is(.pleft, .pmid, .phov) { display: contents; }
+.panel.bbterm > .ptitle :is(.fnm, .ptq, .pn, .pcmdbtn) { display: none; }
+.panel.bbterm:is(.des-term, .gp-term) > .ptitle :is(.sub, .spill, .pgear) { display: none; }
+/* elsewhere: what the screen says about itself, its data's freshness and its own settings stay on the line */
+.panel.bbterm > .ptitle .sub { order: 6; flex: 0 100 auto; min-width: 0; margin-left: calc(16 * var(--du)); overflow: hidden; color: #9a9a9a; font-size: calc(22 * var(--du)); text-overflow: ellipsis; white-space: nowrap; }
+.panel.bbterm > .ptitle .spill { order: 6; margin-left: calc(10 * var(--du)); }
+.panel.bbterm > .ptitle .pgear { order: 9; flex: none; width: calc(34 * var(--du)); height: 100%; color: #d8d8d8; }
+.panel.bbterm > .ptitle .pgear[hidden] { display: none; }
+.panel.bbterm > .ptitle .pgear svg { display: none; }
+.panel.bbterm > .ptitle .pgear::before { content: ""; width: calc(22 * var(--du)); height: calc(22 * var(--du)); background: currentColor;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill-rule='evenodd' d='M6.8 0h2.4l.35 2.1 1.5.6 1.75-1.25 1.7 1.7-1.25 1.75.6 1.5 2.1.35v2.4l-2.1.35-.6 1.5 1.25 1.75-1.7 1.7-1.75-1.25-1.5.6L9.2 16H6.8l-.35-2.1-1.5-.6-1.75 1.25-1.7-1.7 1.25-1.75-.6-1.5L0 9.25v-2.4l2.1-.35.6-1.5L1.45 3.15l1.7-1.7L4.9 2.7l1.55-.6zM8 5.2a2.8 2.8 0 1 0 0 5.6 2.8 2.8 0 1 0 0-5.6z'/%3E%3C/svg%3E") center / contain no-repeat; }
+.panel.bbterm > .ptitle .pnav { order: 1; display: inline-flex; width: calc(34 * var(--du)); height: 100%; margin: 0; padding: 0; background: none; color: #d8d8d8; }
+.panel.bbterm > .ptitle .pnav svg { display: none; }
+.panel.bbterm > .ptitle .pback::before { content: "<"; font: calc(34 * var(--du))/1 var(--dt-font); }
+.panel.bbterm > .ptitle .pfwd::before { content: ">"; font: calc(34 * var(--du))/1 var(--dt-font); }
+.panel.bbterm > .ptitle .pnav:disabled { opacity: .5; }
+.panel.bbterm > .ptitle :is(.secsel, .fn, .dt-rel) { order: 3; display: inline-flex; align-items: center; flex: 0 1 auto; min-width: 0; height: calc(24 * var(--du));
+  margin: 0 0 0 calc(6 * var(--du)); padding: 0 calc(8 * var(--du)) 0 calc(12 * var(--du)); border: 0; border-left: 1px solid #5a5a5a; border-radius: 0; background: none;
+  color: #d8d8d8; font: inherit; letter-spacing: 0; text-transform: none; white-space: nowrap; cursor: pointer; }
+.panel.bbterm > .ptitle .secsel.psec[hidden] { display: none; }
+/* a long name gives way (cut with …), the function and the keys do not */
+.panel.bbterm > .ptitle .secsel.psec { flex: 0 1 auto; overflow: hidden; }
+.panel.bbterm > .ptitle .fn { flex: none; }
+.panel.bbterm > .ptitle .psec .fa-sec { flex: 0 1 auto; overflow: hidden; }
+.panel.bbterm > .ptitle .psec .fa-sec::after { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.panel.bbterm > .ptitle .psec .fa-sec { min-width: 0; max-width: calc(560 * var(--du)); height: calc(28 * var(--du)); margin: 0; background: none; border: 0; box-shadow: none;
+  color: inherit; font: inherit; }
+.panel.bbterm > .ptitle .psec .fa-sec::after { padding: 0 calc(4 * var(--du)) 0 0; line-height: calc(28 * var(--du)); }
+.panel.bbterm > .ptitle .psec .fa-sec > input.fa-sec-in { padding: 0; }
+.panel.bbterm > .ptitle .psec .fa-sec[data-name]:not(:focus-within)::after { content: attr(data-name); visibility: visible; }
+.panel.bbterm > .ptitle .psec .fa-sec[data-name]:not(:focus-within) > input.fa-sec-in { color: transparent; }
+.panel.bbterm > .ptitle .psec .fa-sec:focus-within { background: var(--dt-amber); color: #000; }
+.panel.bbterm > .ptitle .psec-dd { width: calc(28 * var(--du)); height: calc(28 * var(--du)); color: #d8d8d8; }
+.panel.bbterm > .ptitle .psec-dd::before { border-width: calc(9 * var(--du)) calc(7 * var(--du)) 0; }
+.panel.bbterm > .ptitle .fn { order: 4; font-size: 0; }
+.panel.bbterm > .ptitle .fn::after { content: var(--bbt-fn, "DES ▾"); font-size: calc(25 * var(--du)); }
+.panel.bbterm > .ptitle .dt-rel { order: 5; gap: calc(12 * var(--du)); overflow: hidden; }
+.panel.bbterm > .ptitle .dt-rel > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.panel.bbterm > .ptitle :is(.fn, .dt-rel, .dt-msg):hover { color: #fff; text-decoration: none; }
+.dt-chev { width: calc(16 * var(--du)); height: calc(20 * var(--du)); fill: none; stroke: currentColor; stroke-width: 1.6; }
+.panel.bbterm > .ptitle .gchip { order: 6; height: calc(28 * var(--du)); margin-left: calc(10 * var(--du)); }
+.panel.bbterm > .ptitle:not(:hover) .gchip:not(.open) { visibility: hidden; }
+.panel.bbterm > .ptitle .pgrip { display: none; }
+.panel.bbterm > .ptitle .dt-msg { order: 8; display: inline-flex; align-items: center; gap: calc(8 * var(--du)); flex: none; height: 100%; padding: 0 calc(14 * var(--du));
+  border: 0; background: none; color: #d8d8d8; font: inherit; cursor: pointer; }
+/* what follows sits at the right end */
+.panel.bbterm > .ptitle::after { content: ""; order: 7; flex: 1 1 0; }
+.dt-env { width: calc(23 * var(--du)); height: calc(21 * var(--du)); fill: currentColor; }
+.panel.bbterm > .ptitle .pright { order: 9; flex: none; min-width: 0; gap: 0; height: 100%; }
+.panel.bbterm > .ptitle .tools .pib { width: calc(34 * var(--du)); height: 100%; }
+.panel.bbterm > .ptitle .tools .pib svg { width: calc(24 * var(--du)); height: calc(24 * var(--du)); }
+/* list, pop out, maximise, close: only while the pointer or the focus is on the title line */
+.panel.bbterm > .ptitle:not(:hover, :focus-within) .tools .pib:not(.opts) { display: none; }
+.panel.bbterm > .ptitle .tools .pib.opts { order: 9; display: inline-flex; gap: calc(1 * var(--du)); width: auto; padding: 0 calc(10 * var(--du)); background: none; color: #d8d8d8; }
+.panel.bbterm > .ptitle .pib.opts :is(svg, .opts-t) { display: none; }
+.panel.bbterm > .ptitle .pib.opts::before { content: ""; width: calc(26 * var(--du)); height: calc(25 * var(--du));
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 19 18'%3E%3Cpath d='M0 0h15v7h-2.6V2.6H2.6v10.8H8V16H0z' fill='%23dcdcdc'/%3E%3Cpath d='M7 11h6V7.6l6 4.7-6 4.7v-3.4H7z' fill='%235fe87c'/%3E%3C/svg%3E") center / contain no-repeat; }
+.panel.bbterm > .ptitle .pib.opts::after { content: "▾"; font-size: calc(22 * var(--du)); }
+.panel.bbterm > .ptitle .phelp { order: 10; display: inline-flex; flex: none; align-items: center; justify-content: center; width: calc(46 * var(--du)); height: 100%; margin: 0;
+  padding: 0; border: 0; border-radius: 0; background: var(--dt-yellow); color: #000; cursor: pointer; }
+.panel.bbterm > .ptitle .phelp svg { display: none; }
+.panel.bbterm > .ptitle .phelp::before { content: "?▾"; font: 700 calc(25 * var(--du))/1 var(--dt-font); }
+
+/* ---- the two quote rows ------------------------------------------------------------------------------------------ */
+.panel.bbterm .sechead.sh-term { padding: 0; border: 0; background: #000; color: var(--dt-white); font: 400 calc(31 * var(--du))/1 var(--dt-font); }
+.sh-term :is(.sh-1, .sh-2) { gap: 0; }
+.sh-term .sh-1 { height: calc(38 * var(--du)); }
+.sh-term .sh-2 { height: calc(34 * var(--du)); font-size: calc(30 * var(--du)); }
+.sh-term .sh-id { gap: 0; }
+.sh-term .sh-id > :not(.sh-tag, .sh-tk) { display: none; }
+.sh-term .sh-tag { width: calc(14 * var(--du)); height: calc(29 * var(--du)); margin: 0 calc(5 * var(--du)) 0 0; background: #3899fd; }
+.sh-term .sh-tk { font-size: inherit; font-weight: 400; letter-spacing: 0; }
+.sh-term :is(.sh-cur, .sh-px, .sh-chg) { font-size: inherit; }
+.sh-term .sh-cur { margin-left: calc(25 * var(--du)); color: var(--dt-grey); }
+.sh-term .sh-px { margin-left: calc(56 * var(--du)); }
+.sh-term .sh-ar { margin-right: calc(8 * var(--du)); }
+.sh-term .sh-chg { margin-left: calc(40 * var(--du)); }
+.sh-term .sh-spark { margin-left: calc(24 * var(--du)); }
+.sh-term .sh-spark svg { width: calc(106 * var(--du)); height: calc(28 * var(--du)); }
+.sh-term .sh-ba { margin-left: calc(62 * var(--du)); }
+.sh-term .sh-sz { margin-left: calc(98 * var(--du)); color: #c8c8c8; }
+.sh-term .sh-fresh { align-self: center; width: calc(30 * var(--du)); height: calc(28 * var(--du)); margin-left: calc(20 * var(--du)); }
+.sh-bars { width: calc(28 * var(--du)); height: calc(22 * var(--du)); fill: var(--dt-amber); }
+.sh-fresh[data-state="stale"] .sh-bars, .sh-fresh[data-state="unknown"] .sh-bars { fill: var(--dt-grey); }
+.sh-fresh[data-state="error"] .sh-bars { fill: var(--dt-red); }
+.sh-term .sh-mkt, .sh-term .sh-mkt.closed, .sh-term .sh-mkt.unknown { justify-content: center; width: calc(34 * var(--du)); height: calc(32 * var(--du)); margin-left: calc(14 * var(--du));
+  padding: 0; background: #8a8a8a; color: #000; }
+.sh-term .sh-mkt.open, .sh-term .sh-mkt.live { background: var(--dt-yellow); }
+.sh-gauge { width: calc(31 * var(--du)); height: calc(31 * var(--du)); background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M6.2 26C4.2 23 3.2 20.3 3.2 17 3.2 9.5 9 3.8 16 3.8S28.8 9.5 28.8 17c0 3.3-1 6-3 9M3.6 17.5H8M7.3 9l3.4 2.8M28.4 17.5H24M24.7 9l-3.4 2.8' fill='none' stroke='%23000' stroke-width='2.1'/%3E%3Cpath d='M16 5.5L18.1 24.6a2.4 2.4 0 1 1-4.2 0z' fill='%23000'/%3E%3C/svg%3E") center / contain no-repeat; }
+.sh-term .sh-gauge > path { display: none; }
+.sh-term :is(.sh-at, .sh-f) { gap: calc(14 * var(--du)); margin-left: calc(28 * var(--du)); }
+.sh-term .sh-at { margin-left: calc(15 * var(--du)); color: #b4b4b4; }
+.sh-term .sh-l { color: var(--dt-amber); }
+.sh-term .sh-d { color: #b4b4b4; }
+
+/* a Launchpad component's line is its window's title bar: the window keys stay in sight */
+body.lpwin .panel.bbterm > .ptitle .tools .pib:not(.opts) { display: inline-flex; }
+/* a narrow panel keeps the security, the function and the keys */
+@container panel (max-width: 620px) {
+  .panel.bbterm > .ptitle :is(.dt-rel, .sub), .panel.bbterm > .ptitle .dt-msg span { display: none; }
+}
+@container panel (max-width: 400px) {
+  .panel.bbterm > .ptitle :is(.dt-msg, .spill, .pgear, .gchip, .pnav) { display: none; }
+}
+
+/* ---- the crimson bar: [security on amber] 98) Report | 99) Contact IR …… Page 1/5  Security Description: Equity ----- */
+.panel.bbterm:is(.des-term, .gp-term) .ptool:has(.fa-head) { display: block; padding: 0; border: 0; background: #000; }
+.panel.bbterm:is(.des-term, .gp-term) .fa-bar.scr-bar { gap: 0; min-height: calc(33 * var(--du)); height: calc(33 * var(--du)); padding: 0; border: 0; background: var(--dt-bar);
+  color: #fff; font: 400 calc(28 * var(--du))/1 var(--dt-font); }
+.panel.bbterm:is(.des-term, .gp-term) .fa-bar .fa-sec { width: calc(278 * var(--du)); min-width: 0; max-width: none; height: calc(33 * var(--du)); margin: 0; border: 0; border-radius: 0; background: var(--dt-box);
+  color: #2a1800; font: inherit; }
+.panel.bbterm:is(.des-term, .gp-term) .fa-bar .fa-sec::after { padding: 0; }
+.panel.bbterm:is(.des-term, .gp-term) .fa-bar .fa-sec > input.fa-sec-in { padding: 0 0 0 calc(3 * var(--du)); }
+.panel.bbterm:is(.des-term, .gp-term) .fa-bar .fa-sec > .fa-sec-dd { opacity: 0; }
+.panel.bbterm:is(.des-term, .gp-term) .fa-bar .fa-sec:hover > .fa-sec-dd { opacity: 1; }
+.panel.bbterm:is(.des-term, .gp-term) .fa-bar .fa-act { justify-content: center; gap: 0; min-width: calc(208 * var(--du)); height: calc(33 * var(--du)); padding: 0 calc(12 * var(--du)); border: 0;
+  border-right: calc(3 * var(--du)) solid #5a1219; border-radius: 0; background: transparent; color: #fff; font: inherit; }
+.panel.bbterm:is(.des-term, .gp-term) .fa-bar .fa-act:hover { background: #a3252f; }
+.panel.bbterm:is(.des-term, .gp-term) .fa-bar .scr-n { margin-right: calc(10 * var(--du)); color: #f0d0d2; font: 400 calc(22 * var(--du))/1 var(--dt-font); opacity: 1; }
+.panel.bbterm:is(.des-term, .gp-term) .fa-bar .fa-title { gap: calc(22 * var(--du)); padding: 0 calc(21 * var(--du)) 0 0; color: #fff; font: inherit; letter-spacing: 0; text-transform: none; }
+.panel.bbterm:is(.des-term, .gp-term) .fa-bar .des-pg { font-size: calc(23 * var(--du)); }
+.panel.bbterm:is(.des-term, .gp-term) .fa-bar .scr-popout { display: none; }
+
+/* ---- the terminal's pencil and cog in place of the text characters, in both themes ------------------------------ */
+:is(.tg-pen, .tg-gear) { font-size: 0; font-style: normal; }
+:is(.tg-pen, .tg-gear)::before { content: ""; display: inline-block; width: calc(12px * var(--fs-scale, 1)); height: calc(12px * var(--fs-scale, 1));
+  vertical-align: -1px; background: currentColor; mask: var(--tg) center / contain no-repeat; }
+i:is(.tg-pen, .tg-gear) { margin-right: 4px; }
+.tg-pen { --tg: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M12.2.3l3 3-8.4 8.6-3.2-2.9zM2.7 10.2l3.2 2.9L.4 15.6z'/%3E%3C/svg%3E"); }
+.tg-gear { --tg: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill-rule='evenodd' d='M6.8 0h2.4l.35 2.1 1.5.6 1.75-1.25 1.7 1.7-1.25 1.75.6 1.5 2.1.35v2.4l-2.1.35-.6 1.5 1.25 1.75-1.7 1.7-1.75-1.25-1.5.6L9.2 16H6.8l-.35-2.1-1.5-.6-1.75 1.25-1.7-1.7 1.25-1.75-.6-1.5L0 9.25v-2.4l2.1-.35.6-1.5L1.45 3.15l1.7-1.7L4.9 2.7l1.55-.6zM8 5.2a2.8 2.8 0 1 0 0 5.6 2.8 2.8 0 1 0 0-5.6z'/%3E%3C/svg%3E"); }
+
+/* ---- the tab strip: one tab per screen, "DES ALPHABET INC-A Equity  ×", measured on the terminal (2026-12-12) -----------
+   The strip is dark grey (#4c4c4c) while the keyboard is on the screen and light grey (#d3d3d3) while it is on the command
+   line: typing, or right after a function opened (html.kbd-cmd, bbterm.ts). The tab is black like the line under it. */
+:root[data-theme="classic"]:not(.kbd-cmd) { --tabstrip: #4c4c4c; --tabstrip-text: #e8e8e8; --tabstrip-tab: #5e5e5e; }
+:root[data-theme="classic"].kbd-cmd { --tabstrip: #d3d3d3; --tabstrip-text: #1b1b1b; --tabstrip-tab: #bebdc0; }
+html[data-theme="classic"] .wst-list { margin-top: 6px; padding-left: 6px; gap: 0; }
+html[data-theme="classic"] .wst-tab { flex: 0 1 168px; min-width: 74px; max-width: none; gap: 0; padding: 0 7px; overflow: hidden;
+  font-family: "PBB Terminal", var(--sans); font-size: calc(12.5px * var(--fs-scale, 1)); }
+html[data-theme="classic"] .wst-tab.on { flex: none; min-width: 168px; max-width: 320px; } /* the open screen keeps its whole name */
+/* the other tabs have no block of their own: their text sits on the strip */
+html[data-theme="classic"] .wst-tab:not(.on) { background: transparent; color: var(--tabstrip-text); }
+html[data-theme="classic"] .wst-tab:not(.on):hover { background: color-mix(in srgb, var(--tabstrip-text) 10%, transparent); }
+html[data-theme="classic"] .wst-fn { margin-right: 5px; font-size: .8em; letter-spacing: .03em; }
+html[data-theme="classic"] .wst-name { text-overflow: clip; }
+html[data-theme="classic"] .wst-tab .wst-x { width: 14px; height: 14px; margin-left: 12px; opacity: 1; color: inherit; }
+html[data-theme="classic"] .wst-tab .wst-x svg { width: 11px; height: 11px; stroke-width: 2.8; }
+html[data-theme="classic"] .wst-tab:not(.on):not(:hover) .wst-x { opacity: 0; }
+html[data-theme="classic"] .wst-add { width: 24px; margin-left: 4px; color: var(--tabstrip-text); }
+html[data-theme="classic"] .wst-add svg { stroke: currentColor; stroke-width: 2.4; }
+/* the screen keeps the focus without a frame around it */
+.panel.bbterm > .pbody:focus { outline: none; }

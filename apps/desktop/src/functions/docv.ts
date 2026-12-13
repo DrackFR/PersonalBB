@@ -418,13 +418,13 @@ register({
     const sbar = el("div", { class: "dv-sbar" },
       el("div", { class: "dv-sbox" }, sIn, sCnt),
       btn(["▲"], t("Ocorrência anterior", "Previous match"), () => goMatch(-1), "dv-gbtn sq"), btn(["▼"], t("Próxima ocorrência", "Next match"), () => goMatch(1), "dv-gbtn sq"),
-      el("span", { class: "dv-sp" }), shareBtn, bmBtn, btn(["⚙"], t("Configurações do visualizador", "Viewer settings"), settingsDialog, "dv-gbtn sq"));
+      el("span", { class: "dv-sp" }), shareBtn, bmBtn, btn(["⚙"], t("Configurações do visualizador", "Viewer settings"), settingsDialog, "dv-gbtn sq tg-gear"));
     const sideBtn = btn([], t("Mostrar ou ocultar a barra lateral", "Show or hide the sidebar"), () => { sideOpen = !sideOpen; drawBody(); paintTools(); });
     const printBtn = menuBtn(["⎙ ", t("Imprimir", "Print")], t("Imprimir", "Print"), printMenu);
     const dlBtn = menuBtn(["↓ ", t("Baixar", "Download")], t("Baixar", "Download"), downloadMenu);
     const xlBtn = menuBtn([el("b", { class: "dv-xl" }, "X")], t("Exportar para o Excel (CSV)", "Export to Excel (CSV)"), excelMenu);
     const trBtn = menuBtn(["文 ", t("Traduzir", "Translate")], t("Traduzir com IA (sua chave)", "Translate with AI (your key)"), translateMenu);
-    const noteBtn = btn(["✎ ", t("Comentar", "Comment")], t("Comentar o trecho selecionado", "Comment the selected passage"), () => withText(comment));
+    const noteBtn = btn([el("i", { class: "tg-pen" }, "✎ "), t("Comentar", "Comment")], t("Comentar o trecho selecionado", "Comment the selected passage"), () => withText(comment));
     const hlBtn = btn(["🖍 ", t("Destacar", "Highlight")], t("Destacar o trecho selecionado (ou o parágrafo ativo)", "Highlight the selected passage (or the active paragraph)"), () => withText((d) => highlight(d, target(d))));
     const hlMenu: HTMLButtonElement = btn([chevron("dv-car0")], t("Cor do destaque", "Highlight colour"), () => openMenu(hlMenu, COLORS.map(([k, p, e]) => ({ label: t(p, e), checked: prefs.color === k, swatch: `var(--dv-hl-${k})`,
       run: () => { prefs.color = k; storePrefs(); if (lastSel.length || readSelection().length) withText((d) => highlight(d, target(d), k)); } })), { plain: true }), "dv-gbtn sq");

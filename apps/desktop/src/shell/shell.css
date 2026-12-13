@@ -3,6 +3,11 @@
    selector that names the root itself is written with `&` (html&[…], &:root[…]). @keyframes / @font-face stay
    above the wrapper (they cannot be nested). */
 @keyframes ntf-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+/* The terminal's own faces, when this computer has them (they are Bloomberg's: never bundled, only named). */
+@font-face { font-family: "PBB Terminal"; font-weight: 100 500; src: local("Bloomberg Prop Unicode N"), local("BloombergPropUnicodeN"), local("Blpunt-Font"), local("Blpunt"); }
+@font-face { font-family: "PBB Terminal"; font-weight: 600 900; src: local("Bloomberg Prop Unicode N Bold"), local("BloombergPropUnicodeN-Bold"); }
+@font-face { font-family: "PBB Terminal"; font-style: italic; font-weight: 100 900; src: local("Bloomberg Prop Unicode N Italic"), local("BloombergPropUnicodeN-Italic"); }
+@font-face { font-family: "PBB Terminal Fixed"; src: local("Bloomberg Fixed Unicode N"), local("BloombergFixedUnicodeN"); }
 @font-face { font-family: "Inter PBB"; font-style: normal; font-display: swap; font-weight: 100 900;
   src: url("/fonts/inter-latin-ext-wght-normal.woff2") format("woff2-variations"), url("/fonts/inter-latin-ext-wght-normal.woff2") format("woff2");
   unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }

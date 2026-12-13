@@ -75,6 +75,7 @@ export const THEME_SET = "pbb:theme-set";
 
 /** Applies and saves a theme (the top bar toggle, :theme, the settings screen all end here). */
 export function setTheme(th: Theme) {
+  if (th === "dark") th = "classic"; // Moderno was removed (2026-12-12): Clássico is the only theme
   settings.theme = th;
   root().dataset.theme = th;
   // appearance.ts drops a colour theme built on the other base (synchronous, so the save below keeps both).

@@ -94,7 +94,7 @@ function mountScreen(compact: boolean): Screen {
   root.setAttribute("aria-live", "polite");
   document.body.append(root);
   // Blank until the bundled JetBrains Mono (shell/shell.css @font-face) and the map are ready, at most 400 ms.
-  if (document.fonts?.load) wait.push(document.fonts.load('600 24px "JetBrains Mono PBB"'), document.fonts.load('400 14px "JetBrains Mono PBB"'));
+  if (document.fonts?.load) wait.push(document.fonts.load('400 14px "PBB Terminal"'), document.fonts.load('600 24px "JetBrains Mono PBB"'), document.fonts.load('400 14px "JetBrains Mono PBB"'));
   void Promise.race([Promise.allSettled(wait), sleep(400)]).then(() => root.classList.remove("lds-pending"));
   return { root, detail, log, act, meta };
 }

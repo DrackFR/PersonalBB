@@ -71,7 +71,7 @@ export function manageSearches(v: View, apply: (s: NewsSearch) => void) {
     el("div", { class: "dd-note" }, t("As mesmas buscas aparecem no TOP, no First Word e no NSE.", "The same searches appear in TOP, First Word and NSE."))]);
   const paint = () => fill(list, ...(searches().length ? searches().map((s) => el("div", { class: "nwk-mrow" },
     el("button", { type: "button", class: "dd-item", title: [...s.terms, s.ticker ?? "", ...s.sources].filter(Boolean).join(" · "), onclick: () => { d.close(); apply(s); } }, el("span", {}, s.name), el("span", { class: "dd-sub" }, [...s.terms, s.ticker ?? ""].filter(Boolean).join(" + ").slice(0, 40))),
-    el("button", { type: "button", class: "nwk-x", title: t("Editar", "Edit"), onclick: () => { d.close(); searchDialog(v, s, () => manageSearches(v, apply)); } }, "✎"),
+    el("button", { type: "button", class: "nwk-x tg-pen", title: t("Editar", "Edit"), onclick: () => { d.close(); searchDialog(v, s, () => manageSearches(v, apply)); } }, "✎"),
     el("button", { type: "button", class: "nwk-x", title: t("Excluir", "Delete"), onclick: () => { if (!confirm(t(`Excluir a busca “${s.name}”?`, `Delete the search “${s.name}”?`))) return; keepSearches(dropSearch(searches(), s.id)); paint(); } }, "×")))
     : [el("div", { class: "dd-note nwk-pad" }, t("Nenhuma busca salva.", "No saved search."))]));
   paint();

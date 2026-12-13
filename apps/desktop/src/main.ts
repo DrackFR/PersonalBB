@@ -19,6 +19,8 @@ import { LP_LOCK_KEY, closeLauncher, dropComponent, lpDockOn, newComponent, open
 import { migrateViews, saveViewSafe, canUndoWorkspace, undoWorkspacePatch, type Workspace } from "./wsversion";
 import { mapIds, prune } from "./tiling";
 import { applyFonts, FONTS_CHANGED } from "./fonts";
+import { THEME_SET } from "./design/theme";
+import { SEC_TITLE, secTitle, terminalFrames } from "./shell/bbterm";
 import { t } from "./format";
 import { PanelManager, RECIPES, VIEW_LABELS, VIEWS, secLabel, type ViewDef } from "./panels";
 import { adoptSettings, load, save, settings } from "./state";
@@ -49,7 +51,8 @@ import { SETTINGS_FNS, listenSettings, mountSettingsPage, openSettings } from ".
 import { applyAppearance } from "./appearance";
 import { installSecurityActions } from "./secactions";
 import { actionToast, fxRedo, fxReopen, fxUndo, installPanelFx } from "./panelfx";
-import { ctxToCommand, parse, registry } from "./command";
+import { ctxToCommand, parse, registry, takesSecurity } from "./command";
+import type { Ctx } from "./types";
 import { FAVS_EVENT, favoritesBar, handleFavoriteKey } from "./shell/favorites";
 import { mountRibbon } from "./shell/ribbon";
 import { NOTIFY_OPEN } from "./notify";
@@ -156,7 +159,7 @@ if (settingsCmd) {
     const keys = adoptSettings(e.newValue);
     document.documentElement.dataset.theme = settings.theme;
     if (!ready || !keys.length) return;
-    if (keys.some((k) => k === "lang" || k === "tz" || k === "aliases")) mgr.redraw();
+    if (keys.some((k) => k === "lang" || k === "tz" || k === "aliases" || k === "theme")) mgr.redraw();
     paintChrome();
     dispatchEvent(new CustomEvent(FAVS_EVENT));
   });
@@ -168,6 +171,10 @@ if (settingsCmd) {
       if (p.s.ctx && (p.s.ctx.fn === "FONTS" || p.bodyEl.querySelector("canvas, .mmap"))) p.show(p.s.ctx, false);
     }
   });
+
+  // The two themes draw a screen differently (title line, quote rows, chart colours): draw them again once the change is in.
+  addEventListener(THEME_SET, () => queueMicrotask(() => { mgr.applyLayout(); mgr.redraw(); }));
+  addEventListener(SEC_TITLE, () => paintChrome());
 
   // ------------------------------------------------------------- workspaces
   const wsLabel = (name: string) => (name in VIEWS && VIEW_LABELS[name] ? t(...VIEW_LABELS[name]) : name);
@@ -181,7 +188,17 @@ if (settingsCmd) {
     // The mnemonic of a workspace's tab: the active panel's function here, the first panel's elsewhere.
     const fnOf = (name: string) => (name === currentView && !solo && mgr.panels.length ? mgr.active?.s.ctx?.fn
       : (userViews[name] ?? VIEWS[name])?.panels.find((p) => p.ctx)?.ctx?.fn) ?? null;
-    return names.map((name) => ({ name, label: wsLabel(name), builtin: name in VIEWS, edited: edited(name), recipe: recipeKeys.has(name), fn: fnOf(name) }));
+    return names.map((name) => ({ name, label: screenLabel(name), builtin: name in VIEWS, edited: edited(name), recipe: recipeKeys.has(name), fn: fnOf(name) }));
+  }
+  /** A tab reads as the terminal's: what its screen shows — "ALPHABET INC-A Equity" for a security, the function's title
+   *  otherwise. A workspace the user named keeps its name. */
+  function screenLabel(name: string): string {
+    if (!(name in VIEWS) && !screens.has(name) && !/^Workspace \d+$/.test(name)) return name;
+    const ctx = name === currentView && !solo && mgr.panels.length ? mgr.active?.s.ctx : (userViews[name] ?? VIEWS[name])?.panels[0]?.ctx;
+    if (!ctx) return t("Nova aba", "New Tab");
+    const def = registry.get(ctx.fn);
+    if (ctx.security && def && takesSecurity(def)) return secTitle(ctx.security, () => paintChrome());
+    return def ? t(...def.title) : ctx.fn;
   }
 
   // ------------------------------------------------------------- workspace tabs
@@ -195,6 +212,9 @@ if (settingsCmd) {
   })();
   const saveTabs = () => { if (!solo) save(TABS_KEY, openTabs); };
   if (!solo) saveTabs();
+  /** Tabs made by + / a new screen (pbb.screens): closing one drops it (see newScreen below). */
+  const screens = new Set<string>(load<string[]>("pbb.screens", []));
+  const saveScreens = () => save("pbb.screens", [...screens].filter(wsExists));
   /** Make sure `name` has a tab (a new one goes right after `after`). */
   function ensureTab(name: string, after = currentView) {
     if (openTabs.includes(name)) return;
@@ -219,6 +239,7 @@ if (settingsCmd) {
     if (name === currentView) openWorkspace(next); // stores the closed workspace's live panels first
     openTabs = openTabs.filter((n) => n !== name);
     saveTabs();
+    dropScreen(name);
     paintChrome();
   }
   function setTabs(names: string[]) {
@@ -452,7 +473,7 @@ if (settingsCmd) {
     ensureTab(name);
     currentView = name;
     save("pbb.view", name);
-    mgr.applyView(v);
+    mgr.applyView(oneScreen(name, v));
     checkWorkspace(name);
     paintChrome();
   }
@@ -526,13 +547,56 @@ if (settingsCmd) {
   }
 
   function newWorkspace() {
-    if (solo) return;
-    storeCurrent();
-    const name = nextWorkspaceName();
-    userViews[name] = { layout: "auto", panels: [], tree: null };
+    newScreen(null);
+  }
+
+  // ---- One screen per tab (2026-12-12, user request: "exactly as the terminal"). Each workspace tab holds one panel, filling
+  // the window under the tab strip; `+`, Ctrl+T and "open in a new panel" open a new tab, a window of its own is a Launchpad
+  // component, and closing the screen closes its tab. A workspace saved with several panels opens as one tab per panel.
+  // The tabs + made (pbb.screens) are dropped when closed; the user's named workspaces stay saved.
+  function dropScreen(name: string) {
+    if (!screens.has(name) || name in VIEWS || openTabs.includes(name)) return;
+    screens.delete(name);
+    delete userViews[name];
     persistViews();
+    saveScreens();
+  }
+  const oneView = (ctx: Ctx | null, from?: ViewDef["panels"][number], windows?: ViewDef["windows"]): ViewDef => ({
+    layout: "1", tree: null, ...(windows ? { windows } : {}),
+    panels: [{ ...(from ?? {}), id: 1, group: from?.group ?? null, pinned: from?.pinned ?? false, ctx, back: [], float: undefined, z: undefined, detached: undefined }],
+  });
+  /** `v` as one screen: its other panels become tabs of their own, right after it. */
+  function oneScreen(name: string, v: ViewDef): ViewDef {
+    if (solo) return v;
+    if (!v.panels.length) return oneView(null, undefined, v.windows);
+    if (v.panels.length === 1) return v;
+    const [first, ...rest] = v.panels;
+    let after = name;
+    for (const s of rest) {
+      if (!s.ctx) continue;
+      const n = nextWorkspaceName();
+      userViews[n] = oneView(s.ctx, s);
+      screens.add(n);
+      ensureTab(n, after);
+      after = n;
+    }
+    const one = oneView(first!.ctx, first, v.windows);
+    userViews[name] = one;
+    persistViews();
+    saveScreens();
+    return one;
+  }
+  function newScreen(ctx: Ctx | null) {
+    if (solo || !storeCurrent()) return;
+    const name = nextWorkspaceName();
+    userViews[name] = oneView(ctx);
+    screens.add(name);
+    persistViews();
+    saveScreens();
+    openTabs = [...openTabs.filter((n) => n !== name), name]; // + adds at the end, as on the terminal
+    saveTabs();
     openWorkspace(name, false);
-    toast(t(`“${name}” criado — busque um ativo ou função para adicionar painéis`, `“${name}” created — search a security or function to add panels`));
+    if (!ctx) setTimeout(() => mgr.active?.openCmd(), 0);
   }
 
   // Workspace templates by task (wstemplates.ts, shell/tplmenu.ts): the `+` menu, the gallery cards and the TEMPLATE / TPL
@@ -622,6 +686,16 @@ if (settingsCmd) {
     openTabs = openTabs.filter((n) => n !== gone);
     saveTabs();
     openWorkspace(wsExists(next) ? next : "Main", false);
+  }
+
+  if (!solo) {
+    mgr.host = {
+      newScreen,
+      launchpad: (ctx) => openComponent(ctxToCommand(ctx)),
+      closeScreen: () => (openTabs.length > 1 ? closeTab(currentView) : mgr.active?.showEmpty()),
+    };
+    // the open workspace as it was left: one screen
+    if (mgr.panels.length !== 1) mgr.applyView(oneScreen(currentView, mgr.snapshot()));
   }
 
   function restoreWorkspace() {
@@ -872,7 +946,7 @@ if (settingsCmd) {
   // Workspace tabs: the main window only (popped-out panels and the settings window have none). The shell's controls
   // (pills, settings, layout, functions, history, clock, notices, language, theme, account) sit at the strip's right
   // end; a popped-out window keeps them at the right of its command row.
-  const wsTabs = solo ? null : createWsTabs({ ...shellHost, tabs: () => openTabs, setTabs, closeTab, watchWorkspace, openInWindows: workspaceInWindows, newMenu: (a) => tplApi.openMenu(a) }, topbar.right, topbar.cmd);
+  const wsTabs = solo ? null : createWsTabs({ ...shellHost, tabs: () => openTabs, setTabs, closeTab, watchWorkspace, openInWindows: workspaceInWindows }, topbar.right, topbar.cmd);
   if (!solo) checkWorkspace(currentView);
   const tabsRow = document.getElementById("wstabs");
   if (wsTabs && !mountTitlebarContent(wsTabs.root)) tabsRow?.append(wsTabs.root);
@@ -915,8 +989,7 @@ if (settingsCmd) {
   setTitlebarMenu(() => document.body.classList.contains("login-open") ? [] : [
     ...(mgr.active ? mgr.active.optionItems().map((it, i) => (i === 0 ? { ...it, head: `${t("PAINEL", "PANEL")} ${mgr.active!.s.id} · ${it.head ?? ""}` } : it)) : []),
     ...(solo ? [] : [
-      { label: t("Novo painel (Ctrl+T)", "New panel (Ctrl+T)"), run: () => void mgr.addPanel("grid"), sep: !!mgr.active, head: t("APLICATIVO", "APP") },
-      { label: t("Novo painel em janela (Ctrl+Shift+N)", "New panel in a window (Ctrl+Shift+N)"), run: () => void mgr.addPanel("window") },
+      { label: t("Nova aba (Ctrl+T)", "New tab (Ctrl+T)"), run: () => void mgr.addPanel("grid"), sep: !!mgr.active, head: t("APLICATIVO", "APP") },
       { label: t("Reabrir último painel fechado (Ctrl+Shift+T)", "Reopen last closed panel (Ctrl+Shift+T)"), disabled: !mgr.closedCount, run: () => fxReopen(mgr) },
       { label: t("Desfazer layout (Ctrl+Z)", "Undo layout (Ctrl+Z)"), disabled: !mgr.canUndoLayout, run: () => fxUndo(mgr) },
       { label: t("Refazer layout (Ctrl+Shift+Z)", "Redo layout (Ctrl+Shift+Z)"), disabled: !mgr.canRedoLayout, run: () => fxRedo(mgr) },
@@ -1034,6 +1107,9 @@ if (settingsCmd) {
     line.dispatchEvent(new Event("input", { bubbles: true }));
   }
 
+  // Where typed commands go: a Launchpad component, and under Clássico the main window, type into the active panel's own
+  // line (it shows while it is in use: shell/bbterm.css); otherwise the command line of the top bar.
+  const panelLine = () => (lpWindow || (terminalFrames() && !solo && !mgr.winMode) ? mgr.active ?? mgr.panels[0] ?? null : null);
   document.addEventListener("keydown", (e) => {
     if (document.querySelector(".gal-overlay")) return; // the gallery owns the keyboard while open
     if (handleFavoriteKey(e, (c) => mgr.run(c))) return; // Ctrl+Shift+1…9: favourite commands
@@ -1041,8 +1117,8 @@ if (settingsCmd) {
       || (e.target as HTMLElement | null)?.isContentEditable;
     if ((e.ctrlKey && e.key.toLowerCase() === "k") || (e.key === "F2" && !sectorKeys().F2) || (!inField && e.key === "/")) {
       e.preventDefault();
-      if (lpWindow) {
-        mgr.active?.openCmd(); // a component has only its panel's own command line
+      if (panelLine()) {
+        panelLine()!.openCmd(); // a component, or a Clássico panel: the panel's own command line
         mgr.active?.cmdIn.select();
       } else {
         cmd.focus();
@@ -1095,7 +1171,8 @@ if (settingsCmd) {
       void mgr.addPanel("window");
     } else if (!inField && !e.ctrlKey && !e.altKey && !e.metaKey && /^[a-zA-Z]$/.test(e.key)) {
       // Typing anywhere starts a command, like a terminal (in a component, in its panel's own line).
-      if (lpWindow) mgr.active?.openCmd();
+      const p = panelLine();
+      if (p) p.openCmd();
       else cmd.focus();
     }
   });

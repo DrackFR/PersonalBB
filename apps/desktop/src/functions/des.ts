@@ -14,13 +14,14 @@ import type { View } from "../types";
 import { actBtn, box, boxHead, fnLink, head, kvRow, menuAct, numberKeys, redBar } from "../screen";
 import { el, loading, showError, sourceBadge } from "../ui";
 import { suggestedStrip } from "./actbar";
+import { terminalChrome } from "../shell/bbterm";
 import "./des.css";
 import { securityHeader } from "../shell/sechead";
 import { fsConfigured, fsForwardMemo, fsNotice, fsSupported, fsValues } from "./factsetkit";
 import "./factset.css";
 import * as brief from "./secbrief";
 import {
-  abbrev, bare, drawChart, gap, officerRows, priceStats, row, sect, shortDate, summary, terminalChrome, type DesProfile, type PriceStats,
+  abbrev, bare, drawChart, gap, officerRows, priceStats, row, sect, shortDate, summary, type DesProfile, type PriceStats,
 } from "./desterm";
 
 /** Short names of the SCORE input fields (keys of fscores.FIELDS, which SCORE's full payload sends as `fields`; the
@@ -246,7 +247,7 @@ register({
     const kind = lbl.endsWith(" Crypto") ? t("Cripto", "Crypto") : lbl.endsWith(" Index") ? t("Índice", "Index")
       : lbl.endsWith(" Comdty") ? t("Commodity", "Commodity") : lbl.endsWith(" Curncy") ? t("Moeda", "Currency") : t("Ação", "Equity");
     const pgTip = t("Page Up / Page Down", "Page Up / Page Down");
-    const chrome = terminalChrome(v, /(Equity|Index|Comdty|Curncy|Crypto)$/.exec(lbl)?.[1]);
+    const chrome = terminalChrome(v, { cls: "des-term", key: /(Equity|Index|Comdty|Curncy|Crypto)$/.exec(lbl)?.[1] });
     const equity = !/ (Index|Comdty|Curncy|Crypto)$/.test(lbl) && !/\.PERP$/.test(sec);
     v.tool.replaceChildren(head(
       redBar({ sec, acts: [actBtn(98, t("Relatório", "Report"), run("TEAR")), menuAct(99, t("Contato RI", "Contact IR"), ir, false)],
