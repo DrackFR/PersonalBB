@@ -165,15 +165,16 @@ i:is(.tg-pen, .tg-gear) { margin-right: 4px; }
 :root[data-theme="classic"]:not(.kbd-cmd) { --tabstrip: #4c4c4c; --tabstrip-text: #e8e8e8; --tabstrip-tab: #5e5e5e; }
 :root[data-theme="classic"].kbd-cmd { --tabstrip: #d3d3d3; --tabstrip-text: #1b1b1b; --tabstrip-tab: #bebdc0; }
 html[data-theme="classic"] .wst-list { margin-top: 6px; padding-left: 6px; gap: 0; }
-html[data-theme="classic"] .wst-tab { flex: 0 1 168px; min-width: 74px; max-width: none; gap: 0; padding: 0 7px; overflow: hidden;
+/* a tab is never cut: it grows to its whole title (the strip scrolls when they do not fit) */
+html[data-theme="classic"] .wst-tab { flex: none; min-width: 168px; max-width: none; gap: 0; padding: 0 7px;
   font-family: "PBB Terminal", var(--sans); font-size: calc(12.5px * var(--fs-scale, 1)); }
-html[data-theme="classic"] .wst-tab.on { flex: none; min-width: 168px; max-width: 320px; } /* the open screen keeps its whole name */
+html[data-theme="classic"] .wst-tab .wst-mod { display: none; } /* no marks on a tab */
 /* the other tabs have no block of their own: their text sits on the strip */
 html[data-theme="classic"] .wst-tab:not(.on) { background: transparent; color: var(--tabstrip-text); }
 html[data-theme="classic"] .wst-tab:not(.on):hover { background: color-mix(in srgb, var(--tabstrip-text) 10%, transparent); }
 html[data-theme="classic"] .wst-fn { margin-right: 5px; font-size: .8em; letter-spacing: .03em; }
-html[data-theme="classic"] .wst-name { text-overflow: clip; }
-html[data-theme="classic"] .wst-tab .wst-x { width: 14px; height: 14px; margin-left: 12px; opacity: 1; color: inherit; }
+html[data-theme="classic"] .wst-name { flex: none; overflow: visible; margin-right: 12px; }
+html[data-theme="classic"] .wst-tab .wst-x { width: 14px; height: 14px; margin-left: auto; opacity: 1; color: inherit; }
 html[data-theme="classic"] .wst-tab .wst-x svg { width: 11px; height: 11px; stroke-width: 2.8; }
 html[data-theme="classic"] .wst-tab:not(.on):not(:hover) .wst-x { opacity: 0; }
 html[data-theme="classic"] .wst-add { width: 24px; margin-left: 4px; color: var(--tabstrip-text); }
